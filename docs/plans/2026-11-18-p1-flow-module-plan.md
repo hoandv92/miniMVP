@@ -21,7 +21,7 @@
 ## Tasks
 Each task is small enough for one focused commit. `Tier` decides which model runs it: `light` (Haiku), `standard` (Sonnet), `deep` (Opus). `Check` is `TDD` (logic, API, query, bug) or `Verify` (scaffolding, wiring, DDL, static UI).
 
-### [ ] Task 1: batchexecute envelope parser with fixtures
+### [x] Task 1: batchexecute envelope parser with fixtures
 - **Criteria:** `FLW-1`
 - **Tier:** deep
 - **Check:** TDD

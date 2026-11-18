@@ -15,3 +15,6 @@ __pycache__/
 node_modules/
 dist/
 coverage/
+
+# --- n8n (infra) ---
+infra/n8n.env

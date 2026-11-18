@@ -39,7 +39,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** gõ `/check` → báo xanh.
 - **Planned commit:** `chore(kit): configure quick and full checks`
 
-### [ ] Task 4: n8n docker compose pinned with data mount
+### [x] Task 4: n8n docker compose pinned with data mount
 - **Criteria:** `ENV-1`
 - **Tier:** standard
 - **Check:** Verify

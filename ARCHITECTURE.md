@@ -11,7 +11,7 @@
 ## 2. How to run
 - **Install:** `npm --prefix host_bridge install` *(P0 Task 1)*
 - **Dev server (used by `/preview`):** `npm --prefix host_bridge run dev` → `http://127.0.0.1:8790/health` *(P0 Task 1)*
-- **n8n:** `docker compose -f infra/docker-compose.yml up -d` → `http://localhost:5678` *(P0 Task 4)*
+- **n8n:** `docker compose --env-file .env --env-file infra/n8n.env -f infra/docker-compose.yml up -d` → `http://localhost:5678` (image `n8nio/n8n:3.2.2`, see `infra/README.md`)
 - **Gate:** `python .hooks/kit.py check` (quick) · `python .hooks/kit.py check --full` — configured in P0 Task 3 (quick = `npm --prefix host_bridge run check`; full adds `node n8n/scripts/validate-workflows.mjs`).
 
 ## 3. Configuration contract

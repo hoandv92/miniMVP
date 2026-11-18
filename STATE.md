@@ -11,8 +11,8 @@
 
 ## Next Action
 - `/steps` for P1 (branch `feat/p1-flow-module`, plan `docs/plans/2026-11-18-p1-flow-module-plan.md`). P1 Task 4 and 8 need M3 (`/login_flow`).
-- ENV-2 still unticked: Bắp Đại Ca signs out and back in, opens http://127.0.0.1:8790/health → `ok`; then tick `ENV-2` in the spec. Autostart task `camflow_host_bridge` is installed and running.
-- No git remote `origin` yet: P0 is merged locally only, not pushed.
+- ENV-2 verified by Bắp Đại Ca 2026-11-18 (sign-out/sign-in → `/health` ok); autostart task `camflow_host_bridge` installed.
+- Remote `origin` = https://github.com/hoandv92/miniMVP.git.
 - Open `/inspect` suggestions (not blockers): push.mjs should match by name before creating; validator gaps (`={{ "literal" }}`, jsonHeaders, `connections: null`); wrapper `LogDir` hardcoded and Vietnamese comments in `infra/windows/*.ps1`; consider rotating `N8N_ENCRYPTION_KEY` if it was generated with `Get-Random`.
 
 ## Locked Decisions & Context Notes

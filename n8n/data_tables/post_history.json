@@ -1,0 +1,10 @@
+{
+  "name": "post_history",
+  "columns": [
+    { "name": "fanpage", "type": "string" },
+    { "name": "sku", "type": "string" },
+    { "name": "opening_line", "type": "string" },
+    { "name": "post_id", "type": "string" },
+    { "name": "posted_at", "type": "date" }
+  ]
+}

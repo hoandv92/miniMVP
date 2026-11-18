@@ -1,0 +1,14 @@
+{
+  "name": "outbound_actions",
+  "columns": [
+    { "name": "idempotency_key", "type": "string" },
+    { "name": "sku", "type": "string" },
+    { "name": "fanpage", "type": "string" },
+    { "name": "action", "type": "string" },
+    { "name": "state", "type": "string" },
+    { "name": "external_id", "type": "string" },
+    { "name": "payload_summary", "type": "string" },
+    { "name": "created_at", "type": "date" },
+    { "name": "updated_at", "type": "date" }
+  ]
+}

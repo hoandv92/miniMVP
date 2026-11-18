@@ -72,7 +72,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** tạo một workflow thử trong n8n, chạy `pull` → xuất hiện `n8n/workflows/<tên>.json`.
 - **Planned commit:** `feat(n8n): add workflow push, pull and validation scripts`
 
-### [ ] Task 7: Data Tables definitions and creation
+### [x] Task 7: Data Tables definitions and creation
 - **Criteria:** `ENV-1`
 - **Tier:** light
 - **Check:** Verify

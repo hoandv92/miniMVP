@@ -1,0 +1,13 @@
+{
+  "name": "scenes",
+  "columns": [
+    { "name": "scene_id", "type": "string" },
+    { "name": "description_vi", "type": "string" },
+    { "name": "description_en", "type": "string" },
+    { "name": "categories", "type": "string" },
+    { "name": "uses", "type": "number" },
+    { "name": "wins", "type": "number" },
+    { "name": "last_used_at", "type": "date" },
+    { "name": "active", "type": "boolean" }
+  ]
+}

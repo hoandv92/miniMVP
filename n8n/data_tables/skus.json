@@ -1,0 +1,22 @@
+{
+  "name": "skus",
+  "columns": [
+    { "name": "sku", "type": "string" },
+    { "name": "fanpages", "type": "string" },
+    { "name": "name", "type": "string" },
+    { "name": "category", "type": "string" },
+    { "name": "status", "type": "string" },
+    { "name": "status_before_block", "type": "string" },
+    { "name": "schedule_mode", "type": "string" },
+    { "name": "image_round", "type": "number" },
+    { "name": "content_round", "type": "number" },
+    { "name": "scene_ids", "type": "string" },
+    { "name": "created_at", "type": "date" },
+    { "name": "launched_at", "type": "date" },
+    { "name": "verdict_at", "type": "date" },
+    { "name": "cleaned_at", "type": "date" },
+    { "name": "verdict", "type": "string" },
+    { "name": "verdict_reason", "type": "string" },
+    { "name": "last_error", "type": "string" }
+  ]
+}

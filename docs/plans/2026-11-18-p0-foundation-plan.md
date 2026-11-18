@@ -50,7 +50,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** mở `http://localhost:5678` → màn hình đăng nhập n8n.
 - **Planned commit:** `chore(infra): add pinned n8n docker compose with data mount`
 
-### [ ] Task 5: Verify n8n can reach host_bridge and record the bind decision
+### [x] Task 5: Verify n8n can reach host_bridge and record the bind decision
 - **Criteria:** `ENV-1`, `ENV-2`
 - **Tier:** standard
 - **Check:** Verify

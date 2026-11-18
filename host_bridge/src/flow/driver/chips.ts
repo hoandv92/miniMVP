@@ -5,6 +5,7 @@ import { driverErrors } from "./errors.js";
 import { type AssetCardState, countPromptChips, readAssetCard, readPromptChipImages } from "./page-scripts.js";
 import { FLOW_SELECTORS, FLOW_TEXT, flowSelector } from "./selectors.js";
 import {
+  CARD_CLICK_CHIP_GRACE_MS,
   CHIP_COUNT_TIMEOUT_MS,
   FILE_CHOOSER_TIMEOUT_MS,
   UI_CONTROL_TIMEOUT_MS,
@@ -205,23 +206,27 @@ export class ChipAttacher {
    */
   private async addChip(ui: UiActions, fileName: string, expectedChips: number): Promise<void> {
     await ui.click(flowSelector.assetByName(fileName), `ảnh ${fileName} trong kho ảnh Project`);
-    let actual = await this.waitChipCount(ui, expectedChips);
+    let actual = await this.waitChipCount(ui, expectedChips, CARD_CLICK_CHIP_GRACE_MS);
     if (actual === expectedChips - 1 && (await ui.isVisible(S.addToPromptButton))) {
       // The panel adds the ACTIVE card: never let it add another image than the file asked for.
       const card = await this.readCard(ui, fileName);
       if (card.active) {
         await ui.click(S.addToPromptButton, 'nút "Add to prompt"');
-        actual = await this.waitChipCount(ui, expectedChips);
+        actual = await this.waitChipCount(ui, expectedChips, CHIP_COUNT_TIMEOUT_MS);
       }
+    }
+    if (actual === expectedChips - 1) {
+      // No fallback was possible (or it was slow): the chip may still arrive late within the overall timeout.
+      actual = await this.waitChipCount(ui, expectedChips, CHIP_COUNT_TIMEOUT_MS - CARD_CLICK_CHIP_GRACE_MS);
     }
     if (actual !== expectedChips) {
       throw driverErrors.chipNotAdded(fileName, expectedChips, actual);
     }
   }
 
-  /** Polls the chip count until it equals `expected` or CHIP_COUNT_TIMEOUT_MS passes; returns the last count. */
-  private async waitChipCount(ui: UiActions, expected: number): Promise<number> {
-    const polls = Math.ceil(CHIP_COUNT_TIMEOUT_MS / UPLOAD_POLL_MS);
+  /** Polls the chip count until it equals `expected` or `timeoutMs` passes; returns the last count. */
+  private async waitChipCount(ui: UiActions, expected: number, timeoutMs: number = CHIP_COUNT_TIMEOUT_MS): Promise<number> {
+    const polls = Math.ceil(timeoutMs / UPLOAD_POLL_MS);
     let count = await this.countChips(ui);
     for (let poll = 0; poll < polls && count !== expected; poll += 1) {
       await ui.poll();

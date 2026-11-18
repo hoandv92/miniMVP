@@ -370,3 +370,23 @@ describe("real masked samples: maseQ upload and as29s media-by-id (B1, Task 11)"
     expect(extractProjectHistory(frames)).toEqual({ mediaIds: [], urls: [] });
   });
 });
+
+describe("real masked sample: ogiZ0b image result (Task 11, run B4)", () => {
+  it("yields exactly one image record with seed, size and the signed URL", () => {
+    const records = extractImageRecords(parseEnvelope(fixture("real-ogiz0b-image-result.txt")));
+    expect(records).toHaveLength(1);
+    expect(records[0]).toMatchObject({
+      mediaId: "00000000-0000-4000-8000-000000000001",
+      seed: 1497654600,
+      width: 768,
+      height: 1376,
+      sourceRpcId: "ogiZ0b",
+    });
+    expect(records[0]?.url).toBe("https://flow-content.google/image/00000000-0000-4000-8000-000000000001?MASKED_QUERY");
+  });
+
+  it("the media-by-id record of a generated image is not a result frame", () => {
+    expect(extractImageRecords(parseEnvelope(fixture("real-as29s-generated-image.txt")))).toEqual([]);
+  });
+});
+

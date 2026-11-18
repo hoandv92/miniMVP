@@ -156,3 +156,18 @@ Job `H0358-r1-trial-20261118T193034`: chip và Send chạy được. Flow tạo 
 | 44 | Còn chưa kiểm `page.url()` sau Send |
 | 62 | Phản hồi `ogiZ0b` kèm một nút workflow `payload[1]` với tên cảnh (displayName là phần đầu prompt) |
 
+## Kết quả B4 (2026-11-19): B1 chạy hết đường, ảnh đã lưu
+
+Job `H0358-r1-trial-20261118T233144`: **1/1 cảnh `completed`**, ảnh `D:\camflow\sku\H0358_imagesound_1\image_B1.jpg` (351.487 byte, JPEG, 768×1376, khớp số byte của bản ghi `as29s`), manifest có `flowMediaIds`, `seeds`, `durationMs` 84.575. Từ Send tới có kết quả khoảng 26 s. Một tab Flow suốt lượt (43/43 lần đo); URL trang không đổi sau Send; không có banner, hạn mức hay CAPTCHA.
+
+| Mục | Kết quả |
+| --- | --- |
+| 3 | Bổ sung: với thẻ đã có trong kho, bấm thẻ chỉ chọn thẻ (không thêm chip). Chip vào bằng "Add to prompt"; đường dự phòng chạy đúng. Trước đây mất khoảng 5 s mỗi ảnh vì chờ cú bấm thẻ; đã rút còn khoảng 1,5 s (`CARD_CLICK_CHIP_GRACE_MS`) |
+| 44 | Đúng: URL trang giữ `/project/3fa1e1a7-…` từ trước Send tới sau kết quả |
+| 46 | Không xảy ra (không có banner); trường hợp banner biến lỗi cảnh thành trip chưa kiểm vì không có lỗi |
+| 49 | Đúng qua khởi động lại host_bridge: ảnh muộn của lần trước không bị nhặt; manifest chỉ có ảnh của cảnh này. Trường hợp trong cùng tiến trình chưa kiểm |
+| 50 | Đúng gián tiếp: một target suốt lượt, bộ quan sát bắt được `Zzl0ze` trước Send và `ogiZ0b` sau Send |
+| 56 | Đúng khi nối lại Chrome cũ qua CDP sau khởi động lại |
+| 61 | Đúng trong cùng phiên trang (token chip trùng token `as29s`/`Zzl0ze` của đúng mediaId, thứ tự khớp request `ogiZ0b`); **token đổi theo phiên**, nên bảng đối chiếu phải lập từ khung cùng phiên |
+| 43, 51, 47 | Chưa kiểm (không có lỗi RPC sau Send; không đóng tab; chỉ 1 lần Send) |
+

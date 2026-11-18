@@ -14,6 +14,8 @@ import { type AssetCardArgs, type AssetCardState, PAGE_SCRIPTS, type PasteArgs }
 import { FLOW_SELECTORS, FLOW_TEXT, flowSelector } from "../../src/flow/driver/selectors.js";
 import {
   ACTION_PAUSE_MS,
+  CARD_CLICK_CHIP_GRACE_MS,
+  CHIP_COUNT_TIMEOUT_MS,
   type DriverFileChooser,
   type DriverLocator,
   type DriverPage,
@@ -780,6 +782,26 @@ describe("chips (spec 7.4)", () => {
     expect(page.chips).toBe(1);
     expect(page.addedOrder).toEqual([NAME_A]);
     expect(page.libraryOpen).toBe(false);
+  });
+
+  it("falls back to Add to prompt after the short grace, not after the full chip timeout (real run B4: ~5 s lost per image)", async () => {
+    const direct = setup();
+    const directStart = direct.page.now;
+    await direct.driver.attachReferences("A0001", [REF_A]);
+    const directWait = direct.page.now - directStart;
+
+    const fallback = setup((p) => {
+      p.chipsPerCardClick = 0;
+      p.cardClosesPopover = false;
+    });
+    const fallbackStart = fallback.page.now;
+    await fallback.driver.attachReferences("A0001", [REF_A]);
+    const extraWait = fallback.page.now - fallbackStart - directWait;
+
+    expect(fallback.page.addToPromptClicks).toBe(1);
+    // The fallback costs the grace period (plus a poll), far less than the 5 s chip timeout it used to wait.
+    expect(extraWait).toBeGreaterThanOrEqual(CARD_CLICK_CHIP_GRACE_MS - 1);
+    expect(extraWait).toBeLessThan(CHIP_COUNT_TIMEOUT_MS - 2_000);
   });
 
   it("neither the card click nor Add to prompt adds a chip: CHIP_NOT_ADDED, Add to prompt clicked only once, popover closed", async () => {

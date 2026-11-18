@@ -34,6 +34,11 @@ export const MAX_DRAWER_CLOSE_CLICKS = 2;
 export const MAX_ESCAPE_PRESSES = 2;
 /** Own: how long the prompt chip count may take to reach the expected value (after a card click or Clear prompt). */
 export const CHIP_COUNT_TIMEOUT_MS = 5_000;
+/**
+ * Own: how long a card click gets to add the chip by itself before the detail panel's "Add to prompt" is used.
+ * Real run B4: when the panel is shown the click only selects the card, so waiting the full timeout wasted ~5 s per image.
+ */
+export const CARD_CLICK_CHIP_GRACE_MS = 1_500;
 
 export const ESCAPE_KEY = "Escape";
 export const SELECT_ALL_KEY = "Control+A";

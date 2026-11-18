@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PathErrorCode, PathGuardError } from "../src/files/paths.js";
+import { FlowBrowserError, FlowBrowserErrorCode } from "../src/flow/browser/errors.js";
 import { ApiError, ErrorCode, HttpStatus, toApiError } from "../src/http/errors.js";
 
 const SNAKE_CASE = /^[A-Z][A-Z0-9_]*$/;
@@ -27,6 +28,18 @@ describe("toApiError", () => {
     const skuError = toApiError(new PathGuardError(PathErrorCode.SkuInvalid, "sai SKU", "sửa SKU"));
     expect(skuError.status).toBe(422);
     expect(skuError.code).toBe("SKU_INVALID");
+  });
+
+  it("maps Chrome session errors to 503, configuration problems to 500, keeping the Vietnamese text", () => {
+    const notFound = toApiError(new FlowBrowserError(FlowBrowserErrorCode.ChromeNotFound, "không thấy", "cài"));
+    expect(notFound.status).toBe(503);
+    expect(notFound.code).toBe("CHROME_NOT_FOUND");
+    expect(notFound.message_vi).toBe("không thấy");
+    expect(toApiError(new FlowBrowserError(FlowBrowserErrorCode.ChromeConnectFailed, "a", "b")).status).toBe(503);
+    expect(toApiError(new FlowBrowserError(FlowBrowserErrorCode.FlowUnreachable, "a", "b")).status).toBe(503);
+    const port = toApiError(new FlowBrowserError(FlowBrowserErrorCode.CdpPortInvalid, "a", "b"));
+    expect(port.status).toBe(500);
+    expect(port.code).toBe("CDP_PORT_INVALID");
   });
 
   it("maps anything else to a Vietnamese 500 INTERNAL_ERROR without leaking the cause", () => {

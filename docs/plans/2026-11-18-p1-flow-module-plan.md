@@ -82,7 +82,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(flow): validate jobs and hash reference image names`
 
-### [ ] Task 5: Clean Chrome session over CDP with one persistent tab
+### [x] Task 5: Clean Chrome session over CDP with one persistent tab
 - **Criteria:** `FLW-2`
 - **Tier:** deep
 - **Check:** Verify

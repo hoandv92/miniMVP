@@ -1,5 +1,6 @@
 import type { ServerResponse } from "node:http";
 import { PathErrorCode, PathGuardError } from "../files/paths.js";
+import { FlowBrowserError, FlowBrowserErrorCode } from "../flow/browser/errors.js";
 
 export enum HttpStatus {
   Ok = 200,
@@ -8,6 +9,7 @@ export enum HttpStatus {
   NotFound = 404,
   UnprocessableEntity = 422,
   InternalError = 500,
+  ServiceUnavailable = 503,
 }
 
 /** Error codes returned in `error.code`. Always SNAKE_CASE (see docs/contracts/host_bridge_api.md). */
@@ -17,6 +19,12 @@ export enum ErrorCode {
   PathInvalid = "PATH_INVALID",
   SkuInvalid = "SKU_INVALID",
   InternalError = "INTERNAL_ERROR",
+  ChromeNotFound = "CHROME_NOT_FOUND",
+  ChromeConnectFailed = "CHROME_CONNECT_FAILED",
+  CdpPortInvalid = "CDP_PORT_INVALID",
+  ProfileDirInvalid = "PROFILE_DIR_INVALID",
+  FlowUnreachable = "FLOW_UNREACHABLE",
+  FlowUnavailable = "FLOW_UNAVAILABLE",
 }
 
 const JSON_CONTENT_TYPE = "application/json; charset=utf-8";
@@ -46,6 +54,27 @@ const PATH_ERROR_MAPPING: Record<PathErrorCode, { status: HttpStatus; code: Erro
   [PathErrorCode.PathInvalid]: { status: HttpStatus.BadRequest, code: ErrorCode.PathInvalid },
   [PathErrorCode.SkuInvalid]: { status: HttpStatus.UnprocessableEntity, code: ErrorCode.SkuInvalid },
 };
+
+/** Chrome problems are 503 (the dependency is not ready); a bad CDP port or profile dir is a configuration 500. */
+const FLOW_BROWSER_ERROR_MAPPING: Record<FlowBrowserErrorCode, { status: HttpStatus; code: ErrorCode }> = {
+  [FlowBrowserErrorCode.ChromeNotFound]: { status: HttpStatus.ServiceUnavailable, code: ErrorCode.ChromeNotFound },
+  [FlowBrowserErrorCode.ChromeConnectFailed]: {
+    status: HttpStatus.ServiceUnavailable,
+    code: ErrorCode.ChromeConnectFailed,
+  },
+  [FlowBrowserErrorCode.FlowUnreachable]: { status: HttpStatus.ServiceUnavailable, code: ErrorCode.FlowUnreachable },
+  [FlowBrowserErrorCode.CdpPortInvalid]: { status: HttpStatus.InternalError, code: ErrorCode.CdpPortInvalid },
+  [FlowBrowserErrorCode.ProfileDirInvalid]: { status: HttpStatus.InternalError, code: ErrorCode.ProfileDirInvalid },
+};
+
+export function flowUnavailableError(): ApiError {
+  return new ApiError(
+    HttpStatus.ServiceUnavailable,
+    ErrorCode.FlowUnavailable,
+    "host_bridge đang chạy mà chưa bật module Flow, nên không mở được Chrome.",
+    "Khởi động lại host_bridge bằng lệnh chuẩn (npm start) để nó dựng phiên Chrome từ CHROME_PROFILE_DIR và CHROME_CDP_PORT.",
+  );
+}
 
 export function unauthorizedError(headerName: string): ApiError {
   return new ApiError(
@@ -81,6 +110,10 @@ export function toApiError(error: unknown): ApiError {
   }
   if (error instanceof PathGuardError) {
     const { status, code } = PATH_ERROR_MAPPING[error.code];
+    return new ApiError(status, code, error.message_vi, error.action_vi);
+  }
+  if (error instanceof FlowBrowserError) {
+    const { status, code } = FLOW_BROWSER_ERROR_MAPPING[error.code];
     return new ApiError(status, code, error.message_vi, error.action_vi);
   }
   return internalError();

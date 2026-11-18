@@ -77,6 +77,9 @@ Mở lại cầu dao sau khi Bắp Đại Ca kiểm Chrome (`/resume_flow`). C�
 
 ### `POST /flow/open-login`
 Mở cửa sổ Chrome của hồ sơ module tại `https://flow.google.com/` để Bắp Đại Ca tự đăng nhập. host_bridge không bao giờ nhập mật khẩu.
+- Không có thân yêu cầu. Chrome chưa chạy thì host_bridge tự mở Chrome sạch 4 cờ rồi nối CDP; đã chạy thì đưa tab Flow duy nhất lên trước, không mở tab mới.
+- Ra `200 {"ok": true, "message_vi": "..."}`.
+- Lỗi: `CHROME_NOT_FOUND` (503), `CHROME_CONNECT_FAILED` (503), `FLOW_UNREACHABLE` (503), `FLOW_UNAVAILABLE` (503, host_bridge chạy mà chưa dựng phiên Chrome), `CDP_PORT_INVALID` (500, cổng 9229 hoặc sai), `PROFILE_DIR_INVALID` (500).
 
 ## logic/* (hàm thuần, có test)
 

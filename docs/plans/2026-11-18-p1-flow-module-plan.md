@@ -132,7 +132,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(flow): add network observer, image collector and atomic manifest`
 
-### [ ] Task 8: ErrorGuard, circuit breaker and project taint list
+### [x] Task 8: ErrorGuard, circuit breaker and project taint list
 - **Criteria:** `FLW-5`
 - **Tier:** deep
 - **Check:** TDD

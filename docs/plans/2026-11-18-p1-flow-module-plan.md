@@ -36,7 +36,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được (chạy `npm --prefix host_bridge test`).
 - **Planned commit:** `feat(flow): add batchexecute envelope parser with fixtures`
 
-### [ ] Task 2: Image records extraction and RPC error classification
+### [x] Task 2: Image records extraction and RPC error classification
 - **Criteria:** `FLW-1`
 - **Tier:** deep
 - **Check:** TDD

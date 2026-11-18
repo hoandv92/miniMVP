@@ -158,7 +158,7 @@ Job `H0358-r1-trial-20261118T193034`: chip và Send chạy được. Flow tạo 
 
 ## Kết quả B4 (2026-11-19): B1 chạy hết đường, ảnh đã lưu
 
-Job `H0358-r1-trial-20261118T233144`: **1/1 cảnh `completed`**, ảnh `D:\camflow\sku\H0358_imagesound_1\image_B1.jpg` (351.487 byte, JPEG, 768×1376, khớp số byte của bản ghi `as29s`), manifest có `flowMediaIds`, `seeds`, `durationMs` 84.575. Từ Send tới có kết quả khoảng 26 s. Một tab Flow suốt lượt (43/43 lần đo); URL trang không đổi sau Send; không có banner, hạn mức hay CAPTCHA.
+Job `H0358-r1-trial-20261118T233144`: **1/1 cảnh `completed`**, ảnh `D:\camflow\sku\H0358\02_images\round_1\image_B1.jpg` (351.487 byte, JPEG, 768×1376, khớp số byte của bản ghi `as29s`), manifest có `flowMediaIds`, `seeds`, `durationMs` 84.575. Từ Send tới có kết quả khoảng 26 s. Một tab Flow suốt lượt (43/43 lần đo); URL trang không đổi sau Send; không có banner, hạn mức hay CAPTCHA.
 
 | Mục | Kết quả |
 | --- | --- |

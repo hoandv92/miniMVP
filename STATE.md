@@ -1,16 +1,16 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/start`, `/steps`, `/code`, `/fix`, `/tweak`, `/ship`, `/pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** 2026-11-18 (`/boot`)
-- **Active Branch:** `main`
-- **Current Phase:** `IDLE` (bootstrapped, P0 not started)
+- **Updated At:** 2026-11-18 (`/steps`)
+- **Active Branch:** `chore/p0-foundation`
+- **Current Phase:** `READY_TO_BUILD`
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (APPROVED — do not run `/spec`)
-- **Active Plan File:** `None` (next: `docs/plans/2026-11-18-p0-foundation-plan.md`)
-- **Task Progress:** `0/0`
-- **Last Commit:** `chore(boot): bootstrap project and green baseline`
+- **Active Plan File:** `docs/plans/2026-11-18-p0-foundation-plan.md`
+- **Task Progress:** `0/9`
+- **Last Commit:** `docs(plan): review p0 plan and set it active`
 
 ## Next Action
-- `/steps` for P0 using the existing plan `docs/plans/2026-11-18-p0-foundation-plan.md` (branch `chore/p0-foundation`). Before `/code`: Bắp Đại Ca completes `docs/runbook/manual_steps.md` M1 (Node LTS, Git) and M2 (`.env`).
+- `/code all` (or `/code` one task at a time). Task 1 needs M2 (`.env` filled by Bắp Đại Ca) — M1 tools verified 2026-11-18. Tasks 3 and 9 edit the protected `.hooks/hook_config.json`: ask Bắp Đại Ca first. Task 4–6 need M2b (n8n owner account, API key).
 
 ## Locked Decisions & Context Notes
 - Persona & language: user is **`Bắp Đại Ca`**, agent is **`MeoHuHong`**; chat/docs in Vietnamese; code, identifiers, branches and commits in English.

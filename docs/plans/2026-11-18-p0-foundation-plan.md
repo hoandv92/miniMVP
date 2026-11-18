@@ -10,7 +10,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **Criteria:** `ENV-2`, `ENV-3`
 - **Tier:** standard
 - **Check:** TDD
-- **Files:** `host_bridge/package.json`, `host_bridge/tsconfig.json`, `host_bridge/src/config.ts`, `host_bridge/src/server.ts`, `host_bridge/test/config.test.ts`, `host_bridge/test/health.test.ts`, `.env.example`
+- **Files:** `host_bridge/package.json`, `host_bridge/tsconfig.json`, `host_bridge/src/config.ts`, `host_bridge/src/server.ts`, `host_bridge/test/config.test.ts`, `host_bridge/test/health.test.ts`, `.env.example`, `.gitignore` (thêm `node_modules/`, `dist/`, `coverage/` — bổ sung khi /steps 2026-11-18)
 - **Config / constants:** `HOST_BRIDGE_PORT` (8790), `HOST_BRIDGE_BIND` (127.0.0.1), `HOST_BRIDGE_SECRET` (≥ 32 ký tự), `CAMFLOW_DATA_ROOT`, `CHROME_PROFILE_DIR`, `CHROME_CDP_PORT`, `N8N_BASE_URL`, `N8N_API_KEY`. Node LTS trong khoảng n8n yêu cầu không áp dụng ở đây; dùng Node LTS hiện hành.
 - **Red / verification step:** test config từ chối secret ngắn, đường dẫn không tồn tại; test `GET /health` trả `{"ok": true}`.
 - **Green implementation:** loader `.env` có kiểm kiểu; server HTTP tối giản; script `check` = typecheck + lint + vitest.
@@ -93,3 +93,15 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **Green implementation:** script đăng ký tác vụ (Bắp Đại Ca tự chạy bằng quyền của mình).
 - **How to see:** khởi động lại máy → `http://127.0.0.1:8790/health` trả `ok`.
 - **Planned commit:** `chore(infra): autostart host_bridge at Windows logon`
+
+### [ ] Task 9: Add workflow validation to the full check
+> Bổ sung khi /steps 2026-11-18: Task 3 ghi "thêm sau Task 6" nhưng chưa task nào làm.
+- **Criteria:** `ENV-3`
+- **Tier:** light
+- **Check:** Verify
+- **Files:** `.hooks/hook_config.json` (file được bảo vệ: trình Bắp Đại Ca duyệt)
+- **Config / constants:** `checks.full` = `["npm --prefix host_bridge run check", "node n8n/scripts/validate-workflows.mjs"]`.
+- **Red / verification step:** `python .hooks/kit.py check --full` chạy cả hai lệnh và báo đạt; cài cố ý một workflow có node Execute Command → full báo không đạt, rồi bỏ đi.
+- **Green implementation:** thêm lệnh validator vào `checks.full`, giải thích cho Bắp Đại Ca.
+- **How to see:** gõ `/check` (full) → thấy 2 lệnh, cả hai xanh.
+- **Planned commit:** `chore(kit): add workflow validation to full check`

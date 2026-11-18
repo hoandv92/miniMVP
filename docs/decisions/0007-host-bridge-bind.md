@@ -21,6 +21,7 @@ Máy dùng Docker Desktop 29.9.3, chạy trên nhân WSL2 `6.18.58.1-microsoft-s
 A. Container đã gọi được qua loopback, nên không cần mở thêm cổng nào. Không tạo `infra/windows/firewall.ps1`.
 
 ## Consequences
+- `host_bridge/src/config.ts` chỉ nhận `HOST_BRIDGE_BIND` là địa chỉ loopback (`127.x.x.x` hoặc `::1`). Muốn chuyển sang phương án B thì cần một quyết định mới và sửa code.
 - `infra/docker-compose.yml` giữ `extra_hosts: host.docker.internal:host-gateway`.
 - Nếu sau này đổi sang Docker Engine chạy thẳng trong WSL, bỏ Docker Desktop, hoặc nâng cấp mà container không tới được `/health` nữa, thì kiểm lại và cân nhắc phương án B.
 - Workflow n8n luôn gọi `http://host.docker.internal:<HOST_BRIDGE_PORT>`.

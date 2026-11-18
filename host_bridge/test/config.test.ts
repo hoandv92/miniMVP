@@ -70,6 +70,25 @@ describe("loadConfig", () => {
     expect(() => loadConfig(baseEnv({ CAMFLOW_DATA_ROOT: "camflow" }))).toThrow(ConfigError);
   });
 
+  for (const bind of ["127.0.0.1", "127.0.0.2", "::1"]) {
+    it(`accepts loopback bind ${bind}`, () => {
+      expect(loadConfig(baseEnv({ HOST_BRIDGE_BIND: bind })).bind).toBe(bind);
+    });
+  }
+
+  // Decision 0007: host_bridge listens on loopback only; widening it needs a new decision and a code change.
+  for (const bind of ["0.0.0.0", "::", "192.168.1.10", "172.26.208.1", "localhost", "example.com"]) {
+    it(`rejects non-loopback bind ${bind}`, () => {
+      try {
+        loadConfig(baseEnv({ HOST_BRIDGE_BIND: bind }));
+        expect.unreachable("loadConfig should throw");
+      } catch (error) {
+        expect(error).toBeInstanceOf(ConfigError);
+        expect((error as ConfigError).fields).toContain("HOST_BRIDGE_BIND");
+      }
+    });
+  }
+
   it("rejects a port outside the valid range", () => {
     expect(() => loadConfig(baseEnv({ HOST_BRIDGE_PORT: "70000" }))).toThrow(ConfigError);
   });

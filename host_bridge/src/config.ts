@@ -1,4 +1,5 @@
 import { existsSync, statSync } from "node:fs";
+import { isIPv4, isIPv6 } from "node:net";
 import { isAbsolute } from "node:path";
 import { z } from "zod";
 
@@ -36,6 +37,17 @@ export class ConfigError extends Error {
 
 const emptyToUndefined = (value: unknown) => (value === "" ? undefined : value);
 
+const IPV4_LOOPBACK_PREFIX = "127.";
+const IPV6_LOOPBACK = "::1";
+
+/**
+ * Decision 0007: host_bridge listens on loopback only (Docker Desktop forwards host.docker.internal to it).
+ * Literal IPs only: "localhost" may resolve to either family, and any wider bind needs a new decision.
+ */
+function isLoopbackAddress(address: string): boolean {
+  return (isIPv4(address) && address.startsWith(IPV4_LOOPBACK_PREFIX)) || (isIPv6(address) && address === IPV6_LOOPBACK);
+}
+
 const port = (fallback: number) =>
   z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(MAX_PORT).default(fallback));
 
@@ -47,7 +59,13 @@ const existingDirectory = absolutePath.refine((path) => existsSync(path) && stat
 
 const envSchema = z.object({
   HOST_BRIDGE_PORT: port(DEFAULT_PORT),
-  HOST_BRIDGE_BIND: z.preprocess(emptyToUndefined, z.string().min(1).default(DEFAULT_BIND)),
+  HOST_BRIDGE_BIND: z.preprocess(
+    emptyToUndefined,
+    z
+      .string()
+      .refine(isLoopbackAddress, { message: "chỉ được là địa chỉ loopback (127.x.x.x hoặc ::1), xem quyết định 0007" })
+      .default(DEFAULT_BIND),
+  ),
   HOST_BRIDGE_SECRET: z.string().min(MIN_SECRET_LENGTH, { message: `cần ít nhất ${MIN_SECRET_LENGTH} ký tự` }),
   CAMFLOW_DATA_ROOT: existingDirectory,
   CHROME_PROFILE_DIR: absolutePath,

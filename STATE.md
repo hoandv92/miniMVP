@@ -1,16 +1,16 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/start`, `/steps`, `/code`, `/fix`, `/tweak`, `/ship`, `/pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-11-18 22:45` (`/ship`)
-- **Active Branch:** `main`
-- **Current Phase:** `IDLE`
+- **Updated At:** `2026-11-18 23:00` (`/steps`)
+- **Active Branch:** `feat/p1-flow-module`
+- **Current Phase:** `READY_TO_BUILD`
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (APPROVED — do not run `/spec`)
-- **Active Plan File:** none (P0 shipped; next: `docs/plans/2026-11-18-p1-flow-module-plan.md`)
-- **Task Progress:** `-`
-- **Last Commit:** `chore(release): merge chore/p0-foundation`
+- **Active Plan File:** `docs/plans/2026-11-18-p1-flow-module-plan.md`
+- **Task Progress:** `0/12`
+- **Last Commit:** `docs(plan): review p1 flow module plan and set it active`
 
 ## Next Action
-- `/steps` for P1 (branch `feat/p1-flow-module`, plan `docs/plans/2026-11-18-p1-flow-module-plan.md`). P1 Task 4 and 8 need M3 (`/login_flow`).
+- `/code all` (or `/code` one task at a time). Tasks 1–10 need no manual step. M3 (Google login via `POST /flow/open-login`) after Task 5, before Task 11. Task 12 is the project gate (20 runs ≥ 95%, else stop the project).
 - ENV-2 verified by Bắp Đại Ca 2026-11-18 (sign-out/sign-in → `/health` ok); autostart task `camflow_host_bridge` installed.
 - Remote `origin` = https://github.com/hoandv92/miniMVP.git.
 - Open `/inspect` suggestions (not blockers): push.mjs should match by name before creating; validator gaps (`={{ "literal" }}`, jsonHeaders, `connections: null`); wrapper `LogDir` hardcoded and Vietnamese comments in `infra/windows/*.ps1`; consider rotating `N8N_ENCRYPTION_KEY` if it was generated with `Get-Random`.

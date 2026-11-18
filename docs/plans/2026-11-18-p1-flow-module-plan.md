@@ -118,7 +118,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được tới Task 11.
 - **Planned commit:** `feat(flow): add direct canvas page driver with central selectors`
 
-### [ ] Task 7: Network observer, ImageCollector and atomic manifest
+### [x] Task 7: Network observer, ImageCollector and atomic manifest
 - **Criteria:** `FLW-4`, `FLW-3`
 - **Tier:** deep
 - **Check:** TDD

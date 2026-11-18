@@ -1,0 +1,147 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { normalizeWorkflow, toPushBody, validateWorkflowText, workflowFileName } from "../lib/workflows.mjs";
+
+const httpNode = (parameters = {}) => ({
+  id: "b1",
+  name: "Call bridge",
+  type: "n8n-nodes-base.httpRequest",
+  typeVersion: 4,
+  position: [200, 0],
+  parameters: { url: "http://host.docker.internal:8790/health", ...parameters },
+});
+
+const workflow = (overrides = {}) => ({
+  id: "abc123",
+  name: "bridge_health_check",
+  nodes: [
+    { id: "a1", name: "Start", type: "n8n-nodes-base.manualTrigger", typeVersion: 1, position: [0, 0], parameters: {} },
+    httpNode(),
+  ],
+  connections: { Start: { main: [[{ node: "Call bridge", type: "main", index: 0 }]] } },
+  settings: { executionOrder: "v1" },
+  ...overrides,
+});
+
+const errorsOf = (value, file = "bridge_health_check.json") =>
+  validateWorkflowText(typeof value === "string" ? value : JSON.stringify(value), file);
+
+const codes = (value, file) => errorsOf(value, file).map((error) => error.code);
+
+describe("validateWorkflowText", () => {
+  it("accepts a clean workflow", () => {
+    assert.deepEqual(errorsOf(workflow()), []);
+  });
+
+  it("rejects broken JSON", () => {
+    assert.deepEqual(codes("{ not json"), ["JSON_INVALID"]);
+  });
+
+  it("rejects a workflow without nodes or connections", () => {
+    assert.ok(codes({ name: "x_y" }, "x_y.json").includes("STRUCTURE_INVALID"));
+  });
+
+  for (const name of ["Bridge Health", "bridgeHealth", "bridge-health", "kiểm_tra", "1_start", "_lead", ""]) {
+    it(`rejects non snake_case name ${JSON.stringify(name)}`, () => {
+      assert.ok(codes(workflow({ name }), `${name}.json`).includes("NAME_NOT_SNAKE_CASE"));
+    });
+  }
+
+  it("rejects a file name that does not match the workflow name", () => {
+    assert.ok(codes(workflow(), "other_name.json").includes("FILE_NAME_MISMATCH"));
+  });
+
+  it("rejects an Execute Command node", () => {
+    const wf = workflow();
+    wf.nodes.push({ id: "c1", name: "Run", type: "n8n-nodes-base.executeCommand", typeVersion: 1, position: [0, 0], parameters: { command: "dir" } });
+    assert.ok(codes(wf).includes("FORBIDDEN_NODE"));
+  });
+
+  const tokens = {
+    meta: `EAA${"B".repeat(40)}`,
+    bearer: `Bearer ${"x".repeat(24)}`,
+    telegram: `123456789:${"A".repeat(35)}`,
+    google: `AIza${"c".repeat(35)}`,
+    openaiStyle: `sk-${"d".repeat(32)}`,
+    jwt: `eyJ${"e".repeat(20)}.eyJ${"f".repeat(20)}.${"g".repeat(20)}`,
+  };
+  for (const [kind, token] of Object.entries(tokens)) {
+    it(`rejects a ${kind} token-like string anywhere`, () => {
+      const wf = workflow();
+      wf.nodes[1].parameters.body = `prefix ${token} suffix`;
+      const errors = errorsOf(wf);
+      assert.ok(errors.some((error) => error.code === "SECRET_LIKE_STRING"), JSON.stringify(errors));
+      assert.ok(errors.every((error) => !error.message_vi.includes(token)), "message must not echo the secret");
+    });
+  }
+
+  it("does not flag an expression that reads a value at runtime", () => {
+    const wf = workflow();
+    wf.nodes[1].parameters.headerParameters = { parameters: [{ name: "Authorization", value: "={{ 'Bearer ' + $json.token }}" }] };
+    assert.deepEqual(errorsOf(wf), []);
+  });
+
+  for (const header of ["Authorization", "X-Bridge-Secret", "x-api-key", "api_key", "access_token", "password"]) {
+    it(`rejects a literal ${header} value embedded in parameters`, () => {
+      const wf = workflow();
+      wf.nodes[1].parameters.headerParameters = { parameters: [{ name: header, value: "literal-value-123" }] };
+      assert.ok(codes(wf).includes("EMBEDDED_CREDENTIAL"));
+    });
+  }
+
+  it("allows an empty sensitive value and a credential reference", () => {
+    const wf = workflow();
+    wf.nodes[1].parameters.headerParameters = { parameters: [{ name: "X-Bridge-Secret", value: "" }] };
+    wf.nodes[1].credentials = { httpHeaderAuth: { id: "7", name: "host_bridge_secret" } };
+    assert.deepEqual(errorsOf(wf), []);
+  });
+});
+
+describe("normalizeWorkflow", () => {
+  it("keeps only stable fields in a fixed order", () => {
+    const raw = {
+      updatedAt: "2026-11-18T10:00:00.000Z",
+      createdAt: "2026-11-18T09:00:00.000Z",
+      versionId: "v-1",
+      activeVersionId: "v-1",
+      triggerCount: 0,
+      active: false,
+      isArchived: false,
+      shared: [{ projectId: "p" }],
+      tags: [],
+      meta: { instanceId: "i" },
+      pinData: { Start: [{ json: { customer: "real data" } }] },
+      staticData: { lastId: 4 },
+      ...workflow(),
+    };
+    const normalized = normalizeWorkflow(raw);
+    assert.deepEqual(Object.keys(normalized), ["id", "name", "nodes", "connections", "settings"]);
+    assert.equal(normalized.name, "bridge_health_check");
+  });
+
+  it("strips volatile node timestamps", () => {
+    const raw = workflow();
+    raw.nodes[0].createdAt = "x";
+    raw.nodes[0].updatedAt = "y";
+    const [node] = normalizeWorkflow(raw).nodes;
+    assert.equal("createdAt" in node, false);
+    assert.equal("updatedAt" in node, false);
+  });
+});
+
+describe("toPushBody", () => {
+  it("sends only writable fields", () => {
+    assert.deepEqual(Object.keys(toPushBody(workflow())), ["name", "nodes", "connections", "settings"]);
+  });
+});
+
+describe("workflowFileName", () => {
+  it("uses the workflow name", () => {
+    assert.equal(workflowFileName({ name: "error_handler" }), "error_handler.json");
+  });
+
+  it("refuses names that could escape the folder", () => {
+    assert.throws(() => workflowFileName({ name: "../evil" }));
+    assert.throws(() => workflowFileName({ name: "a\\b" }));
+  });
+});

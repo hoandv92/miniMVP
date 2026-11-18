@@ -1,0 +1,9 @@
+{
+  "name": "schedule_slots",
+  "columns": [
+    { "name": "slot_at", "type": "date" },
+    { "name": "sku", "type": "string" },
+    { "name": "fanpage", "type": "string" },
+    { "name": "state", "type": "string" }
+  ]
+}

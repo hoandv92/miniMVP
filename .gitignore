@@ -10,3 +10,11 @@
 .agent/USER_GUIDE.md
 __pycache__/
 *.pyc
+
+# --- host_bridge (Node) ---
+node_modules/
+dist/
+coverage/
+
+# --- n8n (infra) ---
+infra/n8n.env

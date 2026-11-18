@@ -46,7 +46,7 @@ def main() -> int:
         state["verified_head"] = hook_io.git_value(root, ["rev-parse", "HEAD"])
     hook_io.save_runtime_state(state_path, state)
 
-    parts = []
+    parts = [hook_io.persona_reminder(kit_cfg)]
     state_txt = read_lines(os.path.join(root, "STATE.md"), int(cfg.get("max_state_lines_injected", 35)))
     if state_txt:
         parts.append("--- [SUPERKIT v3.2 — STATE.md] ---\n" + state_txt)

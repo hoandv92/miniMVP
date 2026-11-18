@@ -11,8 +11,8 @@
 ## 2. How to run
 - **Install:** `npm --prefix host_bridge install` *(P0 Task 1)*
 - **Dev server (used by `/preview`):** `npm --prefix host_bridge run dev` → `http://127.0.0.1:8790/health` *(P0 Task 1)*
-- **n8n:** `docker compose -f infra/docker-compose.yml up -d` → `http://localhost:5678` *(P0 Task 4)*
-- **Gate:** `python .hooks/kit.py check` (quick) · `python .hooks/kit.py check --full` — configured in P0 Task 3 (quick = `npm --prefix host_bridge run check`; full adds `node n8n/scripts/validate-workflows.mjs`).
+- **n8n:** `docker compose --env-file .env --env-file infra/n8n.env -f infra/docker-compose.yml up -d` → `http://localhost:5678` (image `n8nio/n8n:3.2.2`, see `infra/README.md`)
+- **Gate:** `python .hooks/kit.py check` (quick) · `python .hooks/kit.py check --full` — configured in P0 Task 3 (quick = `npm --prefix host_bridge run check`; full adds `node n8n/scripts/validate-workflows.mjs` and `node --test "n8n/scripts/test/*.test.mjs"`, P0 Task 9).
 
 ## 3. Configuration contract
 - **Secrets & infrastructure:** `.env` (filled by Bắp Đại Ca) → validated loader `host_bridge/src/config.ts`; never read `.env` anywhere else. Keys: `HOST_BRIDGE_SECRET`, `HOST_BRIDGE_PORT`, `HOST_BRIDGE_BIND`, `CAMFLOW_DATA_ROOT`, `CHROME_PROFILE_DIR`, `CHROME_CDP_PORT`, `N8N_BASE_URL`, `N8N_API_KEY`. n8n scripts read `.env` internally.

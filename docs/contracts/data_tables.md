@@ -69,6 +69,8 @@ Thời gian lưu ISO 8601 có múi giờ. Giờ đăng tính theo `Asia/Phnom_Pe
 `fanpage`, `sku`, `opening_line`, `post_id`, `posted_at`.
 
 ## settings — tham số
+Hai cột `key`, `value`, đều kiểu string (workflow tự đổi sang số hoặc boolean khi đọc). Mỗi khóa một dòng. `n8n/scripts/create-tables.mjs` chỉ thêm khóa còn thiếu, không ghi đè giá trị đã có.
+
 | Khóa | Giá trị khởi đầu | Ghi chú |
 | --- | --- | --- |
 | `telegram_chat_id` | (Bắp Đại Ca nhập) | Chỉ nhận lệnh từ chat này |

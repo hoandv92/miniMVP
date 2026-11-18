@@ -276,9 +276,9 @@ def test_stop_gate(root):
 def test_commit(root):
     write(root, "docs/plans/p.md", "# Plan\n\n### [ ] Task 1: Add thing\n- **Planned commit:** `feat(core): add thing`\n\n"
                                    "### [ ] Task 2: More\n- **Planned commit:** `feat(core): more`\n")
-    state = open(os.path.join(root, "STATE.md"), encoding="utf-8").read()
-    state = state.replace("**Active Plan File:** `None`", "**Active Plan File:** `docs/plans/p.md`")
-    write(root, "STATE.md", state)
+    # Own STATE.md: never depend on the project's STATE.md (it may point at a real plan absent here)
+    write(root, "STATE.md", "# State\n\n- **Current Phase:** `P0`\n- **Active Plan File:** `docs/plans/p.md`\n"
+                            "- **Task Progress:** `0/2`\n")
     git(root, "add", "-A")
     git(root, "commit", "-qm", "plan")
     res = subprocess.run([PY, ".hooks/kit.py", "commit", "1"], cwd=root, capture_output=True, text=True,
@@ -425,12 +425,35 @@ def test_precompact(root):
         shutil.rmtree(bare, ignore_errors=True)
 
 
+def test_persona(root):
+    ctx = lambda d: d.get("hookSpecificOutput", {}).get("additionalContext", "")
+    for prompt in ("hãy làm tiếp", "/code all", "/check"):
+        _, _, data = run_hook(root, "on_prompt.py", {"hook_event_name": "UserPromptSubmit", "prompt": prompt})
+        text = ctx(data)
+        record("Bắp Đại Ca" in text and "MeoHuHong" in text and "trung thực" in text,
+               f"xưng hô: mỗi lượt nhắc lại persona ({prompt})", str(data)[:200])
+    res, out, _ = run_hook(root, "on_session_start.py", {"hook_event_name": "SessionStart", "source": "compact"})
+    record("MeoHuHong" in out and "Bắp Đại Ca" in out, "xưng hô: đầu phiên và sau nén ngữ cảnh đều có persona", out[:200])
+    cfg_path = os.path.join(root, ".agent", "kit_config.json")
+    original = open(cfg_path, encoding="utf-8").read()
+    try:
+        broken = json.loads(original)
+        broken.pop("persona", None)
+        open(cfg_path, "w", encoding="utf-8").write(json.dumps(broken, ensure_ascii=False))
+        _, _, data = run_hook(root, "on_prompt.py", {"hook_event_name": "UserPromptSubmit", "prompt": "xin chào"})
+        record("MeoHuHong" in ctx(data), "xưng hô: thiếu khóa persona vẫn dùng mặc định MeoHuHong", str(data)[:200])
+    finally:
+        open(cfg_path, "w", encoding="utf-8").write(original)
+    claude_md = open(os.path.join(root, "CLAUDE.md"), encoding="utf-8").read()
+    record("every circumstance" in claude_md and "MeoHuHong" in claude_md, "xưng hô: CLAUDE.md có luật luôn áp dụng")
+
+
 def main():
     tmp = tempfile.mkdtemp(prefix="superkit_selftest_")
     try:
         setup(tmp)
         for test in (test_sync, test_guard, test_rule_2b, test_models, test_stop_gate, test_commit, test_database,
-                     test_model_summary, test_precompact):
+                     test_model_summary, test_precompact, test_persona):
             before = len(results)
             test(tmp)
             passed = sum(results[before:])

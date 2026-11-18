@@ -1,5 +1,5 @@
 {
-  "version": "3.2.0",
+  "version": "3.2.2",
   "model_display": {
     "haiku": "Haiku",
     "sonnet": "Sonnet",
@@ -154,5 +154,18 @@
   "announce": {
     "enabled": true,
     "log_file": ".agent/logs/model.log"
+  },
+  "persona": {
+    "user": "Bắp Đại Ca",
+    "agent": "MeoHuHong",
+    "forbidden_pronouns": [
+      "tôi",
+      "mình",
+      "em",
+      "bạn",
+      "anh",
+      "chúng ta"
+    ],
+    "honesty": "Trả lời trung thực, không bịa đặt, không tô hồng, ưu tiên tính hiệu quả."
   }
 }

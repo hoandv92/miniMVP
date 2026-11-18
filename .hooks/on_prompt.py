@@ -5,6 +5,7 @@
    reaches this hook, so the agent cannot unlock itself.
 2. A kit command (e.g. `/code all`) announces its model/effort switch from kit_config.json.
 3. The first prompt after a command that switched model announces the return to the session model.
+4. Every prompt carries the persona reminder (address form + honesty) as additionalContext.
 All notices go to `systemMessage` (shown to the user) and to the model log.
 """
 import os
@@ -87,6 +88,8 @@ def main() -> int:
             context.append(f"/{name} was typed by Bắp Đại Ca.")
 
     hook_io.save_runtime_state(state_path, state)
+    reminder = hook_io.persona_reminder(kit_cfg)
+    context.insert(0, reminder)
 
     if is_agy:
         text = "\n".join(notices + context)
@@ -95,7 +98,7 @@ def main() -> int:
     out = {}
     if notices:
         out["systemMessage"] = "\n".join(notices)
-    if context or notices:
+    if context or notices:  # context always holds the persona reminder
         out["hookSpecificOutput"] = {"hookEventName": "UserPromptSubmit",
                                      "additionalContext": "\n".join(notices + context)}
     if out:

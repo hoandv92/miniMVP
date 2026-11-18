@@ -1,0 +1,14 @@
+{
+  "name": "approvals",
+  "columns": [
+    { "name": "approval_id", "type": "string" },
+    { "name": "sku", "type": "string" },
+    { "name": "stage", "type": "string" },
+    { "name": "resume_url", "type": "string" },
+    { "name": "state", "type": "string" },
+    { "name": "telegram_message_id", "type": "number" },
+    { "name": "created_at", "type": "date" },
+    { "name": "reminded_at", "type": "date" },
+    { "name": "expires_at", "type": "date" }
+  ]
+}

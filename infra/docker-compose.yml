@@ -1,0 +1,33 @@
+# n8n for cam-flow mini-MVP (decision 0001). Run from the repo root:
+#   docker compose --env-file .env --env-file infra/n8n.env -f infra/docker-compose.yml up -d
+# .env supplies CAMFLOW_DATA_ROOT; infra/n8n.env supplies N8N_ENCRYPTION_KEY. Both are gitignored.
+name: camflow
+
+services:
+  n8n:
+    # Pinned: 3.x has no stable tag yet (stable = 2.48.5 on 2026-11-18); Bắp Đại Ca chose 3.2.2.
+    # Tag plus multi-arch index digest, so a re-pushed tag cannot change what runs.
+    image: n8nio/n8n:3.2.2@sha256:c5d94cb443ff3d7b3abd65927fd8c9af1281f026ebfed9b208cf8d0f6b199a94
+    restart: unless-stopped
+    ports:
+      # Listen on this machine only; n8n is never exposed to the Internet.
+      - "127.0.0.1:5678:5678"
+    environment:
+      GENERIC_TIMEZONE: Asia/Phnom_Penh
+      TZ: Asia/Phnom_Penh
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?Thiếu N8N_ENCRYPTION_KEY trong infra/n8n.env (xem infra/README.md)}
+      N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
+      # Read/Write Files nodes may only touch the camflow data folder.
+      N8N_RESTRICT_FILE_ACCESS_TO: /data
+      N8N_BLOCK_FILE_ACCESS_TO_N8N_FILES: "true"
+      # Same list as n8n's documented default, written out so Execute Command stays off even if the default changes.
+      NODES_EXCLUDE: '["n8n-nodes-base.executeCommand", "n8n-nodes-base.localFileTrigger"]'
+    extra_hosts:
+      # Lets the container reach host_bridge on Windows (verified in Task 5).
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ${CAMFLOW_DATA_ROOT:?Thiếu CAMFLOW_DATA_ROOT trong .env (xem .env.example)}:/data
+
+volumes:
+  n8n_data:

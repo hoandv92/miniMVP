@@ -1,0 +1,11 @@
+{
+  "name": "feedback",
+  "columns": [
+    { "name": "sku", "type": "string" },
+    { "name": "stage", "type": "string" },
+    { "name": "round", "type": "number" },
+    { "name": "image_no", "type": "number" },
+    { "name": "text", "type": "string" },
+    { "name": "created_at", "type": "date" }
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "id": "daV42yh4JaSbyOey",
+  "name": "bridge_health_check",
+  "nodes": [
+    {
+      "id": "4f1c2a8e-1d0b-4a51-9a3e-6f0a8b2c7d01",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "9b7e3c55-2a4d-4e8f-b1c6-0d9e8f7a6b02",
+      "name": "Call host_bridge health",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "url": "http://host.docker.internal:8790/health",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Call host_bridge health",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

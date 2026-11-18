@@ -1,0 +1,7 @@
+{
+  "name": "settings",
+  "columns": [
+    { "name": "key", "type": "string" },
+    { "name": "value", "type": "string" }
+  ]
+}

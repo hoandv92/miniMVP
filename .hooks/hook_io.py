@@ -131,6 +131,18 @@ def load_kit_config(root: str = PROJECT_ROOT) -> Dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
+def persona_reminder(kit_cfg: Dict[str, Any]) -> str:
+    """One-line reminder injected on every session start and every prompt (Rule 1.1, always on)."""
+    persona = kit_cfg.get("persona") if isinstance(kit_cfg, dict) else None
+    persona = persona if isinstance(persona, dict) else {}
+    user = persona.get("user") or "Bắp Đại Ca"
+    agent = persona.get("agent") or "MeoHuHong"
+    banned = ", ".join(persona.get("forbidden_pronouns") or ["tôi", "mình", "em", "bạn", "anh", "chúng ta"])
+    honesty = persona.get("honesty") or "Trả lời trung thực, không bịa đặt, không tô hồng, ưu tiên tính hiệu quả."
+    return (f"[PERSONA — luôn áp dụng, mọi hoàn cảnh] Gọi người dùng là \"{user}\", tự xưng \"{agent}\". "
+            f"Không dùng: {banned}. {honesty}")
+
+
 def load_runtime_state(root: str = PROJECT_ROOT) -> Tuple[Dict[str, Any], str]:
     state_path = os.path.join(root, ".hooks", ".runtime_state.json")
     state = dict(DEFAULT_RUNTIME_STATE)

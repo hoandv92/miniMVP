@@ -92,3 +92,28 @@ Tài liệu này sẽ được điền kết quả ở Task 11 (kiểm tay theo 
 | 54 | n8n hỏi `GET /flow/jobs/{id}` mỗi 20 s trong lúc runner đổi tên `manifest.json` trên `D:\camflow`: antivirus không gây EPERM/EBUSY kéo dài quá số lần thử lại | |
 | 55 | Khởi động lại Task Scheduler giữa job: `/health` báo `paused` kèm lý do khởi động lại, `POST /flow/jobs` trả 409, `/resume_flow` chạy tiếp cảnh `pending` và không chạy lại cảnh `interrupted` | |
 | 56 | Tải ảnh qua `page.context().request` (lấy lại mỗi lần tải) vẫn chạy sau khi tab đã được mở lại | |
+
+## Kết quả Stage A (2026-11-19, chỉ đọc, chưa sinh ảnh, giao diện Flow tiếng Anh)
+
+Chạy trên Project có sẵn (không tạo, không bấm Send). Số mục là số hàng trong các bảng trên.
+
+| Mục | Kết quả |
+| --- | --- |
+| 1 | Đúng cho phần đã kiểm (editor, Send, Settings, Ingredients, Upload media, Search assets, Add to prompt, Agent). Còn chờ Stage B: menu model, chip, Clear prompt, "Uploading", nút đóng chat Agent |
+| 2 | Đúng: mỗi nhãn tỉ lệ, x1, Image chỉ khớp một nút; thẻ ảnh upload hiện tên file |
+| 3 | Đúng phần đầu: Ingredients là popover có backdrop, một lần Escape là đóng. Phần sau Add to prompt chưa kiểm. **Lưu ý:** mở Ingredients thì Flow tự chọn sẵn thẻ đầu tiên (`asset-item-active`); driver phải kiểm thẻ đích đã active trước khi bấm Add to prompt |
+| 10 | Đúng: không có nút Close nào hiện |
+| 12 | Đúng phần tab "Image" và nút model; menu model chưa kiểm. Có thêm nhóm "Thinking level" (Low/Medium/High/Extra thorough) mà driver chưa biết |
+| 13 | Đúng: Send tắt bằng thuộc tính `disabled` gốc, `isEnabled()` trả false |
+| 14 | Không áp dụng: không có thanh cookie |
+| 16 | Đúng |
+| 17 | Đúng: vẫn `flow.google.com`, không chuyển sang `labs.google` |
+| 23 | Một phần: đã có mẫu thật đã che `real-zzl0ze-project-media.txt` |
+| 24 | Đúng: `rpcids` nằm trên query string, mỗi request một rpcid |
+| 25 | Đúng phần `response.request()` là cùng đối tượng (10/10); phần mỗi file một `maseQ` chưa kiểm |
+| 30 | **SAI:** khi mở Project không có `as29s`. Lịch sử về qua rpcid `Zzl0ze` (~80 KB), nên tập loại trừ lấy từ gói mạng đang luôn rỗng. Bản ghi ảnh tạo ra nằm ở `node[7][0]` (seed `[1]`, prompt `[7]`, URL `[8]`), khác `details[13]` mà code đang giả định. Chưa sửa; cần `/fix` kèm sửa spec 5.3 |
+| 31 | Đúng: `response.text()` đọc được, `parseEnvelope` giải mã đủ 29 thân |
+| 37 | Đúng với Project sạch; Project có lỗi cũ chưa kiểm |
+| 38 | Đúng: `/project/<uuid>`, không có `/scene/`, URL không đổi sau khi vào |
+
+Chưa kết luận: 4, 5, 6, 7 (chip có nằm trong ProseMirror không), 8, 9, 11, 15, 18–22, 26–29 và các mục từ 32 trở đi. Chờ Stage B.

@@ -278,3 +278,19 @@ describe("extractImageRecords: rpcid selection (bẫy B11)", () => {
     expect(extractImageRecords([frame(RpcId.IMAGE_RESULT, [bare])], { includeAgentMedia: true })).toHaveLength(1);
   });
 });
+
+describe("real masked sample: Zzl0ze project media list (Task 11)", () => {
+  const frames = parseEnvelope(fixture("real-zzl0ze-project-media.txt"));
+
+  it("decodes as one parsed, error-free Zzl0ze frame", () => {
+    expect(frames).toHaveLength(1);
+    expect(frames[0]).toMatchObject({ rpcid: "Zzl0ze", payloadParsed: true });
+    expect(frames[0]?.error).toBeUndefined();
+    expect(Array.isArray(frames[0]?.payload)).toBe(true);
+  });
+
+  it("never yields image records, with or without the history and agent flags (bẫy B11)", () => {
+    expect(extractImageRecords(frames)).toEqual([]);
+    expect(extractImageRecords(frames, { includeHistory: true, includeAgentMedia: true })).toEqual([]);
+  });
+});

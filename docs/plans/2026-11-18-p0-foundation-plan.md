@@ -83,7 +83,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** n8n → Data Tables → thấy 8 bảng, `settings` có đủ khóa.
 - **Planned commit:** `chore(n8n): define data tables and initial settings`
 
-### [ ] Task 8: Autostart host_bridge at Windows logon
+### [x] Task 8: Autostart host_bridge at Windows logon
 - **Criteria:** `ENV-2`
 - **Tier:** light
 - **Check:** Verify

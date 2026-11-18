@@ -9,11 +9,11 @@ host_bridge là dịch vụ Node + TypeScript chạy **ngoài Docker**, trong ph
 ## Quy ước chung
 
 - **Cổng và địa chỉ:** `HOST_BRIDGE_PORT` (mặc định 8790), `HOST_BRIDGE_BIND` (mặc định `127.0.0.1`). Container n8n gọi tới `http://host.docker.internal:<port>`. Task P0 phải **kiểm** container có tới được địa chỉ bind không. Nếu không, bind vào giao diện mạng của Docker/WSL hoặc `0.0.0.0`, kèm luật tường lửa Windows chỉ cho dải mạng đó. Ghi kết quả vào `docs/decisions/`.
-- **Xác thực:** mọi đường dẫn trừ `GET /health` đòi header `X-Bridge-Secret: <HOST_BRIDGE_SECRET>`, so sánh thời gian hằng. Sai thì trả 401 và không ghi gì.
-- **Đường dẫn:** API chỉ nhận **SKU** và **đường dẫn tương đối trong thư mục SKU** (ví dụ `02_images/round_1/image_3.jpg`), không bao giờ nhận đường dẫn tuyệt đối. host_bridge tự ghép với `CAMFLOW_DATA_ROOT`, chuẩn hóa, rồi từ chối nếu kết quả nằm ngoài `inbox\` hoặc `sku\`. Có `..`, ký tự ổ đĩa hoặc đường dẫn UNC thì trả 400.
+- **Xác thực:** mọi đường dẫn trừ `GET /health` đòi header `X-Bridge-Secret: <HOST_BRIDGE_SECRET>`, so sánh thời gian hằng. Sai thì trả `401 UNAUTHORIZED` và không ghi gì (chỉ một dòng nhật ký, không chứa giá trị header). Xác thực chạy trước định tuyến: đường dẫn không tồn tại mà thiếu secret cũng nhận 401.
+- **Đường dẫn:** API chỉ nhận **SKU** và **đường dẫn tương đối trong thư mục SKU** (ví dụ `02_images/round_1/image_3.jpg`), không bao giờ nhận đường dẫn tuyệt đối. host_bridge tự ghép với `CAMFLOW_DATA_ROOT`, chuẩn hóa, rồi từ chối nếu kết quả nằm ngoài `inbox\` hoặc `sku\`. Có `..`, ký tự ổ đĩa hoặc đường dẫn UNC thì trả `400 PATH_INVALID`. Nhận cả `/` và `\`; cũng trả 400 khi có đoạn rỗng, đoạn chỉ gồm dấu chấm, tên kết thúc bằng dấu chấm/khoảng trắng, ký tự điều khiển, ký tự `<>:"|?*`, tên thiết bị Windows (`CON`, `NUL`, `COM1`…) hoặc dài quá 200 ký tự. SKU sai mẫu → `422 SKU_INVALID`.
 - **SKU:** khớp `^[A-Z][A-Z0-9]{2,15}$` (Giả định; đổi trong `settings.sku_pattern` nếu Bắp Đại Ca dùng dạng khác).
 - **Lỗi:** luôn trả `{"error": {"code": "SNAKE_CASE", "message_vi": "...", "action_vi": "..."}}`. `message_vi` nêu nguyên nhân, `action_vi` nêu việc cần làm. Không có lỗi trần kiểu "Timeout".
-- **Nhật ký:** mỗi yêu cầu ghi một dòng JSON vào `CAMFLOW_DATA_ROOT\logs\host_bridge-YYYY-MM-DD.jsonl` (thời điểm, đường dẫn, SKU, mã kết quả, thời gian xử lý). Không ghi secret, không ghi nội dung ảnh.
+- **Nhật ký:** mỗi yêu cầu ghi một dòng JSON vào `CAMFLOW_DATA_ROOT\logs\host_bridge-YYYY-MM-DD.jsonl` (thời điểm, đường dẫn, SKU, mã kết quả, thời gian xử lý). Không ghi secret, không ghi nội dung ảnh. Dạng dòng: `{"ts": "<ISO UTC>", "method", "path" (không có query string), "sku" (hoặc null), "status", "duration_ms"}`; ngày trong tên file tính theo múi giờ `Asia/Phnom_Penh`. Ghi nhật ký lỗi thì không làm hỏng yêu cầu.
 - **Mapping đường dẫn với n8n:** n8n thấy `CAMFLOW_DATA_ROOT` ở `/data` (bind mount). Hai bên chỉ trao đổi đường dẫn tương đối, nên không cần đổi qua lại.
 
 ## Sức khỏe

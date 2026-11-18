@@ -17,7 +17,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** chạy `npm --prefix host_bridge run dev`, mở `http://127.0.0.1:8790/health` → thấy `{"ok":true,...}`.
 - **Planned commit:** `chore(bridge): scaffold host_bridge with validated config and health endpoint`
 
-### [ ] Task 2: Secret auth, path guard, structured errors and request log
+### [x] Task 2: Secret auth, path guard, structured errors and request log
 - **Criteria:** `ENV-2`
 - **Tier:** deep
 - **Check:** TDD

@@ -1,0 +1,184 @@
+/**
+ * Ports, events and errors of the Flow JobRunner (Flow spec 3.2, 6, 11). The runner depends on
+ * these narrow interfaces only, so tests fake the browser side and Task 10 wires the real
+ * FlowPageDriver / NetworkObserver / ImageCollector / ErrorGuard / CircuitBreaker / TaintStore.
+ */
+import type { ShotSubmission, ShotSubmitResult } from "./driver/page-driver.js";
+import type { BreakerTrip } from "./guard/breaker.js";
+import type { GuardContext, GuardDecision } from "./guard/error-guard.js";
+import type { CollectResult, WaitOptions } from "./images/collector.js";
+import type { JobIssue } from "./job/validate.js";
+import type { RpcErrorResult } from "./network/errors.js";
+import type { ImageRecord } from "./network/records.js";
+
+/** Spec 10.1 / appendix B: default gap between two Sends; the job may override it. */
+export const DEFAULT_SEND_INTERVAL_MS = 6_000;
+
+export const JobStatus = {
+  RUNNING: "running",
+  /** Breaker trip or an internal failure: waits for Bắp Đại Ca, never resumes by itself. */
+  PAUSED: "paused",
+  /** Every shot reached a final state (some may be `error` / `interrupted`). */
+  COMPLETED: "completed",
+  /** `cancel(jobId)`: shots not started are `skipped`. */
+  CANCELLED: "cancelled",
+} as const;
+
+export type JobStatusValue = (typeof JobStatus)[keyof typeof JobStatus];
+
+export enum FlowRunnerErrorCode {
+  JOB_INVALID = "FLOW_JOB_INVALID",
+  PAUSED = "FLOW_PAUSED",
+  BUSY = "FLOW_BUSY",
+  JOB_NOT_FOUND = "FLOW_JOB_NOT_FOUND",
+  JOB_CONFLICT = "FLOW_JOB_CONFLICT",
+  JOB_STATE_CORRUPT = "FLOW_JOB_STATE_CORRUPT",
+  JOB_STATE_WRITE_FAILED = "FLOW_JOB_STATE_WRITE_FAILED",
+}
+
+/** Typed refusal of `run` / `resume`; Task 10 maps `code` to an HTTP status. */
+export class FlowRunnerError extends Error {
+  constructor(
+    readonly code: FlowRunnerErrorCode,
+    readonly message_vi: string,
+    readonly action_vi: string,
+    readonly issues: JobIssue[] = [],
+    options?: { cause?: unknown },
+  ) {
+    super(code, options);
+    this.name = "FlowRunnerError";
+  }
+}
+
+/** A shot failure the runner itself observed (e.g. the collector timed out), in the guard's guided-error shape. */
+export class FlowShotError extends Error {
+  constructor(
+    readonly code: string,
+    readonly message_vi: string,
+    readonly action_vi: string,
+  ) {
+    super(code);
+    this.name = "FlowShotError";
+  }
+}
+
+/* ---------- ports ---------- */
+
+/** What the runner needs from `FlowPageDriver`. `submitShot` runs the whole UI phase inside the driver's mutex. */
+export interface RunnerDriver {
+  readonly generationSubmitted: boolean;
+  submitShot(shot: ShotSubmission): Promise<Pick<ShotSubmitResult, "projectUrl">>;
+  detectUnusualActivityBanner(): Promise<boolean>;
+  forgetProject(projectKey: string): void;
+}
+
+/** What the runner needs from `NetworkObserver`. */
+export interface RunnerObserver {
+  beginScene(): void;
+  onRecords(listener: (records: ImageRecord[]) => void): () => void;
+  onError(listener: (error: RpcErrorResult) => void): () => void;
+}
+
+export interface RunnerCollector {
+  accept(records: readonly ImageRecord[]): void;
+  wait(options?: WaitOptions): Promise<CollectResult>;
+}
+
+export interface CollectorSpec {
+  shotId: string;
+  imagesPerShot: number;
+  /** Absolute round folder from `validateJob(...).outputDir`. */
+  outputDir: string;
+}
+
+/** Production: `new ImageCollector({ ...spec, claims, isSubmitted, download, exclusions })`. */
+export type CollectorFactory = (spec: CollectorSpec) => RunnerCollector;
+
+export interface RunnerGuard {
+  handle(input: unknown, ctx: GuardContext): Promise<GuardDecision>;
+}
+
+export interface RunnerBreaker {
+  isOpen(): boolean;
+  reason(): BreakerTrip | null;
+}
+
+export interface RunnerTaint {
+  isTainted(url: string): boolean;
+}
+
+export interface RunnerClock {
+  now(): number;
+  sleep(ms: number): Promise<void>;
+  random(): number;
+}
+
+/* ---------- events ---------- */
+
+export interface PauseReason {
+  code: string;
+  /** Guard reason kind (`unusual_activity`, `quota`, …) or `internal`. */
+  reasonKind: string;
+  message_vi: string;
+  action_vi: string;
+}
+
+export interface JobStats {
+  completed: number;
+  failed: number;
+  pending: number;
+  skipped: number;
+  interrupted: number;
+  /** Duration of this run / resume call. */
+  durationMs: number;
+}
+
+export interface RunnerEventMap {
+  shot_started: { jobId: string; shotId: string; attempt: number; index: number; total: number };
+  shot_completed: { jobId: string; shotId: string; files: string[]; flowMediaIds: string[]; seeds: (number | null)[]; durationMs: number };
+  shot_failed: { jobId: string; shotId: string; code: string; message_vi: string; action_vi: string };
+  job_paused: { jobId: string; shotId: string | null; reason: PauseReason };
+  job_completed: { jobId: string; cancelled: boolean; stats: JobStats };
+}
+
+export type RunnerEventName = keyof RunnerEventMap;
+
+export interface JobOutcome {
+  jobId: string;
+  status: JobStatusValue;
+  stats: JobStats;
+  pauseReason: PauseReason | null;
+}
+
+/** Typed emitter whose listeners can never break the run: exceptions go to `onListenerError`. */
+export class RunnerEvents {
+  private readonly listeners = new Map<RunnerEventName, Set<(payload: never) => void>>();
+
+  constructor(private readonly onListenerError: (event: RunnerEventName, error: unknown) => void = () => undefined) {}
+
+  on<E extends RunnerEventName>(event: E, listener: (payload: RunnerEventMap[E]) => void): () => void {
+    let set = this.listeners.get(event);
+    if (set === undefined) {
+      set = new Set();
+      this.listeners.set(event, set);
+    }
+    set.add(listener as (payload: never) => void);
+    return () => {
+      set.delete(listener as (payload: never) => void);
+    };
+  }
+
+  emit<E extends RunnerEventName>(event: E, payload: RunnerEventMap[E]): void {
+    for (const listener of [...(this.listeners.get(event) ?? [])]) {
+      try {
+        (listener as (value: RunnerEventMap[E]) => void)(payload);
+      } catch (error) {
+        try {
+          this.onListenerError(event, error);
+        } catch {
+          // the reporter failed too; nothing left to tell
+        }
+      }
+    }
+  }
+}

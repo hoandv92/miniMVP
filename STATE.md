@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/start`, `/steps`, `/code`, `/fix`, `/tweak`, `/ship`, `/pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-11-18 23:56` (`/steps`)
+- **Updated At:** `2026-11-19 00:28` (`/steps`)
 - **Active Branch:** `feat/p1-flow-module`
 - **Current Phase:** `READY_TO_BUILD`
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (APPROVED — do not run `/spec`)
 - **Active Plan File:** `docs/plans/2026-11-18-p1-flow-module-plan.md`
-- **Task Progress:** `8/12`
-- **Last Commit:** `feat(flow): add error guard, circuit breaker and taint list (Task 8)`
+- **Task Progress:** `9/12`
+- **Last Commit:** `feat(flow): add job runner for direct canvas shots (Task 9)`
 
 ## Next Action
 - `/code all` (or `/code` one task at a time). Tasks 1–10 need no manual step. M3 (Google login via `POST /flow/open-login`) after Task 5, before Task 11. Task 12 is the project gate (20 runs ≥ 95%, else stop the project).

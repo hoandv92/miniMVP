@@ -1,0 +1,414 @@
+/**
+ * JobRunner: runs one Flow job end to end in Direct Canvas mode (Flow spec 6, 7, 10, 11).
+ *
+ * Job lifecycle: validate (job-level issue ⇒ reject before touching anything; shot-level issue ⇒
+ * that shot `error`) → refuse while the breaker is open (`FLOW_PAUSED`) → create / load the
+ * manifest (shots left `running` by a crash ⇒ `interrupted`, never re-run) → every `pending` shot
+ * in order through `ShotRunner` (runner-shot.ts), `jitter(sendIntervalMs)` between Sends.
+ *
+ * Every failure is decided by the one ErrorGuard (trap B3). A trip pauses the job and stops: no
+ * retry, no next shot, no other mode (spec 10.2, trap B1). Recovery stays in Direct Canvas.
+ */
+import { validateJob, type FlowJobInput, type JobIssue } from "./job/validate.js";
+import { type PreparedJob, ShotRunner } from "./runner-shot.js";
+import { FlowJobStore, isSafeJobId, ProjectMap, projectsFilePath } from "./runner-store.js";
+import { type CleanupFs, runnerJobIssues, runnerShotIssues, sendIntervalOf, shotErrorFromIssues } from "./runner-support.js";
+import {
+  type CollectorFactory,
+  FlowRunnerError,
+  FlowRunnerErrorCode,
+  type JobOutcome,
+  type JobStats,
+  JobStatus,
+  type JobStatusValue,
+  type PauseReason,
+  type RunnerBreaker,
+  type RunnerClock,
+  type RunnerDriver,
+  type RunnerEventMap,
+  type RunnerEventName,
+  RunnerEvents,
+  type RunnerGuard,
+  type RunnerObserver,
+  type RunnerTaint,
+} from "./runner-types.js";
+import { type Manifest, type ManifestStore, newManifest, type ShotError, ShotStatus, type ShotStatusValue } from "./store/manifest.js";
+import { jitter, sleep } from "./timing.js";
+
+export interface JobRunnerOptions {
+  dataRoot: string;
+  /** For `validateJob`: absolute path → exists. */
+  fileExists: (absolutePath: string) => boolean;
+  skuPattern?: RegExp;
+  driver: RunnerDriver;
+  observer: RunnerObserver;
+  createCollector: CollectorFactory;
+  guard: RunnerGuard;
+  breaker: RunnerBreaker;
+  taint: RunnerTaint;
+  /** URL of the Flow tab, for the login-page signal and the Project actually in use. */
+  pageUrl?: () => Promise<string | null>;
+  store?: FlowJobStore;
+  projects?: ProjectMap;
+  clock?: Partial<RunnerClock>;
+  cleanupFs?: Partial<CleanupFs>;
+  onListenerError?: (event: RunnerEventName, error: unknown) => void;
+}
+
+interface ActiveJob {
+  jobId: string;
+  cancelRequested: boolean;
+}
+
+const INTERRUPTED_ERROR: ShotError = {
+  code: "FLOW_SHOT_INTERRUPTED",
+  message_vi: "host_bridge đã dừng (tắt máy, lỗi hoặc khởi động lại) khi cảnh này đang chạy; có thể Flow đã tạo ảnh nhưng chưa lưu.",
+  action_vi: "Mở thư mục ảnh của vòng và Project Flow để xem; cảnh này không tự chạy lại. Cần ảnh thì gửi job mới cho riêng cảnh này.",
+};
+
+const RESTART_REASON: PauseReason = {
+  code: "FLOW_HOST_RESTARTED",
+  reasonKind: "restart",
+  message_vi: "host_bridge đã khởi động lại khi job đang chạy; cảnh dở dang được đánh dấu bị gián đoạn, không tự chạy lại.",
+  action_vi: "Kiểm cửa sổ Chrome của module Flow, rồi chạy tiếp job nếu muốn (các cảnh còn chờ sẽ chạy, cảnh bị gián đoạn thì không).",
+};
+
+const BREAKER_UNKNOWN_REASON: PauseReason = {
+  code: "FLOW_PAUSED",
+  reasonKind: "breaker",
+  message_vi: "Cầu dao module Flow đang mở.",
+  action_vi: "Mở cửa sổ Chrome của module Flow kiểm tra trước.",
+};
+
+const runnerErrors = {
+  jobInvalid: (issues: JobIssue[]) =>
+    new FlowRunnerError(
+      FlowRunnerErrorCode.JOB_INVALID,
+      `Job bị từ chối, chưa có gì gửi sang Flow: ${issues.map((entry) => entry.message_vi).join(" ")}`,
+      [...new Set(issues.map((entry) => entry.action_vi))].join(" "),
+      issues,
+    ),
+  paused: (reason: PauseReason) =>
+    new FlowRunnerError(
+      FlowRunnerErrorCode.PAUSED,
+      `Module Flow đang tạm dừng (cầu dao mở): ${reason.message_vi}`,
+      `${reason.action_vi} Chỉ Bắp Đại Ca mở lại bằng /resume_flow.`,
+    ),
+  busy: (jobId: string) =>
+    new FlowRunnerError(
+      FlowRunnerErrorCode.BUSY,
+      `Module Flow đang bận với job ${jobId}; chỉ chạy một job mỗi lần (một tab).`,
+      "Chờ job đang chạy xong hoặc tạm dừng, rồi gửi lại.",
+    ),
+  notFound: (jobId: string) =>
+    new FlowRunnerError(
+      FlowRunnerErrorCode.JOB_NOT_FOUND,
+      `Không tìm thấy job ${JSON.stringify(jobId)} (chưa từng chạy hoặc đã bị xóa).`,
+      "Kiểm lại mã job; muốn chạy thì gửi job mới.",
+    ),
+  conflict: (jobId: string) =>
+    new FlowRunnerError(
+      FlowRunnerErrorCode.JOB_CONFLICT,
+      `Job ${jobId} đã có manifest với danh sách cảnh khác job vừa gửi.`,
+      "Gửi job với mã mới; không đổi danh sách cảnh của một job đã chạy.",
+    ),
+};
+
+function internalReason(error: unknown): PauseReason {
+  const guided = error as { code?: unknown; message_vi?: unknown; action_vi?: unknown } | null;
+  if (typeof guided?.code === "string" && typeof guided.message_vi === "string" && typeof guided.action_vi === "string") {
+    return { code: guided.code, reasonKind: "internal", message_vi: guided.message_vi, action_vi: guided.action_vi };
+  }
+  return {
+    code: "FLOW_RUNNER_INTERNAL",
+    reasonKind: "internal",
+    message_vi: `Module Flow gặp lỗi nội bộ khi chạy job (${error instanceof Error ? error.name : typeof error}); đã tạm dừng job.`,
+    action_vi: "Xem nhật ký host_bridge; ảnh và manifest đã lưu vẫn còn. Xử lý xong thì chạy tiếp job.",
+  };
+}
+
+function statusOf(manifest: ManifestStore, shotId: string): ShotStatusValue | null {
+  return manifest.snapshot()?.shots.find((shot) => shot.shotId === shotId)?.status ?? null;
+}
+
+function sameShots(manifest: Manifest, job: FlowJobInput): boolean {
+  const ids = new Set(job.shots.map((shot) => shot.shotId));
+  return manifest.shots.length === ids.size && manifest.shots.every((shot) => ids.has(shot.shotId));
+}
+
+export class JobRunner {
+  private readonly events: RunnerEvents;
+  private readonly clock: RunnerClock;
+  private readonly store: FlowJobStore;
+  private readonly projects: ProjectMap;
+  private readonly shots: ShotRunner;
+  private active: ActiveJob | null = null;
+  private readonly cancelling = new Set<string>();
+  /** When the last Send happened (any job), so the gap holds across shots, resumes and jobs. */
+  private lastSendAt: number | null = null;
+
+  constructor(private readonly options: JobRunnerOptions) {
+    this.events = new RunnerEvents(options.onListenerError);
+    this.clock = { now: Date.now, sleep, random: Math.random, ...options.clock };
+    this.store = options.store ?? new FlowJobStore(options.dataRoot);
+    this.projects = options.projects ?? new ProjectMap(projectsFilePath(options.dataRoot));
+    this.shots = new ShotRunner({
+      driver: options.driver,
+      observer: options.observer,
+      createCollector: options.createCollector,
+      guard: options.guard,
+      taint: options.taint,
+      projects: this.projects,
+      events: this.events,
+      clock: this.clock,
+      pageUrl: options.pageUrl,
+      cleanupFs: options.cleanupFs,
+      onSendAttempted: () => {
+        this.lastSendAt = this.clock.now();
+      },
+    });
+  }
+
+  on<E extends RunnerEventName>(event: E, listener: (payload: RunnerEventMap[E]) => void): () => void {
+    return this.events.on(event, listener);
+  }
+
+  activeJobId(): string | null {
+    return this.active?.jobId ?? null;
+  }
+
+  /** Validates, refuses while the breaker is open, then runs every `pending` shot of the job. */
+  async run(job: FlowJobInput): Promise<JobOutcome> {
+    const prepared = this.prepare(job);
+    this.assertBreakerClosed();
+    const active = this.claim(job.jobId);
+    try {
+      const manifest = this.store.manifest(job.jobId);
+      const existing = await manifest.load();
+      if (existing === null) {
+        await manifest.save(newManifest(job.jobId, job.shots.map((shot) => shot.shotId)));
+      } else if (!sameShots(existing, job)) {
+        throw runnerErrors.conflict(job.jobId);
+      }
+      await this.store.saveJob({ job, status: JobStatus.RUNNING, pauseReason: null });
+      return await this.execute(prepared, manifest, active);
+    } finally {
+      this.release(active);
+    }
+  }
+
+  /**
+   * Continues the `pending` shots of a stored job. The caller must have closed the breaker
+   * (`breaker.resume()`, Bắp Đại Ca's /resume_flow) first. Shots left `running` by a crash become
+   * `interrupted` and are not re-run (spec 11).
+   */
+  async resume(jobId: string): Promise<JobOutcome> {
+    if (!isSafeJobId(jobId)) {
+      throw runnerErrors.notFound(jobId);
+    }
+    this.assertBreakerClosed();
+    const active = this.claim(jobId);
+    try {
+      const stored = await this.store.loadJob(jobId);
+      const manifest = this.store.manifest(jobId);
+      const existing = stored === null ? null : await manifest.load();
+      if (stored === null || existing === null) {
+        throw runnerErrors.notFound(jobId);
+      }
+      if (stored.status === JobStatus.COMPLETED || stored.status === JobStatus.CANCELLED) {
+        return { jobId, status: stored.status, stats: this.stats(existing, this.clock.now()), pauseReason: null };
+      }
+      const prepared = this.prepare(stored.job);
+      if (!sameShots(existing, stored.job)) {
+        throw runnerErrors.conflict(jobId);
+      }
+      await this.store.saveJob({ job: stored.job, status: JobStatus.RUNNING, pauseReason: null });
+      return await this.execute(prepared, manifest, active);
+    } finally {
+      this.release(active);
+    }
+  }
+
+  /**
+   * For host_bridge startup (spec 11): a job stored as `running` was cut off by a crash or restart.
+   * Its `running` shots become `interrupted` and the job `paused`; nothing is sent to Flow and
+   * nothing runs until someone calls `resume`. True when the job was recovered.
+   */
+  async recover(jobId: string): Promise<boolean> {
+    if (!isSafeJobId(jobId) || this.active?.jobId === jobId) {
+      return false;
+    }
+    const stored = await this.store.loadJob(jobId);
+    if (stored === null || stored.status !== JobStatus.RUNNING) {
+      return false;
+    }
+    const manifest = this.store.manifest(jobId);
+    if ((await manifest.load()) !== null) {
+      await this.markInterrupted(manifest);
+    }
+    await this.store.saveJob({ job: stored.job, status: JobStatus.PAUSED, pauseReason: RESTART_REASON });
+    return true;
+  }
+
+  /**
+   * Running job: stops after the current shot, the rest become `skipped`. Stored job not running
+   * (e.g. paused): its pending shots become `skipped` at once. False when unknown or already final.
+   */
+  async cancel(jobId: string): Promise<boolean> {
+    if (this.active?.jobId === jobId) {
+      this.active.cancelRequested = true;
+      return true;
+    }
+    if (!isSafeJobId(jobId) || this.cancelling.has(jobId)) {
+      return false;
+    }
+    this.cancelling.add(jobId);
+    try {
+      const stored = await this.store.loadJob(jobId);
+      if (stored === null || stored.status === JobStatus.COMPLETED || stored.status === JobStatus.CANCELLED) {
+        return false;
+      }
+      const manifest = this.store.manifest(jobId);
+      if ((await manifest.load()) === null) {
+        return false;
+      }
+      await this.markInterrupted(manifest);
+      await this.finish(stored.job, manifest, true, this.clock.now());
+      return true;
+    } finally {
+      this.cancelling.delete(jobId);
+    }
+  }
+
+  private prepare(job: FlowJobInput): PreparedJob {
+    const validation = validateJob(job, { dataRoot: this.options.dataRoot, fileExists: this.options.fileExists, skuPattern: this.options.skuPattern });
+    const jobIssues = [...runnerJobIssues(job), ...validation.jobIssues];
+    if (jobIssues.length > 0 || validation.outputDir === null) {
+      throw runnerErrors.jobInvalid(jobIssues);
+    }
+    const shotIssues = new Map<string, JobIssue[]>();
+    for (const shot of job.shots) {
+      const issues = [...(validation.shotIssues[shot.shotId] ?? []), ...runnerShotIssues(job, shot)];
+      if (issues.length > 0) {
+        shotIssues.set(shot.shotId, issues);
+      }
+    }
+    const references = new Map(validation.shots.map((shot) => [shot.shotId, shot.referencePaths]));
+    return { job, outputDir: validation.outputDir, references, shotIssues };
+  }
+
+  private async execute(prepared: PreparedJob, manifest: ManifestStore, active: ActiveJob): Promise<JobOutcome> {
+    const { job } = prepared;
+    const startedAt = this.clock.now();
+    try {
+      if (!this.projects.isLoaded()) {
+        await this.projects.load();
+      }
+      await this.markInterrupted(manifest);
+      await this.markInvalidShots(prepared, manifest);
+      for (const [index, shot] of job.shots.entries()) {
+        if (statusOf(manifest, shot.shotId) !== ShotStatus.PENDING) continue;
+        if (active.cancelRequested) break;
+        if (this.options.breaker.isOpen()) return await this.pause(job, manifest, shot.shotId, this.breakerReason(), startedAt);
+        await this.waitSendInterval(sendIntervalOf(job));
+        if (active.cancelRequested) break;
+        if (this.options.breaker.isOpen()) return await this.pause(job, manifest, shot.shotId, this.breakerReason(), startedAt);
+        const outcome = await this.shots.run(prepared, manifest, shot, index);
+        if (outcome.kind === "paused") return await this.pause(job, manifest, shot.shotId, outcome.reason, startedAt);
+      }
+      return await this.finish(job, manifest, active.cancelRequested, startedAt);
+    } catch (error) {
+      // Disk or programming failure: pause (never continue blind). A shot still `running` on disk
+      // becomes `interrupted` on the next resume, so it is never sent twice.
+      return this.pause(job, manifest, null, internalReason(error), startedAt);
+    }
+  }
+
+  private async markInterrupted(manifest: ManifestStore): Promise<void> {
+    for (const shot of manifest.snapshot()?.shots ?? []) {
+      if (shot.status === ShotStatus.RUNNING) {
+        await manifest.updateShot(shot.shotId, { status: ShotStatus.INTERRUPTED, error: INTERRUPTED_ERROR });
+      }
+    }
+  }
+
+  /** Shots that failed validation become `error` before anything reaches Flow (spec 3.1, 6.1). */
+  private async markInvalidShots(prepared: PreparedJob, manifest: ManifestStore): Promise<void> {
+    for (const [shotId, issues] of prepared.shotIssues) {
+      if (statusOf(manifest, shotId) !== ShotStatus.PENDING) continue;
+      const error = shotErrorFromIssues(issues);
+      await manifest.updateShot(shotId, { status: ShotStatus.ERROR, error });
+      this.events.emit("shot_failed", { jobId: prepared.job.jobId, shotId, ...error });
+    }
+  }
+
+  private async pause(job: FlowJobInput, manifest: ManifestStore, shotId: string | null, reason: PauseReason, startedAt: number): Promise<JobOutcome> {
+    await this.store.saveJob({ job, status: JobStatus.PAUSED, pauseReason: reason }).catch(() => undefined);
+    this.events.emit("job_paused", { jobId: job.jobId, shotId, reason });
+    return { jobId: job.jobId, status: JobStatus.PAUSED, stats: this.stats(manifest.snapshot(), startedAt), pauseReason: reason };
+  }
+
+  private async finish(job: FlowJobInput, manifest: ManifestStore, cancelled: boolean, startedAt: number): Promise<JobOutcome> {
+    if (cancelled) {
+      for (const shot of manifest.snapshot()?.shots ?? []) {
+        if (shot.status === ShotStatus.PENDING) {
+          await manifest.updateShot(shot.shotId, { status: ShotStatus.SKIPPED });
+        }
+      }
+    }
+    const status: JobStatusValue = cancelled ? JobStatus.CANCELLED : JobStatus.COMPLETED;
+    await this.store.saveJob({ job, status, pauseReason: null });
+    const stats = this.stats(manifest.snapshot(), startedAt);
+    this.events.emit("job_completed", { jobId: job.jobId, cancelled, stats });
+    return { jobId: job.jobId, status, stats, pauseReason: null };
+  }
+
+  /** Spec 10.1: `jitter(sendIntervalMs)` between two Sends, counting time already spent since the last one. */
+  private async waitSendInterval(intervalMs: number): Promise<void> {
+    if (this.lastSendAt === null) return;
+    const remaining = jitter(intervalMs, this.clock.random) - (this.clock.now() - this.lastSendAt);
+    if (remaining > 0) {
+      await this.clock.sleep(remaining);
+    }
+  }
+
+  private breakerReason(): PauseReason {
+    const trip = this.options.breaker.reason();
+    return trip === null ? BREAKER_UNKNOWN_REASON : { code: trip.reason, reasonKind: trip.kind, message_vi: trip.message_vi, action_vi: trip.action_vi };
+  }
+
+  private assertBreakerClosed(): void {
+    if (this.options.breaker.isOpen()) {
+      throw runnerErrors.paused(this.breakerReason());
+    }
+  }
+
+  private claim(jobId: string): ActiveJob {
+    if (this.active !== null) {
+      throw runnerErrors.busy(this.active.jobId);
+    }
+    if (this.cancelling.has(jobId)) {
+      throw runnerErrors.busy(jobId);
+    }
+    this.active = { jobId, cancelRequested: false };
+    return this.active;
+  }
+
+  private release(active: ActiveJob): void {
+    if (this.active === active) {
+      this.active = null;
+    }
+  }
+
+  private stats(manifest: Manifest | null, startedAt: number): JobStats {
+    const count = (status: ShotStatusValue) => manifest?.shots.filter((shot) => shot.status === status).length ?? 0;
+    return {
+      completed: count(ShotStatus.COMPLETED),
+      failed: count(ShotStatus.ERROR),
+      pending: count(ShotStatus.PENDING) + count(ShotStatus.RUNNING),
+      skipped: count(ShotStatus.SKIPPED),
+      interrupted: count(ShotStatus.INTERRUPTED),
+      durationMs: Math.max(0, this.clock.now() - startedAt),
+    };
+  }
+}

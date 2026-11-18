@@ -147,7 +147,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(flow): add error guard, circuit breaker and taint list`
 
-### [ ] Task 9: JobRunner wiring one Direct Canvas shot end to end
+### [x] Task 9: JobRunner wiring one Direct Canvas shot end to end
 - **Criteria:** `FLW-3`, `FLW-5`
 - **Tier:** deep
 - **Check:** TDD

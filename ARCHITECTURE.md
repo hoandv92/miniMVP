@@ -1,37 +1,61 @@
 # System Architecture Map (`ARCHITECTURE.md`)
-> Keep under 120 lines. Filled in by `/boot`; update before `/ship` whenever module boundaries or contracts change.
+> Keep under 120 lines. Filled in by `/boot` (2026-11-18); update before `/ship` whenever module boundaries or contracts change.
+> Source: `docs/plans/2026-11-18-mini-mvp-roadmap.md` → "Cấu trúc repo". Folders marked *(P0)* do not exist yet; they are created by the P0 tasks.
 
 ## 1. Purpose & stack
-- **Core purpose:** [one or two sentences]
-- **Backend / runtime:** [e.g. Python FastAPI / Node.js TypeScript / Go]
-- **Frontend / client:** [e.g. React + Vite / Next.js / CLI / none]
-- **Database:** [PostgreSQL with the kit's db module (`db/`) / SQLite / none]
+- **Core purpose:** cam-flow mini-MVP — automate the daily test of 10–20 SKUs (AI image set, Khmer post with video, Pancake `/SKU` reply template, Meta Messenger campaign) with Bắp Đại Ca approving each step via Telegram.
+- **Backend / runtime:** n8n 3.x in Docker (orchestration, pinned image — decision 0001) + `host_bridge`, a Node.js + TypeScript HTTP service on Windows (files, Google Flow via Chrome, pure business rules — decisions 0002, 0003, 0005). Tests: vitest.
+- **Frontend / client:** none. Bắp Đại Ca uses Telegram (polling bot, decision 0004) and the n8n UI on this machine only.
+- **Database:** none (decision 0006). State lives in n8n Data Tables (`docs/contracts/data_tables.md`), Google Sheets and JSON files under `D:\camflow`. The kit's db module is **not** installed.
 
 ## 2. How to run
-- **Install:** `[command]`
-- **Dev server (used by `/preview`):** `[command]` → `http://localhost:[port]`
-- **Gate:** `python .hooks/kit.py check` (quick) · `python .hooks/kit.py check --full`
+- **Install:** `npm --prefix host_bridge install` *(P0 Task 1)*
+- **Dev server (used by `/preview`):** `npm --prefix host_bridge run dev` → `http://127.0.0.1:8790/health` *(P0 Task 1)*
+- **n8n:** `docker compose -f infra/docker-compose.yml up -d` → `http://localhost:5678` *(P0 Task 4)*
+- **Gate:** `python .hooks/kit.py check` (quick) · `python .hooks/kit.py check --full` — configured in P0 Task 3 (quick = `npm --prefix host_bridge run check`; full adds `node n8n/scripts/validate-workflows.mjs`).
 
 ## 3. Configuration contract
-- **Secrets & infrastructure:** `.env` → validated loader in `src/core/config` (never read `.env` elsewhere).
-- **Tunable business parameters:** [config file path or DB table] — not in `.env`.
-- **Constants / enums:** `src/core/constants`.
+- **Secrets & infrastructure:** `.env` (filled by Bắp Đại Ca) → validated loader `host_bridge/src/config.ts`; never read `.env` anywhere else. Keys: `HOST_BRIDGE_SECRET`, `HOST_BRIDGE_PORT`, `HOST_BRIDGE_BIND`, `CAMFLOW_DATA_ROOT`, `CHROME_PROFILE_DIR`, `CHROME_CDP_PORT`, `N8N_BASE_URL`, `N8N_API_KEY`. n8n scripts read `.env` internally.
+- **Third-party tokens:** Meta, Pancake, Telegram, Gemini, Google — **only** in the n8n credential store, never in `.env`, repo or logs.
+- **Tunable business parameters:** n8n Data Table `settings` + `sop/fanpages.json` — not in `.env`. Prices, promos, budgets, stock, deadlines come only from `product_info.txt`, `settings` or `fanpages.json`; AI never sets numbers.
+- **Constants / enums:** SKU status, outbound action types, Flow error types — `docs/contracts/data_tables.md`; code copies live in `host_bridge/src/` next to their users.
 
 ## 4. Module map
 ```text
-src/
-├── core/       # config loader, constants, db connection, logging
-├── modules/    # one folder per business module
-├── adapters/   # one adapter per external service, each with a fake for tests
-└── shared/     # non-business helpers
-tests/          # the only place for literal test data
+miniMVP/                      ← git repo (D:\Vibe Coding\miniMVP). Never inside D:\camflow
+├── host_bridge/              ← Node + TypeScript, vitest  (P0)
+│   ├── src/config.ts         ← reads and validates .env
+│   ├── src/server.ts         ← HTTP, X-Bridge-Secret auth, routing
+│   ├── src/http/             ← auth, structured errors {code,message_vi,action_vi}, JSONL log
+│   ├── src/files/            ← intake, video, rounds, cleanup, write; path guard inside CAMFLOW_DATA_ROOT
+│   ├── src/logic/            ← pure functions = all hard rules (schedule, naming, budget, number check, Khmer check, scenes, report rows, dedupe)
+│   ├── src/flow/             ← Google Flow module, Direct Canvas only (flow-automation-spec.md)
+│   │   └── driver/selectors.ts ← EVERY Flow selector lives here
+│   └── test/                 ← unit tests; test/fixtures/batchexecute/
+├── n8n/                      ← (P0)
+│   ├── workflows/*.json      ← exported workflows, snake_case English names
+│   ├── data_tables/*.json    ← table definitions
+│   └── scripts/              ← push, pull, validate
+├── infra/                    ← (P0)
+│   ├── docker-compose.yml    ← pinned n8n image, /data mount, 127.0.0.1:5678
+│   └── windows/              ← host_bridge autostart, firewall rules
+├── sop/                      ← image/writing rules, fanpages.example.json, prompts/, scenes_seed.csv
+├── samples/                  ← example job and product_info files (no real data)
+└── docs/                     ← specs, plans, decisions, contracts, runbook, HANDOFF.md
 ```
+Runtime data (`D:\camflow\inbox`, `sku`, `logs`, `flow`, `backup`) is **outside the repo** and never committed or copied in.
+
+Call direction: Telegram ⇄ n8n (polling) → `host_bridge` (`http://host.docker.internal:8790`, `X-Bridge-Secret`) → files / Chrome (Flow) / pure logic. n8n alone calls Meta, Pancake, Gemini, Google APIs through its credentials.
 
 ## 5. Branch policy
-- Features: `feat/<slug>` → `/ship` merges into `main`.
-- Small `/tweak` changes: [`chore/<slug>` per change | long-lived `dev` branch merged at milestones].
+- One branch per phase plan, as named in each plan: `chore/p0-foundation`, `feat/p1-flow-module` … `feat/p9-notion` → `/ship` merges into `main`.
+- Small `/tweak` changes: `chore/<slug>` per change.
 
 ## 6. Invariants
-- Schema changes only through `db/migrations/` (db module) — application code never creates or alters tables.
-- No external API call inside an open database transaction.
-- Every external service is reached through its adapter; tests use the fake.
+- Every hard rule is a pure, tested function in `host_bridge/src/logic/`; n8n Code nodes only reshape data.
+- Every outbound action (Meta, Pancake, Google Sheets) goes through the dedupe rule in `docs/contracts/data_tables.md` (read before write; `launch_runner` runs one at a time).
+- `meta_dry_run` / `pancake_dry_run` are switched to `false` only by Bắp Đại Ca.
+- `host_bridge` rejects any path outside `CAMFLOW_DATA_ROOT`; every request except `/health` needs `X-Bridge-Secret`.
+- Flow: one tab, one run at a time; an open circuit breaker resumes only via `/resume_flow`; images only through UI clicks; agent never types Google passwords.
+- n8n: Execute Command node stays disabled; no webhook for the Telegram bot; not exposed to the Internet; every workflow has `error_handler`; workflows edited in the UI are pulled into the repo in the same task.
+- A contract change edits the matching `docs/contracts/*.md` in the same commit.

@@ -28,7 +28,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** gọi `/files/...` không có header → 401 kèm thông điệp tiếng Việt.
 - **Planned commit:** `feat(bridge): add secret auth, path guard and structured errors`
 
-### [ ] Task 3: Configure kit quick and full checks
+### [x] Task 3: Configure kit quick and full checks
 - **Criteria:** `ENV-3`
 - **Tier:** light
 - **Check:** Verify

@@ -1,0 +1,41 @@
+# Thử module Flow với Flow thật (P1 Task 11–12)
+
+Tài liệu này sẽ được điền kết quả ở Task 11 (kiểm tay theo spec Flow 15.3) và Task 12 (20 lượt). Phần dưới là danh sách giả định chưa kiểm của code, ghi lại từ Task 5 và Task 6. Tới Task 11, mỗi mục phải có kết quả "đúng", "sai, đã sửa" hoặc "không áp dụng".
+
+## Giả định chưa kiểm của FlowPageDriver (Task 6, mới chỉ chạy trên trang giả)
+
+| # | Cần kiểm trên Flow thật | Kết quả |
+| --- | --- | --- |
+| 1 | Mọi selector ở `host_bridge/src/flow/driver/selectors.ts` còn đúng; danh sách nối bằng dấu phẩy và `:visible` chạy như mong đợi | |
+| 2 | `:has-text` khớp chuỗi con, không phân biệt hoa thường: nhãn tỉ lệ khung có nhầm nhau không; thẻ ảnh trong kho có hiện đúng tên file đã upload không | |
+| 3 | Ngăn Ingredients có phải overlay đóng bằng Escape không; trạng thái ngăn sau khi bấm Add to prompt | |
+| 4 | Chữ "Uploading" hiện ngay sau khi đặt file không (nếu hiện chậm, driver có thể chọn ảnh khi ảnh chưa xử lý xong) | |
+| 5 | Chờ 3 s cho ảnh hiện trong kho có đủ không (thiếu thì upload trùng) | |
+| 6 | Đếm chip bằng `button.chip-container` với ngưỡng 80 px từ mép trên có đúng không | |
+| 7 | **Rủi ro lớn nhất:** chip có nằm trong ô ProseMirror không. Nếu có thì Ctrl+A/Backspace khi tái dùng chip xóa luôn chip, mọi cảnh tái dùng sẽ dừng ở `CHIPS_MISSING_BEFORE_SEND` | |
+| 8 | ProseMirror nhận ClipboardEvent paste không; đường dự phòng `execCommand` có chạy không | |
+| 9 | Bấm chip Agent Mode có tắt được chế độ này không | |
+| 10 | `button[aria-label="Close"]` có trúng nút nào luôn hiển thị không (đã giới hạn 2 lần bấm) | |
+| 11 | Sau New project, URL đổi sang `/project/<id>` trong 45 s không | |
+| 12 | Settings có thẻ "Image"; tên model trong menu khớp chữ hiển thị | |
+| 13 | `isEnabled` bắt được nút Send bị khóa bằng `aria-disabled` không | |
+| 14 | Nút trong thanh cookie đúng là nút đóng | |
+| 15 | Chữ banner "We noticed some unusual activity" đúng hoa thường | |
+| 16 | Hàm chạy trong trang qua tsx không gặp lỗi `__name` | |
+
+## Giả định chưa kiểm của phiên Chrome (Task 5)
+
+| # | Cần kiểm | Kết quả |
+| --- | --- | --- |
+| 17 | Sau khi đăng nhập (M3), Flow có chuyển sang tên miền khác (ví dụ `labs.google`) không; `isFlowUrl` hiện chỉ nhận `flow.google.com` | |
+| 18 | Tắt rồi mở lại host_bridge không phải đăng nhập lại | |
+| 19 | Nếu Bắp Đại Ca tự mở Chrome bằng tay trên hồ sơ của module (không có cổng CDP) thì host_bridge báo lỗi hướng dẫn đóng cửa sổ đó | |
+
+## Giả định chưa kiểm của bộ giải mã (Task 1–2, fixture giả)
+
+| # | Cần kiểm | Kết quả |
+| --- | --- | --- |
+| 20 | Gói `maseQ` thật: UUID đầu tiên của payload đúng là `mediaId` (không phải mã Project) | |
+| 21 | Gói `ogiZ0b` thật: URL ở `details[13]`, `seed` ở `details[1]`, `prompt` ở `details[7]`, kích thước ở `node[6][2]` | |
+| 22 | Câu "We noticed some unusual activity" nằm trong khối lỗi ở đâu (có trong `reasons` hay chỉ trong `raw`) | |
+| 23 | Thay fixture giả bằng mẫu thật đã che thông tin, không có URL ký, token hay dữ liệu khách | |

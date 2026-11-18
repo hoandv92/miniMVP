@@ -104,7 +104,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** gọi `POST /flow/open-login` kèm `X-Bridge-Secret` → cửa sổ Chrome của module mở `flow.google.com`. Sau đó Bắp Đại Ca làm M3. Tắt rồi mở lại host_bridge không phải đăng nhập lại.
 - **Planned commit:** `feat(flow): add clean chrome session over cdp`
 
-### [ ] Task 6: FlowPageDriver for Direct Canvas with central selectors
+### [x] Task 6: FlowPageDriver for Direct Canvas with central selectors
 - **Criteria:** `FLW-3`
 - **Tier:** deep
 - **Check:** Verify

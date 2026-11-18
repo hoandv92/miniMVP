@@ -8,7 +8,7 @@ n8n chạy bằng Docker theo quyết định 0001. Image được ghim cố đ�
 2. Chép `infra/n8n.env.example` thành `infra/n8n.env`.
 3. Tạo khóa mã hóa bằng lệnh PowerShell dưới đây, rồi dán kết quả vào dòng `N8N_ENCRYPTION_KEY=`:
    ```powershell
-   -join ((1..32) | ForEach-Object { '{0:x2}' -f (Get-Random -Maximum 256) })
+   $bytes = New-Object byte[] 32; [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes); -join ($bytes | ForEach-Object { '{0:x2}' -f $_ })
    ```
 4. Cất khóa này vào trình quản lý mật khẩu. Mất khóa thì phải nhập lại toàn bộ credential. Đổi khóa sau lần chạy đầu thì n8n không đọc được credential cũ.
 

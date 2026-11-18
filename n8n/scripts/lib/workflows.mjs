@@ -1,0 +1,144 @@
+// Pure helpers for n8n workflow files: validation, normalization for diff-friendly storage, push bodies.
+// No I/O here, so everything is unit tested (n8n/scripts/test/workflows.test.mjs).
+
+export const WORKFLOW_NAME_PATTERN = /^[a-z][a-z0-9]*(_[a-z0-9]+)*$/;
+export const FORBIDDEN_NODE_TYPES = new Set(["n8n-nodes-base.executeCommand"]);
+
+/** Fields stored in the repo, in this order. Everything else is volatile or runtime state. */
+const STORED_FIELDS = ["id", "name", "nodes", "connections", "settings"];
+/** Fields the n8n public API accepts on create/update that we manage from the repo. */
+const PUSH_FIELDS = ["name", "nodes", "connections", "settings"];
+const VOLATILE_NODE_FIELDS = new Set(["createdAt", "updatedAt"]);
+
+export const ErrorCode = Object.freeze({
+  JsonInvalid: "JSON_INVALID",
+  StructureInvalid: "STRUCTURE_INVALID",
+  NameNotSnakeCase: "NAME_NOT_SNAKE_CASE",
+  FileNameMismatch: "FILE_NAME_MISMATCH",
+  ForbiddenNode: "FORBIDDEN_NODE",
+  SecretLikeString: "SECRET_LIKE_STRING",
+  EmbeddedCredential: "EMBEDDED_CREDENTIAL",
+});
+
+/** Token shapes that must never be stored in a workflow file. */
+const SECRET_PATTERNS = [
+  { kind: "Meta access token", pattern: /\bEAA[A-Za-z0-9]{20,}/ },
+  { kind: "Bearer token", pattern: /\bBearer\s+[A-Za-z0-9._~+/=-]{16,}/ },
+  { kind: "Telegram bot token", pattern: /\b\d{8,10}:[A-Za-z0-9_-]{35}\b/ },
+  { kind: "Google API key", pattern: /\bAIza[0-9A-Za-z_-]{35}/ },
+  { kind: "API key sk-…", pattern: /\bsk-[A-Za-z0-9_-]{20,}/ },
+  { kind: "JWT", pattern: /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/ },
+];
+
+/** Parameter names whose literal value would be a credential typed straight into a node. */
+const SENSITIVE_PARAMETER_NAME = /^(authorization|x-bridge-secret|x-api-key|x-n8n-api-key|api[_-]?key|access[_-]?token|token|secret|password)$/i;
+const EXPRESSION_PREFIX = "=";
+
+const ACTION_SECRET_VI = "Xóa giá trị khỏi workflow, tạo credential trong n8n rồi chọn credential đó trong node.";
+
+function issue(code, message_vi, action_vi) {
+  return { code, message_vi, action_vi };
+}
+
+/** Walks every string in a JSON value, reporting its JSON path. */
+function* walkStrings(value, path = "$") {
+  if (typeof value === "string") {
+    yield [path, value];
+  } else if (Array.isArray(value)) {
+    for (const [index, item] of value.entries()) yield* walkStrings(item, `${path}[${index}]`);
+  } else if (value && typeof value === "object") {
+    for (const [key, item] of Object.entries(value)) yield* walkStrings(item, `${path}.${key}`);
+  }
+}
+
+/** Finds `{name, value}` pairs (n8n's header/query/body parameter shape) with a sensitive name and a literal value. */
+function* walkNameValuePairs(value, path = "$") {
+  if (Array.isArray(value)) {
+    for (const [index, item] of value.entries()) yield* walkNameValuePairs(item, `${path}[${index}]`);
+  } else if (value && typeof value === "object") {
+    if (typeof value.name === "string" && typeof value.value === "string") yield [path, value.name, value.value];
+    for (const [key, item] of Object.entries(value)) yield* walkNameValuePairs(item, `${path}.${key}`);
+  }
+}
+
+/**
+ * Validates one workflow file. Returns a list of `{code, message_vi, action_vi}`; empty means valid.
+ * Messages never echo a matched secret.
+ */
+export function validateWorkflowText(text, fileName) {
+  let workflow;
+  try {
+    workflow = JSON.parse(text);
+  } catch (error) {
+    return [issue(ErrorCode.JsonInvalid, `${fileName}: JSON hỏng (${error.message}).`, "Kéo lại workflow bằng pull hoặc sửa lỗi cú pháp.")];
+  }
+
+  const errors = [];
+  if (!workflow || typeof workflow !== "object" || !Array.isArray(workflow.nodes) || typeof workflow.connections !== "object") {
+    errors.push(issue(ErrorCode.StructureInvalid, `${fileName}: thiếu "nodes" hoặc "connections".`, "File phải là workflow xuất từ n8n (dùng pull)."));
+    return errors;
+  }
+
+  const name = typeof workflow.name === "string" ? workflow.name : "";
+  if (!WORKFLOW_NAME_PATTERN.test(name)) {
+    errors.push(
+      issue(ErrorCode.NameNotSnakeCase, `${fileName}: tên workflow ${JSON.stringify(name)} không phải snake_case tiếng Anh.`, "Đổi tên trong n8n, ví dụ sku_intake, rồi pull lại."),
+    );
+  } else if (fileName !== workflowFileName(workflow)) {
+    errors.push(issue(ErrorCode.FileNameMismatch, `${fileName}: tên file phải là ${name}.json.`, "Đổi tên file cho khớp tên workflow, hoặc pull lại."));
+  }
+
+  for (const node of workflow.nodes) {
+    if (FORBIDDEN_NODE_TYPES.has(node?.type)) {
+      errors.push(
+        issue(ErrorCode.ForbiddenNode, `${fileName}: node "${node.name}" là Execute Command, bị cấm trong dự án.`, "Chuyển việc đó sang host_bridge (logic/* hoặc files/*) rồi xóa node."),
+      );
+    }
+  }
+
+  for (const [path, value] of walkStrings(workflow)) {
+    for (const { kind, pattern } of SECRET_PATTERNS) {
+      if (pattern.test(value)) {
+        errors.push(issue(ErrorCode.SecretLikeString, `${fileName}: có chuỗi giống ${kind} tại ${path}.`, ACTION_SECRET_VI));
+      }
+    }
+  }
+
+  for (const [path, paramName, paramValue] of walkNameValuePairs(workflow.nodes)) {
+    if (SENSITIVE_PARAMETER_NAME.test(paramName) && paramValue !== "" && !paramValue.startsWith(EXPRESSION_PREFIX)) {
+      errors.push(issue(ErrorCode.EmbeddedCredential, `${fileName}: "${paramName}" được gõ thẳng giá trị tại $.nodes${path.slice(1)}.`, ACTION_SECRET_VI));
+    }
+  }
+
+  return errors;
+}
+
+function pick(source, fields) {
+  const result = {};
+  for (const field of fields) {
+    if (source[field] !== undefined) result[field] = source[field];
+  }
+  return result;
+}
+
+/** Keeps only stable fields so that pull produces small, meaningful diffs. Drops pinData (may hold real customer data). */
+export function normalizeWorkflow(raw) {
+  const stored = pick(raw, STORED_FIELDS);
+  stored.nodes = (stored.nodes ?? []).map((node) =>
+    Object.fromEntries(Object.entries(node).filter(([key]) => !VOLATILE_NODE_FIELDS.has(key))),
+  );
+  return stored;
+}
+
+/** Body for POST/PUT /api/v1/workflows. */
+export function toPushBody(workflow) {
+  return pick(workflow, PUSH_FIELDS);
+}
+
+/** File name for a workflow; refuses anything that is not a plain snake_case name. */
+export function workflowFileName(workflow) {
+  if (!WORKFLOW_NAME_PATTERN.test(workflow?.name ?? "")) {
+    throw new Error(`Workflow name is not snake_case: ${JSON.stringify(workflow?.name)}`);
+  }
+  return `${workflow.name}.json`;
+}

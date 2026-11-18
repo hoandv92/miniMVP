@@ -61,7 +61,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** trong n8n, chạy workflow thử → node HTTP trả `ok: true`.
 - **Planned commit:** `chore(infra): verify n8n to host_bridge connectivity`
 
-### [ ] Task 6: Workflow push, pull and validation scripts
+### [x] Task 6: Workflow push, pull and validation scripts
 - **Criteria:** `ENV-3`
 - **Tier:** standard
 - **Check:** TDD

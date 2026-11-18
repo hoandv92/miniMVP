@@ -10,13 +10,15 @@
 - **Last Commit:** `chore(kit): add workflow validation to full check (Task 9)`
 
 ## Next Action
-- `/code all` (or `/code` one task at a time). Task 1 needs M2 (`.env` filled by Bắp Đại Ca) — M1 tools verified 2026-11-18. Tasks 3 and 9 edit the protected `.hooks/hook_config.json`: ask Bắp Đại Ca first. Task 4–6 need M2b (n8n owner account, API key).
+- `/ship` (P0 9/9 done, `/inspect` findings fixed 2026-11-18). Before or right after: Bắp Đại Ca runs `infra/windows/install-autostart.ps1 -StartNow` and verifies `/health` after sign-out/sign-in (ENV-2 manual step).
 
 ## Locked Decisions & Context Notes
 - Persona & language: user is **`Bắp Đại Ca`**, agent is **`MeoHuHong`**; chat/docs in Vietnamese; code, identifiers, branches and commits in English.
 - Read `docs/HANDOFF.md` first. Project rules: `.claude/rules/camflow-mini.md`.
 - Stack locked (decisions 0001–0006): n8n 3.x in Docker (pinned) + `host_bridge` Node + TypeScript (vitest) on Windows; **no PostgreSQL**, kit db module not installed. Do not propose alternatives without new evidence.
 - `/boot` did not scaffold app code: `host_bridge` is scaffolded by P0 Task 1 (no extra app skeleton per HANDOFF).
-- Gate: `checks.quick` / `checks.full` are empty until P0 Task 3; `kit.py check --full` reports KHÔNG ĐẠT until then (passes only with `--allow-empty`).
+- Gate: quick = host_bridge check; full = quick + `validate-workflows.mjs` + validator tests (`.hooks/hook_config.json`).
+- n8n pinned to pre-release `3.2.2` (no 3.x stable on 2026-11-18); upgrade to 3.x stable when released and record a decision.
+- host_bridge binds loopback only (decision 0007, enforced in `host_bridge/src/config.ts`).
 - P1 Task 8 is the project gate: 20 real Flow runs, ≥ 95% complete, else stop the whole project and report to Bắp Đại Ca.
 - Runtime data `D:\camflow` (inbox, sku created) is outside the repo; never commit it.

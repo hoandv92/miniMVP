@@ -101,7 +101,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **Check:** Verify
 - **Files:** `.hooks/hook_config.json` (file được bảo vệ: trình Bắp Đại Ca duyệt)
 - **Config / constants:** `checks.full` = `["npm --prefix host_bridge run check", "node n8n/scripts/validate-workflows.mjs", "node --test \"n8n/scripts/test/*.test.mjs\""]` (test validator thêm theo duyệt của Bắp Đại Ca 2026-11-18).
-- **Red / verification step:** `python .hooks/kit.py check --full` chạy cả hai lệnh và báo đạt; cài cố ý một workflow có node Execute Command → full báo không đạt, rồi bỏ đi.
+- **Red / verification step:** `python .hooks/kit.py check --full` chạy cả ba lệnh và báo đạt; cài cố ý một workflow có node Execute Command → full báo không đạt, rồi bỏ đi.
 - **Green implementation:** thêm lệnh validator vào `checks.full`, giải thích cho Bắp Đại Ca.
-- **How to see:** gõ `/check` (full) → thấy 2 lệnh, cả hai xanh.
+- **How to see:** gõ `/check` (full) → thấy 3 lệnh, cả ba xanh.
 - **Planned commit:** `chore(kit): add workflow validation to full check`

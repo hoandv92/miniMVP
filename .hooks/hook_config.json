@@ -6,7 +6,11 @@
   "quick_fix_max_files": 3,
   "checks": {
     "quick": ["npm --prefix host_bridge run check"],
-    "full": ["npm --prefix host_bridge run check"]
+    "full": [
+      "npm --prefix host_bridge run check",
+      "node n8n/scripts/validate-workflows.mjs",
+      "node --test \"n8n/scripts/test/*.test.mjs\""
+    ]
   },
   "check_timeout_seconds": 600,
   "test_command_patterns": [],

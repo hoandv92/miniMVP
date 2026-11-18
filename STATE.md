@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/start`, `/steps`, `/code`, `/fix`, `/tweak`, `/ship`, `/pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-11-18 22:16`
+- **Updated At:** `2026-11-18 22:27`
 - **Active Branch:** `chore/p0-foundation`
-- **Current Phase:** `READY_TO_BUILD`
+- **Current Phase:** `READY_TO_SHIP`
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (APPROVED — do not run `/spec`)
 - **Active Plan File:** `docs/plans/2026-11-18-p0-foundation-plan.md`
-- **Task Progress:** `8/9`
-- **Last Commit:** `chore(infra): autostart host_bridge at Windows logon (Task 8)`
+- **Task Progress:** `9/9`
+- **Last Commit:** `chore(kit): add workflow validation to full check (Task 9)`
 
 ## Next Action
 - `/code all` (or `/code` one task at a time). Task 1 needs M2 (`.env` filled by Bắp Đại Ca) — M1 tools verified 2026-11-18. Tasks 3 and 9 edit the protected `.hooks/hook_config.json`: ask Bắp Đại Ca first. Task 4–6 need M2b (n8n owner account, API key).

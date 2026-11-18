@@ -16,7 +16,12 @@ export const RpcId = {
   UPLOAD: "maseQ",
   /** Image generation result: the primary image source. */
   IMAGE_RESULT: "ogiZ0b",
-  /** Project media list (history). Code 5 NOT_FOUND is baseline noise. */
+  /**
+   * Project history as the real Flow sends it when a Project opens (observed 2026-11-19, spec 5.3):
+   * `payload[2]` is the list of media records. Pre-Send exclusion source.
+   */
+  PROJECT_HISTORY: "Zzl0ze",
+  /** Older Project media list; not seen on the real Flow. Code 5 NOT_FOUND is baseline noise. */
   PROJECT_MEDIA: "as29s",
   /** Agent mode media list. */
   AGENT_MEDIA_LIST: "vrrFtb",
@@ -172,6 +177,59 @@ export function extractMediaIds(frames: readonly Frame[]): string[] {
     }
   }
   return [...ids];
+}
+
+/** Position of the media record list inside a `Zzl0ze` payload. */
+const HISTORY_RECORDS_INDEX = 2;
+
+export interface ProjectHistory {
+  /** `mediaId` (record `node[0]`) of every item already in the Project, in document order. */
+  mediaIds: string[];
+  /** Every `https://` string inside those records, deduplicated; callers derive image keys from them. */
+  urls: string[];
+}
+
+/** Every `https://` string under `root`, document order. */
+function collectHttpsUrls(root: unknown, into: Set<string>): void {
+  const seen = new Set<unknown[]>();
+  const stack: unknown[] = [root];
+  while (stack.length > 0) {
+    const node = stack.pop();
+    if (typeof node === "string") {
+      if (node.startsWith(HTTPS_PREFIX)) {
+        into.add(node);
+      }
+    } else if (Array.isArray(node) && !seen.has(node)) {
+      seen.add(node);
+      for (let index = node.length - 1; index >= 0; index -= 1) {
+        stack.push(node[index]);
+      }
+    }
+  }
+}
+
+/**
+ * What the Project already holds, from `Zzl0ze` frames: used only before Send to build the
+ * exclusion set (never as results). Its records differ from `ogiZ0b` image records, so this reads
+ * only the record id and every URL inside the record, and nothing else.
+ */
+export function extractProjectHistory(frames: readonly Frame[]): ProjectHistory {
+  const mediaIds = new Set<string>();
+  const urls = new Set<string>();
+  for (const frame of usableFrames(frames, new Set([RpcId.PROJECT_HISTORY]))) {
+    const records = (frame.payload as unknown[])[HISTORY_RECORDS_INDEX];
+    if (!Array.isArray(records)) {
+      continue;
+    }
+    for (const record of records) {
+      if (!Array.isArray(record) || !isUuid(record[ImageIndex.MEDIA_ID])) {
+        continue;
+      }
+      mediaIds.add(record[ImageIndex.MEDIA_ID] as string);
+      collectHttpsUrls(record, urls);
+    }
+  }
+  return { mediaIds: [...mediaIds], urls: [...urls] };
 }
 
 function selectedRpcIds(options: ExtractImageOptions): Set<string> {

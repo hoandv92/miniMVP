@@ -111,7 +111,7 @@ Chạy trên Project có sẵn (không tạo, không bấm Send). Số mục là
 | 23 | Một phần: đã có mẫu thật đã che `real-zzl0ze-project-media.txt` |
 | 24 | Đúng: `rpcids` nằm trên query string, mỗi request một rpcid |
 | 25 | Đúng phần `response.request()` là cùng đối tượng (10/10); phần mỗi file một `maseQ` chưa kiểm |
-| 30 | **SAI:** khi mở Project không có `as29s`. Lịch sử về qua rpcid `Zzl0ze` (~80 KB), nên tập loại trừ lấy từ gói mạng đang luôn rỗng. Bản ghi ảnh tạo ra nằm ở `node[7][0]` (seed `[1]`, prompt `[7]`, URL `[8]`), khác `details[13]` mà code đang giả định. Chưa sửa; cần `/fix` kèm sửa spec 5.3 |
+| 30 | **SAI:** khi mở Project không có `as29s`. Lịch sử về qua rpcid `Zzl0ze` (~80 KB), nên tập loại trừ lấy từ gói mạng đang luôn rỗng. Bản ghi ảnh tạo ra nằm ở `node[7][0]` (seed `[1]`, prompt `[7]`, URL `[8]`), khác `details[13]` mà code đang giả định. **Đã sửa** (`/fix`): `extractProjectHistory` đọc `Zzl0ze` trước Send để lập tập loại trừ; spec 5.3 và 5.4a đã cập nhật. Còn cần xác nhận ở Stage B: cấu trúc gói kết quả tạo ảnh thật (có còn `ogiZ0b` không) |
 | 31 | Đúng: `response.text()` đọc được, `parseEnvelope` giải mã đủ 29 thân |
 | 37 | Đúng với Project sạch; Project có lỗi cũ chưa kiểm |
 | 38 | Đúng: `/project/<uuid>`, không có `/scene/`, URL không đổi sau khi vào |

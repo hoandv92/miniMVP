@@ -136,7 +136,8 @@ Thân phản hồi bắt đầu bằng tiền tố chống XSSI `)]}'`. Bỏ ti�
 | :-- | :-- | :-- |
 | `maseQ` | Tải ảnh lên Project, trả `mediaId` (UUID) | Biết ảnh tham chiếu đã tải xong; ghi `mediaId` |
 | `ogiZ0b` | **Kết quả tạo ảnh** (đồng bộ, ~15–20 s) | Nguồn ảnh chính |
-| `as29s` | Danh sách media của Project | **Trước Send**: gom ảnh cũ vào tập loại trừ. Sau Send ở chế độ Agent: nguồn ảnh mới. Lỗi mã 5 (NOT_FOUND) là nền, bỏ qua |
+| `Zzl0ze` | **Lịch sử media của Project** (quan sát trên Flow thật 2026-11-19: về khi mở Project, khoảng 80 KB) | **Trước Send**: gom mã media và URL ảnh vào tập loại trừ (mục 5.4a). Không bao giờ là nguồn ảnh kết quả |
+| `as29s` | Danh sách media của Project (bản quan sát cũ; **không thấy trên Flow thật khi mở Project**) | Nếu xuất hiện: **trước Send** gom ảnh cũ vào tập loại trừ; sau Send ở chế độ Agent: nguồn ảnh mới. Lỗi mã 5 (NOT_FOUND) là nền, bỏ qua |
 | `vrrFtb`, `bOKtO` | Danh sách ảnh sau một lượt Agent (`bOKtO` hay trả URL `…/asb/<token>` không có hậu tố kích thước) | Chỉ chế độ Agent |
 | `WuwhI` | Gói gắn với lỗi khung chat Agent | Coi là lỗi nghiêm trọng khi đã Send |
 | `FlowCreationAgentService/StreamChat` | Luồng chat của Agent (không phải `batchexecute`) | Chế độ Agent: biết lượt vẽ đã kết thúc |
@@ -153,6 +154,15 @@ Quy tắc đọc:
 - **Mặc định chỉ đọc khung `ogiZ0b`**. Không đọc `as29s` để khỏi nhặt thumbnail lịch sử (`~382×512`).
 - Cờ «đọc lịch sử» (thêm `as29s`) **chỉ** dùng trước khi Send để lập tập loại trừ.
 - Cờ «đọc media của Agent» (thêm `as29s`, `vrrFtb`, `bOKtO`): bản ghi từ khung không phải `ogiZ0b` **phải có `prompt` hoặc `seed`** (loại ảnh nguyên liệu mới tải lên).
+
+### 5.4a Lịch sử Project (`Zzl0ze`)
+Khung `payload` là mảng; `payload[1]` là các nút workflow (như 5.4), `payload[2]` là **danh sách bản ghi media** của Project. Mỗi bản ghi `[mediaId, projectId, uuid, null, null, meta, chiTiết]`:
+- `node[0]` = `mediaId` (UUID).
+- Ảnh tải lên: kích thước ở `node[6][2]` = `[rộng, cao]`.
+- Ảnh hoặc video do Flow tạo: `node[6]` (hoặc `node[7]`, tùy loại) chứa mảng `details` với `seed` ở `[1]`, `prompt` ở `[7]`, URL ở `[8]` (khác `details[13]` của `ogiZ0b`).
+- Mọi chuỗi `https://` trong bản ghi (thường dạng `…/asb/<token>`) đều là ảnh hoặc video đã có.
+
+Cách dùng: **chỉ trước Send**, đọc `node[0]` và mọi URL của bản ghi để lập tập loại trừ (`preExistingMediaIds`, `preExistingImageKeys`). Code đọc đúng hai thứ đó và không giải mã thêm cấu trúc bên trong, vì cấu trúc thay đổi theo loại media. Không bao giờ coi `Zzl0ze` là nguồn ảnh kết quả (bẫy B11). Mẫu thật đã che: `host_bridge/test/fixtures/batchexecute/real-zzl0ze-project-media.txt`.
 
 ### 5.5 Phân loại lỗi RPC
 | Loại | Điều kiện | Thông điệp gợi ý |

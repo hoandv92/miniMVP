@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import type { ImageRecord } from "../../src/flow/network/records.js";
 import type { RpcErrorResult } from "../../src/flow/network/errors.js";
@@ -188,6 +190,47 @@ describe("NetworkObserver: uploads", () => {
     const { page, observer } = setup();
     page.request("maseQ", "https://evil.example");
     expect(observer.pendingUploads()).toBe(0);
+  });
+});
+
+function realHistoryBody(): string {
+  return readFileSync(fileURLToPath(new URL("../fixtures/batchexecute/real-zzl0ze-project-media.txt", import.meta.url)), "utf8");
+}
+
+describe("NetworkObserver: Zzl0ze project history (assumption 30, real sample)", () => {
+  const HISTORY_IDS = [
+    "00000000-0000-4000-8000-000000000008",
+    "00000000-0000-4000-8000-00000000000a",
+    "00000000-0000-4000-8000-00000000000c",
+  ];
+
+  it("turns the real history list into exclusions before Send", async () => {
+    const { page, observer, records } = setup();
+    page.exchange("Zzl0ze", realHistoryBody());
+    await observer.whenIdle();
+    expect(records).toEqual([]);
+    for (const id of HISTORY_IDS) {
+      expect(observer.preExistingMediaIds.has(id)).toBe(true);
+    }
+    expect([...observer.preExistingImageKeys].sort()).toEqual(["asb:1", "asb:2", "asb:3"]);
+    expect(observer.exclusions().mediaIds).toEqual(expect.arrayContaining(HISTORY_IDS));
+  });
+
+  it("skips it when includeHistory is false", async () => {
+    const page = new FakePage();
+    const observer = new NetworkObserver(page, { includeHistory: false });
+    page.exchange("Zzl0ze", realHistoryBody());
+    await observer.whenIdle();
+    expect(observer.preExistingMediaIds.size).toBe(0);
+  });
+
+  it("never emits history as results after Send", async () => {
+    const { page, observer, records } = setup();
+    observer.beginScene();
+    observer.markSubmitted();
+    page.exchange("Zzl0ze", realHistoryBody());
+    await observer.whenIdle();
+    expect(records).toEqual([]);
   });
 });
 

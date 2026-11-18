@@ -8,7 +8,7 @@
  * - `pendingUploads()`: in-flight `maseQ` uploads, for `FlowPageDriver` hooks.pendingUploads.
  * - `uploadedMediaIds`, `preExistingMediaIds`, `preExistingImageKeys`, `exclusions()`: what
  *   existed before Send (uploads, Project history), for the collector's ClaimRegistry.
- * - `onRecords`: image records from `ogiZ0b` frames after Send only (never `as29s`, trap B11).
+ * - `onRecords`: image records from `ogiZ0b` frames after Send only (never `as29s` or `Zzl0ze`, trap B11).
  * - `onError` / `fatalError`: classified RPC errors after Send; errors before Send are ignored.
  *
  * Send moment: a response is judged by the state at the moment its REQUEST left (scene and
@@ -23,7 +23,7 @@ import type { Exclusions } from "../images/claims.js";
 import { extractImageKey, normalizeImageUrl } from "../images/url.js";
 import { parseEnvelope } from "./envelope.js";
 import { classifyEnvelopeErrors, type RpcErrorResult } from "./errors.js";
-import { extractImageRecords, extractMediaIds, type ImageRecord, RpcId } from "./records.js";
+import { extractImageRecords, extractMediaIds, extractProjectHistory, type ImageRecord, RpcId } from "./records.js";
 
 /** Path fragment of every batchexecute endpoint (spec 5.1). */
 export const BATCH_EXECUTE_PATH = "/data/batchexecute";
@@ -60,7 +60,7 @@ export interface ObservablePage {
 export interface NetworkObserverOptions {
   /** Shared Send flag; defaults to a private one. Pass the `FlowPageDriver` to share its flag. */
   flag?: SubmissionFlag;
-  /** Before Send, read `as29s` Project history into the exclusion set. Default `true`. */
+  /** Before Send, read Project history (`Zzl0ze`, and `as29s` if seen) into the exclusion set. Default `true`. */
   includeHistory?: boolean;
   /** Called when a subscriber throws or an unexpected internal failure is swallowed. */
   onInternalError?: (error: unknown) => void;
@@ -309,6 +309,19 @@ export class NetworkObserver {
 
   /** Before Send: every image the page shows us (history or not) is pre-existing. */
   private collectHistory(frames: ReturnType<typeof parseEnvelope>): void {
+    if (this.includeHistory) {
+      // The real Flow lists Project history in `Zzl0ze` (assumption 30, spec 5.3).
+      const history = extractProjectHistory(frames);
+      for (const id of history.mediaIds) {
+        this.preExistingIds.add(id);
+      }
+      for (const url of history.urls) {
+        const key = extractImageKey(normalizeImageUrl(url));
+        if (key !== null) {
+          this.preExistingKeys.add(key);
+        }
+      }
+    }
     for (const record of extractImageRecords(frames, { includeHistory: this.includeHistory })) {
       this.preExistingIds.add(record.mediaId);
       const key = extractImageKey(normalizeImageUrl(record.url));

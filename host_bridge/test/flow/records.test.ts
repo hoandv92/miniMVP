@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { type Frame, parseEnvelope } from "../../src/flow/network/envelope.js";
-import { extractImageRecords, extractMediaIds, RpcId } from "../../src/flow/network/records.js";
+import { extractImageRecords, extractMediaIds, extractProjectHistory, RpcId } from "../../src/flow/network/records.js";
 
 function fixture(name: string): string {
   return readFileSync(fileURLToPath(new URL(`../fixtures/batchexecute/${name}`, import.meta.url)), "utf8");
@@ -292,5 +292,40 @@ describe("real masked sample: Zzl0ze project media list (Task 11)", () => {
   it("never yields image records, with or without the history and agent flags (bẫy B11)", () => {
     expect(extractImageRecords(frames)).toEqual([]);
     expect(extractImageRecords(frames, { includeHistory: true, includeAgentMedia: true })).toEqual([]);
+  });
+
+  // Assumption 30: the real Flow lists Project history in Zzl0ze, not as29s (spec 5.3).
+  it("names Zzl0ze as the Project history rpcid", () => {
+    expect(RpcId.PROJECT_HISTORY).toBe("Zzl0ze");
+  });
+
+  it("extracts every media id and image URL of the history list", () => {
+    const history = extractProjectHistory(frames);
+    expect(history.mediaIds).toEqual([
+      "00000000-0000-4000-8000-000000000008",
+      "00000000-0000-4000-8000-00000000000a",
+      "00000000-0000-4000-8000-00000000000c",
+    ]);
+    expect(history.urls).toEqual([
+      "https://example.invalid/asb/1",
+      "https://example.invalid/asb/2",
+      "https://example.invalid/asb/3",
+    ]);
+  });
+
+  it("does not take workflow ids or tool text as media", () => {
+    const history = extractProjectHistory(frames);
+    expect(history.mediaIds).not.toContain("00000000-0000-4000-8000-000000000001");
+    expect(history.mediaIds).not.toContain("00000000-0000-4000-8000-000000000003");
+    expect(history.urls.some((url) => url.includes("/static/"))).toBe(false);
+  });
+
+  it("reads only Zzl0ze frames and never throws on garbage", () => {
+    expect(extractProjectHistory(parseEnvelope(fixture("image-result.txt")))).toEqual({ mediaIds: [], urls: [] });
+    expect(extractProjectHistory([])).toEqual({ mediaIds: [], urls: [] });
+    expect(extractProjectHistory([frame("Zzl0ze", null), frame("Zzl0ze", "text"), frame("Zzl0ze", [null, [], 5])])).toEqual({
+      mediaIds: [],
+      urls: [],
+    });
   });
 });

@@ -35,3 +35,16 @@ Tham số `-LogDir` của `run-host-bridge.ps1` mặc định là `D:\camflow\lo
 
 1. Đăng xuất Windows, đăng nhập lại. Trong vòng 1 phút, `http://127.0.0.1:8790/health` phải trả `ok`.
 2. Khởi động lại máy. Sau khi đăng nhập, `http://127.0.0.1:8790/health` phải trả `ok`.
+
+## Khởi động lại host_bridge sau khi đổi code
+
+`Stop-ScheduledTask` chỉ dừng tiến trình bao ngoài (wrapper), còn tiến trình `node` con có thể vẫn sống và giữ cổng 8790. Khi đó bản mới báo `EADDRINUSE`, còn bản cũ tiếp tục phục vụ với code cũ (ví dụ route mới trả 404). Cách đúng, chạy trong PowerShell:
+
+```powershell
+Stop-ScheduledTask camflow_host_bridge
+$p = (Get-NetTCPConnection -LocalPort 8790 -State Listen -ErrorAction SilentlyContinue).OwningProcess
+if ($p) { Stop-Process -Id $p -Force }
+Start-ScheduledTask camflow_host_bridge
+```
+
+Sau 10 giây, mở http://127.0.0.1:8790/health. Hoặc đăng xuất rồi đăng nhập Windows lại.

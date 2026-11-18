@@ -52,7 +52,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(flow): extract image records and classify rpc errors`
 
-### [ ] Task 3: URL normalization, image keys, claim registry and jitter
+### [x] Task 3: URL normalization, image keys, claim registry and jitter
 - **Criteria:** `FLW-4`
 - **Tier:** standard
 - **Check:** TDD

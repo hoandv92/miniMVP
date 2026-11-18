@@ -1,0 +1,29 @@
+{
+  "shots": [
+    {
+      "shotId": "S1",
+      "promptText": "Studio product photo of the item from the reference images on a clean white background, soft even light, vertical composition",
+      "referenceImages": ["01_analysis/reference/Chính_01.jpg", "01_analysis/reference/Chính_02.jpg", "01_analysis/reference/Chính_03.jpg"]
+    },
+    {
+      "shotId": "S2",
+      "promptText": "Product photo of the item from the reference images on a light grey seamless backdrop, gentle shadow, centered, vertical composition",
+      "referenceImages": ["01_analysis/reference/Chính_01.jpg", "01_analysis/reference/Chính_02.jpg", "01_analysis/reference/Chính_03.jpg"]
+    },
+    {
+      "shotId": "S3",
+      "promptText": "Close-up detail photo of the item from the reference images on a plain white surface, soft daylight, shallow depth of field",
+      "referenceImages": ["01_analysis/reference/Chính_01.jpg", "01_analysis/reference/Chính_02.jpg", "01_analysis/reference/Chính_03.jpg"]
+    },
+    {
+      "shotId": "S4",
+      "promptText": "Flat lay photo of the item from the reference image on a pale beige background, top-down view, soft diffused light",
+      "referenceImages": ["01_analysis/reference/Chính_02.jpg"]
+    },
+    {
+      "shotId": "S5",
+      "promptText": "Product photo of the item from the reference images on a wooden table near a window, natural soft light, simple and clean",
+      "referenceImages": ["01_analysis/reference/Chính_01.jpg", "01_analysis/reference/Chính_02.jpg", "01_analysis/reference/Chính_03.jpg"]
+    }
+  ]
+}

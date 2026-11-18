@@ -8,7 +8,7 @@
     "dev": "tsx watch src/server.ts",
     "start": "tsx src/server.ts",
     "typecheck": "tsc --noEmit",
-    "lint": "biome lint src test",
+    "lint": "biome lint src test scripts",
     "test": "vitest run",
     "check": "npm run typecheck && npm run lint && npm run test"
   },

@@ -117,7 +117,7 @@ function record(n: number, overrides: Partial<ImageRecord> = {}): ImageRecord {
   return {
     mediaId: uuid("aa", n),
     workflowId: WORKFLOW,
-    url: `https://flow-content.google/image/${uuid("bb", n)}=w512?sig=x`,
+    url: `https://flow-content.google/image/${uuid("bb", n)}?sig=x`,
     seed: 1000 + n,
     prompt: `prompt ${n}`,
     width: 1024,
@@ -127,9 +127,12 @@ function record(n: number, overrides: Partial<ImageRecord> = {}): ImageRecord {
   };
 }
 
-/** The URL the collector must download for `record(n)`: size suffix replaced by `=s0`. */
+/**
+ * The URL the collector must download for `record(n)`: the signed `flow-content.google` URL exactly as the frame
+ * delivered it (assumption 29, real run B3: appending `=s0` breaks the signature and Flow answers 403).
+ */
 function fullUrl(n: number): string {
-  return `https://flow-content.google/image/${uuid("bb", n)}=s0?sig=x`;
+  return `https://flow-content.google/image/${uuid("bb", n)}?sig=x`;
 }
 
 /** Fake time. `sleep` first lets settled downloads reach the write queue and real disk writes finish, then jumps. */
@@ -208,7 +211,7 @@ function files(): string[] {
 }
 
 describe("ImageCollector: what it accepts", () => {
-  it("collects one image after Send, downloading the =s0 URL and saving image_<shotId>.<real ext>", async () => {
+  it("collects one image after Send, downloading the signed URL as delivered and saving image_<shotId>.<real ext>", async () => {
     const { collector, download } = harness({}, Object.fromEntries([servedPng(1)]));
     collector.accept([record(1)]);
     const result = await collector.wait();

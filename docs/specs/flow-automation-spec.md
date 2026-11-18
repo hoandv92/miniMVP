@@ -310,7 +310,8 @@ Nhận ảnh = thêm vào sổ **nguyên tử** (kiểm + thêm trong một bư�
 Chỉ nhận ảnh **sau** `generationSubmitted = true`. Trước đó mọi ảnh thấy được chỉ để lập tập loại trừ.
 
 ### 9.3 Tải và kiểm
-- Chuẩn hóa URL ảnh Google (`googleusercontent.com`, `ggpht.com`, `flow-content.google`, `flow.google.com/asb/`): thay hậu tố `=w…`/`=s…` thành **`=s0`**; URL `asb/<token>` chưa có hậu tố thì **nối `=s0`** (trước query). Nếu không, chỉ nhận thumbnail.
+- Chuẩn hóa URL ảnh Google (`googleusercontent.com`, `ggpht.com`, `flow.google.com/asb/`): thay hậu tố `=w…`/`=s…` thành **`=s0`**; URL `asb/<token>` chưa có hậu tố thì **nối `=s0`** (trước query). Nếu không, chỉ nhận thumbnail.
+- **Ngoại lệ, đã kiểm trên Flow thật (2026-11-19):** URL `flow-content.google/image/<uuid>?…` trong khung `ogiZ0b` đã **ký sẵn và đã là ảnh gốc** (768×1376). **Không sửa đường dẫn**: nối `=s0` làm hỏng chữ ký, Flow trả 403. Tải đúng URL như khung giao.
 - Tải bằng bộ yêu cầu của chính context trình duyệt (mang cookie): `context.request.get(url)`.
 - Loại ảnh `< 10.000` byte hoặc cạnh dài `< 1.024` px (bản «1K» gốc). Bản ghi ảnh từ gói mạng có cạnh dài `≤ 512` px bị bỏ.
 - Đặt tên theo mục 3.2; ghi `seed`, `flowMediaId`.

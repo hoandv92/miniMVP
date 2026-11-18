@@ -141,3 +141,18 @@ Chưa kết luận: 4, 5, 6, 7 (chip có nằm trong ProseMirror không), 8, 9, 
 - Chạy lại 1 cảnh thật (SKU H0358, giao diện tiếng Anh) với code sau B1. Dừng **trước Send** với `CHIP_NOT_ADDED` (0 chip). Không sinh ảnh nào, cầu dao không bật.
 - Nguyên nhân: thẻ ảnh hiện tên tệp và chữ "Uploading" ngay khi đặt tệp, `maseQ` trả về ~7 s sau; driver thoát bước chờ sau ~0,5 s và bấm thẻ khi còn tải, Flow bỏ qua cú bấm (mục 4). Sau khi tải xong, ngăn vẫn mở, thẻ vừa tải đang được chọn và khung chi tiết có `Add to prompt` (mục 3); sau lỗi ngăn không được đóng và Flow gửi `UpteDb` liên tục (mục 59).
 - Đã sửa trong Task 11 (chưa chạy lại trên Flow thật): chờ tải xong theo `maseQ` của chính tệp + thẻ hết "Uploading" (mục 4), dự phòng `Add to prompt` (mục 3), luôn đóng ngăn (mục 59), ghi nhận token chip (mục 61).
+
+## Kết quả B3 (2026-11-19): lần Send thật đầu tiên
+
+Job `H0358-r1-trial-20261118T193034`: chip và Send chạy được. Flow tạo ảnh thật (`ogiZ0b` trả về sau khoảng 35 s kể từ Send, phản hồi 1,6 KB), nhưng cảnh báo `FLOW_IMAGES_TIMEOUT` sau 90 s và không lưu ảnh. Nguyên nhân tìm được bằng cách phát lại gói thật qua code: bộ giải mã và bộ thu ảnh nhận đúng bản ghi (768×1376, có seed); lỗi nằm ở khâu tải. Module nối `=s0` vào URL `flow-content.google` đã ký sẵn, chữ ký hỏng nên Flow trả **HTTP 403**. Tải đúng URL như khung giao thì **HTTP 200, JPEG, 370.844 byte, 768×1376**. Đã sửa (`normalizeImageUrl` không động tới `flow-content.google`). Chưa kiểm lại từ đầu tới cuối vì cần thêm một lượt Send.
+
+| Mục | Kết quả |
+| --- | --- |
+| 21 | Đúng: `ogiZ0b` là rpcid kết quả; URL ở `details[13]`, seed `details[1]`, prompt `details[7]`, kích thước `node[6][2]` |
+| 26 | Đúng: `ogiZ0b` chỉ phát sau Send; phản hồi về khoảng 35 s sau Send |
+| 27 | Đúng: `node[6][2]` = [768, 1376] là kích thước ảnh gốc |
+| 28 | Đúng một phần: host `flow-content.google`, URL ký sẵn, **không được thêm `=s0`** |
+| 29 | Đúng khi dùng URL gốc: 200, `image/jpeg`, 370.844 byte, 768×1376 (≥ 10.000 byte, cạnh dài ≥ 1.024 px) |
+| 44 | Còn chưa kiểm `page.url()` sau Send |
+| 62 | Phản hồi `ogiZ0b` kèm một nút workflow `payload[1]` với tên cảnh (displayName là phần đầu prompt) |
+

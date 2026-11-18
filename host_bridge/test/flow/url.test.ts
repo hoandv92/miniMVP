@@ -11,7 +11,9 @@ describe("normalizeImageUrl", () => {
     ["size with flags", "https://lh3.googleusercontent.com/abc=s1024-c", "https://lh3.googleusercontent.com/abc=s0"],
     ["already s0", "https://lh3.googleusercontent.com/abc=s0", "https://lh3.googleusercontent.com/abc=s0"],
     ["ggpht host", "https://lh3.ggpht.com/abc=w200", "https://lh3.ggpht.com/abc=s0"],
-    ["flow-content host", "https://flow-content.google/image/abc=s256", "https://flow-content.google/image/abc=s256".replace("=s256", "=s0")],
+    // Signed URLs from Flow's own frames are already full size; rewriting them breaks the signature (real run B3: 403).
+    ["flow-content host stays untouched", "https://flow-content.google/image/abc?sig=x&exp=1", "https://flow-content.google/image/abc?sig=x&exp=1"],
+    ["flow-content host with a size suffix stays untouched", "https://flow-content.google/image/abc=s256?sig=x", "https://flow-content.google/image/abc=s256?sig=x"],
     ["bare asb token", `https://flow.google.com/asb/${TOKEN}`, `https://flow.google.com/asb/${TOKEN}=s0`],
     ["bare asb token with query", `https://flow.google.com/asb/${TOKEN}?foo=1&bar=2`, `https://flow.google.com/asb/${TOKEN}=s0?foo=1&bar=2`],
     ["suffix before query", "https://lh3.googleusercontent.com/abc=w300?authuser=0", "https://lh3.googleusercontent.com/abc=s0?authuser=0"],

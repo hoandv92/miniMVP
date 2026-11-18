@@ -1,16 +1,19 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/start`, `/steps`, `/code`, `/fix`, `/tweak`, `/ship`, `/pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-11-18 22:27`
-- **Active Branch:** `chore/p0-foundation`
-- **Current Phase:** `READY_TO_SHIP`
+- **Updated At:** `2026-11-18 22:45` (`/ship`)
+- **Active Branch:** `main`
+- **Current Phase:** `IDLE`
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (APPROVED — do not run `/spec`)
-- **Active Plan File:** `docs/plans/2026-11-18-p0-foundation-plan.md`
-- **Task Progress:** `9/9`
-- **Last Commit:** `chore(kit): add workflow validation to full check (Task 9)`
+- **Active Plan File:** none (P0 shipped; next: `docs/plans/2026-11-18-p1-flow-module-plan.md`)
+- **Task Progress:** `-`
+- **Last Commit:** `chore(release): merge chore/p0-foundation`
 
 ## Next Action
-- `/ship` (P0 9/9 done, `/inspect` findings fixed 2026-11-18). Before or right after: Bắp Đại Ca runs `infra/windows/install-autostart.ps1 -StartNow` and verifies `/health` after sign-out/sign-in (ENV-2 manual step).
+- `/steps` for P1 (branch `feat/p1-flow-module`, plan `docs/plans/2026-11-18-p1-flow-module-plan.md`). P1 Task 4 and 8 need M3 (`/login_flow`).
+- ENV-2 still unticked: Bắp Đại Ca signs out and back in, opens http://127.0.0.1:8790/health → `ok`; then tick `ENV-2` in the spec. Autostart task `camflow_host_bridge` is installed and running.
+- No git remote `origin` yet: P0 is merged locally only, not pushed.
+- Open `/inspect` suggestions (not blockers): push.mjs should match by name before creating; validator gaps (`={{ "literal" }}`, jsonHeaders, `connections: null`); wrapper `LogDir` hardcoded and Vietnamese comments in `infra/windows/*.ps1`; consider rotating `N8N_ENCRYPTION_KEY` if it was generated with `Get-Random`.
 
 ## Locked Decisions & Context Notes
 - Persona & language: user is **`Bắp Đại Ca`**, agent is **`MeoHuHong`**; chat/docs in Vietnamese; code, identifiers, branches and commits in English.

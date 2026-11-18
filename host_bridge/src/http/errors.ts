@@ -1,12 +1,17 @@
 import type { ServerResponse } from "node:http";
 import { PathErrorCode, PathGuardError } from "../files/paths.js";
 import { FlowBrowserError, FlowBrowserErrorCode } from "../flow/browser/errors.js";
+import { FlowGuardError } from "../flow/guard/state-file.js";
+import { FlowPausedError, toReasonView } from "../flow/queue.js";
+import { FlowRunnerError, FlowRunnerErrorCode } from "../flow/runner-types.js";
 
 export enum HttpStatus {
   Ok = 200,
+  Accepted = 202,
   BadRequest = 400,
   Unauthorized = 401,
   NotFound = 404,
+  Conflict = 409,
   UnprocessableEntity = 422,
   InternalError = 500,
   ServiceUnavailable = 503,
@@ -25,12 +30,24 @@ export enum ErrorCode {
   ProfileDirInvalid = "PROFILE_DIR_INVALID",
   FlowUnreachable = "FLOW_UNREACHABLE",
   FlowUnavailable = "FLOW_UNAVAILABLE",
+  BodyInvalid = "BODY_INVALID",
+  BodyTooLarge = "BODY_TOO_LARGE",
+  FlowJobInvalid = "FLOW_JOB_INVALID",
+  FlowJobIdInvalid = "FLOW_JOB_ID_INVALID",
+  FlowPaused = "FLOW_PAUSED",
+  FlowBusy = "FLOW_BUSY",
+  FlowJobNotFound = "FLOW_JOB_NOT_FOUND",
+  FlowJobConflict = "FLOW_JOB_CONFLICT",
+  FlowJobStateCorrupt = "FLOW_JOB_STATE_CORRUPT",
+  FlowJobStateWriteFailed = "FLOW_JOB_STATE_WRITE_FAILED",
+  FlowStateError = "FLOW_STATE_ERROR",
 }
 
 const JSON_CONTENT_TYPE = "application/json; charset=utf-8";
 
 export interface ErrorBody {
-  error: { code: string; message_vi: string; action_vi: string };
+  /** Some codes add fields: `issues` (FLOW_JOB_INVALID), `reason` (FLOW_PAUSED). */
+  error: { code: string; message_vi: string; action_vi: string } & Record<string, unknown>;
 }
 
 /** An error that already knows its HTTP status and Vietnamese explanation. */
@@ -40,13 +57,15 @@ export class ApiError extends Error {
     readonly code: ErrorCode,
     readonly message_vi: string,
     readonly action_vi: string,
+    /** Extra fields of `error` beyond code / message_vi / action_vi. */
+    readonly extra: Record<string, unknown> = {},
   ) {
     super(code);
     this.name = "ApiError";
   }
 
   toBody(): ErrorBody {
-    return { error: { code: this.code, message_vi: this.message_vi, action_vi: this.action_vi } };
+    return { error: { ...this.extra, code: this.code, message_vi: this.message_vi, action_vi: this.action_vi } };
   }
 }
 
@@ -66,6 +85,29 @@ const FLOW_BROWSER_ERROR_MAPPING: Record<FlowBrowserErrorCode, { status: HttpSta
   [FlowBrowserErrorCode.CdpPortInvalid]: { status: HttpStatus.InternalError, code: ErrorCode.CdpPortInvalid },
   [FlowBrowserErrorCode.ProfileDirInvalid]: { status: HttpStatus.InternalError, code: ErrorCode.ProfileDirInvalid },
 };
+
+/** Runner / queue refusals (docs/contracts/host_bridge_api.md, flow/*). */
+const FLOW_RUNNER_ERROR_MAPPING: Record<FlowRunnerErrorCode, { status: HttpStatus; code: ErrorCode }> = {
+  [FlowRunnerErrorCode.JOB_INVALID]: { status: HttpStatus.UnprocessableEntity, code: ErrorCode.FlowJobInvalid },
+  [FlowRunnerErrorCode.PAUSED]: { status: HttpStatus.Conflict, code: ErrorCode.FlowPaused },
+  [FlowRunnerErrorCode.BUSY]: { status: HttpStatus.Conflict, code: ErrorCode.FlowBusy },
+  [FlowRunnerErrorCode.JOB_NOT_FOUND]: { status: HttpStatus.NotFound, code: ErrorCode.FlowJobNotFound },
+  [FlowRunnerErrorCode.JOB_CONFLICT]: { status: HttpStatus.Conflict, code: ErrorCode.FlowJobConflict },
+  [FlowRunnerErrorCode.JOB_STATE_CORRUPT]: { status: HttpStatus.InternalError, code: ErrorCode.FlowJobStateCorrupt },
+  [FlowRunnerErrorCode.JOB_STATE_WRITE_FAILED]: { status: HttpStatus.InternalError, code: ErrorCode.FlowJobStateWriteFailed },
+};
+
+function fromFlowRunnerError(error: FlowRunnerError): ApiError {
+  const { status, code } = FLOW_RUNNER_ERROR_MAPPING[error.code];
+  const extra: Record<string, unknown> = {};
+  if (error.code === FlowRunnerErrorCode.JOB_INVALID) {
+    extra.issues = error.issues.map((issue) => ({ code: issue.code, message_vi: issue.message_vi, action_vi: issue.action_vi }));
+  }
+  if (error instanceof FlowPausedError) {
+    extra.reason = toReasonView(error.reason);
+  }
+  return new ApiError(status, code, error.message_vi, error.action_vi, extra);
+}
 
 export function flowUnavailableError(): ApiError {
   return new ApiError(
@@ -115,6 +157,13 @@ export function toApiError(error: unknown): ApiError {
   if (error instanceof FlowBrowserError) {
     const { status, code } = FLOW_BROWSER_ERROR_MAPPING[error.code];
     return new ApiError(status, code, error.message_vi, error.action_vi);
+  }
+  if (error instanceof FlowRunnerError) {
+    return fromFlowRunnerError(error);
+  }
+  if (error instanceof FlowGuardError) {
+    // Flow state files (queue / breaker / taint / job.json): the guided message names the file, never a secret.
+    return new ApiError(HttpStatus.InternalError, ErrorCode.FlowStateError, error.message_vi, error.action_vi, { cause_code: error.code });
   }
   return internalError();
 }

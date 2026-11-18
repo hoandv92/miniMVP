@@ -15,6 +15,8 @@ import type { ImageRecord } from "./network/records.js";
 export const DEFAULT_SEND_INTERVAL_MS = 6_000;
 
 export const JobStatus = {
+  /** Accepted by the FlowQueue (POST /flow/jobs), not started yet; no manifest exists. */
+  QUEUED: "queued",
   RUNNING: "running",
   /** Breaker trip or an internal failure: waits for Bắp Đại Ca, never resumes by itself. */
   PAUSED: "paused",
@@ -22,6 +24,8 @@ export const JobStatus = {
   COMPLETED: "completed",
   /** `cancel(jobId)`: shots not started are `skipped`. */
   CANCELLED: "cancelled",
+  /** The queue could not start the job (e.g. a reference image vanished); `pauseReason` holds why. */
+  FAILED: "failed",
 } as const;
 
 export type JobStatusValue = (typeof JobStatus)[keyof typeof JobStatus];

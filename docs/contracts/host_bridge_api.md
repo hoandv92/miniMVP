@@ -20,6 +20,11 @@ host_bridge là dịch vụ Node + TypeScript chạy **ngoài Docker**, trong ph
 
 ### `GET /health`
 `200 {"ok": true, "version": "x.y.z", "flow": {"state": "idle|running|paused", "reason_vi": null}}`
+- Công khai (không cần secret) và luôn trả 200, kể cả khi module Flow hỏng hay Chrome chưa chạy. Gọi `/health` không bao giờ mở Chrome.
+- `flow.state` lấy từ cầu dao và hàng đợi thật:
+  - `paused`: cầu dao đang mở, **hoặc** job đầu hàng đang tạm dừng (cầu dao, lỗi nội bộ, hay host_bridge khởi động lại giữa job). `reason_vi` nêu lý do (lý do của cầu dao được ưu tiên). Cũng là `paused` khi module Flow không khởi động được (ví dụ không đọc được `taint.json`), `reason_vi` nêu lỗi.
+  - `running`: hàng đợi còn job (đang chạy hoặc sắp chạy) và không tạm dừng.
+  - `idle`: hàng đợi rỗng, cầu dao đóng. `reason_vi` là `null` khi không `paused`.
 
 ## files/*
 
@@ -58,22 +63,79 @@ Vào (ánh xạ hợp đồng mục 3.1 của spec điều khiển Flow):
   "sku": "A0123",
   "round": 2,
   "projectKey": "A0123",
-  "defaults": {"aspectRatio": "3:4", "imagesPerShot": 1, "model": "<settings.flow_model>"},
+  "defaults": {"aspectRatio": "3:4", "imagesPerShot": 1, "model": "<settings.flow_model>", "sendIntervalMs": 6000},
   "shots": [
-    {"shotId": "2", "promptText": "...", "referenceImages": ["01_analysis/reference/ref_1.jpg"]}
+    {"shotId": "2", "promptText": "...", "referenceImages": ["01_analysis/reference/ref_1.jpg"], "aspectRatio": "3:4", "imagesPerShot": 1}
   ]
 }
 ```
+- Chỉ nhận đúng các trường trên (`aspectRatio`, `imagesPerShot` của cảnh và mọi trường trong `defaults` là tùy chọn). Trường lạ hoặc sai kiểu → `422 FLOW_JOB_INVALID`, `issues` có mã `FIELD_UNKNOWN` / `FIELD_INVALID`.
+- `defaults.sendIntervalMs`: giãn cách giữa hai lượt Send (mili giây, số không âm). n8n đọc từ `settings.flow_send_interval_ms`; thiếu thì dùng 6000.
 - `outputDir` do host_bridge tự đặt: `sku\A0123\02_images\round_<n>\`. Ảnh ghi thành `image_<shotId>.<đuôi thật>`.
 - Ảnh tham chiếu đặt tên duy nhất theo nội dung (gắn hash) trước khi tải lên Flow (spec Flow 7.4, bẫy B6).
-- Ra `202 {"jobId", "queued_position"}`. Job chạy tuần tự, một tab, giãn cách theo `settings.flow_send_interval_ms`.
-- Khi cầu dao đang mở (`paused`): `409 FLOW_PAUSED` kèm lý do, không nhận job mới.
+- Thứ tự kiểm: dạng thân yêu cầu → luật của runner (mã job, SKU, vòng, cảnh, ảnh tham chiếu có tồn tại) → hàng đợi có đang tạm dừng → mã job đã có chưa. Hỏng ở bước nào thì không ghi gì.
+- Ra `202 {"jobId", "queued_position"}`. `queued_position` đếm từ 1 và **tính cả job đang chạy hoặc đang tạm dừng ở đầu hàng**: `1` nghĩa là hàng rỗng, job chạy ngay; `3` nghĩa là còn 2 job đứng trước.
+- Job chạy tuần tự, một luồng, một tab, giãn cách theo `defaults.sendIntervalMs`.
+- Lỗi:
+  - `400 BODY_INVALID` (không phải JSON, thân rỗng, mảng hay giá trị đơn); `400 BODY_TOO_LARGE` (thân lớn hơn 1 048 576 byte).
+  - `422 FLOW_JOB_INVALID` kèm `issues: [{"code", "message_vi", "action_vi"}]` (ví dụ `REFERENCE_MISSING`, `JOB_ID_INVALID`, `SKU_INVALID`).
+  - `409 FLOW_PAUSED` khi hàng đợi đang `paused` (cầu dao mở, hoặc job đầu hàng đang tạm dừng): không nhận job mới, không xếp hàng; gửi lại sau khi Bắp Đại Ca chạy tiếp. Thân lỗi có thêm lý do:
+    ```json
+    {"error": {"code": "FLOW_PAUSED", "message_vi": "Module Flow đang tạm dừng nên không nhận job mới: <lý do>", "action_vi": "<việc cần làm> Chỉ Bắp Đại Ca mở lại bằng /resume_flow; …",
+               "reason": {"code": "FLOW_QUOTA", "kind": "quota", "message_vi": "...", "action_vi": "..."}}}
+    ```
+    `reason.kind`: `unusual_activity`, `quota`, `authentication`, `state_unreadable` (cầu dao), `restart` (host_bridge khởi động lại giữa job), `internal`.
+  - `409 FLOW_JOB_CONFLICT`: mã job đã có (đang chờ, đang chạy hay đã xong). Muốn chạy lại thì gửi mã mới.
+  - `503 FLOW_UNAVAILABLE`: host_bridge chạy mà module Flow không khởi động được (xem `/health`).
+  - `500 FLOW_STATE_ERROR`, `500 FLOW_JOB_STATE_CORRUPT`, `500 FLOW_JOB_STATE_WRITE_FAILED`: không đọc/ghi được file trạng thái trong `flow\`.
 
 ### `GET /flow/jobs/{jobId}`
-Ra `manifest.json` của job (spec Flow 3.2) + `{"status": "queued|running|completed|paused|failed"}`. n8n hỏi mỗi 20 giây tới khi xong.
+Ra:
+```json
+{"jobId": "A0123-r2-20261118T101500", "status": "queued|running|paused|completed|cancelled|failed",
+ "queued_position": 2, "reason": null, "manifest": { "...": "manifest.json của job (spec Flow 3.2)" }}
+```
+- `status`:
+  - `queued`: đã nhận, chưa chạy; `manifest` là `null`.
+  - `running`: đang chạy.
+  - `paused`: dừng chờ Bắp Đại Ca (cầu dao, lỗi nội bộ, hay host_bridge khởi động lại giữa job); `reason` nêu lý do.
+  - `completed`: mọi cảnh đã có kết quả cuối (một số cảnh có thể `error` hoặc `interrupted`, xem `manifest`).
+  - `cancelled`: bị hủy; cảnh chưa chạy thành `skipped`.
+  - `failed`: job không bắt đầu được (ví dụ ảnh tham chiếu bị xóa sau khi xếp hàng, hoặc mất khỏi hàng đợi do `queue.json` hỏng); `reason` nêu lý do. Không tự chạy lại.
+- `queued_position`: vị trí trong hàng (cùng nghĩa với lúc gửi job; `1` là job đầu hàng đang chạy/tạm dừng); `null` khi job không còn trong hàng.
+- `reason`: `{"code", "kind", "message_vi", "action_vi"}` khi `paused` hoặc `failed`, còn lại `null`.
+- n8n hỏi mỗi 20 giây tới khi `status` là `completed`, `cancelled` hoặc `failed` (`paused` thì báo Telegram và chờ).
+- Lỗi: `404 FLOW_JOB_NOT_FOUND`; `400 FLOW_JOB_ID_INVALID` khi mã job sau khi giải mã URL không khớp `^[A-Za-z0-9_-]{1,80}$` hoặc là tên thiết bị Windows (chặn `..`, `\`, `/`, ký tự điều khiển). host_bridge không bao giờ dựng đường dẫn từ mã job sai.
 
 ### `POST /flow/resume`
-Mở lại cầu dao sau khi Bắp Đại Ca kiểm Chrome (`/resume_flow`). Cảnh đang `pending` chạy tiếp; không tự chạy lại cảnh `interrupted`.
+**Chỉ** lệnh Telegram `/resume_flow` của Bắp Đại Ca (qua n8n) gọi đường dẫn này, sau khi kiểm Chrome. Không có chỗ nào khác trong host_bridge hay n8n tự chạy tiếp: không hẹn giờ, không thử lại, không chạy tiếp khi khởi động lại.
+- Thân yêu cầu tùy chọn (rỗng hoặc `{}`; nếu có thì phải là JSON đúng).
+- Việc làm: đóng cầu dao (nếu đang mở); nếu job đầu hàng đang `paused` thì cho phép chạy tiếp **đúng job đó, một lần**: cảnh `pending` chạy tiếp, cảnh `interrupted` không chạy lại; xong thì hàng đợi chạy tiếp các job sau.
+- Ra `200 {"ok": true, "was_paused": true|false, "resumed_job_id": "<jobId>|null", "message_vi": "..."}`. Không có gì tạm dừng → `was_paused: false`, không làm gì.
+- Lỗi: `500 FLOW_STATE_ERROR` khi không ghi được `breaker.json` (cầu dao vẫn mở).
+
+### `POST /flow/cancel`
+Hủy một job (spec Flow 11: tạm dừng / chạy tiếp / hủy theo job). Vào `{"jobId"}`.
+- Job đang chờ (`queued`): bỏ khỏi hàng, không bao giờ chạy, `status` thành `cancelled`.
+- Job đang chạy: dừng sau cảnh hiện tại, các cảnh còn lại thành `skipped`; trả `status: "running"`, hỏi lại `GET /flow/jobs/{jobId}` để thấy `cancelled`.
+- Job đang tạm dừng: hủy ngay; nếu là job đầu hàng thì hàng đợi chạy tiếp job sau (chỉ khi cầu dao đóng).
+- Ra `200 {"ok": true, "jobId", "cancelled": true|false, "status"}` (`cancelled: false` khi job đã xong từ trước).
+- Lỗi: `422 FLOW_JOB_INVALID` (thiếu `jobId` hoặc trường lạ), `400 FLOW_JOB_ID_INVALID`, `404 FLOW_JOB_NOT_FOUND`.
+
+### Hàng đợi, khởi động lại và file trạng thái
+- Một hàng đợi duy nhất, chạy lần lượt từng job (FIFO). Job đầu hàng ở lại trong hàng khi đang chạy hoặc tạm dừng; chỉ rời hàng khi `completed`, `cancelled` hoặc `failed`.
+- Hàng đợi `paused` khi cầu dao mở **hoặc** job đầu hàng tạm dừng (kể cả do lỗi nội bộ khi cầu dao vẫn đóng). Khi đó không lấy job nào chạy, job đang chờ vẫn nằm nguyên trong hàng, `POST /flow/jobs` trả `409 FLOW_PAUSED`.
+- Khởi động lại host_bridge: job nào đang `running` thì cảnh đang chạy thành `interrupted`, job thành `paused` (lý do `FLOW_HOST_RESTARTED`) và đứng đầu hàng; job đang chờ vẫn chờ. **Không** tự chạy lại: hàng đợi chỉ tự chạy khi không `paused`. Khởi động host_bridge không mở Chrome; Chrome chỉ mở khi job đầu tiên chạy hoặc khi gọi `/flow/open-login`.
+- File (trong `CAMFLOW_DATA_ROOT\flow\`, ghi nguyên tử: file tạm rồi đổi tên; `queue.json`, `breaker.json`, `taint.json`, `job.json`, `projects.json` hỏng thì bản lỗi được giữ lại thành `<tên>.corrupt-<thời điểm>`, không bị xóa):
+
+| File | Nội dung | Khi hỏng |
+| --- | --- | --- |
+| `queue.json` | `{"schemaVersion", "items": [{"jobId", "enqueuedAt"}]}`, chỉ mã job và thời điểm nhận | Hàng bắt đầu rỗng, có cảnh báo; job `queued` không còn trong hàng thành `failed` (`FLOW_QUEUE_LOST`) |
+| `breaker.json` | Trạng thái cầu dao và lý do | Coi như cầu dao **mở** |
+| `taint.json` | Sổ đen Project | Giữ lại các URL đọc được; không đọc được file thì module Flow không khởi động (`/health` báo `paused`) |
+| `jobs\<jobId>\job.json` | Đầu vào job, `status`, lý do tạm dừng/thất bại | `GET` trả `500 FLOW_JOB_STATE_CORRUPT`; hàng đợi bỏ job này |
+| `jobs\<jobId>\manifest.json` | Manifest từng cảnh (spec Flow 3.2) | `GET` trả `500 FLOW_JOB_STATE_CORRUPT` |
+| `projects.json` | `projectKey` → URL Project Flow | Coi như rỗng, tạo Project mới |
 
 ### `POST /flow/open-login`
 Mở cửa sổ Chrome của hồ sơ module tại `https://flow.google.com/` để Bắp Đại Ca tự đăng nhập. host_bridge không bao giờ nhập mật khẩu.

@@ -1,0 +1,204 @@
+/**
+ * Production wiring of the Flow module (P1 Task 10). Building the runtime reads the state files
+ * (breaker, taint, queue, jobs) and recovers jobs cut off by a restart, but never starts Chrome:
+ * Chrome starts on the first `session.getPage()`, i.e. when a job runs or /flow/open-login is called.
+ *
+ * The NetworkObserver is bound to one tab. `PageBoundObserver` re-creates it whenever
+ * `session.getPage()` hands out a different tab (Chrome restarted, tab closed and reopened), and
+ * keeps the runner's subscriptions across the switch.
+ */
+import { existsSync } from "node:fs";
+import type { Page } from "playwright-core";
+import { createFlowSession, type FlowSession } from "./browser/session.js";
+import { createFlowPageDriver } from "./driver/page-driver.js";
+import { breakerFilePath, CircuitBreaker } from "./guard/breaker.js";
+import { ErrorGuard } from "./guard/error-guard.js";
+import type { StateWarning } from "./guard/state-file.js";
+import { TaintStore, taintFilePath } from "./guard/taint.js";
+import { ClaimRegistry, type Exclusions } from "./images/claims.js";
+import { contextDownloader, ImageCollector } from "./images/collector.js";
+import type { RpcErrorResult } from "./network/errors.js";
+import { createNetworkObserver, type NetworkObserver, type NetworkObserverOptions, type ObservablePage, type SubmissionFlag } from "./network/observer.js";
+import type { ImageRecord } from "./network/records.js";
+import { FlowQueue } from "./queue.js";
+import { JobRunner } from "./runner.js";
+import type { RunnerObserver } from "./runner-types.js";
+
+/** The observer surface the runner, driver hooks and collectors use. */
+export interface BoundObserver extends RunnerObserver {
+  markSubmitted(): void;
+  pendingUploads(): number;
+  exclusions(): Exclusions;
+}
+
+type ObserverFactory<P extends ObservablePage> = (page: P, options: NetworkObserverOptions) => NetworkObserver;
+
+/**
+ * One logical observer over whichever tab is current. Listeners registered on it survive a tab
+ * switch; the old tab's observer is disposed so a dead tab can never feed records into a shot.
+ */
+export class PageBoundObserver<P extends ObservablePage = ObservablePage> implements BoundObserver {
+  private current: { page: P; observer: NetworkObserver; unsubscribe: () => void } | null = null;
+  private readonly recordListeners = new Set<(records: ImageRecord[]) => void>();
+  private readonly errorListeners = new Set<(error: RpcErrorResult) => void>();
+
+  constructor(
+    private readonly flag: SubmissionFlag,
+    private readonly create: ObserverFactory<P>,
+    private readonly onInternalError: (error: unknown) => void = () => undefined,
+  ) {}
+
+  /** Attaches to `page` unless already attached to it. */
+  bind(page: P): void {
+    if (this.current?.page === page) {
+      return;
+    }
+    this.current?.unsubscribe();
+    this.current?.observer.dispose();
+    const observer = this.create(page, { flag: this.flag, onInternalError: this.onInternalError });
+    const offRecords = observer.onRecords((records) => this.fan(this.recordListeners, records));
+    const offErrors = observer.onError((error) => this.fan(this.errorListeners, error));
+    this.current = {
+      page,
+      observer,
+      unsubscribe: () => {
+        offRecords();
+        offErrors();
+      },
+    };
+  }
+
+  /** The tab the observer listens to, or null before the first bind. */
+  page(): P | null {
+    return this.current?.page ?? null;
+  }
+
+  beginScene(): void {
+    if (this.current) {
+      this.current.observer.beginScene();
+    } else {
+      this.flag.generationSubmitted = false;
+    }
+  }
+
+  markSubmitted(): void {
+    if (this.current) {
+      this.current.observer.markSubmitted();
+    } else {
+      this.flag.generationSubmitted = true;
+    }
+  }
+
+  pendingUploads(): number {
+    return this.current?.observer.pendingUploads() ?? 0;
+  }
+
+  exclusions(): Exclusions {
+    return this.current?.observer.exclusions() ?? { mediaIds: [], imageKeys: [] };
+  }
+
+  onRecords(listener: (records: ImageRecord[]) => void): () => void {
+    this.recordListeners.add(listener);
+    return () => this.recordListeners.delete(listener);
+  }
+
+  onError(listener: (error: RpcErrorResult) => void): () => void {
+    this.errorListeners.add(listener);
+    return () => this.errorListeners.delete(listener);
+  }
+
+  dispose(): void {
+    this.current?.unsubscribe();
+    this.current?.observer.dispose();
+    this.current = null;
+  }
+
+  private fan<T>(listeners: Set<(value: T) => void>, value: T): void {
+    for (const listener of [...listeners]) {
+      try {
+        listener(value);
+      } catch (error) {
+        this.onInternalError(error);
+      }
+    }
+  }
+}
+
+export interface FlowRuntimeOptions {
+  dataRoot: string;
+  chromeProfileDir: string;
+  chromeCdpPort: number;
+  skuPattern?: RegExp;
+}
+
+export interface FlowRuntime {
+  session: FlowSession<Page>;
+  queue: FlowQueue;
+  /** Everything the state files reported while loading (corrupt copies kept aside, …). */
+  warnings(): StateWarning[];
+}
+
+/** Builds and starts the real Flow module. Reads state files only; Chrome is not touched. */
+export async function createFlowRuntime(options: FlowRuntimeOptions): Promise<FlowRuntime> {
+  const { dataRoot } = options;
+  const breaker = new CircuitBreaker(breakerFilePath(dataRoot));
+  await breaker.load();
+  const taint = new TaintStore(taintFilePath(dataRoot));
+  await taint.load();
+
+  const session = createFlowSession({ profileDir: options.chromeProfileDir, cdpPort: options.chromeCdpPort, isTainted: taint.isTainted });
+  // Every tab hand-out goes through here, so the observer always listens to the tab in use.
+  // The closures run only during a job, after `bound` exists.
+  const currentPage = async (): Promise<Page> => {
+    const page = await session.getPage();
+    bound.bind(page);
+    return page;
+  };
+  const driver = createFlowPageDriver(currentPage, {
+    isTainted: taint.isTainted,
+    hooks: { onBeforeSend: () => bound.markSubmitted(), pendingUploads: () => bound.pendingUploads() },
+  });
+  // The driver and the observer share one Send flag (trap B9): the driver object is the flag.
+  const bound = new PageBoundObserver<Page>(driver, (page, observerOptions) => createNetworkObserver(page, observerOptions));
+
+  const guard = new ErrorGuard({
+    breaker,
+    taint,
+    onTaint: (event) => {
+      if (event.projectKey) driver.forgetProject(event.projectKey);
+    },
+  });
+  const claims = new ClaimRegistry(); // one per process: no two shots ever take the same image
+  const runner = new JobRunner({
+    dataRoot,
+    fileExists: existsSync,
+    skuPattern: options.skuPattern,
+    driver,
+    observer: bound,
+    guard,
+    breaker,
+    taint,
+    createCollector: (spec) =>
+      new ImageCollector({
+        ...spec,
+        claims,
+        isSubmitted: () => driver.generationSubmitted,
+        exclusions: () => bound.exclusions(),
+        // Resolved per download, so a reopened tab's request context is used.
+        download: async (url) => contextDownloader((await currentPage()).context().request)(url),
+      }),
+    // Only the tab already in use: reading a URL must never launch Chrome.
+    pageUrl: async () => {
+      const page = bound.page();
+      return page === null || page.isClosed() ? null : page.url();
+    },
+  });
+  const queue = new FlowQueue({ dataRoot, runner, breaker });
+  await queue.start();
+
+  return {
+    session,
+    queue,
+    warnings: () => [...breaker.warnings(), ...taint.warnings(), ...queue.warnings()],
+  };
+}

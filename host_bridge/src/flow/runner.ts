@@ -127,6 +127,10 @@ function internalReason(error: unknown): PauseReason {
   };
 }
 
+function isFinal(status: JobStatusValue): boolean {
+  return status === JobStatus.COMPLETED || status === JobStatus.CANCELLED || status === JobStatus.FAILED;
+}
+
 function statusOf(manifest: ManifestStore, shotId: string): ShotStatusValue | null {
   return manifest.snapshot()?.shots.find((shot) => shot.shotId === shotId)?.status ?? null;
 }
@@ -177,6 +181,11 @@ export class JobRunner {
     return this.active?.jobId ?? null;
   }
 
+  /** Job-level checks only (what `run` does first); throws `FLOW_JOB_INVALID` with `issues`. Touches nothing. */
+  validate(job: FlowJobInput): void {
+    this.prepare(job);
+  }
+
   /** Validates, refuses while the breaker is open, then runs every `pending` shot of the job. */
   async run(job: FlowJobInput): Promise<JobOutcome> {
     const prepared = this.prepare(job);
@@ -215,8 +224,8 @@ export class JobRunner {
       if (stored === null || existing === null) {
         throw runnerErrors.notFound(jobId);
       }
-      if (stored.status === JobStatus.COMPLETED || stored.status === JobStatus.CANCELLED) {
-        return { jobId, status: stored.status, stats: this.stats(existing, this.clock.now()), pauseReason: null };
+      if (isFinal(stored.status)) {
+        return { jobId, status: stored.status, stats: this.stats(existing, this.clock.now()), pauseReason: stored.pauseReason };
       }
       const prepared = this.prepare(stored.job);
       if (!sameShots(existing, stored.job)) {
@@ -265,7 +274,7 @@ export class JobRunner {
     this.cancelling.add(jobId);
     try {
       const stored = await this.store.loadJob(jobId);
-      if (stored === null || stored.status === JobStatus.COMPLETED || stored.status === JobStatus.CANCELLED) {
+      if (stored === null || isFinal(stored.status)) {
         return false;
       }
       const manifest = this.store.manifest(jobId);

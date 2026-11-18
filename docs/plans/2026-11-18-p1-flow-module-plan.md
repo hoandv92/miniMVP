@@ -163,7 +163,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(flow): add job runner for direct canvas shots`
 
-### [ ] Task 10: Persistent job queue and /flow endpoints
+### [x] Task 10: Persistent job queue and /flow endpoints
 - **Criteria:** `FLW-5`, `FLW-3`
 - **Tier:** deep
 - **Check:** TDD

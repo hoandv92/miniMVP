@@ -8,6 +8,7 @@
  * Every write is atomic (temp file + rename). A corrupt `projects.json` only costs a new Project
  * (the safe direction), so it becomes empty with a warning; a corrupt `job.json` is refused.
  */
+import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { FLOW_STATE_DIR, FlowGuardError, FlowGuardErrorCode, flowStatePath, JsonStateFile, STATE_SCHEMA_VERSION, type StateFileOptions, type StateWarning } from "./guard/state-file.js";
@@ -37,6 +38,7 @@ export function projectsFilePath(dataRoot: string): string {
 export interface StoredJob {
   job: FlowJobInput;
   status: JobStatusValue;
+  /** Why the job is `paused` or `failed`; null otherwise. */
   pauseReason: PauseReason | null;
 }
 
@@ -60,7 +62,7 @@ const jobInputSchema = z.looseObject({
 const jobFileSchema = z.object({
   schemaVersion: z.number().int(),
   job: jobInputSchema,
-  status: z.enum([JobStatus.RUNNING, JobStatus.PAUSED, JobStatus.COMPLETED, JobStatus.CANCELLED]),
+  status: z.enum([JobStatus.QUEUED, JobStatus.RUNNING, JobStatus.PAUSED, JobStatus.COMPLETED, JobStatus.CANCELLED, JobStatus.FAILED]),
   pauseReason: pauseReasonSchema.nullable(),
   updatedAt: z.string(),
 });
@@ -116,6 +118,20 @@ export class FlowJobStore {
 
   jobFilePath(jobId: string): string {
     return join(this.jobDir(jobId), JOB_FILE_NAME);
+  }
+
+  /** Safe jobIds that have a folder under `flow\jobs\` (for the startup scan). Missing folder ⇒ empty. */
+  async listJobIds(): Promise<string[]> {
+    const root = join(this.dataRoot, FLOW_STATE_DIR, FLOW_JOBS_DIR);
+    try {
+      const entries = await readdir(root, { withFileTypes: true });
+      return entries.filter((entry) => entry.isDirectory() && isSafeJobId(entry.name)).map((entry) => entry.name).sort();
+    } catch (error) {
+      if ((error as { code?: unknown } | null)?.code === "ENOENT") {
+        return [];
+      }
+      throw storeErrors.unreadable(root, error);
+    }
   }
 
   manifest(jobId: string): ManifestStore {

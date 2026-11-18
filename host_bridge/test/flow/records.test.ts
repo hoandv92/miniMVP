@@ -239,7 +239,7 @@ describe("extractImageRecords: rpcid selection (bẫy B11)", () => {
   );
 
   const frames = [
-    frame(RpcId.PROJECT_MEDIA, [historyOnly]),
+    frame(RpcId.MEDIA_BY_ID, [historyOnly]),
     frame(RpcId.AGENT_MEDIA_LIST, [agentWithSeed]),
     frame(RpcId.AGENT_MEDIA_URLS, [agentWithPrompt]),
     frame(RpcId.IMAGE_RESULT, [ownImage]),
@@ -252,7 +252,7 @@ describe("extractImageRecords: rpcid selection (bẫy B11)", () => {
   it("reads only ogiZ0b by default and never as29s", () => {
     expect(sources()).toEqual(["ogiZ0b:f1"]);
     expect(sources({})).toEqual(["ogiZ0b:f1"]);
-    expect(extractImageRecords([frame(RpcId.PROJECT_MEDIA, [historyOnly])])).toEqual([]);
+    expect(extractImageRecords([frame(RpcId.MEDIA_BY_ID, [historyOnly])])).toEqual([]);
   });
 
   it("includeHistory adds as29s records without requiring prompt or seed", () => {
@@ -327,5 +327,26 @@ describe("real masked sample: Zzl0ze project media list (Task 11)", () => {
       mediaIds: [],
       urls: [],
     });
+  });
+});
+
+describe("real masked samples: maseQ upload and as29s media-by-id (B1, Task 11)", () => {
+  const MEDIA_ID = "00000000-0000-4000-8000-000000000001";
+
+  it("maseQ: the first UUID of the payload is the uploaded mediaId, not the Project or workflow id (flow-trial #20)", () => {
+    expect(extractMediaIds(parseEnvelope(fixture("real-maseq-upload.txt")))).toEqual([MEDIA_ID]);
+  });
+
+  it("names as29s as the media-by-id lookup and Zzl0ze, not as29s, as the Project history", () => {
+    expect(RpcId.MEDIA_BY_ID).toBe("as29s");
+    expect(RpcId.PROJECT_HISTORY).not.toBe(RpcId.MEDIA_BY_ID);
+  });
+
+  it("as29s returns the record of one media id; it is never read as a result by default (bẫy B11)", () => {
+    const frames = parseEnvelope(fixture("real-as29s-media-by-id.txt"));
+    expect(frames).toHaveLength(1);
+    expect(frames[0]).toMatchObject({ rpcid: RpcId.MEDIA_BY_ID, payloadParsed: true });
+    expect(extractImageRecords(frames)).toEqual([]);
+    expect(extractProjectHistory(frames)).toEqual({ mediaIds: [], urls: [] });
   });
 });

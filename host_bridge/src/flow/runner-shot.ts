@@ -4,6 +4,8 @@
  * → Send UI phase runs inside the driver's mutex; the driver sets `generationSubmitted` BEFORE the
  * click, trap B9) → `collector.wait()` OUTSIDE the mutex → `completed` / `error`, or back to
  * `pending` on a breaker trip. Only this shot's manifest entry is ever written (trap B2).
+ * The Project URL goes to `projects.json` as soon as the driver has opened it (before chips and Send),
+ * unless it is tainted, so a pre-Send failure does not create another Project on every retry (B1).
  */
 import type { FrameSettings } from "./driver/page-driver.js";
 import { FlowSignalKind, type FlowSignal, type GuardContext, type GuardDecision, GuardAction, signalFromPageUrl } from "./guard/error-guard.js";
@@ -133,6 +135,11 @@ export class ShotRunner {
         settings: frameSettings(job, shot, imagesPerShot),
         referencePaths: prepared.references.get(shotId) ?? [],
         promptText: shot.promptText,
+        // Recorded before chips and Send, so a pre-Send failure never leaks a new Project per retry (B1).
+        onProjectOpened: async (opened) => {
+          usedProjectUrl = opened;
+          await this.rememberProject(job.projectKey, opened);
+        },
       });
       this.deps.onSendAttempted();
       usedProjectUrl = submitted.projectUrl;

@@ -170,6 +170,9 @@ class FakeDriver implements RunnerDriver {
     this.generationSubmitted = false;
     const projectUrl = submission.projectUrl ?? this.createProject();
     this.pageUrl = projectUrl;
+    // The real driver reports the open Project before chips and Send (B1 Project leak).
+    await submission.onProjectOpened?.(projectUrl);
+    this.banner = behaviour.banner ?? false;
     if (behaviour.failBeforeSend !== undefined) {
       if (behaviour.pageUrlAfter !== undefined) this.pageUrl = behaviour.pageUrlAfter;
       this.log.push(`driver:fail:${shotId}`);
@@ -179,7 +182,6 @@ class FakeDriver implements RunnerDriver {
     this.generationSubmitted = true;
     this.observer.markSubmitted();
     this.log.push(`driver:send:${shotId}:submitted=${this.observer.generationSubmitted}`);
-    this.banner = behaviour.banner ?? false;
     const perShot = submission.settings.imagesPerShot;
     if (behaviour.afterSend) {
       behaviour.afterSend(this.observer, perShot);
@@ -793,6 +795,41 @@ describe("JobRunner tainted Project (FR-10)", () => {
     await makeRunner().run(job(["S1"]));
 
     expect(driver.submissions[0]?.projectUrl).toBeNull();
+  });
+});
+
+describe("JobRunner Project recorded before Send (B1 Project leak)", () => {
+  const RETRY_JOB_ID = "retry-job-1";
+
+  it("a shot that fails at the chip step on a new Project still records its URL; the next job reuses it", async () => {
+    driver.behaviours.set("S1", { failBeforeSend: driverErrors.chipNotAdded("ref_ok.jpg", 1, 0) });
+    await makeRunner().run(job(["S1"]));
+    expect(shotOf(readManifest(), "S1").error?.code).toBe("CHIP_NOT_ADDED");
+    const onDisk = JSON.parse(readFileSync(projectsFilePath(root), "utf8")) as { projects: Record<string, string> };
+    expect(onDisk.projects[PROJECT_KEY]).toBe(PROJECT_A);
+    driver.behaviours.clear();
+
+    // A fresh runner (as after a restart) reads projects.json from disk.
+    await makeRunner().run(job(["S1"], { jobId: RETRY_JOB_ID }));
+
+    expect(driver.submissions.map((submission) => submission.projectUrl)).toEqual([null, PROJECT_A]);
+    expect(log.filter((line) => line.startsWith("driver:new-project:"))).toEqual([`driver:new-project:${PROJECT_A}`]);
+  });
+
+  it("a Project tainted by a pre-Send trip is recorded then dropped, never reused", async () => {
+    driver.behaviours.set("S1", { failBeforeSend: driverErrors.chipNotAdded("ref_ok.jpg", 1, 0), banner: true });
+    const runner = makeRunner();
+    const outcome = await runner.run(job(["S1"]));
+    expect(outcome.status).toBe(JobStatus.PAUSED);
+    expect(taint.isTainted(PROJECT_A)).toBe(true);
+    const onDisk = JSON.parse(readFileSync(projectsFilePath(root), "utf8")) as { projects: Record<string, string> };
+    expect(onDisk.projects[PROJECT_KEY]).toBeUndefined();
+    driver.behaviours.clear();
+    await breaker.resume();
+
+    await runner.resume(JOB_ID);
+
+    expect(driver.submissions.map((submission) => submission.projectUrl)).toEqual([null, null]);
   });
 });
 

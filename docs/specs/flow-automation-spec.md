@@ -134,12 +134,12 @@ Thân phản hồi bắt đầu bằng tiền tố chống XSSI `)]}'`. Bỏ ti�
 ### 5.3 Các `rpcid` quan sát được
 | rpcid | Ý nghĩa | Cách dùng |
 | :-- | :-- | :-- |
-| `maseQ` | Tải ảnh lên Project, trả `mediaId` (UUID) | Biết ảnh tham chiếu đã tải xong; ghi `mediaId` |
+| `maseQ` | Tải ảnh lên Project, trả `mediaId` (UUID). Mẫu thật (B1): `payload[0][0]` = `mediaId`, `[0][1]` = `projectId`, `[0][2]` = `workflowId`, `[0][6][2]` = kích thước; `payload[1]` = `[workflowId, _, _, [tênTệp, thờiĐiểm, _, _, mediaId], projectId]`. Xong khoảng 8 s sau khi đặt tệp | Biết ảnh tham chiếu đã tải xong; ghi `mediaId` |
 | `ogiZ0b` | **Kết quả tạo ảnh** (đồng bộ, ~15–20 s) | Nguồn ảnh chính |
 | `Zzl0ze` | **Lịch sử media của Project** (quan sát trên Flow thật 2026-11-19: về khi mở Project, khoảng 80 KB) | **Trước Send**: gom mã media và URL ảnh vào tập loại trừ (mục 5.4a). Không bao giờ là nguồn ảnh kết quả |
-| `as29s` | Danh sách media của Project (bản quan sát cũ; **không thấy trên Flow thật khi mở Project**) | Nếu xuất hiện: **trước Send** gom ảnh cũ vào tập loại trừ; sau Send ở chế độ Agent: nguồn ảnh mới. Lỗi mã 5 (NOT_FOUND) là nền, bỏ qua |
+| `as29s` | **Lấy media theo mã** (xác nhận ở B1, 2026-11-19): trước khi tải ảnh lên, Flow hỏi mã đó có chưa (trả lỗi mã 5 NOT_FOUND); sau khi tải, trả bản ghi của ảnh vừa tải. **Không phải** lịch sử Project (đó là `Zzl0ze`) | Nếu xuất hiện **trước Send**: gom vào tập loại trừ (ảnh vừa tải không bao giờ là kết quả); sau Send ở chế độ Agent: nguồn ảnh mới. Lỗi mã 5 (NOT_FOUND) là nền, bỏ qua. Mẫu thật: `real-as29s-media-by-id.txt`, `real-as29s-not-found.txt` |
 | `vrrFtb`, `bOKtO` | Danh sách ảnh sau một lượt Agent (`bOKtO` hay trả URL `…/asb/<token>` không có hậu tố kích thước) | Chỉ chế độ Agent |
-| `WuwhI` | Gói gắn với lỗi khung chat Agent | Coi là lỗi nghiêm trọng khi đã Send |
+| `WuwhI` | **Gói ghi nhật ký sự kiện** của trang (PAGE_VIEW, FLOW_UPLOAD, ADD_REFERENCE_INGREDIENT; phản hồi `[]`), xác nhận ở B1. Không phải lỗi khung chat Agent | Không đọc. Lỗi trên gói này **không** nghiêm trọng; chỉ dấu hiệu bất thường rõ ràng (câu «we noticed some unusual activity» hoặc lý do `UNUSUAL_ACTIVITY…`) mới tính (mục 5.5) |
 | `FlowCreationAgentService/StreamChat` | Luồng chat của Agent (không phải `batchexecute`) | Chế độ Agent: biết lượt vẽ đã kết thúc |
 | `YhhmEf`, `eb1hJf`, `nprQif`, `MZZa6b`, `jwpduf` | Tạo video / hỏi trạng thái video | Chỉ khi mở rộng video |
 
@@ -151,8 +151,8 @@ Duyệt hai lượt:
    - `details[1]` = `seed` (số), `details[7]` = `prompt`.
 
 Quy tắc đọc:
-- **Mặc định chỉ đọc khung `ogiZ0b`**. Không đọc `as29s` để khỏi nhặt thumbnail lịch sử (`~382×512`).
-- Cờ «đọc lịch sử» (thêm `as29s`) **chỉ** dùng trước khi Send để lập tập loại trừ.
+- **Mặc định chỉ đọc khung `ogiZ0b`**. Không đọc `as29s` (media theo mã) để khỏi nhặt ảnh tham chiếu hay thumbnail cũ (`~382×512`).
+- Cờ «đọc lịch sử» (thêm `as29s`) **chỉ** dùng trước khi Send để lập tập loại trừ (lịch sử Project chính là `Zzl0ze`, mục 5.4a).
 - Cờ «đọc media của Agent» (thêm `as29s`, `vrrFtb`, `bOKtO`): bản ghi từ khung không phải `ogiZ0b` **phải có `prompt` hoặc `seed`** (loại ảnh nguyên liệu mới tải lên).
 
 ### 5.4a Lịch sử Project (`Zzl0ze`)
@@ -171,7 +171,7 @@ Cách dùng: **chỉ trước Send**, đọc `node[0]` và mọi URL của bản
 | **An toàn** | lý do khớp `SAFETY\|POLICY\|UNSAFE\|RAI_FILTERED` | «Prompt chạm bộ lọc an toàn; hãy chỉnh nhẹ mô tả trang phục/bối cảnh.» |
 | **Hạn mức** | mã `8` hoặc lý do khớp `QUOTA\|EXHAUSTED\|CREDIT\|RATE_LIMIT` | «Hết hạn mức hoặc chạm giới hạn tốc độ.» |
 
-**Lỗi nghiêm trọng** chỉ được tính **sau khi đã Send** (`generationSubmitted = true`); lỗi đến trước Send (thường do tải lịch sử Project) phải bị bỏ qua. Khi đã Send: loại bất thường / an toàn / hạn mức, hoặc lỗi của `ogiZ0b` / `WuwhI` đều nghiêm trọng.
+**Lỗi nghiêm trọng** chỉ được tính **sau khi đã Send** (`generationSubmitted = true`); lỗi đến trước Send (thường do tải lịch sử Project) phải bị bỏ qua. Khi đã Send: loại bất thường / an toàn / hạn mức, hoặc mọi lỗi của `ogiZ0b`, đều nghiêm trọng. Ngoại lệ: `WuwhI` là gói nhật ký sự kiện, nên trên gói này chỉ dấu hiệu bất thường **rõ ràng** (câu hoặc mã lý do) mới nghiêm trọng; mã 3, mã 8, lý do an toàn/hạn mức hay lỗi khác trên `WuwhI` chỉ ghi nhật ký, không dừng cảnh, không bật cầu dao.
 
 > Cảnh báo heuristic: «mã 3 không rõ lý do ⇒ bất thường» có thể bắt nhầm một lỗi tham số thường. Nên ghi nhật ký nguyên văn khung lỗi để người vận hành xem được.
 
@@ -195,7 +195,7 @@ Cách dùng: **chỉ trước Send**, đọc `node[0]` và mọi URL của bản
 - Mỗi `projectKey` ↔ **1 Project Flow** (tiêu đề đặt có tiền tố cố định + khóa). Lưu URL `/project/<id>` ở bộ nhớ và ở ổ lưu của bạn để lần sau mở lại đúng chỗ.
 - Nếu tab đã ở đúng Project và ô soạn thảo hiển thị ⇒ **không `goto` lại**, chỉ chờ ~2,5 s cho giao diện ổn định.
 - Ngược lại: `goto` URL đã biết (45 s); chưa có URL thì vào `https://flow.google.com/`, tìm thẻ Project theo tiêu đề, không thấy thì bấm **New project**.
-- Chờ ô soạn thảo hiển thị (30 s). Ghi lại URL Project mới.
+- Chờ ô soạn thảo hiển thị (30 s). Ghi URL Project vào ổ lưu **ngay khi vào được Project, trước bước chip và Send**: cảnh lỗi trước Send vẫn giữ URL, lần chạy sau dùng lại đúng Project thay vì tạo Project mới (B1). Project trong sổ đen không bao giờ được ghi hay dùng lại.
 - **Bỏ qua mọi Project nằm trong sổ đen** (mục 10.3).
 
 ### 7.2 Dọn đường (mỗi cảnh)
@@ -206,13 +206,17 @@ Mở bảng Settings → chọn tab **Image** → tỉ lệ khung → số lư�
 Tối ưu: nhớ cấu hình đã đặt theo `(tab, Project, tỉ lệ, số lượng, model)`; trùng thì bỏ qua bước này.
 
 ### 7.4 Ảnh tham chiếu (chip)
-- **Tái dùng chip**: nếu bộ ảnh giống hệt cảnh trước trong cùng Project **và** số chip đang hiển thị (`button.chip-container` nằm dưới vùng đầu trang) đúng bằng số ảnh ⇒ không làm gì.
-- Ngược lại: bấm **Clear prompt** rồi đính lại từng ảnh:
+- Chip nằm **ngoài** ProseMirror (B1): `div.prompt-top-row > flow-ingredient-bar > div.ingredient-bar-container > flow-ingredient-chip > button.chip-container[aria-label="Ingredient"]`. Đếm chip bằng `flow-ingredient-bar button.chip-container` có kích thước; không cần ngưỡng khoảng cách từ mép trên. `Ctrl+A`/`Backspace` trong ô soạn thảo không xóa chip.
+- **Tái dùng chip**: nếu bộ ảnh giống hệt cảnh trước trong cùng Project **và** số chip đang hiển thị đúng bằng số ảnh ⇒ không làm gì.
+- Ngược lại: đưa ô prompt về **trạng thái biết trước** rồi đính lại từng ảnh:
+  0. Bấm **Clear prompt** nếu nút có mặt (nút chỉ có khi ô còn chữ hoặc chip). Sau đó số chip phải về **0** (chip sót từ lần chạy bị dừng cũng phải hết); không về 0 ⇒ lỗi `PROMPT_NOT_CLEARED`, chưa đính gì.
   1. Đưa **con trỏ về cuối** khung soạn thảo (xem 8.5) — bắt buộc, nếu không chip thứ 2 chen vào giữa chip 1 khi đính ≥ 4 ảnh và làm sai thứ tự.
-  2. Mở ngăn Ingredients (`button[aria-label="Add ingredients to the prompt box"]`).
+  2. Mở ngăn Ingredients (`button[aria-label="Add ingredients to the prompt box"]`). Flow tự chọn sẵn thẻ đầu tiên (`asset-item-active`); **không tin** thẻ chọn sẵn này.
   3. Xóa ô `Search assets` nếu còn chữ.
-  4. Tìm ảnh **theo tên tệp** trong kho Project (`button.asset-item:has-text(<tên>)`): **có sẵn ⇒ chọn rồi bấm `Add to prompt`, không tải lại**. Chưa có ⇒ bấm `Upload media`, chờ `filechooser` (15 s), đặt tệp, chờ hết chữ `Uploading` (tối đa ~20 s), chọn rồi `Add to prompt`.
-  5. Cuối cùng đóng ngăn / overlay.
+  4. Tìm ảnh **theo tên tệp** trong kho Project (`button.asset-item:has-text(<tên>)`). Chưa có ⇒ bấm `Upload media`, chờ `filechooser` (15 s), đặt tệp, chờ hết chữ `Uploading` (tối đa ~20 s) và thẻ ảnh hiện ra (thẻ dùng được ~0,2 s sau khi `maseQ` trả về).
+  5. **Bấm thẻ ảnh đó**: chính cú bấm thêm chip vào ô prompt và ngăn tự đóng (B1). **Không có bước `Add to prompt`.** Chờ tới khi số chip đúng bằng thứ tự ảnh đang đính (ảnh thứ k ⇒ k chip, tức tăng đúng 1); quá ~5 s mà không đúng ⇒ lỗi `CHIP_NOT_ADDED` nêu tên tệp, dừng trước Send, không đi tiếp im lặng.
+  6. Cuối cùng đóng ngăn / overlay nếu còn mở (chỉ để an toàn).
+- Thứ tự chip = thứ tự bấm thẻ theo tên tệp, được bảo đảm bằng: bắt đầu từ 0 chip, đính tuần tự, mỗi cú bấm phải tăng đúng 1 chip. DOM của chip (B1) không mang tên tệp (`aria-label="Ingredient"` giống nhau), nên chưa kiểm được danh tính từng chip trực tiếp.
 - **Chờ tải xong 100%** trước khi nhập prompt: không còn yêu cầu `maseQ` đang chờ **và** không còn spinner trong `.chip-container`, rồi nghỉ thêm ~1 s. Bài học: bấm Send khi upload chưa xong gây lỗi race.
 - Lưu ý đặt tên tệp tham chiếu **duy nhất theo nội dung** (ví dụ gắn mã hash), vì cơ chế «có sẵn thì dùng lại» so theo **tên**: đổi nội dung giữ nguyên tên sẽ dùng nhầm ảnh cũ.
 
@@ -439,8 +443,8 @@ Dùng đối tượng `page` giả (mock) để kiểm trình tự thao tác và
 | Mở Settings | `button[aria-label="Settings trigger"]`, `button.settings-trigger-button` |
 | Trong Settings | `.cdk-overlay-container button.mat-button-toggle-button:has-text("Image"/"Video"/"Frames"/"<tỉ lệ>"/"x<n>")`, `button[aria-label="Select model family"]`, `[role="menuitem"]:has-text("<tên model>")` |
 | Ngăn Ingredients | `button[aria-label="Add ingredients to the prompt box"]`, `button.empty-chip:has-text("Start")` |
-| Kho ảnh Project | `button.asset-item`, `button.sidebar-upload-btn`, `button:has-text("Upload media")`, `input[placeholder="Search assets"]`, `button.detail-add-to-prompt-btn`, chữ `Uploading` |
-| Chip trên ô soạn thảo | `button.chip-container`, `img.chip-image`, `.chip-container mat-progress-spinner` |
+| Kho ảnh Project | `button.asset-item` (bấm thẻ = thêm chip; thẻ chọn sẵn có lớp `asset-item-active`), `button.sidebar-upload-btn`, `button:has-text("Upload media")`, `input[placeholder="Search assets"]`, chữ `Uploading`. Không có nút `Add to prompt` |
+| Chip trên ô soạn thảo | `flow-ingredient-bar button.chip-container` (ngoài ProseMirror), `img.chip-image`, `.chip-container mat-progress-spinner` |
 | Xóa prompt | `button.clear-button[aria-label="Clear prompt"]` |
 | Project | `button.new-project-button`, `button:has-text("New project")` |
 | Cookie | `#glue-cookie-notification-bar-1 button` |

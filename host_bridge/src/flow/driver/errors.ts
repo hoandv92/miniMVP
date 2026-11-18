@@ -7,6 +7,8 @@ export enum FlowDriverErrorCode {
   FileChooserTimeout = "FILE_CHOOSER_TIMEOUT",
   UploadTimeout = "UPLOAD_TIMEOUT",
   AssetNotFoundAfterUpload = "ASSET_NOT_FOUND_AFTER_UPLOAD",
+  PromptNotCleared = "PROMPT_NOT_CLEARED",
+  ChipNotAdded = "CHIP_NOT_ADDED",
   ChipsMissingBeforeSend = "CHIPS_MISSING_BEFORE_SEND",
   SendButtonMissing = "SEND_BUTTON_MISSING",
   SendButtonDisabled = "SEND_BUTTON_DISABLED",
@@ -71,6 +73,18 @@ export const driverErrors = {
       FlowDriverErrorCode.AssetNotFoundAfterUpload,
       `Đã tải ảnh ${fileName} lên nhưng không thấy nó trong kho ảnh của Project.`,
       `${CHECK_CHROME}; nếu kho ảnh không hiện tên file, báo để cập nhật cách tìm ảnh trong selectors.ts. Chưa bấm Send.`,
+    ),
+  promptNotCleared: (leftover: number) =>
+    new FlowDriverError(
+      FlowDriverErrorCode.PromptNotCleared,
+      `Ô prompt còn ${leftover} ảnh tham chiếu cũ (ví dụ sót lại từ lần chạy bị dừng) mà nút "Clear prompt" không xóa được.`,
+      `${CHECK_CHROME}, tự xóa các ảnh còn trên ô prompt, rồi chạy lại cảnh. Chưa bấm Send.`,
+    ),
+  chipNotAdded: (fileName: string, expected: number, actual: number) =>
+    new FlowDriverError(
+      FlowDriverErrorCode.ChipNotAdded,
+      `Đã bấm ảnh ${fileName} trong kho ảnh Project nhưng ô prompt có ${actual} ảnh tham chiếu, cần ${expected}.`,
+      `${CHECK_CHROME}: ảnh có được thêm vào ô prompt không; nếu Flow đổi cách thêm ảnh, cập nhật selector "promptChip" hoặc "assetByName" trong host_bridge/src/flow/driver/selectors.ts, rồi chạy lại cảnh. Chưa bấm Send.`,
     ),
   chipsMissingBeforeSend: (expected: number, actual: number) =>
     new FlowDriverError(

@@ -41,9 +41,15 @@ const SETTINGS: FrameSettings = { aspectRatio: ASPECT, imagesPerShot: 1, model: 
 
 const REF_A = "/sku/A0001/01_analysis/ref_a.jpg";
 const REF_B = "/sku/A0001/01_analysis/ref_b.png";
-const BYTES: Record<string, Buffer> = { [REF_A]: Buffer.from("pixels-a"), [REF_B]: Buffer.from("pixels-b") };
+const REF_C = "/sku/A0001/01_analysis/ref_c.webp";
+const BYTES: Record<string, Buffer> = {
+  [REF_A]: Buffer.from("pixels-a"),
+  [REF_B]: Buffer.from("pixels-b"),
+  [REF_C]: Buffer.from("pixels-c"),
+};
 const NAME_A = hashedReferenceName(REF_A, BYTES[REF_A] as Buffer);
 const NAME_B = hashedReferenceName(REF_B, BYTES[REF_B] as Buffer);
+const NAME_C = hashedReferenceName(REF_C, BYTES[REF_C] as Buffer);
 
 type Op =
   | "goto"
@@ -160,9 +166,18 @@ class FakeFlowPage implements DriverPage {
   libraryOpen = false;
   searchText = "";
   assets = new Set<string>();
-  selectedAsset: string | null = null;
+  /** Flow pre-selects the first card when Ingredients opens (`asset-item-active`); the driver must not trust it. */
+  activeAsset: string | null = null;
+  /** Card clicks that added a chip, in click order. */
   addedOrder: string[] = [];
   chips = 0;
+  /** B1: clicking a card adds this many chips (real Flow: 1) and closes the popover by itself. */
+  chipsPerCardClick = 1;
+  cardClosesPopover = true;
+  /** Count reads that still miss the newest chip (rendered a little after the click). */
+  chipRenderLagReads = 0;
+  private lagLeft = 0;
+  clearRemovesChips = true;
   editorText = "";
   selectAllDeletesChips = false;
   selectAll = false;
@@ -251,8 +266,6 @@ class FakeFlowPage implements DriverPage {
         return this.libraryOpen;
       case S.uploadingText:
         return this.uploadingPolls > 0;
-      case S.addToPromptButton:
-        return this.selectedAsset !== null;
       case S.clearPrompt:
         return this.chips > 0 || this.editorText !== "";
       case S.chipSpinner:
@@ -274,7 +287,7 @@ class FakeFlowPage implements DriverPage {
   }
 
   private isKnownAssetSelector(selector: string): boolean {
-    return [NAME_A, NAME_B].some((name) => flowSelector.assetByName(name) === selector);
+    return [NAME_A, NAME_B, NAME_C].some((name) => flowSelector.assetByName(name) === selector);
   }
 
   onClick(selector: string): void {
@@ -294,11 +307,7 @@ class FakeFlowPage implements DriverPage {
       case S.ingredientsButton:
         this.libraryOpen = true;
         this.overlayLayers = 1;
-        return;
-      case S.addToPromptButton:
-        this.addedOrder.push(this.selectedAsset as string);
-        this.selectedAsset = null;
-        this.chips += 1;
+        this.activeAsset = [...this.assets][0] ?? null;
         return;
       case S.uploadMediaButton:
         if (this.fileChooserOpens && this.chooserResolve) {
@@ -313,7 +322,7 @@ class FakeFlowPage implements DriverPage {
         }
         return;
       case S.clearPrompt:
-        this.chips = 0;
+        if (this.clearRemovesChips) this.chips = 0;
         this.editorText = "";
         return;
       case S.newProjectButton:
@@ -324,8 +333,15 @@ class FakeFlowPage implements DriverPage {
         return;
     }
     const asset = [...this.assets].find((name) => flowSelector.assetByName(name) === selector);
-    if (asset !== undefined) {
-      this.selectedAsset = asset;
+    if (asset !== undefined && this.libraryOpen) {
+      // B1: no "Add to prompt" step. The card click itself adds the chip; the popover closes by itself.
+      if (this.chipsPerCardClick > 0) this.addedOrder.push(asset);
+      this.chips += this.chipsPerCardClick;
+      this.lagLeft = this.chipRenderLagReads;
+      if (this.cardClosesPopover) {
+        this.libraryOpen = false;
+        this.overlayLayers = 0;
+      }
     }
   }
 
@@ -396,7 +412,12 @@ class FakeFlowPage implements DriverPage {
         break;
       }
       case "countPromptChips":
-        result = this.chips;
+        if (this.lagLeft > 0) {
+          this.lagLeft -= 1;
+          result = Math.max(0, this.chips - 1);
+        } else {
+          result = this.chips;
+        }
         break;
       case "bodyTextContains":
         result = this.bannerShown && arg === FLOW_TEXT.unusualActivity;
@@ -494,16 +515,12 @@ describe("FlowPageDriver.submitShot — happy path order (spec 7)", () => {
       "evaluate:moveCursorToEnd",
       click(S.ingredientsButton),
       click(flowSelector.assetByName(NAME_A)),
-      click(S.addToPromptButton),
-      ESC,
       "evaluate:moveCursorToEnd",
       click(S.ingredientsButton),
       "waitForEvent:filechooser",
       click(S.uploadMediaButton),
       `setFiles:${NAME_B}`,
       click(flowSelector.assetByName(NAME_B)),
-      click(S.addToPromptButton),
-      ESC,
       "evaluate:moveCursorToEnd",
       "evaluate:pasteText",
       "hook:onBeforeSend",
@@ -586,20 +603,109 @@ describe("chips (spec 7.4)", () => {
     expect(page.addedOrder).toEqual([NAME_B, NAME_A]);
   });
 
-  it("asset already in the Project: Add to prompt without file chooser or upload", async () => {
+  it("asset already in the Project: one card click adds the chip, no file chooser, no upload, no extra Escape", async () => {
     const { page, driver } = setup((p) => p.assets.add(NAME_A));
 
     await driver.attachReferences("A0001", [REF_A]);
 
     const actions = page.actions();
-    expect(actions).toEqual([
-      "evaluate:moveCursorToEnd",
-      click(S.ingredientsButton),
-      click(flowSelector.assetByName(NAME_A)),
-      click(S.addToPromptButton),
-      ESC,
-    ]);
+    expect(actions).toEqual(["evaluate:moveCursorToEnd", click(S.ingredientsButton), click(flowSelector.assetByName(NAME_A))]);
     expect(page.uploads).toEqual([]);
+    expect(page.chips).toBe(1);
+  });
+
+  it("attaches in the requested order, each card found by file name (not the pre-selected card)", async () => {
+    const { page, driver } = setup((p) => p.assets.add(NAME_C).add(NAME_B).add(NAME_A));
+
+    await driver.submitShot(shot({ referencePaths: [REF_B, REF_A, REF_C] }));
+
+    expect(page.activeAsset).toBe(NAME_C);
+    expect(page.addedOrder).toEqual([NAME_B, NAME_A, NAME_C]);
+    expect(page.chips).toBe(3);
+    const cardClicks = page.actions().filter((a) => [NAME_A, NAME_B, NAME_C].some((n) => a === click(flowSelector.assetByName(n))));
+    expect(cardClicks).toEqual([NAME_B, NAME_A, NAME_C].map((n) => click(flowSelector.assetByName(n))));
+  });
+
+  it("waits for a chip that renders a little after the card click", async () => {
+    const { page, driver } = setup((p) => {
+      p.assets.add(NAME_A);
+      p.chipRenderLagReads = 3;
+    });
+
+    await driver.attachReferences("A0001", [REF_A]);
+
+    expect(page.chips).toBe(1);
+  });
+
+  it("card click that adds no chip is CHIP_NOT_ADDED naming the file, and nothing is sent", async () => {
+    const { page, driver } = setup((p) => {
+      p.assets.add(NAME_A).add(NAME_B);
+      p.chipsPerCardClick = 0;
+      p.cardClosesPopover = false;
+    });
+
+    const error = await expectDriverError(driver.submitShot(shot()), FlowDriverErrorCode.ChipNotAdded);
+
+    expect(error.message_vi).toContain(NAME_A);
+    expect(page.flagAtSendClick).toEqual([]);
+    // Never a silent continue: the second reference was not even tried.
+    expect(page.actions()).not.toContain(click(flowSelector.assetByName(NAME_B)));
+  });
+
+  it("popover that closes without a chip is still CHIP_NOT_ADDED", async () => {
+    const { page, driver } = setup((p) => {
+      p.assets.add(NAME_A);
+      p.chipsPerCardClick = 0;
+    });
+
+    await expectDriverError(driver.attachReferences("A0001", [REF_A]), FlowDriverErrorCode.ChipNotAdded);
+    expect(page.libraryOpen).toBe(false);
+  });
+
+  it("card click that adds two chips is CHIP_NOT_ADDED (count must rise by exactly one)", async () => {
+    const { driver } = setup((p) => {
+      p.assets.add(NAME_A);
+      p.chipsPerCardClick = 2;
+    });
+
+    await expectDriverError(driver.attachReferences("A0001", [REF_A]), FlowDriverErrorCode.ChipNotAdded);
+  });
+
+  it("leftover chip from an aborted run: Clear prompt first, then attach from zero", async () => {
+    const { page, driver } = setup((p) => {
+      p.assets.add(NAME_A).add(NAME_B);
+      p.chips = 1;
+    });
+
+    const result = await driver.submitShot(shot());
+
+    const actions = page.actions();
+    expect(actions.indexOf(click(S.clearPrompt))).toBeGreaterThanOrEqual(0);
+    expect(actions.indexOf(click(S.clearPrompt))).toBeLessThan(actions.indexOf(click(S.ingredientsButton)));
+    expect(result.chipsReused).toBe(false);
+    expect(page.chips).toBe(2);
+    expect(page.flagAtSendClick).toEqual([true]);
+  });
+
+  it("leftover chip that Clear prompt does not remove is PROMPT_NOT_CLEARED before any attach", async () => {
+    const { page, driver } = setup((p) => {
+      p.assets.add(NAME_A).add(NAME_B);
+      p.chips = 1;
+      p.clearRemovesChips = false;
+    });
+
+    await expectDriverError(driver.submitShot(shot()), FlowDriverErrorCode.PromptNotCleared);
+    expect(page.actions()).not.toContain(click(S.ingredientsButton));
+    expect(page.flagAtSendClick).toEqual([]);
+  });
+
+  it("empty prompt box: Clear prompt is absent and not needed", async () => {
+    const { page, driver } = setup((p) => p.assets.add(NAME_A));
+
+    await driver.attachReferences("A0001", [REF_A]);
+
+    expect(page.actions()).not.toContain(click(S.clearPrompt));
+    expect(page.chips).toBe(1);
   });
 
   it("uploads a missing asset under its content-hashed name, waiting for the chooser before clicking", async () => {
@@ -989,5 +1095,41 @@ describe("selectors live only in selectors.ts (trap B8)", () => {
       expect(source.match(/=>/g)?.length, name).toBe(1);
       expect(source, name).not.toMatch(/\bfunction\b|__name/);
     }
+  });
+});
+
+describe("Project recorded before chips and Send (B1 Project leak)", () => {
+  it("reports a newly created Project before the chip step, even when the chip step then fails", async () => {
+    const opened: string[] = [];
+    const { page, driver } = setup((p) => {
+      p.assets.add(NAME_A).add(NAME_B);
+      p.chipsPerCardClick = 0;
+    });
+    const onProjectOpened = async (url: string) => {
+      opened.push(url);
+      page.record("hook", "onProjectOpened", url);
+    };
+
+    await expectDriverError(driver.submitShot(shot({ projectUrl: null, onProjectOpened })), FlowDriverErrorCode.ChipNotAdded);
+
+    expect(opened).toEqual([NEW_PROJECT]);
+    const actions = page.actions();
+    expect(actions.indexOf(click(S.newProjectButton))).toBeLessThan(actions.indexOf("hook:onProjectOpened"));
+    expect(actions.indexOf("hook:onProjectOpened")).toBeLessThan(actions.indexOf(click(S.ingredientsButton)));
+    expect(page.flagAtSendClick).toEqual([]);
+  });
+
+  it("the next shot with the recorded URL reopens it and never clicks New project", async () => {
+    const opened: string[] = [];
+    const { page, driver } = setup((p) => p.assets.add(NAME_A).add(NAME_B));
+    const onProjectOpened = (url: string) => {
+      opened.push(url);
+    };
+
+    const result = await driver.submitShot(shot({ projectUrl: PROJECT_A, onProjectOpened }));
+
+    expect(opened).toEqual([PROJECT_A]);
+    expect(result.projectUrl).toBe(PROJECT_A);
+    expect(page.actions()).not.toContain(click(S.newProjectButton));
   });
 });

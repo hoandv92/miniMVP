@@ -31,7 +31,7 @@ export const GuardReasonKind = {
   QUOTA: "quota",
   AUTHENTICATION: "authentication",
   SAFETY: "safety",
-  /** Unclassified RPC error (fatal on ogiZ0b / WuwhI). */
+  /** Unclassified RPC error (fatal on ogiZ0b only; WuwhI is an event-log packet). */
   GENERIC: "generic",
   /** RPC error that arrived before Send (history loading): ignored, spec 5.5. */
   BEFORE_SEND: "before_send",

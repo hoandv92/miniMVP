@@ -29,8 +29,8 @@ export const UI_CONTROL_TIMEOUT_MS = 10_000;
 /** Close / Back / Done clicks per clearing pass, and Escape presses per overlay pass (spec 7.3, 10.5). */
 export const MAX_DRAWER_CLOSE_CLICKS = 2;
 export const MAX_ESCAPE_PRESSES = 2;
-/** Own: chips whose top edge is above this line sit in the page header, not the prompt box (spec 7.4). */
-export const PROMPT_CHIP_MIN_TOP_PX = 80;
+/** Own: how long the prompt chip count may take to reach the expected value (after a card click or Clear prompt). */
+export const CHIP_COUNT_TIMEOUT_MS = 5_000;
 
 export const ESCAPE_KEY = "Escape";
 export const SELECT_ALL_KEY = "Control+A";

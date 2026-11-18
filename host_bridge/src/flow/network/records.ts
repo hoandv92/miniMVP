@@ -3,7 +3,8 @@
  *
  * - `extractMediaIds`: upload results (`maseQ`) -> mediaId list.
  * - `extractImageRecords`: generated images from `ogiZ0b` (and, behind flags, the
- *   project/agent media lists).
+ *   media-by-id / agent media lists).
+ * - `extractProjectHistory`: what the Project already holds, from `Zzl0ze` (pre-Send exclusion set).
  *
  * Nothing here filters by pixel size or decides which image belongs to which shot;
  * the collector does that. Every function is total: garbage input yields `[]`.
@@ -21,24 +22,34 @@ export const RpcId = {
    * `payload[2]` is the list of media records. Pre-Send exclusion source.
    */
   PROJECT_HISTORY: "Zzl0ze",
-  /** Older Project media list; not seen on the real Flow. Code 5 NOT_FOUND is baseline noise. */
-  PROJECT_MEDIA: "as29s",
+  /**
+   * "Get media by id" (confirmed by B1 on the real Flow, 2026-11-19): an existence check before an upload
+   * (code 5 NOT_FOUND then, baseline noise) and the uploaded record afterwards. NOT the Project history
+   * (that is `Zzl0ze`).
+   */
+  MEDIA_BY_ID: "as29s",
   /** Agent mode media list. */
   AGENT_MEDIA_LIST: "vrrFtb",
   /** Agent mode media URLs (often bare `/asb/<token>` URLs). */
   AGENT_MEDIA_URLS: "bOKtO",
-  /** Packet tied to Agent chat errors. */
-  AGENT_CHAT_ERROR: "WuwhI",
+  /**
+   * Flow's client event-log packet (PAGE_VIEW, FLOW_UPLOAD, ADD_REFERENCE_INGREDIENT; response `[]`), confirmed
+   * by B1. Not an Agent chat error: its errors are never fatal on their own (network/errors.ts).
+   */
+  EVENT_LOG: "WuwhI",
 } as const;
 
 export type RpcIdValue = (typeof RpcId)[keyof typeof RpcId];
 
 /** Read by default (bẫy B11: never `as29s` by default). */
 const DEFAULT_IMAGE_RPCIDS: readonly string[] = [RpcId.IMAGE_RESULT];
-/** Added by `includeHistory`: only for building the pre-Send exclusion set. */
-const HISTORY_IMAGE_RPCIDS: readonly string[] = [RpcId.PROJECT_MEDIA];
+/**
+ * Added by `includeHistory`: only for building the pre-Send exclusion set. `as29s` records seen before Send
+ * (e.g. a just-uploaded reference) must never count as results.
+ */
+const HISTORY_IMAGE_RPCIDS: readonly string[] = [RpcId.MEDIA_BY_ID];
 /** Added by `includeAgentMedia`. */
-const AGENT_IMAGE_RPCIDS: readonly string[] = [RpcId.PROJECT_MEDIA, RpcId.AGENT_MEDIA_LIST, RpcId.AGENT_MEDIA_URLS];
+const AGENT_IMAGE_RPCIDS: readonly string[] = [RpcId.MEDIA_BY_ID, RpcId.AGENT_MEDIA_LIST, RpcId.AGENT_MEDIA_URLS];
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HTTPS_PREFIX = "https://";
@@ -91,7 +102,7 @@ export interface ImageRecord {
 }
 
 export interface ExtractImageOptions {
-  /** Also read `as29s` (project history). Use only before Send to build an exclusion set. */
+  /** Also read `as29s` (media-by-id records). Use only before Send to build an exclusion set. */
   includeHistory?: boolean;
   /**
    * Also read `as29s`, `vrrFtb`, `bOKtO` (Agent mode). Records from frames other than

@@ -10,7 +10,6 @@
  */
 
 interface PageRect {
-  top: number;
   width: number;
   height: number;
 }
@@ -44,12 +43,6 @@ interface PageGlobals {
 export interface PasteArgs {
   selector: string;
   text: string;
-}
-
-export interface ChipCountArgs {
-  selector: string;
-  /** Chips above this line belong to the page header, not to the prompt box. */
-  minTopPx: number;
 }
 
 /** Spec 8.5: focus the editor and collapse the selection at its end. False when the editor is absent. */
@@ -97,10 +90,10 @@ export const pasteText = (args: PasteArgs): boolean => {
   return true;
 };
 
-/** Visible prompt chips: rendered with a size and below the header band (spec 7.4). */
-export const countPromptChips = (args: ChipCountArgs): number => {
+/** Visible prompt chips: matches of the (ingredient-bar scoped) chip selector that are rendered with a size (spec 7.4). */
+export const countPromptChips = (selector: string): number => {
   const page = globalThis as unknown as PageGlobals;
-  const chips = page.document.querySelectorAll(args.selector);
+  const chips = page.document.querySelectorAll(selector);
   let visible = 0;
   for (let index = 0; index < chips.length; index += 1) {
     const chip = chips[index];
@@ -108,7 +101,7 @@ export const countPromptChips = (args: ChipCountArgs): number => {
       continue;
     }
     const rect = chip.getBoundingClientRect();
-    if (rect.width > 0 && rect.height > 0 && rect.top >= args.minTopPx) {
+    if (rect.width > 0 && rect.height > 0) {
       visible += 1;
     }
   }

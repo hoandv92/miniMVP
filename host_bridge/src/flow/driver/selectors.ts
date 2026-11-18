@@ -6,7 +6,8 @@
  * whichever variant the current Flow build renders. `:visible` is added where the first match in DOM order
  * could be a hidden twin of the control we want.
  *
- * Verified against a mock page only until Task 11 (real Flow).
+ * Real Flow (English UI): Stage A and B1 (2026-11-19) checked the editor, Send, Settings, Ingredients, Upload media,
+ * Search assets, asset cards and the prompt chips; see docs/runbook/flow-trial.md for what is still unverified.
  */
 
 /** Joins alternatives into one Playwright selector list. */
@@ -38,10 +39,13 @@ export const FLOW_SELECTORS = {
   ),
   uploadMediaButton: anyOf("button.sidebar-upload-btn:visible", 'button:has-text("Upload media"):visible'),
   searchAssets: 'input[placeholder="Search assets"]',
-  addToPromptButton: "button.detail-add-to-prompt-btn",
   uploadingText: "text=Uploading",
-  /** Plain CSS: counted by a page script that also checks position and size. */
-  promptChip: "button.chip-container",
+  /**
+   * Reference chips of the prompt box (B1): `div.prompt-top-row > flow-ingredient-bar > div.ingredient-bar-container >
+   * flow-ingredient-chip > button.chip-container[aria-label="Ingredient"]`, OUTSIDE the ProseMirror editor.
+   * Plain CSS: counted by a page script that also checks the chip has a size.
+   */
+  promptChip: "flow-ingredient-bar button.chip-container",
   chipSpinner: ".chip-container mat-progress-spinner",
   clearPrompt: 'button.clear-button[aria-label="Clear prompt"]',
   newProjectButton: anyOf("button.new-project-button:visible", 'button:has-text("New project"):visible'),

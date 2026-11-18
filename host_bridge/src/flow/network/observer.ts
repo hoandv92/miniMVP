@@ -60,7 +60,7 @@ export interface ObservablePage {
 export interface NetworkObserverOptions {
   /** Shared Send flag; defaults to a private one. Pass the `FlowPageDriver` to share its flag. */
   flag?: SubmissionFlag;
-  /** Before Send, read Project history (`Zzl0ze`, and `as29s` if seen) into the exclusion set. Default `true`. */
+  /** Before Send, read Project history (`Zzl0ze`, plus `as29s` media-by-id records if seen) into the exclusion set. Default `true`. */
   includeHistory?: boolean;
   /** Called when a subscriber throws or an unexpected internal failure is swallowed. */
   onInternalError?: (error: unknown) => void;

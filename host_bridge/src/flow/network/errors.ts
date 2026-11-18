@@ -14,6 +14,9 @@
  *   4. unusual activity, heuristic (code 3 with nothing above)
  * Explicit unusual activity comes first because missing it keeps sending from a flagged
  * account, which is the costliest mistake.
+ *
+ * The event-log packet `WuwhI` (B1, 2026-11-19) is not part of generation: only explicit
+ * unusual-activity evidence on it counts (rule 1); everything else is a non-fatal generic error.
  */
 import type { Frame } from "./envelope.js";
 import { RpcId } from "./records.js";
@@ -22,7 +25,7 @@ export const RpcErrorKind = {
   UNUSUAL_ACTIVITY: "unusual_activity",
   SAFETY: "safety",
   QUOTA: "quota",
-  /** Not one of the three kinds; fatal only on `ogiZ0b` / `WuwhI`. */
+  /** Not one of the three kinds; fatal only on `ogiZ0b`. */
   GENERIC: "generic",
 } as const;
 
@@ -50,7 +53,10 @@ export const SAFETY_REASON_PATTERN = /(?:^|_)(?:SAFETY|POLICY|UNSAFE|RAI_FILTERE
 export const QUOTA_REASON_PATTERN = /(?:^|_)(?:QUOTA|EXHAUSTED|CREDITS?|RATE_LIMIT(?:ED)?)(?:_|$)/;
 
 /** Errors on these rpcids are fatal after Send even when unclassified. */
-const FATAL_RPCIDS: ReadonlySet<string> = new Set([RpcId.IMAGE_RESULT, RpcId.AGENT_CHAT_ERROR]);
+const FATAL_RPCIDS: ReadonlySet<string> = new Set([RpcId.IMAGE_RESULT]);
+
+/** Packets outside generation: only explicit unusual-activity evidence on them is fatal (no code 3/8 heuristics). */
+const EXPLICIT_ONLY_RPCIDS: ReadonlySet<string> = new Set([RpcId.EVENT_LOG]);
 
 const UNKNOWN_CODE_VI = "không rõ";
 
@@ -169,6 +175,9 @@ function detectKind(error: NormalizedError): ClassifiedKind | null {
   ) {
     return RpcErrorKind.UNUSUAL_ACTIVITY;
   }
+  if (EXPLICIT_ONLY_RPCIDS.has(error.rpcid)) {
+    return null;
+  }
   if (hasReasonCode(reasons, SAFETY_REASON_PATTERN)) {
     return RpcErrorKind.SAFETY;
   }
@@ -182,14 +191,15 @@ function detectKind(error: NormalizedError): ClassifiedKind | null {
 }
 
 function isBaselineNoise(error: NormalizedError): boolean {
-  return error.rpcid === RpcId.PROJECT_MEDIA && error.code === RpcStatusCode.NOT_FOUND;
+  return error.rpcid === RpcId.MEDIA_BY_ID && error.code === RpcStatusCode.NOT_FOUND;
 }
 
 /**
  * Classifies one frame's error.
  * Returns `null` when the frame has no error, when it arrived before Send (history
- * loading) or when it is `as29s` NOT_FOUND noise. After Send the three kinds are fatal;
- * unclassified errors are fatal on `ogiZ0b` / `WuwhI` and non-fatal elsewhere.
+ * loading) or when it is `as29s` NOT_FOUND noise (media-by-id lookup before an upload). After Send
+ * the three kinds are fatal (only explicit unusual activity on the `WuwhI` event log); unclassified
+ * errors are fatal on `ogiZ0b` and non-fatal elsewhere.
  */
 export function classifyFrameError(frame: Frame, ctx: RpcErrorContext): RpcErrorResult | null {
   if (ctx?.generationSubmitted !== true) {

@@ -26,8 +26,8 @@ import {
  * FlowPageDriver: every UI operation of Direct Canvas mode (Flow spec 7), one method each (trap B8).
  * Image generation happens only by clicking Flow's own Send button; nothing here calls Google endpoints.
  *
- * HONEST LIMIT: verified against a recording MOCK page only (test/flow/page-driver.mock.test.ts).
- * Selectors, waits and the paste/cursor scripts are unproven on real Flow until Task 11.
+ * Verified against a recording MOCK page (test/flow/page-driver.mock.test.ts) and, up to the chip step, against the
+ * real Flow in B1 (2026-11-19). Paste, Send and result waiting are still unproven on real Flow (flow-trial.md).
  *
  * Not here on purpose: the result-waiting loop and network observer (Task 7) and the error guard (Task 8).
  * They plug in through `generationSubmitted`, `hooks.onBeforeSend`, `hooks.pendingUploads` and
@@ -82,6 +82,11 @@ export interface ShotSubmission {
   /** Absolute paths, already validated (job/validate.ts). Order matters. */
   referencePaths: readonly string[];
   promptText: string;
+  /**
+   * Called with the Project URL as soon as the Project is open (created or reopened), BEFORE chips and Send, so the
+   * caller can record it: a shot that fails later must not leak a new Project per retry (B1).
+   */
+  onProjectOpened?: (projectUrl: string) => void | Promise<void>;
 }
 
 export interface ShotSubmitResult {
@@ -141,12 +146,13 @@ export class FlowPageDriver {
       this.generationSubmitted = false;
       const references = await readReferences(shot.referencePaths, this.options.readFile);
       const projectUrl = await this.openProject(shot.projectUrl);
+      await shot.onProjectOpened?.(projectUrl);
       await this.clearWay();
       const settings = await this.applySettings(shot.settings);
       const chipsReused = await this.attachReferenceFiles(shot.projectKey, references);
       await this.waitUploadsDone();
-      // After Clear prompt the editor holds only chips, so there is no old text to select away.
-      await this.pastePrompt(shot.promptText, { clearOldText: chipsReused });
+      // Old text is selected away with the keyboard; B1 showed this never removes chips (they sit outside ProseMirror).
+      await this.pastePrompt(shot.promptText);
       await this.assertChipCount(shot.projectKey, references.length);
       await this.send();
       return { projectUrl, settings, chipsReused };
@@ -229,13 +235,13 @@ export class FlowPageDriver {
   }
 
   /** Spec 7.5: strip mention `@`s, clear old text, cursor to end, paste through a ClipboardEvent. */
-  async pastePrompt(text: string, options: { clearOldText?: boolean } = {}): Promise<void> {
+  async pastePrompt(text: string): Promise<void> {
     const ui = await this.ui();
     const existing = await ui.page.evaluate(readEditorText, S.editor);
     if (existing === null) {
       throw driverErrors.editorNotFound();
     }
-    if ((options.clearOldText ?? true) && existing.trim() !== "") {
+    if (existing.trim() !== "") {
       await ui.moveCursorToEnd();
       await ui.press(SELECT_ALL_KEY);
       await ui.press(BACKSPACE_KEY);

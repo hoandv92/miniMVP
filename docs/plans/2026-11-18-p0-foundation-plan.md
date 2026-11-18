@@ -6,7 +6,7 @@
 ## Tasks
 Each task is small enough for one focused commit. `Tier` decides which model runs it: `light` (Haiku), `standard` (Sonnet), `deep` (Opus). `Check` is `TDD` (logic, API, query, bug) or `Verify` (scaffolding, wiring, DDL, static UI).
 
-### [ ] Task 1: Scaffold host_bridge with validated config and health endpoint
+### [x] Task 1: Scaffold host_bridge with validated config and health endpoint
 - **Criteria:** `ENV-2`, `ENV-3`
 - **Tier:** standard
 - **Check:** TDD

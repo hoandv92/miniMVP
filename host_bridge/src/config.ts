@@ -1,0 +1,79 @@
+import { existsSync, statSync } from "node:fs";
+import { isAbsolute } from "node:path";
+import { z } from "zod";
+
+export const MIN_SECRET_LENGTH = 32;
+export const DEFAULT_PORT = 8790;
+export const DEFAULT_BIND = "127.0.0.1";
+export const DEFAULT_CHROME_CDP_PORT = 9333;
+export const DEFAULT_N8N_BASE_URL = "http://localhost:5678";
+const MAX_PORT = 65535;
+
+export interface Config {
+  port: number;
+  bind: string;
+  secret: string;
+  dataRoot: string;
+  chromeProfileDir: string;
+  chromeCdpPort: number;
+  n8nBaseUrl: string;
+  n8nApiKey: string | undefined;
+}
+
+/** Thrown when the environment is invalid. Never carries secret values. */
+export class ConfigError extends Error {
+  readonly code = "CONFIG_INVALID";
+  readonly message_vi: string;
+  readonly action_vi: string;
+
+  constructor(readonly fields: string[], details: string[]) {
+    super(`Invalid configuration: ${fields.join(", ")}`);
+    this.name = "ConfigError";
+    this.message_vi = `Cấu hình .env không hợp lệ: ${details.join("; ")}.`;
+    this.action_vi = "Mở file .env ở thư mục gốc repo, sửa các dòng trên theo .env.example rồi chạy lại host_bridge.";
+  }
+}
+
+const emptyToUndefined = (value: unknown) => (value === "" ? undefined : value);
+
+const port = (fallback: number) =>
+  z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(MAX_PORT).default(fallback));
+
+const absolutePath = z.string().min(1).refine(isAbsolute, { message: "phải là đường dẫn tuyệt đối" });
+
+const existingDirectory = absolutePath.refine((path) => existsSync(path) && statSync(path).isDirectory(), {
+  message: "thư mục không tồn tại",
+});
+
+const envSchema = z.object({
+  HOST_BRIDGE_PORT: port(DEFAULT_PORT),
+  HOST_BRIDGE_BIND: z.preprocess(emptyToUndefined, z.string().min(1).default(DEFAULT_BIND)),
+  HOST_BRIDGE_SECRET: z.string().min(MIN_SECRET_LENGTH, { message: `cần ít nhất ${MIN_SECRET_LENGTH} ký tự` }),
+  CAMFLOW_DATA_ROOT: existingDirectory,
+  CHROME_PROFILE_DIR: absolutePath,
+  CHROME_CDP_PORT: port(DEFAULT_CHROME_CDP_PORT),
+  N8N_BASE_URL: z.preprocess(emptyToUndefined, z.url().default(DEFAULT_N8N_BASE_URL)),
+  N8N_API_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
+});
+
+/** Validates the environment and returns a typed config, or throws ConfigError. */
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const result = envSchema.safeParse(env);
+  if (!result.success) {
+    const fields = [...new Set(result.error.issues.map((issue) => String(issue.path[0])))];
+    // Only field names and rule messages are reported; input values are never echoed.
+    const details = result.error.issues.map((issue) => `${String(issue.path[0])} ${issue.message}`);
+    throw new ConfigError(fields, details);
+  }
+  const e = result.data;
+  return {
+    port: e.HOST_BRIDGE_PORT,
+    bind: e.HOST_BRIDGE_BIND,
+    secret: e.HOST_BRIDGE_SECRET,
+    dataRoot: e.CAMFLOW_DATA_ROOT,
+    chromeProfileDir: e.CHROME_PROFILE_DIR,
+    chromeCdpPort: e.CHROME_CDP_PORT,
+    n8nBaseUrl: e.N8N_BASE_URL,
+    n8nApiKey: e.N8N_API_KEY,
+  };
+}

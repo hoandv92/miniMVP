@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/start`, `/steps`, `/code`, `/fix`, `/tweak`, `/ship`, `/pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-11-18 23:01` (`/steps`)
+- **Updated At:** `2026-11-18 23:02` (`/steps`)
 - **Active Branch:** `feat/p1-flow-module`
 - **Current Phase:** `READY_TO_BUILD`
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (APPROVED — do not run `/spec`)
 - **Active Plan File:** `docs/plans/2026-11-18-p1-flow-module-plan.md`
-- **Task Progress:** `3/12`
-- **Last Commit:** `feat(flow): normalize image urls and add claim registry (Task 3)`
+- **Task Progress:** `4/12`
+- **Last Commit:** `feat(flow): validate jobs and hash reference image names (Task 4)`
 
 ## Next Action
 - `/code all` (or `/code` one task at a time). Tasks 1–10 need no manual step. M3 (Google login via `POST /flow/open-login`) after Task 5, before Task 11. Task 12 is the project gate (20 runs ≥ 95%, else stop the project).

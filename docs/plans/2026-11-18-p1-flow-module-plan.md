@@ -67,7 +67,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(flow): normalize image urls and add claim registry`
 
-### [ ] Task 4: Job validation and content-hashed reference names
+### [x] Task 4: Job validation and content-hashed reference names
 - **Criteria:** `FLW-3`
 - **Tier:** standard
 - **Check:** TDD

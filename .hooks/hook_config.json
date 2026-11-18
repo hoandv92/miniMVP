@@ -1,0 +1,37 @@
+{
+  "protect_env_files": true,
+  "block_hardcoded_secrets": true,
+  "protect_kit_files": true,
+  "max_consecutive_test_failures": 2,
+  "quick_fix_max_files": 3,
+  "checks": {
+    "quick": [],
+    "full": []
+  },
+  "check_timeout_seconds": 600,
+  "test_command_patterns": [],
+  "max_state_lines_injected": 35,
+  "code_extensions": [
+    ".py",
+    ".ts",
+    ".tsx",
+    ".js",
+    ".jsx",
+    ".mjs",
+    ".cjs",
+    ".vue",
+    ".svelte",
+    ".go",
+    ".rs",
+    ".java",
+    ".kt",
+    ".cs",
+    ".rb",
+    ".php",
+    ".swift",
+    ".sql",
+    ".css",
+    ".scss",
+    ".html"
+  ]
+}

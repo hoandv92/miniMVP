@@ -1,0 +1,12 @@
+# --- SuperKit (secrets, runtime, logs) ---
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+.hooks/.runtime_state.json
+.agent/logs/
+.agent/previews/
+.agent/USER_GUIDE.md
+__pycache__/
+*.pyc

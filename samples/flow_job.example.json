@@ -1,0 +1,11 @@
+{
+  "jobId": "T0001-r1-20261118T101500",
+  "sku": "T0001",
+  "round": 1,
+  "projectKey": "T0001",
+  "defaults": {"aspectRatio": "3:4", "imagesPerShot": 1, "model": "<settings.flow_model>"},
+  "shots": [
+    {"shotId": "1", "promptText": "Exact same product as the reference images, same shape, colors and details, on a bright home kitchen counter in morning sunlight, eye-level, soft shadows", "referenceImages": ["01_analysis/reference/ref_1.jpg", "01_analysis/reference/ref_2.jpg"]},
+    {"shotId": "2", "promptText": "Exact same product as the reference images, same shape, colors and details, a woman using it while cooking, steam rising, 3/4 angle, warm light", "referenceImages": ["01_analysis/reference/ref_1.jpg", "01_analysis/reference/ref_2.jpg"]}
+  ]
+}

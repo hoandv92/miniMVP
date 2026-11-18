@@ -1,0 +1,99 @@
+# Hợp đồng: n8n Data Tables
+
+Data Tables là bộ nhớ chính, **chỉ workflow ghi**. Không có ràng buộc duy nhất, nên mọi lần ghi bảng `outbound_actions` và `schedule_slots` đều phải **đọc trước rồi mới ghi**, và workflow `launch_runner` chạy từng lượt một (không chạy song song).
+
+Định nghĩa bảng lưu trong repo ở `n8n/data_tables/<table>.json`. Một script tạo bảng nếu chưa có (task P0). Kiểu cột: `string`, `number`, `boolean`, `date`. Danh sách và JSON lưu dạng `string` (JSON đã mã hóa).
+
+Thời gian lưu ISO 8601 có múi giờ. Giờ đăng tính theo `Asia/Phnom_Penh`.
+
+## skus — một SKU
+| Cột | Kiểu | Ghi chú |
+| --- | --- | --- |
+| `sku` | string | Khóa. Đọc trước khi tạo |
+| `fanpages` | string | JSON mảng mã fanpage, ví dụ `["golden_home"]` |
+| `name` | string | Tên đã xác nhận |
+| `category` | string | |
+| `status` | string | Enum bên dưới |
+| `status_before_block` | string | Trạng thái trước khi `blocked`, để `/retry` quay về |
+| `schedule_mode` | string | `now` \| `next_day` \| rỗng |
+| `image_round` | number | Vòng ảnh hiện tại, bắt đầu 1 |
+| `content_round` | number | Vòng viết bài hiện tại |
+| `scene_ids` | string | JSON mảng bối cảnh đã dùng cho SKU |
+| `created_at`, `launched_at`, `verdict_at`, `cleaned_at` | date | |
+| `verdict` | string | `win` \| `failed` \| rỗng |
+| `verdict_reason` | string | |
+| `last_error` | string | Thông điệp tiếng Việt, kèm workflow và bước |
+
+**Enum `status`:** `intake`, `analyzing`, `info_review`, `images`, `images_review`, `content`, `content_review`, `translating`, `waiting_video`, `ready`, `scheduled`, `launching`, `live`, `win`, `failed`, `cleaned`, `blocked`.
+
+## outbound_actions — mỗi hành động ra ngoài
+| Cột | Kiểu | Ghi chú |
+| --- | --- | --- |
+| `idempotency_key` | string | `SKU:fanpage:action[:seq]`, ví dụ `A0123:golden_home:post`, `A0123:golden_home:adset:02` |
+| `sku`, `fanpage` | string | |
+| `action` | string | `video_upload`, `post`, `message_template`, `campaign`, `adset`, `ad`, `pancake_photos`, `pancake_quick_reply`, `report_row` |
+| `state` | string | `started` → `done` \| `failed` |
+| `external_id` | string | Mã do Meta / Pancake trả về |
+| `payload_summary` | string | Tóm tắt không chứa secret (tên camp, ngân sách, giờ) |
+| `created_at`, `updated_at` | date | |
+
+**Quy tắc chống trùng:**
+1. Tìm theo `idempotency_key`. `done` thì bỏ qua và dùng `external_id`.
+2. `started` mà không có `external_id` (đứt giữa chừng): **tra phía ngoài trước** (Meta: tìm camp hoặc nhóm theo tên; bài đăng: tìm theo nội dung và thời điểm; Pancake: tìm phím tắt). Thấy thì ghi `done` + `external_id`. Không thấy mới gọi tạo.
+3. Chưa có dòng: ghi `started` trước, gọi API, rồi ghi `done`.
+
+## schedule_slots — ô giờ đăng
+| Cột | Kiểu | Ghi chú |
+| --- | --- | --- |
+| `slot_at` | date | Giờ Campuchia, đúng mốc 15 phút |
+| `sku`, `fanpage` | string | |
+| `state` | string | `reserved` → `used` \| `released` |
+
+## approvals — lượt chờ duyệt
+| Cột | Kiểu | Ghi chú |
+| --- | --- | --- |
+| `approval_id` | string | Ngắn, dùng trong `callback_data` |
+| `sku`, `stage` | string | `info`, `images`, `content`, `schedule`, `scene_suggestion`, `video_choice` |
+| `resume_url` | string | Địa chỉ tiếp tục của node Wait (chỉ gọi trong máy) |
+| `state` | string | `waiting` → `awaiting_text` → `answered` \| `expired` |
+| `telegram_message_id` | number | Để sửa tin, gỡ nút sau khi bấm |
+| `created_at`, `reminded_at`, `expires_at` | date | |
+
+## feedback — góp ý
+`sku`, `stage` (`images` \| `content` \| `info`), `round`, `image_no` (rỗng nếu không theo ảnh), `text`, `created_at`.
+
+## scenes — thư viện bối cảnh
+`scene_id`, `description_vi`, `description_en` (đưa vào prompt), `categories` (JSON mảng), `uses`, `wins`, `last_used_at`, `active`. Dữ liệu khởi đầu: `sop/scenes_seed.csv`.
+
+## post_history — bài đã đăng
+`fanpage`, `sku`, `opening_line`, `post_id`, `posted_at`.
+
+## settings — tham số
+| Khóa | Giá trị khởi đầu | Ghi chú |
+| --- | --- | --- |
+| `telegram_chat_id` | (Bắp Đại Ca nhập) | Chỉ nhận lệnh từ chat này |
+| `telegram_offset` | `0` | `telegram_poller` cập nhật |
+| `start_time` | `00:05` | |
+| `interval_min` | `15` | |
+| `timezone` | `Asia/Phnom_Penh` | |
+| `images_per_set` | `6` | |
+| `quick_reply_images` | `6` | 5–6 ảnh đầu cho mẫu `/SKU` |
+| `max_image_rounds` | `3` | |
+| `max_content_rounds` | `3` | |
+| `trash_days` | `7` | |
+| `approval_remind_hours` | `12` | |
+| `approval_expire_hours` | `48` | |
+| `budget_vnd_default` | `222222` | AD defaults |
+| `budget_vnd_cap` | (Bắp Đại Ca đặt) | Trần cứng; thiếu thì không tạo camp |
+| `age_min_default`, `age_max_default` | `18`, `40` | |
+| `explore_ratio` | `0.3` | |
+| `recent_scene_window` | `10` | |
+| `opening_history_days` | `60` | |
+| `report_time` | `09:00` | Giả định G5 |
+| `flow_model` | (theo menu Flow lúc thử) | Tên hiển thị trong menu model |
+| `flow_send_interval_ms` | `6000` | |
+| `gemini_model_text`, `gemini_model_vision` | (model Flash hiện hành) | Tra khi cài; không ghi cứng trong workflow |
+| `meta_dry_run` | `true` | `true`: ghi lệnh định gọi vào nhật ký thay vì gọi Meta |
+| `pancake_dry_run` | `true` | Tương tự cho Pancake |
+| `launch_paused` | `false` | `/pause`, `/resume` |
+| `sku_pattern` | `^[A-Z][A-Z0-9]{2,15}$` | Giả định |

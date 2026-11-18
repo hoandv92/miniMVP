@@ -1,0 +1,41 @@
+-- =====================================================================
+-- {{APP}} — VAI TRÒ VÀ QUYỀN TRÊN POSTGRESQL (sinh bởi: python .hooks/kit.py db init {{APP}})
+--
+-- Chạy MỘT LẦN bằng tài khoản quản trị PostgreSQL (thường là postgres):
+--   psql -U postgres -v ON_ERROR_STOP=1 -f db/roles.sql
+-- Sau đó đặt mật khẩu cho từng vai trò (mật khẩu không ghi trong file):
+--   psql -U postgres -c "\password {{APP}}_migrator"
+--   psql -U postgres -c "\password {{APP}}_app"
+--   psql -U postgres -c "\password {{APP}}_dev"
+--
+-- BA VAI TRÒ:
+--   {{APP}}_migrator : chủ database. Tạo và sửa bảng, chỉ dùng khi áp migration
+--                      (DB_MIGRATE_URL). Bắp Đại Ca giữ mật khẩu; không đưa cho agent,
+--                      không ghi vào .env.
+--   {{APP}}_app      : ứng dụng chạy bằng vai trò này (DATABASE_URL). Đọc, thêm, sửa, xóa
+--                      DỮ LIỆU; không tạo, sửa, xóa bảng; không TRUNCATE.
+--   {{APP}}_dev      : agent dùng để kiểm thử (DB_CHECK_ADMIN_URL). Được tạo database tạm;
+--                      trên database thật chỉ có quyền dữ liệu như {{APP}}_app.
+--
+-- Nhờ vậy, dù agent tìm được cách chạy "ALTER TABLE" lọt qua hook, PostgreSQL vẫn
+-- từ chối vì vai trò agent dùng không phải chủ bảng.
+-- =====================================================================
+
+CREATE ROLE {{APP}}_migrator LOGIN;
+CREATE ROLE {{APP}}_app      LOGIN;
+CREATE ROLE {{APP}}_dev      LOGIN CREATEDB;
+
+CREATE DATABASE {{APP}} OWNER {{APP}}_migrator ENCODING 'UTF8';
+
+\connect {{APP}}
+
+REVOKE ALL ON DATABASE {{APP}} FROM PUBLIC;
+GRANT CONNECT ON DATABASE {{APP}} TO {{APP}}_app, {{APP}}_dev;
+GRANT USAGE ON SCHEMA public TO {{APP}}_app, {{APP}}_dev;
+
+-- Mọi bảng và dãy số do {{APP}}_migrator tạo về sau tự cấp quyền dữ liệu cho hai
+-- vai trò còn lại. Không cấp TRUNCATE (xóa sạch bảng mà không qua trigger chặn xóa).
+ALTER DEFAULT PRIVILEGES FOR ROLE {{APP}}_migrator IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {{APP}}_app, {{APP}}_dev;
+ALTER DEFAULT PRIVILEGES FOR ROLE {{APP}}_migrator IN SCHEMA public
+  GRANT USAGE, SELECT ON SEQUENCES TO {{APP}}_app, {{APP}}_dev;

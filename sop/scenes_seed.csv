@@ -1,0 +1,31 @@
+scene_id,description_vi,description_en,categories,active
+kitchen_morning,"Bếp gia đình buổi sáng, nắng qua cửa sổ",Bright home kitchen in morning sunlight through a window,kitchen;home_living,true
+kitchen_cooking,"Đang nấu ăn trên bếp, hơi nóng nhẹ",Someone cooking on a home stove with light steam,kitchen,true
+dining_family,"Bàn ăn gia đình buổi tối, ánh đèn ấm",Family dinner table in warm evening light,kitchen;home_living,true
+countertop_minimal,"Mặt bếp đá sáng, gọn gàng","Clean light stone countertop, minimal styling",kitchen;cleaning;storage,true
+living_sofa,"Phòng khách có sofa, ánh sáng tự nhiên",Living room with sofa in natural daylight,home_living;electronics,true
+living_tv_evening,"Phòng khách buổi tối, gia đình xem tivi","Family living room in the evening, TV glow",home_living;electronics,true
+bedroom_morning,"Phòng ngủ buổi sáng, chăn ga sáng màu",Bedroom in the morning with light bedding,bedroom;home_living,true
+bedroom_night,"Phòng ngủ ban đêm, đèn ngủ vàng",Bedroom at night with a warm bedside lamp,bedroom;electronics,true
+bathroom_bright,"Phòng tắm sáng sủa, gạch trắng",Bright bathroom with white tiles,bathroom;cleaning;beauty,true
+laundry_corner,Góc giặt phơi trong nhà,Home laundry corner,cleaning;storage,true
+storage_closet,Tủ đồ được sắp xếp gọn,Neatly organized closet,storage;fashion_women;fashion_men,true
+balcony_plants,Ban công nhiều cây xanh,Apartment balcony with green plants,outdoor;home_living,true
+garden_yard,Sân vườn nhà phố,Small house garden yard,outdoor;tools,true
+garage_workbench,"Bàn làm việc trong nhà xe, dụng cụ gọn",Garage workbench with tidy tools,tools;car,true
+construction_site,"Công trình nhỏ, người thợ đang làm","Small construction site, worker using equipment",tools,true
+car_interior,"Bên trong ô tô, ánh sáng ban ngày",Car interior in daylight,car;electronics,true
+roadside_motorbike,Xe máy đỗ bên đường phố,Motorbike parked on a city street,car;tools,true
+office_desk,Bàn làm việc văn phòng gọn,Tidy office desk,electronics;home_living,true
+cafe_table,"Bàn quán cà phê, ánh sáng ấm",Cafe table in warm light,fashion_women;beauty;electronics,true
+market_cambodia,Chợ địa phương nhộn nhịp,Busy local market scene,all,true
+street_city,Phố thành phố buổi chiều,City street in the late afternoon,fashion_women;fashion_men;all,true
+gym_home,Góc tập thể dục tại nhà,Home workout corner,sport,true
+park_morning,"Công viên buổi sáng, người chạy bộ",Park in the morning with joggers,sport;outdoor,true
+kids_room,Phòng trẻ em sáng màu,Bright kids room,kids;home_living,true
+pet_corner,Góc thú cưng trong nhà,Pet corner at home,pet;cleaning,true
+vanity_table,"Bàn trang điểm, gương tròn",Vanity table with a round mirror,beauty,true
+studio_white,Phông trắng studio đơn giản,Simple white studio background,all,true
+studio_wood,"Mặt gỗ ấm, phông trơn","Warm wooden surface, plain backdrop",all,true
+rainy_window,Bên cửa sổ ngày mưa,By a window on a rainy day,home_living;electronics;all,true
+festival_home,Nhà trang trí dịp lễ,Home decorated for a holiday,home_living;kitchen;all,true

@@ -1,0 +1,22 @@
+{
+  "superkit-v3-guards": {
+    "enabled": true,
+    "_note": "Antigravity CLI (agy) hook format is kept from v3.1 and has NOT been verified against agy documentation. Model announcements are Claude Code only.",
+    "SessionStart": [
+      { "type": "command", "command": "python ../.hooks/on_session_start.py" }
+    ],
+    "PreInvocation": [
+      { "type": "command", "command": "python ../.hooks/on_prompt.py" }
+    ],
+    "PreToolUse": [
+      { "matcher": "*", "hooks": [ { "type": "command", "command": "python ../.hooks/pre_tool_guard.py" } ] },
+      { "matcher": "*", "hooks": [ { "type": "command", "command": "python ../.hooks/guard_database.py" } ] }
+    ],
+    "PostToolUse": [
+      { "matcher": "*", "hooks": [ { "type": "command", "command": "python ../.hooks/post_tool.py" } ] }
+    ],
+    "Stop": [
+      { "type": "command", "command": "python ../.hooks/stop_gate.py" }
+    ]
+  }
+}

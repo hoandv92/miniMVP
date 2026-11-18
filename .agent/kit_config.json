@@ -1,0 +1,158 @@
+{
+  "version": "3.2.0",
+  "model_display": {
+    "haiku": "Haiku",
+    "sonnet": "Sonnet",
+    "opus": "Opus",
+    "inherit": "model phiên"
+  },
+  "commands": {
+    "start": {
+      "group": "session",
+      "model": "haiku",
+      "effort": "low",
+      "arg": "[note]",
+      "desc": "Open a work session: read STATE.md, reconcile with real git state, surface any Rule 2B lock, print the next command."
+    },
+    "pause": {
+      "group": "session",
+      "model": "haiku",
+      "effort": "low",
+      "arg": "[note]",
+      "desc": "Close the session: write exact progress and the next command into STATE.md before /clear, a break or switching machines."
+    },
+    "boot": {
+      "group": "setup",
+      "model": "opus",
+      "effort": "high",
+      "arg": "<project-idea>",
+      "desc": "Day 0: clarify the product, pick a pragmatic stack, scaffold, configure checks, commit a green baseline on main."
+    },
+    "spec": {
+      "group": "define",
+      "model": "opus",
+      "effort": "high",
+      "arg": "<feature-idea>",
+      "desc": "Socratic critique, then lock a feature spec with coded acceptance criteria in docs/specs/."
+    },
+    "amend": {
+      "group": "define",
+      "model": "opus",
+      "effort": "high",
+      "arg": "<spec-path> <what-changed>",
+      "desc": "Change an approved spec, list the tasks and tests it affects, update the plan after approval."
+    },
+    "schema": {
+      "group": "define",
+      "model": "opus",
+      "effort": "high",
+      "arg": "<db-change>",
+      "desc": "Database change through the db module: five questions, new migration, constraint tests, db check, review."
+    },
+    "decide": {
+      "group": "define",
+      "model": "sonnet",
+      "effort": "medium",
+      "arg": "<decision>",
+      "desc": "Record a short architecture decision (context, options, choice, reason) in docs/decisions/.",
+      "optional": true
+    },
+    "steps": {
+      "group": "plan",
+      "model": "opus",
+      "effort": "medium",
+      "arg": "<spec-path>",
+      "desc": "Create the feature branch and split the spec into small verifiable tasks with tier, check method and how-to-see."
+    },
+    "code": {
+      "group": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "arg": "[all | N]",
+      "desc": "Execute the next plan task (or all, or task N), routing each task to the implementer that matches its tier."
+    },
+    "fix": {
+      "group": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "arg": "<known-bug>",
+      "desc": "Fix a bug whose cause is known: reproduction test first, minimal fix, commit."
+    },
+    "tweak": {
+      "group": "build",
+      "model": "sonnet",
+      "effort": "low",
+      "arg": "<small-change>",
+      "desc": "Small change with no business logic (copy, style, layout, config); verify with build/lint/typecheck; commit."
+    },
+    "diagnose": {
+      "group": "build",
+      "model": "opus",
+      "effort": "high",
+      "arg": "<symptom>",
+      "desc": "Find the root cause of an unclear failure with evidence and a reproduction test. Does not fix; hands over to /fix."
+    },
+    "check": {
+      "group": "verify",
+      "model": "haiku",
+      "effort": "low",
+      "arg": "[quick | full]",
+      "desc": "Run the verification gate (read-only) and report pass/fail per check."
+    },
+    "inspect": {
+      "group": "verify",
+      "model": "opus",
+      "effort": "high",
+      "arg": "[branch | path]",
+      "desc": "Independent read-only review of the branch diff against the spec, reported by severity.",
+      "optional": true,
+      "fork_agent": "inspector"
+    },
+    "preview": {
+      "group": "verify",
+      "model": "sonnet",
+      "effort": "medium",
+      "arg": "[screen | flow]",
+      "desc": "Run the app, capture the affected screens, compare with the spec and list mismatches for Bắp Đại Ca.",
+      "optional": true,
+      "fork_agent": "previewer"
+    },
+    "ship": {
+      "group": "deliver",
+      "model": "sonnet",
+      "effort": "low",
+      "arg": "",
+      "desc": "Full gate and acceptance checklist, ask Bắp Đại Ca, then merge into main and push.",
+      "user_only": true
+    },
+    "unlock": {
+      "group": "deliver",
+      "model": "haiku",
+      "effort": "low",
+      "arg": "<reason>",
+      "desc": "Bắp Đại Ca lifts the Rule 2B lock after reading the failure report.",
+      "user_only": true
+    }
+  },
+  "implementers": {
+    "light": {
+      "agent": "implementer-light",
+      "model": "haiku",
+      "effort": "low"
+    },
+    "standard": {
+      "agent": null,
+      "model": "sonnet",
+      "effort": "medium"
+    },
+    "deep": {
+      "agent": "implementer-deep",
+      "model": "opus",
+      "effort": "high"
+    }
+  },
+  "announce": {
+    "enabled": true,
+    "log_file": ".agent/logs/model.log"
+  }
+}

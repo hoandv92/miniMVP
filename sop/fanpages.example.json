@@ -1,0 +1,43 @@
+{
+  "_note": "Chép thành fanpages.json và điền thật. Không ghi số tài khoản ngân hàng hay thông tin thanh toán. Khóa ngoài cùng là mã fanpage dùng trong product_info.txt.",
+  "golden_home": {
+    "display_name": "Golden Home",
+    "shop_name_km": "",
+    "page_code": "GH",
+    "facebook_page_id": "",
+    "ad_account_id": "",
+    "pancake_page_id": "",
+    "policy_vi": "",
+    "policy_km": ""
+  },
+  "homehub": {
+    "display_name": "HomeHub",
+    "shop_name_km": "",
+    "page_code": "HH",
+    "facebook_page_id": "",
+    "ad_account_id": "",
+    "pancake_page_id": "",
+    "policy_vi": "",
+    "policy_km": ""
+  },
+  "steelman": {
+    "display_name": "SteelMan",
+    "shop_name_km": "",
+    "page_code": "SM",
+    "facebook_page_id": "",
+    "ad_account_id": "",
+    "pancake_page_id": "",
+    "policy_vi": "",
+    "policy_km": ""
+  },
+  "koko": {
+    "display_name": "Koko",
+    "shop_name_km": "",
+    "page_code": "KK",
+    "facebook_page_id": "",
+    "ad_account_id": "",
+    "pancake_page_id": "",
+    "policy_vi": "",
+    "policy_km": ""
+  }
+}

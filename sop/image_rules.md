@@ -1,0 +1,19 @@
+# Luật ảnh (SOP)
+
+Workflow đưa nguyên file này vào prompt viết kịch bản ảnh và prompt chấm ảnh. Sửa file này để đổi luật; dòng mới từ bài học hằng tuần chỉ thêm khi Bắp Đại Ca đồng ý.
+
+## Luôn đúng
+- Sản phẩm trong ảnh phải giống ảnh tham chiếu: hình dáng, màu, số nút, logo của chính sản phẩm, chất liệu. Không thêm, không bớt chi tiết.
+- Không chữ, số, logo hay hình mờ nào khác trên ảnh. Không logo của hãng khác.
+- Sản phẩm là trung tâm, rõ nét, chiếm phần lớn khung ở ít nhất 4/6 ảnh.
+- Ánh sáng tự nhiên, màu thật; không lọc màu quá đà.
+- Tỉ lệ khung 3:4. Bộ 6 ảnh: 1 ảnh chính toàn cảnh, 2 ảnh đang dùng, 1 ảnh cận chi tiết, 1 ảnh kích thước hoặc so sánh tay người, 1 ảnh bối cảnh rộng.
+- Người trong ảnh (nếu có): người Đông Nam Á, trang phục kín đáo, tay và ngón tay tự nhiên.
+
+## Tránh
+- Cận cảnh bàn tay phức tạp khi sản phẩm nhỏ.
+- Phản chiếu, kính, gương làm méo sản phẩm.
+- Bối cảnh xa hoa không hợp giá bán.
+
+## Bài học đã duyệt
+(Thêm dòng ở đây sau mỗi tuần, mỗi dòng ghi ngày duyệt.)

@@ -1,0 +1,6 @@
+#!/bin/sh
+# SuperKit pre-commit gate: the quick checks must pass before any commit.
+# Installed by: python .hooks/kit.py install-git-hook
+PY=python
+command -v python >/dev/null 2>&1 || PY=python3
+exec "$PY" .hooks/kit.py check --allow-empty

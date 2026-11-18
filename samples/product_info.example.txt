@@ -1,0 +1,4 @@
+fanpages: golden_home
+sell_price_usd: 29
+promo: Giảm 30% cho 50 khách đầu tiên
+restock: no

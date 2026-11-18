@@ -14,8 +14,11 @@ export const PROJECT_NAVIGATION_TIMEOUT_MS = 45_000;
 export const EDITOR_VISIBLE_TIMEOUT_MS = 30_000;
 export const SEND_BUTTON_TIMEOUT_MS = 15_000;
 export const FILE_CHOOSER_TIMEOUT_MS = 15_000;
-/** "Uploading" text must disappear within ~20 s (spec 7.4). */
-export const UPLOADING_TEXT_TIMEOUT_MS = 20_000;
+/**
+ * One reference upload must be done within ~20–25 s (appendix B): a `maseQ` started after the file was set has
+ * returned, no `maseQ` is pending and the card no longer shows "Uploading". B2 measured ~7–8 s for one file.
+ */
+export const UPLOAD_WAIT_TIMEOUT_MS = 25_000;
 /** All chip uploads settled: ~20–25 s at a 400 ms beat, then ~1 s rest (appendix B). */
 export const UPLOADS_SETTLED_TIMEOUT_MS = 25_000;
 export const UPLOAD_POLL_MS = 400;

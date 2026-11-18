@@ -190,6 +190,93 @@ describe("NetworkObserver: uploads", () => {
     const { page, observer } = setup();
     page.request("maseQ", "https://evil.example");
     expect(observer.pendingUploads()).toBe(0);
+    expect(observer.uploadMark()).toBe(0);
+  });
+});
+
+describe("NetworkObserver: upload mark (B2, maseQ that started after the file was set)", () => {
+  it("counts only uploads that started after the mark and whose response body was processed", async () => {
+    const { page, observer } = setup();
+    expect(observer.uploadMark()).toBe(0);
+    const mark = observer.uploadMark();
+    expect(observer.uploadsCompletedSince(mark)).toBe(0); // no maseQ seen yet
+
+    const ours = page.request("maseQ");
+    expect(observer.uploadMark()).toBe(1);
+    expect(observer.uploadsCompletedSince(mark)).toBe(0); // in flight
+
+    page.respond(ours, body(okFrame("maseQ", [[UPLOAD_ID_1, "a.png"]])));
+    await observer.whenIdle();
+    expect(observer.uploadsCompletedSince(mark)).toBe(1);
+    expect(observer.uploadsCompletedSince(observer.uploadMark())).toBe(0);
+  });
+
+  it("an upload already in flight before the mark never counts for the new file", async () => {
+    const { page, observer } = setup();
+    const older = page.request("maseQ");
+    const mark = observer.uploadMark();
+    page.respond(older, body(okFrame("maseQ", [[UPLOAD_ID_1, "a.png"]])));
+    await observer.whenIdle();
+    expect(observer.uploadsCompletedSince(mark)).toBe(0);
+
+    const ours = page.request("maseQ");
+    page.respond(ours, body(okFrame("maseQ", [[UPLOAD_ID_2, "b.png"]])));
+    await observer.whenIdle();
+    expect(observer.uploadsCompletedSince(mark)).toBe(1);
+    expect(observer.uploadsCompletedSince(0)).toBe(2);
+  });
+
+  it("keeps an upload not completed while its body is still being read", async () => {
+    const { page, observer } = setup();
+    const mark = observer.uploadMark();
+    const request = page.request("maseQ");
+    let release: (text: string) => void = () => undefined;
+    page.respond(
+      request,
+      () =>
+        new Promise<string>((resolve) => {
+          release = resolve;
+        }),
+    );
+    expect(observer.uploadsCompletedSince(mark)).toBe(0);
+    release(body(okFrame("maseQ", [[UPLOAD_ID_1, "a.png"]])));
+    await observer.whenIdle();
+    expect(observer.uploadsCompletedSince(mark)).toBe(1);
+  });
+
+  it("a failed upload request is not a completed upload", () => {
+    const { page, observer } = setup();
+    const mark = observer.uploadMark();
+    const request = page.request("maseQ");
+    page.emit("requestfailed", request);
+    expect(observer.pendingUploads()).toBe(0);
+    expect(observer.uploadsCompletedSince(mark)).toBe(0);
+  });
+
+  it("other rpcids never move the mark", async () => {
+    const { page, observer } = setup();
+    page.exchange("as29s", body(okFrame("as29s", imagePayload(HISTORY_MEDIA, HISTORY_IMAGE))));
+    page.exchange("UpteDb", body(okFrame("UpteDb", [])));
+    await observer.whenIdle();
+    expect(observer.uploadMark()).toBe(0);
+    expect(observer.uploadsCompletedSince(0)).toBe(0);
+  });
+});
+
+function emptyProjectHistoryBody(): string {
+  return readFileSync(fileURLToPath(new URL("../fixtures/batchexecute/real-zzl0ze-empty-project.txt", import.meta.url)), "utf8");
+}
+
+describe("NetworkObserver: Zzl0ze of an empty Project (B2, flow-trial #60)", () => {
+  it("adds nothing to the exclusions, emits nothing and reports no internal error", async () => {
+    const onInternalError = vi.fn();
+    const { page, observer, records, errors } = setup({ onInternalError });
+    page.exchange("Zzl0ze", emptyProjectHistoryBody());
+    await observer.whenIdle();
+    expect(observer.exclusions()).toEqual({ mediaIds: [], imageKeys: [] });
+    expect(records).toEqual([]);
+    expect(errors).toEqual([]);
+    expect(onInternalError).not.toHaveBeenCalled();
   });
 });
 

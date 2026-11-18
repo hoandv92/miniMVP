@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractImageKey, normalizeImageUrl } from "../../src/flow/images/url.js";
+import { extractAssetToken, extractImageKey, normalizeImageUrl } from "../../src/flow/images/url.js";
 
 const UUID = "0b9f2c1e-4d3a-4f6b-8a7c-1e2d3c4b5a69";
 const TOKEN = "AbCdEf_123-xyz";
@@ -61,5 +61,27 @@ describe("extractImageKey", () => {
   it("returns null when there is no key", () => {
     expect(extractImageKey("https://example.com/x.png")).toBeNull();
     expect(extractImageKey("")).toBeNull();
+  });
+});
+
+describe("extractAssetToken (chip identity, B2)", () => {
+  it("takes the path part after /asb/ up to = or ?", () => {
+    expect(extractAssetToken(`https://flow.google.com/asb/${TOKEN}=s512-rw`)).toBe(TOKEN);
+    expect(extractAssetToken(`https://flow.google.com/asb/${TOKEN}?authuser=0`)).toBe(TOKEN);
+    expect(extractAssetToken(`https://flow.google.com/asb/${TOKEN}`)).toBe(TOKEN);
+    expect(extractAssetToken(`/asb/${TOKEN}=s512-rw`)).toBe(TOKEN);
+  });
+
+  it("gives the same token for the chip src and the as29s URL of one asset", () => {
+    expect(extractAssetToken(`https://flow.google.com/asb/${TOKEN}=s512-rw`)).toBe(extractAssetToken(`https://lh3.googleusercontent.com/asb/${TOKEN}=s0`));
+  });
+
+  it("returns null when the src carries no /asb/ token", () => {
+    expect(extractAssetToken("https://example.com/x.png")).toBeNull();
+    expect(extractAssetToken(`https://flow.google.com/image/${UUID}`)).toBeNull();
+    expect(extractAssetToken("https://flow.google.com/asb/=s512")).toBeNull();
+    expect(extractAssetToken("")).toBeNull();
+    expect(extractAssetToken(null)).toBeNull();
+    expect(extractAssetToken(undefined)).toBeNull();
   });
 });

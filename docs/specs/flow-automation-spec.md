@@ -161,6 +161,7 @@ Khung `payload` là mảng; `payload[1]` là các nút workflow (như 5.4), `pay
 - Ảnh tải lên: kích thước ở `node[6][2]` = `[rộng, cao]`.
 - Ảnh hoặc video do Flow tạo: `node[6]` (hoặc `node[7]`, tùy loại) chứa mảng `details` với `seed` ở `[1]`, `prompt` ở `[7]`, URL ở `[8]` (khác `details[13]` của `ogiZ0b`).
 - Mọi chuỗi `https://` trong bản ghi (thường dạng `…/asb/<token>`) đều là ảnh hoặc video đã có.
+- Project rỗng (B2): `payload[2]` = `null` ⇒ lịch sử rỗng, không phải lỗi. Mẫu thật đã che: `real-zzl0ze-empty-project.txt`.
 
 Cách dùng: **chỉ trước Send**, đọc `node[0]` và mọi URL của bản ghi để lập tập loại trừ (`preExistingMediaIds`, `preExistingImageKeys`). Code đọc đúng hai thứ đó và không giải mã thêm cấu trúc bên trong, vì cấu trúc thay đổi theo loại media. Không bao giờ coi `Zzl0ze` là nguồn ảnh kết quả (bẫy B11). Mẫu thật đã che: `host_bridge/test/fixtures/batchexecute/real-zzl0ze-project-media.txt`.
 
@@ -213,10 +214,16 @@ Tối ưu: nhớ cấu hình đã đặt theo `(tab, Project, tỉ lệ, số l�
   1. Đưa **con trỏ về cuối** khung soạn thảo (xem 8.5) — bắt buộc, nếu không chip thứ 2 chen vào giữa chip 1 khi đính ≥ 4 ảnh và làm sai thứ tự.
   2. Mở ngăn Ingredients (`button[aria-label="Add ingredients to the prompt box"]`). Flow tự chọn sẵn thẻ đầu tiên (`asset-item-active`); **không tin** thẻ chọn sẵn này.
   3. Xóa ô `Search assets` nếu còn chữ.
-  4. Tìm ảnh **theo tên tệp** trong kho Project (`button.asset-item:has-text(<tên>)`). Chưa có ⇒ bấm `Upload media`, chờ `filechooser` (15 s), đặt tệp, chờ hết chữ `Uploading` (tối đa ~20 s) và thẻ ảnh hiện ra (thẻ dùng được ~0,2 s sau khi `maseQ` trả về).
-  5. **Bấm thẻ ảnh đó**: chính cú bấm thêm chip vào ô prompt và ngăn tự đóng (B1). **Không có bước `Add to prompt`.** Chờ tới khi số chip đúng bằng thứ tự ảnh đang đính (ảnh thứ k ⇒ k chip, tức tăng đúng 1); quá ~5 s mà không đúng ⇒ lỗi `CHIP_NOT_ADDED` nêu tên tệp, dừng trước Send, không đi tiếp im lặng.
-  6. Cuối cùng đóng ngăn / overlay nếu còn mở (chỉ để an toàn).
-- Thứ tự chip = thứ tự bấm thẻ theo tên tệp, được bảo đảm bằng: bắt đầu từ 0 chip, đính tuần tự, mỗi cú bấm phải tăng đúng 1 chip. DOM của chip (B1) không mang tên tệp (`aria-label="Ingredient"` giống nhau), nên chưa kiểm được danh tính từng chip trực tiếp.
+  4. Tìm ảnh **theo tên tệp** trong kho Project (`button.asset-item:has-text(<tên>)`). Chưa có ⇒ bấm `Upload media`, chờ `filechooser` (15 s), ghi mốc số `maseQ` đã thấy, đặt tệp, rồi chờ **tải xong** (tối đa ~25 s, nhịp 400 ms), sau đó nghỉ ~1 s.
+     - **Bẫy B2:** ngay sau khi đặt tệp, thẻ ảnh hiện **luôn** với tên tệp **và** chữ `Uploading`, khoảng 7 s trước khi `maseQ` trả về. Bấm thẻ lúc này thì Flow bỏ qua (0 chip). Thấy tên tệp **không** có nghĩa là đã tải xong; tự đặt tệp cũng không thêm chip.
+     - **Tải xong** khi đủ cả ba: (i) có ít nhất một `maseQ` **bắt đầu sau mốc** đã trả về (bộ quan sát đánh số mỗi `maseQ` theo thứ tự bắt đầu; `maseQ` cũ đang chạy trước mốc không tính, `maseQ` lỗi không tính); (ii) không còn `maseQ` đang chờ; (iii) thẻ tìm theo tên tệp hiện và **không** còn chữ `Uploading`, đọc tên và chữ trong **một** lần đọc chữ của thẻ (một hàm chạy trong trang). Quá hạn ⇒ `UPLOAD_TIMEOUT`; mạng xong mà không thấy thẻ ⇒ `ASSET_NOT_FOUND_AFTER_UPLOAD`.
+     - Ảnh đã có sẵn trong kho cũng chờ thẻ hết `Uploading` (một lần tải bị dừng trước đó có thể còn chạy).
+  5. **Bấm thẻ ảnh đó** (B1: với ảnh đã tải xong, cú bấm thêm chip và ngăn tự đóng). Chờ tới khi số chip đúng bằng thứ tự ảnh đang đính (ảnh thứ k ⇒ k chip, tức tăng đúng 1), tối đa ~5 s.
+     - **Dự phòng (B2):** ngay sau khi tải, ngăn Ingredients vẫn mở, thẻ vừa tải là thẻ đang chọn (`asset-item-active`) và khung chi tiết hiện nút `Add to prompt` (`button.detail-add-to-prompt-btn`). Nếu số chip **không tăng** sau cú bấm thẻ **và** nút này hiện **và** thẻ đang chọn đúng là thẻ của tệp ⇒ bấm nút **một lần**, rồi lại đòi đúng k chip. Không bao giờ bấm hai lần; thẻ đang chọn là ảnh khác thì không bấm.
+     - Vẫn sai (kể cả tăng 2 chip) ⇒ lỗi `CHIP_NOT_ADDED` nêu tên tệp, dừng trước Send, không đi tiếp im lặng.
+  6. Đóng ngăn / overlay nếu còn mở. **Mọi lối ra** của bước chip (thành công hay lỗi) đều đóng ngăn Ingredients (Close/Back/Done ≤ 2, `Escape` ≤ 2): B2 cho thấy ngăn để mở thì Flow gửi `UpteDb` (danh sách kho ảnh) mỗi 1–2 s.
+- Thứ tự chip = thứ tự bấm thẻ theo tên tệp, được bảo đảm bằng: bắt đầu từ 0 chip, đính tuần tự, mỗi tệp phải tăng đúng 1 chip. DOM của chip không mang tên tệp (`aria-label="Ingredient"` giống nhau).
+- **Danh tính chip (B2, ghi nhận, chưa ép):** `img` của chip (`alt="Ingredient image"`) có `src` = `https://flow.google.com/asb/<token>=s512-rw`; cùng `<token>` (host `lh3.googleusercontent.com`) có trong bản ghi `as29s` của ảnh vừa tải (`node[5][10]`, `node[6][1][3]`, `node[6][5][0]`); mediaId và tên tệp đến từ `maseQ` (`payload[0][0]`, `payload[1][3][0]`). Token giữ nguyên ít nhất 23 phút. Driver trả về, cho mỗi chip, tên tệp và token (`AttachedChip { fileName, assetToken }`, token lấy phần sau `/asb/` tới `=` hoặc `?`); chưa so với `as29s` vì bộ quan sát chưa nối bảng token ↔ mediaId.
 - **Chờ tải xong 100%** trước khi nhập prompt: không còn yêu cầu `maseQ` đang chờ **và** không còn spinner trong `.chip-container`, rồi nghỉ thêm ~1 s. Bài học: bấm Send khi upload chưa xong gây lỗi race.
 - Lưu ý đặt tên tệp tham chiếu **duy nhất theo nội dung** (ví dụ gắn mã hash), vì cơ chế «có sẵn thì dùng lại» so theo **tên**: đổi nội dung giữ nguyên tên sẽ dùng nhầm ảnh cũ.
 
@@ -443,8 +450,9 @@ Dùng đối tượng `page` giả (mock) để kiểm trình tự thao tác và
 | Mở Settings | `button[aria-label="Settings trigger"]`, `button.settings-trigger-button` |
 | Trong Settings | `.cdk-overlay-container button.mat-button-toggle-button:has-text("Image"/"Video"/"Frames"/"<tỉ lệ>"/"x<n>")`, `button[aria-label="Select model family"]`, `[role="menuitem"]:has-text("<tên model>")` |
 | Ngăn Ingredients | `button[aria-label="Add ingredients to the prompt box"]`, `button.empty-chip:has-text("Start")` |
-| Kho ảnh Project | `button.asset-item` (bấm thẻ = thêm chip; thẻ chọn sẵn có lớp `asset-item-active`), `button.sidebar-upload-btn`, `button:has-text("Upload media")`, `input[placeholder="Search assets"]`, chữ `Uploading`. Không có nút `Add to prompt` |
-| Chip trên ô soạn thảo | `flow-ingredient-bar button.chip-container` (ngoài ProseMirror), `img.chip-image`, `.chip-container mat-progress-spinner` |
+| Kho ảnh Project | `button.asset-item` (bấm thẻ đã tải xong = thêm chip; thẻ đang chọn có lớp `asset-item-active`; chữ của thẻ chứa tên tệp và, khi đang tải, chữ `Uploading`), `button.sidebar-upload-btn`, `button:has-text("Upload media")`, `input[placeholder="Search assets"]` |
+| Khung chi tiết (dự phòng, B2) | `button.detail-add-to-prompt-btn` («Add to prompt»): thêm thẻ đang chọn; chỉ dùng khi cú bấm thẻ không thêm chip, ngay sau khi tải |
+| Chip trên ô soạn thảo | `flow-ingredient-bar button.chip-container` (ngoài ProseMirror), `img` trong chip (`alt="Ingredient image"`, `src` `…/asb/<token>=s512-rw`), `.chip-container mat-progress-spinner` |
 | Xóa prompt | `button.clear-button[aria-label="Clear prompt"]` |
 | Project | `button.new-project-button`, `button:has-text("New project")` |
 | Cookie | `#glue-cookie-notification-bar-1 button` |
@@ -461,7 +469,7 @@ Dùng đối tượng `page` giả (mock) để kiểm trình tự thao tác và
 | Ô soạn thảo hiển thị | 30 s |
 | Nút Send hiển thị | 15 s |
 | `filechooser` | 15 s |
-| Chờ upload chip | ~20–25 s, nhịp 400 ms, rồi nghỉ ~1 s |
+| Chờ upload chip | ~20–25 s (code: 25 s) cho mỗi tệp, nhịp 400 ms, rồi nghỉ ~1 s; B2 đo một tệp ~7–8 s |
 | Chờ ảnh Direct Canvas | 90 s, nhịp ~800 ms |
 | Chờ ảnh Agent Batch | 150 s, nhịp 1 s; watchdog 10 s; chờ ảnh `loading` thêm 10 s |
 | Chờ video | ~180 s, nhịp 2 s |

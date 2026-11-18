@@ -330,6 +330,26 @@ describe("real masked sample: Zzl0ze project media list (Task 11)", () => {
   });
 });
 
+describe("real masked sample: Zzl0ze of an empty Project (B2, flow-trial #60)", () => {
+  const frames = parseEnvelope(fixture("real-zzl0ze-empty-project.txt"));
+
+  it("decodes as one parsed, error-free Zzl0ze frame whose record list payload[2] is null", () => {
+    const zzl0ze = frames.filter((parsed) => parsed.rpcid === RpcId.PROJECT_HISTORY);
+    expect(zzl0ze).toHaveLength(1);
+    const [history] = zzl0ze;
+    expect(history).toMatchObject({ payloadParsed: true });
+    expect(history?.error).toBeUndefined();
+    const payload = history?.payload;
+    expect(Array.isArray(payload)).toBe(true);
+    expect((payload as unknown[])[2]).toBeNull();
+  });
+
+  it("gives an empty history and no image records, without throwing", () => {
+    expect(extractProjectHistory(frames)).toEqual({ mediaIds: [], urls: [] });
+    expect(extractImageRecords(frames, { includeHistory: true, includeAgentMedia: true })).toEqual([]);
+  });
+});
+
 describe("real masked samples: maseQ upload and as29s media-by-id (B1, Task 11)", () => {
   const MEDIA_ID = "00000000-0000-4000-8000-000000000001";
 

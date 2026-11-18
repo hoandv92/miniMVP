@@ -10,7 +10,7 @@ import {
   type ShotSubmission,
   stripMentionAt,
 } from "../../src/flow/driver/page-driver.js";
-import { PAGE_SCRIPTS, type PasteArgs } from "../../src/flow/driver/page-scripts.js";
+import { type AssetCardArgs, type AssetCardState, PAGE_SCRIPTS, type PasteArgs } from "../../src/flow/driver/page-scripts.js";
 import { FLOW_SELECTORS, FLOW_TEXT, flowSelector } from "../../src/flow/driver/selectors.js";
 import {
   ACTION_PAUSE_MS,
@@ -72,6 +72,8 @@ interface Entry {
   op: Op;
   target: string;
   detail?: string;
+  /** Fake-clock time of the call (ms since the test started). */
+  at: number;
 }
 
 const ACTION_OPS = new Set<Op>(["goto", "click", "fill", "press", "type", "waitForEvent", "setFiles", "hook"]);
@@ -109,13 +111,6 @@ class FakeLocator implements DriverLocator {
 
   async isVisible(): Promise<boolean> {
     this.page.record("isVisible", this.selector);
-    if (this.selector === S.uploadingText) {
-      if (this.page.uploadingPolls > 0) {
-        this.page.uploadingPolls -= 1;
-        return true;
-      }
-      return false;
-    }
     return this.page.present(this.selector);
   }
 
@@ -171,9 +166,12 @@ class FakeFlowPage implements DriverPage {
   /** Card clicks that added a chip, in click order. */
   addedOrder: string[] = [];
   chips = 0;
+  /** `img` src of each chip, by position. */
+  chipSources: string[] = [];
   /** B1: clicking a card adds this many chips (real Flow: 1) and closes the popover by itself. */
   chipsPerCardClick = 1;
   cardClosesPopover = true;
+  addToPromptClicks = 0;
   /** Count reads that still miss the newest chip (rendered a little after the click). */
   chipRenderLagReads = 0;
   private lagLeft = 0;
@@ -185,10 +183,28 @@ class FakeFlowPage implements DriverPage {
   sendEnabled = true;
   spaceEnablesSend = true;
   fileChooserOpens = true;
-  uploadingAfterUpload = 2;
-  uploadingPolls = 0;
   uploadAddsAsset = true;
   uploads: UploadPayload[] = [];
+  /** Fake clock, advanced by the driver's sleeps. */
+  now = 0;
+  /**
+   * B2 (real Flow): right after setFiles the card shows the file name AND "Uploading"; the maseQ response comes
+   * ~7 s later. These model that order: maseQ starts `maseqStartDelayMs` after setFiles and lasts `maseqDurationMs`;
+   * the card drops "Uploading" `cardUploadingMs` after setFiles (default: 200 ms after maseQ returned).
+   */
+  maseqStartDelayMs = 0;
+  maseqDurationMs = 7_000;
+  cardUploadingMs: number | null = null;
+  /** Every maseQ request, in start order (a test may add one already in flight before setFiles). */
+  maseqs: { startAt: number; endAt: number }[] = [];
+  /** When each uploaded card stops showing "Uploading". Cards not listed are ready. */
+  cardReadyAt = new Map<string, number>();
+  /** B2: after an upload the uploaded card is active and the detail panel shows "Add to prompt". */
+  uploadOpensDetail = true;
+  detailOpen = false;
+  addToPromptAddsChip = true;
+  /** A click on a ready card selects it (it becomes the active card). */
+  cardClickSelects = true;
   spinnerPolls = 0;
   bannerShown = false;
   taintB = false;
@@ -223,7 +239,39 @@ class FakeFlowPage implements DriverPage {
   }
 
   record(op: Op, target: string, detail?: string): void {
-    this.log.push({ op, target, detail });
+    this.log.push({ op, target, detail, at: this.now });
+  }
+
+  /** Fake-clock time of the first `op:target` in the log, or -1. */
+  timeOf(op: Op, target: string): number {
+    return this.log.find((e) => e.op === op && e.target === target)?.at ?? -1;
+  }
+
+  isUploading(name: string): boolean {
+    return this.now < (this.cardReadyAt.get(name) ?? Number.NEGATIVE_INFINITY);
+  }
+
+  uploadMark(): number {
+    return this.maseqs.filter((m) => m.startAt <= this.now).length;
+  }
+
+  uploadsCompletedSince(mark: number): number {
+    return this.maseqs.filter((m, index) => index >= mark && m.startAt <= this.now && m.endAt <= this.now).length;
+  }
+
+  networkPendingUploads(): number {
+    return this.maseqs.filter((m) => m.startAt <= this.now && this.now < m.endAt).length;
+  }
+
+  /** Placeholder chip identity token per file (never a real signed URL in tests). */
+  static tokenOf(name: string): string {
+    return `tok_${name.replace(/[^A-Za-z0-9_-]/g, "_")}`;
+  }
+
+  private addChip(asset: string): void {
+    this.addedOrder.push(asset);
+    this.chipSources[this.chips] = `https://flow.google.com/asb/${FakeFlowPage.tokenOf(asset)}=s512-rw`;
+    this.chips += 1;
   }
 
   /** Every selector the driver handed to the page, including those passed to page scripts. */
@@ -264,8 +312,8 @@ class FakeFlowPage implements DriverPage {
       case S.searchAssets:
       case S.uploadMediaButton:
         return this.libraryOpen;
-      case S.uploadingText:
-        return this.uploadingPolls > 0;
+      case S.addToPromptButton:
+        return this.libraryOpen && this.detailOpen && this.activeAsset !== null && !this.isUploading(this.activeAsset);
       case S.clearPrompt:
         return this.chips > 0 || this.editorText !== "";
       case S.chipSpinner:
@@ -278,7 +326,8 @@ class FakeFlowPage implements DriverPage {
     }
     const asset = [...this.assets].find((name) => flowSelector.assetByName(name) === selector);
     if (asset !== undefined) {
-      return this.libraryOpen && this.uploadingPolls === 0;
+      // B2: the card is visible (with its name) while it is still uploading.
+      return this.libraryOpen;
     }
     if (!Object.values(S).includes(selector as never) && !this.isKnownAssetSelector(selector)) {
       this.unknownSelectors.push(selector);
@@ -315,15 +364,32 @@ class FakeFlowPage implements DriverPage {
             setFiles: async (payload: UploadPayload) => {
               this.record("setFiles", payload.name);
               this.uploads.push(payload);
-              this.uploadingPolls = this.uploadingAfterUpload;
-              if (this.uploadAddsAsset) this.assets.add(payload.name);
+              const startAt = this.now + this.maseqStartDelayMs;
+              const endAt = startAt + this.maseqDurationMs;
+              this.maseqs.push({ startAt, endAt });
+              if (this.uploadAddsAsset) {
+                this.assets.add(payload.name);
+                this.cardReadyAt.set(payload.name, this.cardUploadingMs === null ? endAt + 200 : this.now + this.cardUploadingMs);
+                this.activeAsset = payload.name;
+                this.detailOpen = this.uploadOpensDetail;
+              }
             },
           });
         }
         return;
       case S.clearPrompt:
-        if (this.clearRemovesChips) this.chips = 0;
+        if (this.clearRemovesChips) {
+          this.chips = 0;
+          this.chipSources = [];
+        }
         this.editorText = "";
+        return;
+      case S.addToPromptButton:
+        this.addToPromptClicks += 1;
+        if (this.addToPromptAddsChip && this.activeAsset !== null) {
+          this.addChip(this.activeAsset);
+          this.lagLeft = this.chipRenderLagReads;
+        }
         return;
       case S.newProjectButton:
         this.currentUrl = NEW_PROJECT;
@@ -334,9 +400,13 @@ class FakeFlowPage implements DriverPage {
     }
     const asset = [...this.assets].find((name) => flowSelector.assetByName(name) === selector);
     if (asset !== undefined && this.libraryOpen) {
-      // B1: no "Add to prompt" step. The card click itself adds the chip; the popover closes by itself.
-      if (this.chipsPerCardClick > 0) this.addedOrder.push(asset);
-      this.chips += this.chipsPerCardClick;
+      // B2: Flow ignores a click on a card that is still uploading.
+      if (this.isUploading(asset)) return;
+      if (this.cardClickSelects) this.activeAsset = asset;
+      // B1: a click on a ready card adds the chip; the popover closes by itself.
+      for (let added = 0; added < this.chipsPerCardClick; added += 1) {
+        this.addChip(asset);
+      }
       this.lagLeft = this.chipRenderLagReads;
       if (this.cardClosesPopover) {
         this.libraryOpen = false;
@@ -353,7 +423,10 @@ class FakeFlowPage implements DriverPage {
       this.selectAll = true;
     } else if (key === "Backspace" && this.selectAll) {
       this.editorText = "";
-      if (this.selectAllDeletesChips) this.chips = 0;
+      if (this.selectAllDeletesChips) {
+        this.chips = 0;
+        this.chipSources = [];
+      }
       this.selectAll = false;
     }
   }
@@ -406,7 +479,7 @@ class FakeFlowPage implements DriverPage {
         break;
       case "pasteText": {
         const { text } = arg as unknown as PasteArgs;
-        this.log.push({ op: "evaluate", target: "pastedText", detail: text });
+        this.log.push({ op: "evaluate", target: "pastedText", detail: text, at: this.now });
         if (this.editorVisible) this.editorText += text;
         result = this.editorVisible;
         break;
@@ -421,6 +494,19 @@ class FakeFlowPage implements DriverPage {
         break;
       case "bodyTextContains":
         result = this.bannerShown && arg === FLOW_TEXT.unusualActivity;
+        break;
+      case "readAssetCard": {
+        const { fileName, uploadingText } = arg as unknown as AssetCardArgs;
+        const shown = this.libraryOpen && this.assets.has(fileName);
+        result = {
+          matches: shown ? 1 : 0,
+          uploading: shown && this.isUploading(fileName) && uploadingText === FLOW_TEXT.uploading ? 1 : 0,
+          active: shown && this.activeAsset === fileName,
+        } satisfies AssetCardState;
+        break;
+      }
+      case "readPromptChipImages":
+        result = Array.from({ length: this.chips }, (_, index) => this.chipSources[index] ?? null);
         break;
     }
     return result as R;
@@ -446,6 +532,7 @@ function setup(configure: (page: FakeFlowPage) => void = () => undefined, random
     },
     sleep: async (ms) => {
       sleeps.push(ms);
+      page.now += ms;
     },
     random,
     isTainted: (url) => url === PROJECT_B && page.taintB,
@@ -456,8 +543,10 @@ function setup(configure: (page: FakeFlowPage) => void = () => undefined, random
           page.pendingUploadPolls -= 1;
           return 1;
         }
-        return 0;
+        return page.networkPendingUploads();
       },
+      uploadMark: () => page.uploadMark(),
+      uploadsCompletedSince: (mark) => page.uploadsCompletedSince(mark),
     },
   });
   page.readFlag = () => driver.generationSubmitted;
@@ -526,7 +615,15 @@ describe("FlowPageDriver.submitShot — happy path order (spec 7)", () => {
       "hook:onBeforeSend",
       click(S.sendButton),
     ]);
-    expect(result).toEqual({ projectUrl: PROJECT_A, settings: SettingsOutcome.Applied, chipsReused: false });
+    expect(result).toEqual({
+      projectUrl: PROJECT_A,
+      settings: SettingsOutcome.Applied,
+      chipsReused: false,
+      chips: [
+        { fileName: NAME_A, assetToken: FakeFlowPage.tokenOf(NAME_A) },
+        { fileName: NAME_B, assetToken: FakeFlowPage.tokenOf(NAME_B) },
+      ],
+    });
     expect(page.addedOrder).toEqual([NAME_A, NAME_B]);
     expect(page.unknownSelectors).toEqual([]);
   });
@@ -637,7 +734,7 @@ describe("chips (spec 7.4)", () => {
     expect(page.chips).toBe(1);
   });
 
-  it("card click that adds no chip is CHIP_NOT_ADDED naming the file, and nothing is sent", async () => {
+  it("card click that adds no chip is CHIP_NOT_ADDED naming the file, nothing is sent and the popover is closed", async () => {
     const { page, driver } = setup((p) => {
       p.assets.add(NAME_A).add(NAME_B);
       p.chipsPerCardClick = 0;
@@ -650,6 +747,97 @@ describe("chips (spec 7.4)", () => {
     expect(page.flagAtSendClick).toEqual([]);
     // Never a silent continue: the second reference was not even tried.
     expect(page.actions()).not.toContain(click(flowSelector.assetByName(NAME_B)));
+    // B2: the Ingredients popover must not stay open after a failed chip step (it re-sends UpteDb every 1-2 s).
+    expect(page.libraryOpen).toBe(false);
+    expect(page.overlayLayers).toBe(0);
+    expect(page.addToPromptClicks).toBe(0);
+  });
+
+  it("direct card click adds the chip: the Add to prompt fallback is not used", async () => {
+    const { page, driver } = setup();
+
+    await driver.attachReferences("A0001", [REF_A]);
+
+    expect(page.chips).toBe(1);
+    expect(page.addToPromptClicks).toBe(0);
+    expect(page.actions()).not.toContain(click(S.addToPromptButton));
+  });
+
+  it("right after an upload, a card click that adds nothing falls back to the detail panel's Add to prompt once", async () => {
+    const { page, driver } = setup((p) => {
+      p.chipsPerCardClick = 0;
+      p.cardClosesPopover = false;
+    });
+
+    await driver.attachReferences("A0001", [REF_A]);
+
+    const actions = page.actions();
+    const cardIndex = actions.indexOf(click(flowSelector.assetByName(NAME_A)));
+    const addIndex = actions.indexOf(click(S.addToPromptButton));
+    expect(cardIndex).toBeGreaterThanOrEqual(0);
+    expect(addIndex).toBeGreaterThan(cardIndex);
+    expect(page.addToPromptClicks).toBe(1);
+    expect(page.chips).toBe(1);
+    expect(page.addedOrder).toEqual([NAME_A]);
+    expect(page.libraryOpen).toBe(false);
+  });
+
+  it("neither the card click nor Add to prompt adds a chip: CHIP_NOT_ADDED, Add to prompt clicked only once, popover closed", async () => {
+    const { page, driver } = setup((p) => {
+      p.chipsPerCardClick = 0;
+      p.cardClosesPopover = false;
+      p.addToPromptAddsChip = false;
+    });
+
+    const error = await expectDriverError(driver.attachReferences("A0001", [REF_A]), FlowDriverErrorCode.ChipNotAdded);
+
+    expect(error.message_vi).toContain(NAME_A);
+    expect(page.addToPromptClicks).toBe(1);
+    expect(page.libraryOpen).toBe(false);
+    expect(page.overlayLayers).toBe(0);
+  });
+
+  it("Add to prompt is not clicked when the detail panel shows another card than the file (wrong image)", async () => {
+    const { page, driver } = setup((p) => {
+      p.assets.add(NAME_B).add(NAME_A);
+      p.chipsPerCardClick = 0;
+      p.cardClosesPopover = false;
+      p.cardClickSelects = false;
+      p.detailOpen = true;
+    });
+
+    await expectDriverError(driver.attachReferences("A0001", [REF_A]), FlowDriverErrorCode.ChipNotAdded);
+
+    // Ingredients pre-selected NAME_B; the detail panel would add NAME_B, not the requested file.
+    expect(page.activeAsset).toBe(NAME_B);
+    expect(page.addToPromptClicks).toBe(0);
+    expect(page.chips).toBe(0);
+  });
+
+  it("card click that adds two chips is not 'fixed' by Add to prompt", async () => {
+    const { page, driver } = setup((p) => {
+      p.chipsPerCardClick = 2;
+      p.cardClosesPopover = false;
+    });
+
+    await expectDriverError(driver.attachReferences("A0001", [REF_A]), FlowDriverErrorCode.ChipNotAdded);
+    expect(page.addToPromptClicks).toBe(0);
+  });
+
+  it("three uploads through the Add to prompt fallback keep the requested order, one fallback click per file", async () => {
+    const { page, driver } = setup((p) => {
+      p.chipsPerCardClick = 0;
+      p.cardClosesPopover = false;
+    });
+
+    const result = await driver.attachReferences("A0001", [REF_B, REF_A, REF_C]);
+
+    expect(page.addedOrder).toEqual([NAME_B, NAME_A, NAME_C]);
+    expect(page.chips).toBe(3);
+    expect(page.addToPromptClicks).toBe(3);
+    expect(page.uploads.map((upload) => upload.name)).toEqual([NAME_B, NAME_A, NAME_C]);
+    expect(result.chips.map((chip) => chip.fileName)).toEqual([NAME_B, NAME_A, NAME_C]);
+    expect(page.libraryOpen).toBe(false);
   });
 
   it("popover that closes without a chip is still CHIP_NOT_ADDED", async () => {
@@ -719,8 +907,9 @@ describe("chips (spec 7.4)", () => {
     expect(page.uploads[0]?.name).toBe(NAME_B);
     expect(page.uploads[0]?.mimeType).toBe("image/png");
     expect(page.uploads[0]?.buffer.equals(BYTES[REF_B] as Buffer)).toBe(true);
-    // "Uploading" was polled until gone before the asset was picked.
-    expect(page.log.filter((e) => e.op === "isVisible" && e.target === S.uploadingText).length).toBeGreaterThanOrEqual(3);
+    // The card state was read (one page script per poll) until the upload was done, then the card was clicked.
+    expect(page.log.filter((e) => e.op === "evaluate" && e.target === "readAssetCard").length).toBeGreaterThanOrEqual(3);
+    expect(page.chips).toBe(1);
   });
 
   it("clears leftover text in Search assets before looking for the file", async () => {
@@ -761,6 +950,35 @@ describe("chips (spec 7.4)", () => {
     page.selectAllDeletesChips = false;
     const retry = await driver.submitShot(shot());
     expect(retry.chipsReused).toBe(false);
+  });
+
+  it("returns each chip's file name with the asset token read from the chip image (identity, not enforced)", async () => {
+    const { page, driver } = setup((p) => p.assets.add(NAME_A));
+
+    const result = await driver.attachReferences("A0001", [REF_A, REF_B]);
+
+    expect(result).toEqual({
+      reused: false,
+      chips: [
+        { fileName: NAME_A, assetToken: FakeFlowPage.tokenOf(NAME_A) },
+        { fileName: NAME_B, assetToken: FakeFlowPage.tokenOf(NAME_B) },
+      ],
+    });
+    expect(page.log.filter((e) => e.op === "evaluate" && e.target === "readPromptChipImages")).toHaveLength(1);
+  });
+
+  it("reused chips report their tokens too; a chip without a readable image gives a null token", async () => {
+    const { page, driver } = setup((p) => p.assets.add(NAME_A).add(NAME_B));
+    await driver.submitShot(shot());
+    page.chipSources[1] = "https://flow.google.com/static/placeholder.png";
+
+    const result = await driver.submitShot(shot({ promptText: "Second angle" }));
+
+    expect(result.chipsReused).toBe(true);
+    expect(result.chips).toEqual([
+      { fileName: NAME_A, assetToken: FakeFlowPage.tokenOf(NAME_A) },
+      { fileName: NAME_B, assetToken: null },
+    ]);
   });
 
   it("unreadable reference fails before touching the UI", async () => {
@@ -894,6 +1112,68 @@ describe("openProject (spec 7.1)", () => {
   });
 });
 
+describe("upload completion (B2: the card shows its name before the upload is done)", () => {
+  it("card with name + Uploading appears at once and maseQ returns ~7 s later: the card is clicked only after both", async () => {
+    const { page, driver } = setup();
+
+    await driver.attachReferences("A0001", [REF_A]);
+
+    const setAt = page.timeOf("setFiles", NAME_A);
+    const clickedAt = page.timeOf("click", flowSelector.assetByName(NAME_A));
+    const readyAt = page.cardReadyAt.get(NAME_A) as number;
+    expect(setAt).toBeGreaterThanOrEqual(0);
+    expect(readyAt - setAt).toBeGreaterThanOrEqual(7_000);
+    // Waited for the maseQ response and the card, then rested ~1 s (appendix B) before the click.
+    expect(clickedAt).toBeGreaterThanOrEqual(readyAt + UPLOAD_SETTLE_MS * 0.75);
+    expect(page.chips).toBe(1);
+    expect(page.addedOrder).toEqual([NAME_A]);
+  });
+
+  it("card name visible but no maseQ seen yet: does not click even when the card already dropped Uploading", async () => {
+    const { page, driver } = setup((p) => {
+      // An older upload still in flight before setFiles must not count for this file.
+      p.maseqs.push({ startAt: -500, endAt: 1_000 });
+      p.cardUploadingMs = 300;
+      p.maseqStartDelayMs = 2_000;
+      p.maseqDurationMs = 3_000;
+    });
+
+    await driver.attachReferences("A0001", [REF_A]);
+
+    const setAt = page.timeOf("setFiles", NAME_A);
+    const clickedAt = page.timeOf("click", flowSelector.assetByName(NAME_A));
+    expect(clickedAt - setAt).toBeGreaterThanOrEqual(5_000);
+    expect(page.chips).toBe(1);
+  });
+
+  it("maseQ returned but the card still shows Uploading: waits for the card", async () => {
+    const { page, driver } = setup((p) => {
+      p.maseqDurationMs = 2_000;
+      p.cardUploadingMs = 9_000;
+    });
+
+    await driver.attachReferences("A0001", [REF_A]);
+
+    const setAt = page.timeOf("setFiles", NAME_A);
+    const clickedAt = page.timeOf("click", flowSelector.assetByName(NAME_A));
+    expect(clickedAt - setAt).toBeGreaterThanOrEqual(9_000);
+    expect(page.chips).toBe(1);
+  });
+
+  it("an asset found in the library that is still uploading (earlier aborted run) is clicked only when ready", async () => {
+    const { page, driver } = setup((p) => {
+      p.assets.add(NAME_A);
+      p.cardReadyAt.set(NAME_A, 4_000);
+    });
+
+    await driver.attachReferences("A0001", [REF_A]);
+
+    expect(page.uploads).toEqual([]);
+    expect(page.timeOf("click", flowSelector.assetByName(NAME_A))).toBeGreaterThanOrEqual(4_000);
+    expect(page.chips).toBe(1);
+  });
+});
+
 describe("uploads (spec 7.4, appendix B)", () => {
   it("file chooser that never opens is FILE_CHOOSER_TIMEOUT", async () => {
     const { driver } = setup((p) => {
@@ -903,12 +1183,17 @@ describe("uploads (spec 7.4, appendix B)", () => {
     await expectDriverError(driver.attachReferences("A0001", [REF_A]), FlowDriverErrorCode.FileChooserTimeout);
   });
 
-  it("'Uploading' that never goes away is UPLOAD_TIMEOUT", async () => {
-    const { driver } = setup((p) => {
-      p.uploadingAfterUpload = 10_000;
+  it("an upload that never completes is UPLOAD_TIMEOUT, the card is never clicked and the popover is closed", async () => {
+    const { page, driver } = setup((p) => {
+      p.maseqDurationMs = 10 * 60_000;
     });
 
-    await expectDriverError(driver.attachReferences("A0001", [REF_A]), FlowDriverErrorCode.UploadTimeout);
+    const error = await expectDriverError(driver.attachReferences("A0001", [REF_A]), FlowDriverErrorCode.UploadTimeout);
+
+    expect(error.message_vi).toContain(NAME_A);
+    expect(page.actions()).not.toContain(click(flowSelector.assetByName(NAME_A)));
+    expect(page.libraryOpen).toBe(false);
+    expect(page.overlayLayers).toBe(0);
   });
 
   it("upload finished but the file is not in the library is ASSET_NOT_FOUND_AFTER_UPLOAD", async () => {

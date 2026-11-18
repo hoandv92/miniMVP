@@ -6,6 +6,7 @@
  *
  * What it provides to the driver, collector and guard:
  * - `pendingUploads()`: in-flight `maseQ` uploads, for `FlowPageDriver` hooks.pendingUploads.
+ * - `uploadMark()` / `uploadsCompletedSince(mark)`: did a `maseQ` that started after the mark return (B2)?
  * - `uploadedMediaIds`, `preExistingMediaIds`, `preExistingImageKeys`, `exclusions()`: what
  *   existed before Send (uploads, Project history), for the collector's ClaimRegistry.
  * - `onRecords`: image records from `ogiZ0b` frames after Send only (never `as29s` or `Zzl0ze`, trap B11).
@@ -118,7 +119,10 @@ export class NetworkObserver {
   private readonly includeHistory: boolean;
   private readonly onInternalError: (error: unknown) => void;
 
-  private readonly pendingUploadRequests = new Set<ObservableRequest>();
+  /** In-flight `maseQ` requests with their start number (1, 2, …). */
+  private readonly pendingUploadRequests = new Map<ObservableRequest, number>();
+  private readonly completedUploadSequences: number[] = [];
+  private uploadsStarted = 0;
   private readonly requestStamps = new WeakMap<ObservableRequest, RequestStamp>();
   private readonly inFlight = new Set<Promise<void>>();
   private readonly recordListeners = new Set<(records: ImageRecord[]) => void>();
@@ -177,6 +181,25 @@ export class NetworkObserver {
     return this.pendingUploadRequests.size;
   }
 
+  /**
+   * Number of `maseQ` requests seen so far (monotonic). Take it right before setting a file: every upload that
+   * starts afterwards gets a higher number (B2).
+   */
+  uploadMark(): number {
+    return this.uploadsStarted;
+  }
+
+  /** `maseQ` uploads numbered above `mark` whose response body has been processed. Failed requests never count. */
+  uploadsCompletedSince(mark: number): number {
+    let completed = 0;
+    for (const sequence of this.completedUploadSequences) {
+      if (sequence > mark) {
+        completed += 1;
+      }
+    }
+    return completed;
+  }
+
   /** Starts a new shot: clears the Send flag and the fatal error; older responses become stale. */
   beginScene(): void {
     this.scene += 1;
@@ -231,7 +254,8 @@ export class NetworkObserver {
       }
       this.requestStamps.set(request, { scene: this.scene, submitted: this.generationSubmitted });
       if (rpcIdsOf(url).includes(RpcId.UPLOAD)) {
-        this.pendingUploadRequests.add(request);
+        this.uploadsStarted += 1;
+        this.pendingUploadRequests.set(request, this.uploadsStarted);
       }
     });
   };
@@ -258,8 +282,10 @@ export class NetworkObserver {
       const task = this.process(response, stamp)
         .catch((error: unknown) => this.report(error))
         .finally(() => {
-          if (request !== null) {
+          const sequence = request !== null ? this.pendingUploadRequests.get(request) : undefined;
+          if (request !== null && sequence !== undefined) {
             this.pendingUploadRequests.delete(request);
+            this.completedUploadSequences.push(sequence);
           }
           this.inFlight.delete(task);
         });

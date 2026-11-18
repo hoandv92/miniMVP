@@ -22,6 +22,18 @@ class FakePage implements ObservablePage {
   }
 }
 
+const UPLOAD_URL = "https://flow.google.com/_/FlowUi/data/batchexecute?rpcids=maseQ&rt=c";
+const UPLOAD_FRAME = JSON.stringify([["wrb.fr", "maseQ", JSON.stringify([["00000000-0000-4000-8000-0000000000a1", "a.png"]]), null, null, null, "generic"]]);
+const UPLOAD_BODY = `)]}'\n\n${UPLOAD_FRAME.length}\n${UPLOAD_FRAME}\n`;
+
+function maseq(): { url(): string } {
+  return { url: () => UPLOAD_URL };
+}
+
+function emit(page: FakePage, event: string, arg: unknown): void {
+  for (const listener of page.listeners.get(event) ?? []) (listener as (value: unknown) => void)(arg);
+}
+
 describe("PageBoundObserver", () => {
   it("re-creates the observer for a new tab, detaches the old one and keeps subscriptions", () => {
     const flag = { generationSubmitted: false };
@@ -65,6 +77,7 @@ describe("PageBoundObserver", () => {
           return () => listeners.delete(listener);
         },
         onError: () => () => undefined,
+        uploadMark: () => 0,
         dispose: () => disposed.push(index),
       } as unknown as NetworkObserver;
     });
@@ -77,6 +90,33 @@ describe("PageBoundObserver", () => {
     emitters[1]?.([record]);
     expect(disposed).toEqual([0]);
     expect(received).toEqual([[record]]);
+  });
+
+  it("keeps the upload mark monotonic across a tab switch, so an old mark never matches the new tab's history", async () => {
+    const flag = { generationSubmitted: false };
+    const bound = new PageBoundObserver<FakePage>(flag, (page, options) => new NetworkObserver(page, options));
+    expect(bound.uploadMark()).toBe(0);
+    expect(bound.uploadsCompletedSince(0)).toBe(0);
+
+    const first = new FakePage();
+    bound.bind(first);
+    emit(first, "request", maseq());
+    emit(first, "request", maseq());
+    expect(bound.uploadMark()).toBe(2);
+
+    const second = new FakePage();
+    bound.bind(second);
+    const mark = bound.uploadMark();
+    expect(mark).toBe(2);
+    const request = maseq();
+    emit(second, "request", request);
+    expect(bound.uploadMark()).toBe(3);
+    expect(bound.pendingUploads()).toBe(1);
+    emit(second, "response", { url: () => request.url(), request: () => request, text: async () => UPLOAD_BODY });
+    await Promise.resolve();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(bound.uploadsCompletedSince(mark)).toBe(1);
+    expect(bound.uploadsCompletedSince(bound.uploadMark())).toBe(0);
   });
 
   it("shares the Send flag before and after a tab is bound", () => {

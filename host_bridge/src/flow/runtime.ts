@@ -28,6 +28,8 @@ import type { RunnerObserver } from "./runner-types.js";
 export interface BoundObserver extends RunnerObserver {
   markSubmitted(): void;
   pendingUploads(): number;
+  uploadMark(): number;
+  uploadsCompletedSince(mark: number): number;
   exclusions(): Exclusions;
 }
 
@@ -41,6 +43,8 @@ export class PageBoundObserver<P extends ObservablePage = ObservablePage> implem
   private current: { page: P; observer: NetworkObserver; unsubscribe: () => void } | null = null;
   private readonly recordListeners = new Set<(records: ImageRecord[]) => void>();
   private readonly errorListeners = new Set<(error: RpcErrorResult) => void>();
+  /** Uploads counted by observers of earlier tabs, so the upload mark stays monotonic across a tab switch. */
+  private uploadMarkBase = 0;
 
   constructor(
     private readonly flag: SubmissionFlag,
@@ -54,6 +58,7 @@ export class PageBoundObserver<P extends ObservablePage = ObservablePage> implem
       return;
     }
     this.current?.unsubscribe();
+    this.uploadMarkBase += this.current?.observer.uploadMark() ?? 0;
     this.current?.observer.dispose();
     const observer = this.create(page, { flag: this.flag, onInternalError: this.onInternalError });
     const offRecords = observer.onRecords((records) => this.fan(this.recordListeners, records));
@@ -91,6 +96,15 @@ export class PageBoundObserver<P extends ObservablePage = ObservablePage> implem
 
   pendingUploads(): number {
     return this.current?.observer.pendingUploads() ?? 0;
+  }
+
+  uploadMark(): number {
+    return this.uploadMarkBase + (this.current?.observer.uploadMark() ?? 0);
+  }
+
+  /** A mark taken on an earlier tab counts every upload of the current tab (they all started after it). */
+  uploadsCompletedSince(mark: number): number {
+    return this.current?.observer.uploadsCompletedSince(mark - this.uploadMarkBase) ?? 0;
   }
 
   exclusions(): Exclusions {
@@ -156,7 +170,12 @@ export async function createFlowRuntime(options: FlowRuntimeOptions): Promise<Fl
   };
   const driver = createFlowPageDriver(currentPage, {
     isTainted: taint.isTainted,
-    hooks: { onBeforeSend: () => bound.markSubmitted(), pendingUploads: () => bound.pendingUploads() },
+    hooks: {
+      onBeforeSend: () => bound.markSubmitted(),
+      pendingUploads: () => bound.pendingUploads(),
+      uploadMark: () => bound.uploadMark(),
+      uploadsCompletedSince: (mark) => bound.uploadsCompletedSince(mark),
+    },
   });
   // The driver and the observer share one Send flag (trap B9): the driver object is the flag.
   const bound = new PageBoundObserver<Page>(driver, (page, observerOptions) => createNetworkObserver(page, observerOptions));

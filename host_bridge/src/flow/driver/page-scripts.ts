@@ -19,6 +19,10 @@ interface PageElement {
   textContent: string | null;
   dispatchEvent(event: unknown): boolean;
   getBoundingClientRect(): PageRect;
+  querySelector(selector: string): PageElement | null;
+  matches(selector: string): boolean;
+  /** Set on `img` elements: the resolved (absolute) source URL, "" when none. */
+  src?: string;
 }
 
 interface PageRange {
@@ -43,6 +47,33 @@ interface PageGlobals {
 export interface PasteArgs {
   selector: string;
   text: string;
+}
+
+export interface AssetCardArgs {
+  /** Plain CSS for every asset card. */
+  selector: string;
+  /** Plain CSS for the selected card. */
+  activeSelector: string;
+  fileName: string;
+  /** The "Uploading" label (FLOW_TEXT). */
+  uploadingText: string;
+}
+
+/** What the library shows for one file name, read in one pass over the DOM. */
+export interface AssetCardState {
+  /** Visible cards whose text contains the file name. */
+  matches: number;
+  /** How many of them still show the "Uploading" label. */
+  uploading: number;
+  /** One of them is the selected card (the one the detail panel's "Add to prompt" would add). */
+  active: boolean;
+}
+
+export interface ChipImageArgs {
+  /** Plain CSS for the prompt chips. */
+  selector: string;
+  /** Plain CSS for the image inside one chip. */
+  imageSelector: string;
 }
 
 /** Spec 8.5: focus the editor and collapse the selection at its end. False when the editor is absent. */
@@ -108,6 +139,59 @@ export const countPromptChips = (selector: string): number => {
   return visible;
 };
 
+/**
+ * B2: the card shows its file name AND "Uploading" from the moment the file is set, so name and label must be read
+ * from the same card text in one pass (two separate Playwright queries raced and let the driver click too early).
+ * The file name is cut out before looking for the label, so a file named "Uploading…" cannot fool it.
+ */
+export const readAssetCard = (args: AssetCardArgs): AssetCardState => {
+  const page = globalThis as unknown as PageGlobals;
+  const cards = page.document.querySelectorAll(args.selector);
+  let matches = 0;
+  let uploading = 0;
+  let active = false;
+  for (let index = 0; index < cards.length; index += 1) {
+    const card = cards[index];
+    const text = card ? (card.textContent ?? "") : "";
+    if (!card || !text.includes(args.fileName)) {
+      continue;
+    }
+    const rect = card.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) {
+      continue;
+    }
+    matches += 1;
+    if (text.split(args.fileName).join(" ").includes(args.uploadingText)) {
+      uploading += 1;
+    }
+    if (card.matches(args.activeSelector)) {
+      active = true;
+    }
+  }
+  return { matches, uploading, active };
+};
+
+/** The image source of every visible prompt chip, in DOM order; null for a chip without an image (chip identity, B2). */
+export const readPromptChipImages = (args: ChipImageArgs): (string | null)[] => {
+  const page = globalThis as unknown as PageGlobals;
+  const chips = page.document.querySelectorAll(args.selector);
+  const sources: (string | null)[] = [];
+  for (let index = 0; index < chips.length; index += 1) {
+    const chip = chips[index];
+    if (!chip) {
+      continue;
+    }
+    const rect = chip.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) {
+      continue;
+    }
+    const image = chip.querySelector(args.imageSelector);
+    const source = image ? (image.src ?? "") : "";
+    sources.push(source === "" ? null : source);
+  }
+  return sources;
+};
+
 /** True when the page's visible text contains `text` (the DOM "unusual activity" banner, appendix A). */
 export const bodyTextContains = (text: string): boolean => {
   const page = globalThis as unknown as PageGlobals;
@@ -116,4 +200,12 @@ export const bodyTextContains = (text: string): boolean => {
 };
 
 /** Every page script, for the self-containment guard test and for fakes that recognize scripts by identity. */
-export const PAGE_SCRIPTS = { moveCursorToEnd, readEditorText, pasteText, countPromptChips, bodyTextContains } as const;
+export const PAGE_SCRIPTS = {
+  moveCursorToEnd,
+  readEditorText,
+  pasteText,
+  countPromptChips,
+  readAssetCard,
+  readPromptChipImages,
+  bodyTextContains,
+} as const;

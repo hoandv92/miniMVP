@@ -31,6 +31,18 @@ export function normalizeImageUrl(url: string): string {
   return `${withoutSize}${FULL_SIZE_SUFFIX}${query}`;
 }
 
+/**
+ * The asset token of an `/asb/<token>` URL (path part after `/asb/`, up to `=`, `?` or `&`), or `null`.
+ * B2: a prompt chip's `img` src (`flow.google.com/asb/<token>=s512-rw`) carries the same token as the uploaded
+ * asset's `as29s` record, so it identifies which asset a chip shows.
+ */
+export function extractAssetToken(url: string | null | undefined): string | null {
+  if (typeof url !== "string") {
+    return null;
+  }
+  return ASB_PATTERN.exec(url)?.[1] ?? null;
+}
+
 /** Stable identity of an image: the UUID of `/image/<uuid>`, or `asb:<token>`; `null` when neither is present. */
 export function extractImageKey(url: string): string | null {
   if (typeof url !== "string") {

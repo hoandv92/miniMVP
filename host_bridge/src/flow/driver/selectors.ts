@@ -6,8 +6,9 @@
  * whichever variant the current Flow build renders. `:visible` is added where the first match in DOM order
  * could be a hidden twin of the control we want.
  *
- * Real Flow (English UI): Stage A and B1 (2026-11-19) checked the editor, Send, Settings, Ingredients, Upload media,
- * Search assets, asset cards and the prompt chips; see docs/runbook/flow-trial.md for what is still unverified.
+ * Real Flow (English UI): Stage A, B1 and B2 (2026-11-19) checked the editor, Send, Settings, Ingredients, Upload media,
+ * Search assets, asset cards, the detail panel's "Add to prompt" and the prompt chips; see docs/runbook/flow-trial.md
+ * for what is still unverified.
  */
 
 /** Joins alternatives into one Playwright selector list. */
@@ -39,13 +40,27 @@ export const FLOW_SELECTORS = {
   ),
   uploadMediaButton: anyOf("button.sidebar-upload-btn:visible", 'button:has-text("Upload media"):visible'),
   searchAssets: 'input[placeholder="Search assets"]',
-  uploadingText: "text=Uploading",
+  /**
+   * Asset cards of the Project library. Plain CSS: a page script reads each card's text once (file name and the
+   * "Uploading" label, B2) instead of asking Playwright twice.
+   */
+  assetCard: "button.asset-item",
+  /** The selected card (Flow pre-selects the first one; after an upload, the uploaded one). Plain CSS. */
+  activeAssetCard: "button.asset-item.asset-item-active",
+  /**
+   * Detail panel button of the active card. B1 found no such step for a card that was already uploaded (the card
+   * click adds the chip), but B2 showed the panel with this button right after an upload, so it is kept as the
+   * fallback when a card click adds no chip.
+   */
+  addToPromptButton: "button.detail-add-to-prompt-btn:visible",
   /**
    * Reference chips of the prompt box (B1): `div.prompt-top-row > flow-ingredient-bar > div.ingredient-bar-container >
    * flow-ingredient-chip > button.chip-container[aria-label="Ingredient"]`, OUTSIDE the ProseMirror editor.
    * Plain CSS: counted by a page script that also checks the chip has a size.
    */
   promptChip: "flow-ingredient-bar button.chip-container",
+  /** The chip's image (`alt="Ingredient image"`, src `…/asb/<token>=s512-rw`, B2). Plain CSS, inside one chip. */
+  promptChipImage: "img",
   chipSpinner: ".chip-container mat-progress-spinner",
   clearPrompt: 'button.clear-button[aria-label="Clear prompt"]',
   newProjectButton: anyOf("button.new-project-button:visible", 'button:has-text("New project"):visible'),
@@ -66,6 +81,8 @@ export const FLOW_TEXT = {
   unusualActivity: "We noticed some unusual activity",
   /** Settings tab for still images. */
   imageTab: "Image",
+  /** Label on an asset card while its file is uploading (B2: shown next to the file name from the first moment). */
+  uploading: "Uploading",
 } as const;
 
 /** Parameterized selectors. Each output is a selector-table entry by construction. */
@@ -77,5 +94,5 @@ export const flowSelector = {
   imageCountLabel: (count: number): string => `x${count}`,
   modelMenuItem: (model: string): string => `[role="menuitem"]:has-text(${quoted(model)})`,
   /** An asset tile in the Project library, found by its (content-hashed) file name. */
-  assetByName: (fileName: string): string => `button.asset-item:has-text(${quoted(fileName)})`,
+  assetByName: (fileName: string): string => `${FLOW_SELECTORS.assetCard}:has-text(${quoted(fileName)})`,
 } as const;

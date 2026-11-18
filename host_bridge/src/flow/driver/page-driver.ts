@@ -3,7 +3,7 @@ import type { Page } from "playwright-core";
 import { FLOW_HOME_URL } from "../browser/session.js";
 import { isFlowProjectUrl } from "../browser/tabs.js";
 import { sleep } from "../timing.js";
-import { ChipAttacher, type ReferenceFile, readReferences } from "./chips.js";
+import { type AttachedChip, type AttachResult, ChipAttacher, type ReferenceFile, readReferences, type UploadProgress } from "./chips.js";
 import { driverErrors } from "./errors.js";
 import { bodyTextContains, pasteText, readEditorText } from "./page-scripts.js";
 import { FLOW_SELECTORS, FLOW_TEXT, flowSelector } from "./selectors.js";
@@ -27,11 +27,11 @@ import {
  * Image generation happens only by clicking Flow's own Send button; nothing here calls Google endpoints.
  *
  * Verified against a recording MOCK page (test/flow/page-driver.mock.test.ts) and, up to the chip step, against the
- * real Flow in B1 (2026-11-19). Paste, Send and result waiting are still unproven on real Flow (flow-trial.md).
+ * real Flow in B1 and B2 (2026-11-19). Paste, Send and result waiting are still unproven on real Flow (flow-trial.md).
  *
  * Not here on purpose: the result-waiting loop and network observer (Task 7) and the error guard (Task 8).
- * They plug in through `generationSubmitted`, `hooks.onBeforeSend`, `hooks.pendingUploads` and
- * `detectUnusualActivityBanner()`.
+ * They plug in through `generationSubmitted`, `hooks.onBeforeSend`, `hooks.pendingUploads`,
+ * `hooks.uploadMark` / `hooks.uploadsCompletedSince` and `detectUnusualActivityBanner()`.
  */
 
 const S = FLOW_SELECTORS;
@@ -61,6 +61,12 @@ export interface DriverHooks {
   onBeforeSend?: () => void | Promise<void>;
   /** In-flight `maseQ` upload requests, from the network observer (Task 7). Defaults to none. */
   pendingUploads?: () => number;
+  /**
+   * Monotonic count of `maseQ` requests seen, and how many numbered above a mark have returned (B2). With both,
+   * an upload counts as done only after its own `maseQ` returned; without them, only the card's label is checked.
+   */
+  uploadMark?: () => number;
+  uploadsCompletedSince?: (mark: number) => number;
 }
 
 export interface FlowPageDriverOptions {
@@ -94,6 +100,8 @@ export interface ShotSubmitResult {
   projectUrl: string;
   settings: SettingsOutcome;
   chipsReused: boolean;
+  /** The chips on the prompt box at Send, in order, with their image tokens (identity, not enforced yet). */
+  chips: AttachedChip[];
 }
 
 export function stripMentionAt(text: string): string {
@@ -114,10 +122,21 @@ function projectUrlOf(url: string): string {
   return parsed ? `${parsed.origin}${parsed.pathname.replace(/\/+$/, "")}` : url;
 }
 
+/** The observer's upload counters, when the hooks provide them. */
+function uploadProgressOf(hooks: DriverHooks | undefined): UploadProgress | null {
+  const uploadMark = hooks?.uploadMark;
+  const uploadsCompletedSince = hooks?.uploadsCompletedSince;
+  if (!uploadMark || !uploadsCompletedSince) {
+    return null;
+  }
+  const pendingUploads = hooks?.pendingUploads ?? (() => 0);
+  return { pendingUploads, uploadMark, uploadsCompletedSince };
+}
+
 export class FlowPageDriver {
   /** True from just before the Send click until the next shot starts. The network observer reads it. */
   generationSubmitted = false;
-  private readonly chips = new ChipAttacher();
+  private readonly chips: ChipAttacher;
   private readonly timing: UiTiming;
   private readonly isTainted: (url: string) => boolean;
   private currentProjectUrl: string | null = null;
@@ -128,6 +147,7 @@ export class FlowPageDriver {
   constructor(private readonly options: FlowPageDriverOptions) {
     this.timing = { sleep: options.sleep ?? sleep, random: options.random ?? Math.random };
     this.isTainted = options.isTainted ?? (() => false);
+    this.chips = new ChipAttacher(uploadProgressOf(options.hooks));
   }
 
   /** Runs `work` alone on the UI (one tab, spec 4/11). Failures release the lock for the next caller. */
@@ -149,13 +169,13 @@ export class FlowPageDriver {
       await shot.onProjectOpened?.(projectUrl);
       await this.clearWay();
       const settings = await this.applySettings(shot.settings);
-      const chipsReused = await this.attachReferenceFiles(shot.projectKey, references);
+      const attached = await this.attachReferenceFiles(shot.projectKey, references);
       await this.waitUploadsDone();
       // Old text is selected away with the keyboard; B1 showed this never removes chips (they sit outside ProseMirror).
       await this.pastePrompt(shot.promptText);
       await this.assertChipCount(shot.projectKey, references.length);
       await this.send();
-      return { projectUrl, settings, chipsReused };
+      return { projectUrl, settings, chipsReused: attached.reused, chips: attached.chips };
     });
   }
 
@@ -211,8 +231,8 @@ export class FlowPageDriver {
     return SettingsOutcome.Applied;
   }
 
-  /** Spec 7.4. Returns true when the chips already on the prompt box were reused. */
-  async attachReferences(projectKey: string, paths: readonly string[]): Promise<boolean> {
+  /** Spec 7.4. Says whether the chips already on the prompt box were reused, and which chips are there. */
+  async attachReferences(projectKey: string, paths: readonly string[]): Promise<AttachResult> {
     const references = await readReferences(paths, this.options.readFile);
     return this.attachReferenceFiles(projectKey, references);
   }
@@ -299,7 +319,7 @@ export class FlowPageDriver {
     this.settingsMemo = null;
   }
 
-  private async attachReferenceFiles(projectKey: string, references: readonly ReferenceFile[]): Promise<boolean> {
+  private async attachReferenceFiles(projectKey: string, references: readonly ReferenceFile[]): Promise<AttachResult> {
     const ui = await this.ui();
     return this.chips.attach(ui, projectKey, this.currentProjectUrl, references);
   }

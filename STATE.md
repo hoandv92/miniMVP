@@ -7,7 +7,7 @@
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (APPROVED — do not run `/spec`)
 - **Active Plan File:** `docs/plans/2026-11-18-p1-flow-module-plan.md`
 - **Task Progress:** `17/17` (Task 12 superseded by Task 18, amend 2026-11-19)
-- **Last Commit:** `85db058 test(flow): record the back-to-back agent gate and the real 2k upscale`
+- **Last Commit:** `ee1f2bb docs(state): fix paths in pause next action`
 
 ## Next Action
 - `/ship` for P1 (`feat/p1-flow-module`) only after Bắp Đại Ca approves the 2K image `D:\camflow\sku\H0358\02_images\approved\2k\image_1.jpg` (1536×2752) against `D:\camflow\sku\H0358\02_images\approved\image_1.jpg` (1K, from `round_12\image_TC06.jpg`). Before `/ship`: delete the test folder `D:\camflow\sku\H0358\02_images\approved\` (outside repo) if it is not part of the real round. P1 gates done: Task 18 (20/20 twice, back-to-back 20/20 with the rest counted from batch end) and FLW-8 real 2K (26 s, 1536×2752).

@@ -6,7 +6,7 @@
 
 export const TELEGRAM_API_BASE_URL = "https://api.telegram.org";
 export const TELEGRAM_ALLOWED_UPDATES = ["message", "callback_query"] as const;
-/** The poller runs every minute and never long-polls: timeout=0 returns at once. */
+/** The poller runs every 10 seconds and never long-polls: timeout=0 returns at once. */
 export const TELEGRAM_POLL_TIMEOUT_SECONDS = 0;
 export const TELEGRAM_CALL_TIMEOUT_MS = 15_000;
 

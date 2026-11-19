@@ -13,6 +13,16 @@ import type { ImageRecord } from "./network/records.js";
 
 /** Spec 10.1 / appendix B: default gap between two Sends; the job may override it. */
 export const DEFAULT_SEND_INTERVAL_MS = 6_000;
+/**
+ * Rest before the first Send on another Project key than the previous Send (across jobs, in this process), jittered
+ * ±25%. Main suspect of the flags: the first Send on another product right after a burst of Sends. The job may
+ * override it (`defaults.projectSwitchRestMs`, from `settings.flow_project_switch_rest_ms`); 0 disables it.
+ */
+export const DEFAULT_PROJECT_SWITCH_REST_MS = 600_000;
+/** Upper bound accepted for `defaults.projectSwitchRestMs` (1 hour). */
+export const MAX_PROJECT_SWITCH_REST_MS = 3_600_000;
+/** Long waits before a Send are slept in slices of at most this, so cancel and the breaker are seen in time. */
+export const SEND_WAIT_SLICE_MS = 30_000;
 
 export const JobStatus = {
   /** Accepted by the FlowQueue (POST /flow/jobs), not started yet; no manifest exists. */

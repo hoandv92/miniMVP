@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { FlowDriverError, FlowDriverErrorCode } from "../../src/flow/driver/errors.js";
@@ -19,9 +19,9 @@ import {
   type DriverFileChooser,
   type DriverLocator,
   type DriverPage,
+  PASTE_SETTLE_MS,
   PROJECT_SETTLE_MS,
   UPLOAD_SETTLE_MS,
-  type UploadPayload,
   type WaitState,
 } from "../../src/flow/driver/ui.js";
 import { hashedReferenceName } from "../../src/flow/images/ref-names.js";
@@ -54,6 +54,7 @@ const NAME_B = hashedReferenceName(REF_B, BYTES[REF_B] as Buffer);
 const NAME_C = hashedReferenceName(REF_C, BYTES[REF_C] as Buffer);
 
 type Op =
+  | "bringToFront"
   | "goto"
   | "waitForURL"
   | "click"
@@ -78,7 +79,7 @@ interface Entry {
   at: number;
 }
 
-const ACTION_OPS = new Set<Op>(["goto", "click", "fill", "press", "type", "waitForEvent", "setFiles", "hook"]);
+const ACTION_OPS = new Set<Op>(["bringToFront", "goto", "click", "fill", "press", "type", "waitForEvent", "setFiles", "hook"]);
 const ACTION_SCRIPTS = new Set(["moveCursorToEnd", "pasteText"]);
 const LOCATOR_OPS = new Set<Op>(["click", "fill", "isVisible", "count", "isEnabled", "inputValue", "waitFor"]);
 const SELECTOR_DETAIL = "selector=";
@@ -123,7 +124,7 @@ class FakeLocator implements DriverLocator {
 
   async click(): Promise<void> {
     this.page.record("click", this.selector);
-    if (!this.page.present(this.selector)) {
+    if (!this.page.present(this.selector) || (this.selector === S.editor && !this.page.editorClickable)) {
       throw new Error(TIMEOUT_ERROR);
     }
     this.page.onClick(this.selector);
@@ -153,6 +154,7 @@ class FakeFlowPage implements DriverPage {
   currentUrl = HOME;
   failGoto = false;
   editorVisible = true;
+  editorClickable = true;
   cookieVisible = false;
   agentModeOn = false;
   agentToggleWorks = true;
@@ -186,7 +188,9 @@ class FakeFlowPage implements DriverPage {
   spaceEnablesSend = true;
   fileChooserOpens = true;
   uploadAddsAsset = true;
-  uploads: UploadPayload[] = [];
+  /** Absolute paths handed to `setFiles`, in order. */
+  uploads: string[] = [];
+  bringToFrontFails = false;
   /** Fake clock, advanced by the driver's sleeps. */
   now = 0;
   /**
@@ -363,16 +367,17 @@ class FakeFlowPage implements DriverPage {
       case S.uploadMediaButton:
         if (this.fileChooserOpens && this.chooserResolve) {
           this.chooserResolve({
-            setFiles: async (payload: UploadPayload) => {
-              this.record("setFiles", payload.name);
-              this.uploads.push(payload);
+            setFiles: async (path: string) => {
+              const name = basename(path);
+              this.record("setFiles", name);
+              this.uploads.push(path);
               const startAt = this.now + this.maseqStartDelayMs;
               const endAt = startAt + this.maseqDurationMs;
               this.maseqs.push({ startAt, endAt });
               if (this.uploadAddsAsset) {
-                this.assets.add(payload.name);
-                this.cardReadyAt.set(payload.name, this.cardUploadingMs === null ? endAt + 200 : this.now + this.cardUploadingMs);
-                this.activeAsset = payload.name;
+                this.assets.add(name);
+                this.cardReadyAt.set(name, this.cardUploadingMs === null ? endAt + 200 : this.now + this.cardUploadingMs);
+                this.activeAsset = name;
                 this.detailOpen = this.uploadOpensDetail;
               }
             },
@@ -435,6 +440,13 @@ class FakeFlowPage implements DriverPage {
 
   url(): string {
     return this.currentUrl;
+  }
+
+  async bringToFront(): Promise<void> {
+    this.record("bringToFront", "page");
+    if (this.bringToFrontFails) {
+      throw new Error("Target page, context or browser has been closed");
+    }
   }
 
   async goto(url: string): Promise<unknown> {
@@ -515,17 +527,35 @@ class FakeFlowPage implements DriverPage {
   }
 }
 
+const UPLOAD_DIR = "C:/camflow-test/flow/uploads";
+
+interface StagedFile {
+  name: string;
+  bytes: Uint8Array;
+}
+
 interface Harness {
   page: FakeFlowPage;
   driver: FlowPageDriver;
   sleeps: number[];
+  staged: StagedFile[];
 }
 
-function setup(configure: (page: FakeFlowPage) => void = () => undefined, random: () => number = () => 0.5): Harness {
+function setup(
+  configure: (page: FakeFlowPage) => void = () => undefined,
+  random: () => number = () => 0.5,
+  stageFails = false,
+): Harness {
   const page = new FakeFlowPage();
   configure(page);
   const sleeps: number[] = [];
+  const staged: StagedFile[] = [];
   const driver: FlowPageDriver = new FlowPageDriver({
+    stageFile: async (name, bytes) => {
+      if (stageFails) throw new Error("EACCES: permission denied");
+      staged.push({ name, bytes });
+      return `${UPLOAD_DIR}/${name}`;
+    },
     getPage: async () => page,
     readFile: async (path) => {
       const bytes = BYTES[path];
@@ -552,7 +582,7 @@ function setup(configure: (page: FakeFlowPage) => void = () => undefined, random
     },
   });
   page.readFlag = () => driver.generationSubmitted;
-  return { page, driver, sleeps };
+  return { page, driver, sleeps, staged };
 }
 
 function shot(overrides: Partial<ShotSubmission> = {}): ShotSubmission {
@@ -593,6 +623,7 @@ describe("FlowPageDriver.submitShot — happy path order (spec 7)", () => {
     const result = await driver.submitShot(shot());
 
     expect(page.actions()).toEqual([
+      "bringToFront:page",
       `goto:${PROJECT_A}`,
       click(S.cookieButton),
       click(S.settingsTrigger),
@@ -612,6 +643,7 @@ describe("FlowPageDriver.submitShot — happy path order (spec 7)", () => {
       click(S.uploadMediaButton),
       `setFiles:${NAME_B}`,
       click(flowSelector.assetByName(NAME_B)),
+      click(S.editor),
       "evaluate:moveCursorToEnd",
       "evaluate:pasteText",
       "hook:onBeforeSend",
@@ -857,7 +889,7 @@ describe("chips (spec 7.4)", () => {
     expect(page.addedOrder).toEqual([NAME_B, NAME_A, NAME_C]);
     expect(page.chips).toBe(3);
     expect(page.addToPromptClicks).toBe(3);
-    expect(page.uploads.map((upload) => upload.name)).toEqual([NAME_B, NAME_A, NAME_C]);
+    expect(page.uploads.map((upload) => basename(upload))).toEqual([NAME_B, NAME_A, NAME_C]);
     expect(result.chips.map((chip) => chip.fileName)).toEqual([NAME_B, NAME_A, NAME_C]);
     expect(page.libraryOpen).toBe(false);
   });
@@ -925,13 +957,44 @@ describe("chips (spec 7.4)", () => {
 
     const actions = page.actions();
     expect(actions.indexOf("waitForEvent:filechooser")).toBeLessThan(actions.indexOf(click(S.uploadMediaButton)));
-    expect(page.uploads).toHaveLength(1);
-    expect(page.uploads[0]?.name).toBe(NAME_B);
-    expect(page.uploads[0]?.mimeType).toBe("image/png");
-    expect(page.uploads[0]?.buffer.equals(BYTES[REF_B] as Buffer)).toBe(true);
+    expect(page.uploads).toEqual([`${UPLOAD_DIR}/${NAME_B}`]);
     // The card state was read (one page script per poll) until the upload was done, then the card was clicked.
     expect(page.log.filter((e) => e.op === "evaluate" && e.target === "readAssetCard").length).toBeGreaterThanOrEqual(3);
     expect(page.chips).toBe(1);
+  });
+
+  it("uploads by a real file path: the reference is staged once under its hashed name before the chooser opens", async () => {
+    const { page, driver, staged } = setup();
+
+    await driver.attachReferences("A0001", [REF_B]);
+
+    expect(staged.map((file) => file.name)).toEqual([NAME_B]);
+    expect(Buffer.from(staged[0]?.bytes ?? []).equals(BYTES[REF_B] as Buffer)).toBe(true);
+    expect(page.uploads).toHaveLength(1);
+    expect(typeof page.uploads[0]).toBe("string");
+    expect(page.uploads[0]?.endsWith(`/${NAME_B}`)).toBe(true);
+    const actions = page.actions();
+    expect(actions.indexOf("waitForEvent:filechooser")).toBeGreaterThanOrEqual(0);
+  });
+
+  it("stages only files that must be uploaded: an asset already in the library is not staged", async () => {
+    const { page, driver, staged } = setup((p) => p.assets.add(NAME_A));
+
+    await driver.attachReferences("A0001", [REF_A, REF_B, REF_C]);
+
+    expect(staged.map((file) => file.name)).toEqual([NAME_B, NAME_C]);
+    expect(page.uploads).toEqual([`${UPLOAD_DIR}/${NAME_B}`, `${UPLOAD_DIR}/${NAME_C}`]);
+  });
+
+  it("a staging failure is REFERENCE_STAGING_FAILED before the file chooser is opened, and the popover is closed", async () => {
+    const { page, driver } = setup(() => undefined, () => 0.5, true);
+
+    const error = await expectDriverError(driver.attachReferences("A0001", [REF_B]), FlowDriverErrorCode.ReferenceStagingFailed);
+
+    expect(error.message_vi).toContain(NAME_B);
+    expect(page.actions()).not.toContain("waitForEvent:filechooser");
+    expect(page.uploads).toEqual([]);
+    expect(page.overlayLayers).toBe(0);
   });
 
   it("clears leftover text in Search assets before looking for the file", async () => {
@@ -1265,6 +1328,47 @@ describe("prompt and Send (spec 7.5, 7.6)", () => {
     expect(page.actions()).not.toContain("press:Control+A");
   });
 
+  it("clicks the editor for real, clears old text, pastes, then settles ~850 ms (old tool parity)", async () => {
+    const { page, driver, sleeps } = setup((p) => {
+      p.editorText = "old prompt";
+    });
+
+    await driver.pastePrompt("New prompt");
+
+    expect(page.actions()).toEqual([
+      click(S.editor),
+      "evaluate:moveCursorToEnd",
+      "press:Control+A",
+      "press:Backspace",
+      "evaluate:moveCursorToEnd",
+      "evaluate:pasteText",
+    ]);
+    expect(page.editorText).toBe(" New prompt");
+    expect(sleeps.at(-1)).toBe(PASTE_SETTLE_MS);
+    expect(PASTE_SETTLE_MS).toBe(850);
+  });
+
+  it("clicks the editor before pasting even when it is empty, and jitters the settle after the paste", async () => {
+    const { page, driver, sleeps } = setup(() => undefined, () => 1);
+
+    await driver.pastePrompt("Prompt");
+
+    expect(page.actions()).toEqual([click(S.editor), "evaluate:moveCursorToEnd", "evaluate:pasteText"]);
+    const pasteAt = page.log.findIndex((e) => e.target === "pasteText");
+    expect(pasteAt).toBeGreaterThan(page.log.findIndex((e) => e.op === "click" && e.target === S.editor));
+    expect(sleeps.at(-1)).toBe(PASTE_SETTLE_MS * 1.25);
+  });
+
+  it("an editor that cannot be clicked is UI_CONTROL_MISSING and nothing is pasted", async () => {
+    // Text is readable but the element cannot be clicked (e.g. covered by something).
+    const { page, driver } = setup((p) => {
+      p.editorClickable = false;
+    });
+
+    await expectDriverError(driver.pastePrompt("Prompt"), FlowDriverErrorCode.UiControlMissing);
+    expect(page.log.some((e) => e.target === "pastedText")).toBe(false);
+  });
+
   it("types one real space when Send is still disabled after pasting", async () => {
     const { page, driver } = setup((p) => {
       p.sendEnabled = false;
@@ -1296,6 +1400,29 @@ describe("prompt and Send (spec 7.5, 7.6)", () => {
 });
 
 describe("UI mutex", () => {
+  it("brings the Flow tab to the front as the very first page action of every shot", async () => {
+    const { page, driver } = setup((p) => p.assets.add(NAME_A).add(NAME_B));
+
+    await driver.submitShot(shot());
+    const firstShotEnd = page.log.length;
+    await driver.submitShot(shot());
+
+    expect(page.log[0]?.op).toBe("bringToFront");
+    expect(page.log[firstShotEnd]?.op).toBe("bringToFront");
+    expect(page.log.filter((e) => e.op === "bringToFront")).toHaveLength(2);
+  });
+
+  it("a failing bringToFront does not stop the shot (best effort, like the old tool)", async () => {
+    const { page, driver } = setup((p) => {
+      p.assets.add(NAME_A).add(NAME_B);
+      p.bringToFrontFails = true;
+    });
+
+    await driver.submitShot(shot());
+
+    expect(page.actions().at(-1)).toBe(click(S.sendButton));
+  });
+
   it("runs two concurrent submitShot calls strictly one after the other", async () => {
     const { page, driver } = setup((p) => p.assets.add(NAME_A).add(NAME_B));
 

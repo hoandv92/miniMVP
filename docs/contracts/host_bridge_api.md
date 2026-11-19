@@ -63,7 +63,7 @@ Vào (ánh xạ hợp đồng mục 3.1 của spec điều khiển Flow):
   "sku": "A0123",
   "round": 2,
   "projectKey": "A0123",
-  "defaults": {"aspectRatio": "3:4", "imagesPerShot": 1, "model": "<settings.flow_model>", "sendIntervalMs": 6000},
+  "defaults": {"aspectRatio": "3:4", "imagesPerShot": 1, "model": "<settings.flow_model>", "sendIntervalMs": 6000, "projectSwitchRestMs": 600000},
   "shots": [
     {"shotId": "2", "promptText": "...", "referenceImages": ["01_analysis/reference/ref_1.jpg"], "aspectRatio": "3:4", "imagesPerShot": 1}
   ]
@@ -71,11 +71,13 @@ Vào (ánh xạ hợp đồng mục 3.1 của spec điều khiển Flow):
 ```
 - Chỉ nhận đúng các trường trên (`aspectRatio`, `imagesPerShot` của cảnh và mọi trường trong `defaults` là tùy chọn). Trường lạ hoặc sai kiểu → `422 FLOW_JOB_INVALID`, `issues` có mã `FIELD_UNKNOWN` / `FIELD_INVALID`.
 - `defaults.sendIntervalMs`: giãn cách giữa hai lượt Send (mili giây, số không âm). n8n đọc từ `settings.flow_send_interval_ms`; thiếu thì dùng 6000.
+- `defaults.projectSwitchRestMs`: thời gian nghỉ trước lượt Send đầu tiên trên một `projectKey` khác với lượt Send trước đó (tính cả qua các job, trong cùng một lần chạy host_bridge), dao động ±25%, tính từ lúc Send trước. Mili giây, từ 0 đến 3 600 000; `0` là tắt; sai khoảng → `422 FLOW_JOB_INVALID` mã `PROJECT_SWITCH_REST_INVALID`. n8n đọc từ `settings.flow_project_switch_rest_ms`; thiếu thì dùng 600000 (10 phút). Lượt Send đầu tiên sau khi host_bridge khởi động không nghỉ. Trong lúc nghỉ, job vẫn `running`; hủy job hoặc cầu dao mở thì dừng chờ ngay (chậm nhất ~30 giây).
 - `outputDir` do host_bridge tự đặt: `sku\A0123\02_images\round_<n>\`. Ảnh ghi thành `image_<shotId>.<đuôi thật>`.
 - Ảnh tham chiếu đặt tên duy nhất theo nội dung (gắn hash) trước khi tải lên Flow (spec Flow 7.4, bẫy B6).
 - Thứ tự kiểm: dạng thân yêu cầu → luật của runner (mã job, SKU, vòng, cảnh, ảnh tham chiếu có tồn tại) → hàng đợi có đang tạm dừng → mã job đã có chưa. Hỏng ở bước nào thì không ghi gì.
 - Ra `202 {"jobId", "queued_position"}`. `queued_position` đếm từ 1 và **tính cả job đang chạy hoặc đang tạm dừng ở đầu hàng**: `1` nghĩa là hàng rỗng, job chạy ngay; `3` nghĩa là còn 2 job đứng trước.
-- Job chạy tuần tự, một luồng, một tab, giãn cách theo `defaults.sendIntervalMs`.
+- Job chạy tuần tự, một luồng, một tab, giãn cách theo `defaults.sendIntervalMs` (và `defaults.projectSwitchRestMs` khi đổi `projectKey`).
+- Ảnh tham chiếu cần tải lên được chép một lần vào `<dataRoot>\flow\uploads\<tên có hash>` rồi đưa đường dẫn file đó cho hộp chọn file của Flow; file đã có cùng tên được dùng lại, thư mục này không tự dọn.
 - Lỗi:
   - `400 BODY_INVALID` (không phải JSON, thân rỗng, mảng hay giá trị đơn); `400 BODY_TOO_LARGE` (thân lớn hơn 1 048 576 byte).
   - `422 FLOW_JOB_INVALID` kèm `issues: [{"code", "message_vi", "action_vi"}]` (ví dụ `REFERENCE_MISSING`, `JOB_ID_INVALID`, `SKU_INVALID`).

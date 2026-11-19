@@ -11,6 +11,7 @@ import { existsSync } from "node:fs";
 import type { Page } from "playwright-core";
 import { createFlowSession, type FlowSession } from "./browser/session.js";
 import { createFlowPageDriver } from "./driver/page-driver.js";
+import { flowUploadsDir } from "./driver/staging.js";
 import { breakerFilePath, CircuitBreaker } from "./guard/breaker.js";
 import { ErrorGuard } from "./guard/error-guard.js";
 import type { StateWarning } from "./guard/state-file.js";
@@ -168,7 +169,7 @@ export async function createFlowRuntime(options: FlowRuntimeOptions): Promise<Fl
     bound.bind(page);
     return page;
   };
-  const driver = createFlowPageDriver(currentPage, {
+  const driver = createFlowPageDriver(currentPage, flowUploadsDir(dataRoot), {
     isTainted: taint.isTainted,
     hooks: {
       onBeforeSend: () => bound.markSubmitted(),

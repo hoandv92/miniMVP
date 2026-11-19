@@ -6,7 +6,7 @@ import * as nodeFs from "node:fs/promises";
 import { dirname, join, relative, sep } from "node:path";
 import type { FlowJobInput, FlowShotInput, JobIssue } from "./job/validate.js";
 import { isSafeJobId } from "./runner-store.js";
-import { DEFAULT_SEND_INTERVAL_MS } from "./runner-types.js";
+import { DEFAULT_PROJECT_SWITCH_REST_MS, DEFAULT_SEND_INTERVAL_MS, MAX_PROJECT_SWITCH_REST_MS } from "./runner-types.js";
 import type { ShotError } from "./store/manifest.js";
 
 const IMAGE_FILE_PREFIX = "image_";
@@ -40,6 +40,16 @@ export function runnerJobIssues(job: FlowJobInput): JobIssue[] {
         "SEND_INTERVAL_INVALID",
         `Giãn cách giữa hai lượt Send ${JSON.stringify(interval)} không hợp lệ.`,
         `Đặt settings.flow_send_interval_ms là số mili giây không âm (mặc định ${DEFAULT_SEND_INTERVAL_MS}).`,
+      ),
+    );
+  }
+  const rest = job.defaults?.projectSwitchRestMs;
+  if (rest !== undefined && (typeof rest !== "number" || !Number.isFinite(rest) || rest < 0 || rest > MAX_PROJECT_SWITCH_REST_MS)) {
+    issues.push(
+      issue(
+        "PROJECT_SWITCH_REST_INVALID",
+        `Thời gian nghỉ khi đổi Project ${JSON.stringify(rest)} không hợp lệ.`,
+        `Đặt settings.flow_project_switch_rest_ms là số mili giây từ 0 đến ${MAX_PROJECT_SWITCH_REST_MS} (mặc định ${DEFAULT_PROJECT_SWITCH_REST_MS}; 0 là không nghỉ).`,
       ),
     );
   }
@@ -91,6 +101,10 @@ export function shotErrorFromIssues(issues: readonly JobIssue[]): ShotError {
 
 export function sendIntervalOf(job: FlowJobInput): number {
   return job.defaults?.sendIntervalMs ?? DEFAULT_SEND_INTERVAL_MS;
+}
+
+export function projectSwitchRestOf(job: FlowJobInput): number {
+  return job.defaults?.projectSwitchRestMs ?? DEFAULT_PROJECT_SWITCH_REST_MS;
 }
 
 /** `02_images/round_1/image_S1.png`: relative to the SKU folder (two levels above the round folder), `/` separators. */

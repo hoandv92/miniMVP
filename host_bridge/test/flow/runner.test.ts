@@ -17,6 +17,7 @@ import { FlowJobStore, ProjectMap, projectsFilePath } from "../../src/flow/runne
 import { removeStaleShotImages } from "../../src/flow/runner-support.js";
 import {
   type CollectorSpec,
+  DEFAULT_PROJECT_SWITCH_REST_MS,
   DEFAULT_SEND_INTERVAL_MS,
   FlowRunnerError,
   FlowRunnerErrorCode,
@@ -430,6 +431,100 @@ describe("JobRunner happy path", () => {
     expect(intervalSleeps[0]).toBeLessThanOrEqual(2500);
   });
 
+  it("rests DEFAULT_PROJECT_SWITCH_REST_MS (10 min) when the previous Send used another Project key", async () => {
+    expect(DEFAULT_PROJECT_SWITCH_REST_MS).toBe(600_000);
+    const runner = makeRunner();
+    await runner.run(job(["S1"], { jobId: "job-key-1" }));
+    expect(intervalSleeps).toEqual([]);
+
+    await runner.run(job(["S1", "S2"], { jobId: "job-key-2", projectKey: "B0456" }));
+
+    // Before S1 of the other key: the rest (jittered, mid = base), in slices; before S2 (same key): only the interval.
+    const restSleeps = intervalSleeps.slice(0, -1);
+    expect(restSleeps.reduce((sum, ms) => sum + ms, 0)).toBe(DEFAULT_PROJECT_SWITCH_REST_MS);
+    expect(intervalSleeps.at(-1)).toBe(DEFAULT_SEND_INTERVAL_MS);
+    expect(driver.submittedShotIds()).toEqual(["S1", "S1", "S2"]);
+  });
+
+  it("same Project key across jobs: only the send interval, no rest", async () => {
+    const runner = makeRunner();
+    await runner.run(job(["S1"], { jobId: "job-same-1" }));
+    await runner.run(job(["S1"], { jobId: "job-same-2" }));
+    expect(intervalSleeps).toEqual([DEFAULT_SEND_INTERVAL_MS]);
+  });
+
+  it("the first Send of the process never rests, whatever the key", async () => {
+    const runner = makeRunner();
+    await runner.run(job(["S1"], { jobId: "job-first", projectKey: "B0456" }));
+    expect(intervalSleeps).toEqual([]);
+  });
+
+  it("counts time already spent since the previous Send: rest already elapsed means no extra wait", async () => {
+    const runner = makeRunner();
+    await runner.run(job(["S1"], { jobId: "job-elapsed-1" }));
+    runnerNow += DEFAULT_PROJECT_SWITCH_REST_MS + 1;
+    await runner.run(job(["S1"], { jobId: "job-elapsed-2", projectKey: "B0456" }));
+    expect(intervalSleeps).toEqual([]);
+  });
+
+  it("waits only what is left of the rest when part of it has passed", async () => {
+    const runner = makeRunner();
+    await runner.run(job(["S1"], { jobId: "job-partial-1" }));
+    runnerNow += 100_000;
+    await runner.run(job(["S1"], { jobId: "job-partial-2", projectKey: "B0456" }));
+    expect(intervalSleeps.reduce((sum, ms) => sum + ms, 0)).toBe(DEFAULT_PROJECT_SWITCH_REST_MS - 100_000);
+  });
+
+  it("uses defaults.projectSwitchRestMs from the job, jittered ±25%", async () => {
+    const low = makeRunner({ clock: { now: () => runnerNow, sleep: async (ms) => void intervalSleeps.push(ms), random: () => 0 } });
+    await low.run(job(["S1"], { jobId: "job-jit-1" }));
+    await low.run(
+      job(["S1"], { jobId: "job-jit-2", projectKey: "B0456", defaults: { aspectRatio: "3:4", imagesPerShot: 1, projectSwitchRestMs: 40_000 } }),
+    );
+    expect(intervalSleeps.reduce((sum, ms) => sum + ms, 0)).toBe(30_000);
+  });
+
+  it("projectSwitchRestMs 0 disables the rest: only the send interval", async () => {
+    const runner = makeRunner();
+    await runner.run(job(["S1"], { jobId: "job-zero-1" }));
+    await runner.run(
+      job(["S1"], { jobId: "job-zero-2", projectKey: "B0456", defaults: { aspectRatio: "3:4", imagesPerShot: 1, projectSwitchRestMs: 0 } }),
+    );
+    expect(intervalSleeps).toEqual([DEFAULT_SEND_INTERVAL_MS]);
+  });
+
+  it("a rest shorter than the send interval never shortens the interval", async () => {
+    const runner = makeRunner();
+    await runner.run(job(["S1"], { jobId: "job-short-1" }));
+    await runner.run(
+      job(["S1"], { jobId: "job-short-2", projectKey: "B0456", defaults: { aspectRatio: "3:4", imagesPerShot: 1, projectSwitchRestMs: 1_000 } }),
+    );
+    expect(intervalSleeps).toEqual([DEFAULT_SEND_INTERVAL_MS]);
+  });
+
+  it("a cancel during the rest stops waiting at the next slice and sends nothing", async () => {
+    let runner: JobRunner | null = null;
+    runner = makeRunner({
+      clock: {
+        now: () => runnerNow,
+        sleep: async (ms) => {
+          intervalSleeps.push(ms);
+          runnerNow += ms;
+          await runner?.cancel("job-cancel-2");
+        },
+        random: () => RANDOM_MID,
+      },
+    });
+    await runner.run(job(["S1"], { jobId: "job-cancel-1" }));
+
+    const outcome = await runner.run(job(["S1"], { jobId: "job-cancel-2", projectKey: "B0456" }));
+
+    expect(outcome.status).toBe(JobStatus.CANCELLED);
+    expect(intervalSleeps).toHaveLength(1);
+    expect(intervalSleeps[0]).toBeLessThan(DEFAULT_PROJECT_SWITCH_REST_MS);
+    expect(driver.submittedShotIds()).toEqual(["S1"]);
+  });
+
   it("reuses the Project created for the key and persists the mapping beside the guard state", async () => {
     const runner = makeRunner();
     await runner.run(job());
@@ -667,6 +762,18 @@ describe("JobRunner validation before Flow", () => {
       .run(job(["S1"], { defaults: { aspectRatio: "3:4", imagesPerShot: 1, sendIntervalMs: -1 } }))
       .catch((caught: unknown) => caught);
     expect((error as FlowRunnerError).issues.map((issue) => issue.code)).toContain("SEND_INTERVAL_INVALID");
+  });
+
+  it.each([-1, 3_600_001, Number.NaN, "600000"])("rejects projectSwitchRestMs %j outside 0…3 600 000", async (value) => {
+    const error = await makeRunner()
+      .run(job(["S1"], { defaults: { aspectRatio: "3:4", imagesPerShot: 1, projectSwitchRestMs: value as number } }))
+      .catch((caught: unknown) => caught);
+    expect((error as FlowRunnerError).issues.map((issue) => issue.code)).toContain("PROJECT_SWITCH_REST_INVALID");
+  });
+
+  it.each([0, 3_600_000])("accepts projectSwitchRestMs %j at the bounds", async (value) => {
+    const outcome = await makeRunner().run(job(["S1"], { defaults: { aspectRatio: "3:4", imagesPerShot: 1, projectSwitchRestMs: value } }));
+    expect(outcome.status).toBe(JobStatus.COMPLETED);
   });
 
   it("a shot without any aspect ratio errors before Flow", async () => {

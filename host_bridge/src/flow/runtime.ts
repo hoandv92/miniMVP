@@ -8,6 +8,9 @@
  * keeps the runner's subscriptions across the switch. `restartBrowser` (Project-key switch) closes and restarts
  * Chrome through `session.restart()`; the next page hand-out re-binds the observer and the driver drops its
  * chip and settings memory because the tab is a different object.
+ *
+ * Agent jobs (FLW-3, FLW-7) use the same driver, observer, guard and claims; `agentCollectorFactory` adds, per batch,
+ * the AgentPageWatch (pre-Send baseline, chat check) and the "See all" clicks.
  */
 import { existsSync } from "node:fs";
 import type { Page } from "playwright-core";
@@ -18,14 +21,16 @@ import { breakerFilePath, CircuitBreaker } from "./guard/breaker.js";
 import { ErrorGuard } from "./guard/error-guard.js";
 import type { StateWarning } from "./guard/state-file.js";
 import { TaintStore, taintFilePath } from "./guard/taint.js";
+import { AgentBatchCollector } from "./agent/collector.js";
+import { AgentPageWatch, type WatchPage } from "./driver/agent-watch.js";
 import { ClaimRegistry, type Exclusions } from "./images/claims.js";
-import { contextDownloader, ImageCollector } from "./images/collector.js";
+import { contextDownloader, ImageCollector, type ImageDownloader } from "./images/collector.js";
 import type { RpcErrorResult } from "./network/errors.js";
 import { createNetworkObserver, type NetworkObserver, type NetworkObserverOptions, type ObservablePage, type SubmissionFlag } from "./network/observer.js";
 import type { ImageRecord } from "./network/records.js";
 import { FlowQueue } from "./queue.js";
 import { JobRunner } from "./runner.js";
-import type { RunnerObserver } from "./runner-types.js";
+import type { AgentCollectorFactory, RunnerObserver } from "./runner-types.js";
 
 /** The observer surface the runner, driver hooks and collectors use. */
 export interface BoundObserver extends RunnerObserver {
@@ -81,9 +86,9 @@ export class PageBoundObserver<P extends ObservablePage = ObservablePage> implem
     return this.current?.page ?? null;
   }
 
-  beginScene(): void {
+  beginScene(options?: { agentMode?: boolean }): void {
     if (this.current) {
-      this.current.observer.beginScene();
+      this.current.observer.beginScene(options);
     } else {
       this.flag.generationSubmitted = false;
     }
@@ -150,6 +155,44 @@ export function boundPageSource<P extends ObservablePage>(session: { getPage(): 
   };
 }
 
+export interface AgentCollectorWiring {
+  /** One per process, shared with the Direct Canvas collectors: no two shots ever take the same image. */
+  claims: ClaimRegistry;
+  driver: { readonly generationSubmitted: boolean; clickSeeAll(): Promise<boolean> };
+  observer: { exclusions(): Exclusions };
+  /** The tab in use (re-binds the observer when it changed). */
+  getPage: () => Promise<WatchPage>;
+  download: ImageDownloader;
+}
+
+/**
+ * The runner's `createAgentCollector` (Task 15 recipe): per batch, an AgentPageWatch takes the pre-Send DOM baseline in
+ * `onReadyToSend` and reads the Agent chat on every poll; its baseline image keys join the observer's exclusions; "See
+ * all" goes through the driver (capped per batch).
+ */
+export function agentCollectorFactory(wiring: AgentCollectorWiring): AgentCollectorFactory {
+  return (spec) => {
+    const watch = new AgentPageWatch(wiring.getPage);
+    const collector = new AgentBatchCollector({
+      ...spec,
+      claims: wiring.claims,
+      isSubmitted: () => wiring.driver.generationSubmitted,
+      download: wiring.download,
+      exclusions: () => {
+        const observed = wiring.observer.exclusions();
+        return { mediaIds: observed.mediaIds, imageKeys: [...(observed.imageKeys ?? []), ...watch.baselineImageKeys()] };
+      },
+      seeAll: () => wiring.driver.clickSeeAll(),
+      checkChat: () => watch.checkChat(),
+    });
+    return {
+      accept: (records) => collector.accept(records),
+      wait: (options) => collector.wait(options),
+      onReadyToSend: () => watch.captureBaseline(),
+    };
+  };
+}
+
 /** The runner's `restartBrowser` hook: a full close and a clean start of the module's Chrome. */
 export function browserRestarter(session: { restart(): Promise<unknown> }): () => Promise<void> {
   return async () => {
@@ -202,6 +245,8 @@ export async function createFlowRuntime(options: FlowRuntimeOptions): Promise<Fl
     },
   });
   const claims = new ClaimRegistry(); // one per process: no two shots ever take the same image
+  // Resolved per download, so a reopened tab's request context is used.
+  const download: ImageDownloader = async (url) => contextDownloader((await currentPage()).context().request)(url);
   const runner = new JobRunner({
     dataRoot,
     fileExists: existsSync,
@@ -218,9 +263,9 @@ export async function createFlowRuntime(options: FlowRuntimeOptions): Promise<Fl
         claims,
         isSubmitted: () => driver.generationSubmitted,
         exclusions: () => bound.exclusions(),
-        // Resolved per download, so a reopened tab's request context is used.
-        download: async (url) => contextDownloader((await currentPage()).context().request)(url),
+        download,
       }),
+    createAgentCollector: agentCollectorFactory({ claims, driver, observer: bound, getPage: currentPage, download }),
     // Only the tab already in use: reading a URL must never launch Chrome.
     pageUrl: async () => {
       const page = bound.page();

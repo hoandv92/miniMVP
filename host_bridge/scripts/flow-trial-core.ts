@@ -3,7 +3,8 @@
  * path normalization, result table and exit code. No network, no file system: callers inject both.
  */
 import { z } from "zod";
-import type { FlowJobInput } from "../src/flow/job/validate.js";
+import { PromptStyle } from "../src/flow/agent/prompt.js";
+import { FlowMode, type FlowJobInput, MAX_AGENT_BATCH_SIZE, MIN_AGENT_BATCH_SIZE } from "../src/flow/job/validate.js";
 import { MAX_PROJECT_SWITCH_REST_MS } from "../src/flow/runner-types.js";
 
 /** Trial inputs chosen by Bắp Đại Ca for Task 11; a spec file may override them. */
@@ -53,6 +54,12 @@ const trialSpecSchema = z.strictObject({
       projectSwitchRestMs: z.number().int().min(0).max(MAX_PROJECT_SWITCH_REST_MS).optional(),
       /** Optional: without it host_bridge restarts Chrome on a Project-key switch (its default). */
       restartBrowserOnProjectSwitch: z.boolean().optional(),
+      /** Optional: without it host_bridge runs its default mode (agent, FLW-7). */
+      flowMode: z.enum([FlowMode.AGENT, FlowMode.DIRECT]).optional(),
+      /** Optional: shots per Agent Send; without it host_bridge uses its default (3). */
+      agentBatchSize: z.number().int().min(MIN_AGENT_BATCH_SIZE).max(MAX_AGENT_BATCH_SIZE).optional(),
+      /** Optional: Agent shot-line style; without it host_bridge uses JSON. */
+      promptStyle: z.enum([PromptStyle.JSON, PromptStyle.TEXT]).optional(),
     })
     .optional(),
   shots: z.array(shotSpecSchema).min(1),
@@ -102,6 +109,7 @@ export function buildTrialJob(spec: TrialSpec, now: Date): FlowJobInput {
   const round = spec.round ?? TRIAL_DEFAULTS.round;
   const rest = spec.defaults?.projectSwitchRestMs;
   const restart = spec.defaults?.restartBrowserOnProjectSwitch;
+  const { flowMode, agentBatchSize, promptStyle } = spec.defaults ?? {};
   return {
     jobId: `${sku}-r${round}-trial-${compactUtcStamp(now)}`,
     sku,
@@ -114,6 +122,9 @@ export function buildTrialJob(spec: TrialSpec, now: Date): FlowJobInput {
       sendIntervalMs: spec.defaults?.sendIntervalMs ?? TRIAL_DEFAULTS.sendIntervalMs,
       ...(rest === undefined ? {} : { projectSwitchRestMs: rest }),
       ...(restart === undefined ? {} : { restartBrowserOnProjectSwitch: restart }),
+      ...(flowMode === undefined ? {} : { flowMode }),
+      ...(agentBatchSize === undefined ? {} : { agentBatchSize }),
+      ...(promptStyle === undefined ? {} : { promptStyle }),
     },
     shots: spec.shots.map((shot) => ({ shotId: shot.shotId, promptText: shot.promptText, referenceImages: [...shot.referenceImages] })),
   };

@@ -3,7 +3,10 @@
  * these narrow interfaces only, so tests fake the browser side and Task 10 wires the real
  * FlowPageDriver / NetworkObserver / ImageCollector / ErrorGuard / CircuitBreaker / TaintStore.
  */
-import type { ShotSubmission, ShotSubmitResult } from "./driver/page-driver.js";
+import type { AgentCollectResult, AgentCollectStatusValue, AgentExtraImage, AgentRejection, AgentWaitOptions } from "./agent/collector.js";
+import type { MappingMethodValue } from "./agent/mapping.js";
+import type { AgentShot } from "./agent/prompt.js";
+import type { BatchSubmission, BatchSubmitResult, ShotSubmission, ShotSubmitResult } from "./driver/page-driver.js";
 import type { BreakerTrip } from "./guard/breaker.js";
 import type { GuardContext, GuardDecision } from "./guard/error-guard.js";
 import type { CollectResult, WaitOptions } from "./images/collector.js";
@@ -88,13 +91,16 @@ export class FlowShotError extends Error {
 export interface RunnerDriver {
   readonly generationSubmitted: boolean;
   submitShot(shot: ShotSubmission): Promise<Pick<ShotSubmitResult, "projectUrl">>;
+  /** Agent mode: the whole UI phase of one batch, ONE Send, inside the driver's mutex (FLW-3 amended). */
+  submitBatch(batch: BatchSubmission): Promise<Pick<BatchSubmitResult, "projectUrl">>;
   detectUnusualActivityBanner(): Promise<boolean>;
   forgetProject(projectKey: string): void;
 }
 
 /** What the runner needs from `NetworkObserver`. */
 export interface RunnerObserver {
-  beginScene(): void;
+  /** `{ agentMode: true }` for an Agent batch (takes the prompt / seed records); plain call for Direct Canvas. */
+  beginScene(options?: { agentMode?: boolean }): void;
   onRecords(listener: (records: ImageRecord[]) => void): () => void;
   onError(listener: (error: RpcErrorResult) => void): () => void;
 }
@@ -113,6 +119,23 @@ export interface CollectorSpec {
 
 /** Production: `new ImageCollector({ ...spec, claims, isSubmitted, download, exclusions })`. */
 export type CollectorFactory = (spec: CollectorSpec) => RunnerCollector;
+
+export interface AgentCollectorSpec {
+  /** The batch's shots, same ids and scene sentences as the pasted batch prompt. */
+  shots: AgentShot[];
+  /** Absolute round folder from `validateJob(...).outputDir`. */
+  outputDir: string;
+}
+
+/** One Agent batch's collector; production wraps AgentBatchCollector and AgentPageWatch (runtime.ts). */
+export interface RunnerAgentCollector {
+  accept(records: readonly ImageRecord[]): void;
+  wait(options?: AgentWaitOptions): Promise<AgentCollectResult>;
+  /** Runs right before Send (driver `onReadyToSend`): the pre-Send DOM baseline. Throwing stops the batch before Send. */
+  onReadyToSend?(): Promise<void>;
+}
+
+export type AgentCollectorFactory = (spec: AgentCollectorSpec) => RunnerAgentCollector;
 
 export interface RunnerGuard {
   handle(input: unknown, ctx: GuardContext): Promise<GuardDecision>;
@@ -153,12 +176,33 @@ export interface JobStats {
   durationMs: number;
 }
 
+/** Where an Agent batch ended up: the collector status, or `not_collected` when it failed before / at Send. */
+export type AgentBatchStatusValue = AgentCollectStatusValue | "not_collected";
+
+/** One line of `jobs/<jobId>/agent_batches.jsonl` and the `batch_finished` event. Never holds an image URL. */
+export interface AgentBatchLogEntry {
+  at: string;
+  jobId: string;
+  /** Position of the batch in this run / resume call. */
+  batchIndex: number;
+  shotIds: string[];
+  status: AgentBatchStatusValue;
+  /** Guard decision code for the whole batch (trip, driver failure…), or null. */
+  decisionCode: string | null;
+  mapping: Array<{ shotId: string; method: MappingMethodValue | null; score: number; mediaId: string | null }>;
+  extras: AgentExtraImage[];
+  rejections: AgentRejection[];
+  seeAllClicks: number;
+  durationMs: number;
+}
+
 export interface RunnerEventMap {
   shot_started: { jobId: string; shotId: string; attempt: number; index: number; total: number };
   shot_completed: { jobId: string; shotId: string; files: string[]; flowMediaIds: string[]; seeds: (number | null)[]; durationMs: number };
   shot_failed: { jobId: string; shotId: string; code: string; message_vi: string; action_vi: string };
   job_paused: { jobId: string; shotId: string | null; reason: PauseReason };
   job_completed: { jobId: string; cancelled: boolean; stats: JobStats };
+  batch_finished: AgentBatchLogEntry;
 }
 
 export type RunnerEventName = keyof RunnerEventMap;

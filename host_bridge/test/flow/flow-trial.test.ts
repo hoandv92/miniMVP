@@ -91,6 +91,26 @@ describe("buildTrialJob", () => {
     expect(job.defaults.restartBrowserOnProjectSwitch).toBe(true);
   });
 
+  it("passes defaults.flowMode, agentBatchSize and promptStyle through only when the spec sets them (Task 18 gate)", () => {
+    const plain = buildTrialJob(parseTrialSpec(spec()), NOW).defaults;
+    expect(plain).not.toHaveProperty("flowMode");
+    expect(plain).not.toHaveProperty("agentBatchSize");
+    expect(plain).not.toHaveProperty("promptStyle");
+    const job = buildTrialJob(parseTrialSpec(spec({ defaults: { flowMode: "agent", agentBatchSize: 3, promptStyle: "json" } })), NOW);
+    expect(job.defaults).toMatchObject({ flowMode: "agent", agentBatchSize: 3, promptStyle: "json" });
+    expect(buildTrialJob(parseTrialSpec(spec({ defaults: { flowMode: "direct" } })), NOW).defaults.flowMode).toBe("direct");
+  });
+
+  it.each([
+    { flowMode: "canvas" },
+    { agentBatchSize: 0 },
+    { agentBatchSize: 6 },
+    { agentBatchSize: 2.5 },
+    { promptStyle: "yaml" },
+  ])("refuses Agent defaults %j in a spec file", (defaults) => {
+    expect(() => parseTrialSpec(spec({ defaults }))).toThrow(TrialSpecError);
+  });
+
   it.each([1, "true"])("refuses restartBrowserOnProjectSwitch %j in a spec file", (value) => {
     expect(() => parseTrialSpec(spec({ defaults: { restartBrowserOnProjectSwitch: value } }))).toThrow(TrialSpecError);
   });

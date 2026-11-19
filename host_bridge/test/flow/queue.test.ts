@@ -408,6 +408,7 @@ describe("FlowQueue restart recovery", () => {
       driver: { generationSubmitted: false, submitShot: forbidden, detectUnusualActivityBanner: forbidden, forgetProject: forbidden } as unknown as RunnerDriver,
       observer: { beginScene: forbidden, onRecords: forbidden, onError: forbidden } as unknown as RunnerObserver,
       createCollector: forbidden,
+      createAgentCollector: forbidden,
       guard: { handle: forbidden } as unknown as RunnerGuard,
       breaker,
       taint: { isTainted: () => false },

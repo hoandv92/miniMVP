@@ -72,6 +72,12 @@ const jobSchema = z.strictObject({
     projectSwitchRestMs: z.number().optional(),
     /** n8n reads it from `settings.flow_restart_browser_on_project_switch` (default true). */
     restartBrowserOnProjectSwitch: z.boolean().optional(),
+    /** n8n reads it from `settings.flow_mode` (`agent` | `direct`); the runner checks the value (FLOW_MODE_INVALID). */
+    flowMode: z.string().optional(),
+    /** n8n reads it from `settings.flow_agent_batch_size`; the runner checks 1–5 (AGENT_BATCH_SIZE_INVALID). */
+    agentBatchSize: z.number().optional(),
+    /** Agent shot-line style (`json` | `text`); the runner checks the value. */
+    promptStyle: z.string().optional(),
   }),
   shots: z.array(shotSchema),
 });

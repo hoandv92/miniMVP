@@ -39,10 +39,10 @@ export interface PreparedJob {
 
 export type ShotOutcome = { kind: "done" } | { kind: "paused"; reason: PauseReason };
 
-export interface ShotRunnerDeps {
+/** What one Send step (a Direct Canvas shot or an Agent batch) needs from the runner. */
+export interface RunnerStepDeps {
   driver: RunnerDriver;
   observer: RunnerObserver;
-  createCollector: CollectorFactory;
   guard: RunnerGuard;
   taint: RunnerTaint;
   projects: ProjectMap;
@@ -50,16 +50,23 @@ export interface ShotRunnerDeps {
   clock: RunnerClock;
   pageUrl?: () => Promise<string | null>;
   cleanupFs?: Partial<CleanupFs>;
-  /** Called right after a Send attempt (success or failure), for the gap between Sends. */
-  /** Called with the shot's Project key whenever a Send was attempted (it may have reached Flow). */
+  /** Called with the step's Project key whenever a Send was attempted (it may have reached Flow). */
   onSendAttempted: (projectKey: string) => void;
+}
+
+export interface ShotRunnerDeps extends RunnerStepDeps {
+  createCollector: CollectorFactory;
 }
 
 export function reasonOf(decision: GuardDecision): PauseReason {
   return { code: decision.code, reasonKind: decision.reasonKind, message_vi: decision.message_vi, action_vi: decision.action_vi };
 }
 
-function imageFields(outputDir: string, images: readonly SavedImage[]) {
+export function shotErrorOf(decision: GuardDecision): ShotError {
+  return { code: decision.code, message_vi: decision.message_vi, action_vi: decision.action_vi };
+}
+
+export function imageFields(outputDir: string, images: readonly SavedImage[]) {
   return {
     files: images.map((image) => skuRelativePath(outputDir, image.absolutePath)),
     flowMediaIds: images.map((image) => image.flowMediaId),
@@ -86,9 +93,81 @@ function frameSettings(job: FlowJobInput, shot: FlowShotInput, imagesPerShot: nu
   return model ? { aspectRatio, imagesPerShot, model } : { aspectRatio, imagesPerShot };
 }
 
-export class ShotRunner {
-  constructor(private readonly deps: ShotRunnerDeps) {}
+/**
+ * Page-side helpers shared by the Direct Canvas shot and the Agent batch: the Project of the key (never a tainted one),
+ * page signals (login page, unusual-activity banner) and stale image cleanup.
+ */
+export abstract class RunnerStep<D extends RunnerStepDeps> {
+  constructor(protected readonly deps: D) {}
 
+  protected async probeSignals(): Promise<FlowSignal | null> {
+    const url = await this.safePageUrl();
+    const fromUrl = url === null ? null : signalFromPageUrl(url);
+    if (fromUrl !== null) {
+      return fromUrl;
+    }
+    try {
+      if (await this.deps.driver.detectUnusualActivityBanner()) {
+        return { signal: FlowSignalKind.UNUSUAL_ACTIVITY_BANNER };
+      }
+    } catch {
+      // page gone or not readable: no banner evidence
+    }
+    return null;
+  }
+
+  protected async safePageUrl(): Promise<string | null> {
+    try {
+      return (await this.deps.pageUrl?.()) ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Where the step really ran: the tab's Project URL when it is on one, else what the runner knows. */
+  protected async projectInUse(known: string | null): Promise<string | null> {
+    const url = await this.safePageUrl();
+    return url !== null && isFlowProjectUrl(url) ? url : known;
+  }
+
+  protected async cleanup(outputDir: string, shotId: string, images: readonly SavedImage[], manifest: ManifestStore): Promise<void> {
+    const keep = images.map((image) => image.fileName);
+    const others = (manifest.snapshot()?.shots ?? [])
+      .filter((entry) => entry.shotId !== shotId)
+      .flatMap((entry) => entry.files.map((file) => file.split("/").at(-1) ?? file));
+    await removeStaleShotImages(outputDir, shotId, keep, others, this.deps.cleanupFs);
+  }
+
+  /** The stored Project of the key, never a tainted one (FR-10). */
+  protected async projectUrlFor(projectKey: string): Promise<string | null> {
+    const url = this.deps.projects.get(projectKey);
+    if (url !== null && this.deps.taint.isTainted(url)) {
+      await this.deps.projects.delete(projectKey).catch(() => undefined);
+      return null;
+    }
+    return url;
+  }
+
+  protected async rememberProject(projectKey: string, projectUrl: string): Promise<void> {
+    if (this.deps.taint.isTainted(projectUrl)) return;
+    // A failed write only means a new Project next time (memory is already updated).
+    await this.deps.projects.set(projectKey, projectUrl).catch(() => undefined);
+  }
+
+  protected async forgetTaintedProject(projectKey: string): Promise<void> {
+    try {
+      this.deps.driver.forgetProject(projectKey);
+    } catch {
+      // chip memory is also dropped by the guard's onTaint; the taint list still blocks the URL
+    }
+    const url = this.deps.projects.get(projectKey);
+    if (url !== null && this.deps.taint.isTainted(url)) {
+      await this.deps.projects.delete(projectKey).catch(() => undefined);
+    }
+  }
+}
+
+export class ShotRunner extends RunnerStep<ShotRunnerDeps> {
   async run(prepared: PreparedJob, manifest: ManifestStore, shot: FlowShotInput, index: number): Promise<ShotOutcome> {
     const { job, outputDir } = prepared;
     const { driver, observer, guard, events, clock } = this.deps;
@@ -205,71 +284,5 @@ export class ShotRunner {
     }
     const cause = failure !== null ? failure.error : collectFailure(result);
     return this.deps.guard.handle(cause, await contextNow());
-  }
-
-  private async probeSignals(): Promise<FlowSignal | null> {
-    const url = await this.safePageUrl();
-    const fromUrl = url === null ? null : signalFromPageUrl(url);
-    if (fromUrl !== null) {
-      return fromUrl;
-    }
-    try {
-      if (await this.deps.driver.detectUnusualActivityBanner()) {
-        return { signal: FlowSignalKind.UNUSUAL_ACTIVITY_BANNER };
-      }
-    } catch {
-      // page gone or not readable: no banner evidence
-    }
-    return null;
-  }
-
-  private async safePageUrl(): Promise<string | null> {
-    try {
-      return (await this.deps.pageUrl?.()) ?? null;
-    } catch {
-      return null;
-    }
-  }
-
-  /** Where the shot really ran: the tab's Project URL when it is on one, else what the runner knows. */
-  private async projectInUse(known: string | null): Promise<string | null> {
-    const url = await this.safePageUrl();
-    return url !== null && isFlowProjectUrl(url) ? url : known;
-  }
-
-  private async cleanup(outputDir: string, shotId: string, images: readonly SavedImage[], manifest: ManifestStore): Promise<void> {
-    const keep = images.map((image) => image.fileName);
-    const others = (manifest.snapshot()?.shots ?? [])
-      .filter((entry) => entry.shotId !== shotId)
-      .flatMap((entry) => entry.files.map((file) => file.split("/").at(-1) ?? file));
-    await removeStaleShotImages(outputDir, shotId, keep, others, this.deps.cleanupFs);
-  }
-
-  /** The stored Project of the key, never a tainted one (FR-10). */
-  private async projectUrlFor(projectKey: string): Promise<string | null> {
-    const url = this.deps.projects.get(projectKey);
-    if (url !== null && this.deps.taint.isTainted(url)) {
-      await this.deps.projects.delete(projectKey).catch(() => undefined);
-      return null;
-    }
-    return url;
-  }
-
-  private async rememberProject(projectKey: string, projectUrl: string): Promise<void> {
-    if (this.deps.taint.isTainted(projectUrl)) return;
-    // A failed write only means a new Project next time (memory is already updated).
-    await this.deps.projects.set(projectKey, projectUrl).catch(() => undefined);
-  }
-
-  private async forgetTaintedProject(projectKey: string): Promise<void> {
-    try {
-      this.deps.driver.forgetProject(projectKey);
-    } catch {
-      // chip memory is also dropped by the guard's onTaint; the taint list still blocks the URL
-    }
-    const url = this.deps.projects.get(projectKey);
-    if (url !== null && this.deps.taint.isTainted(url)) {
-      await this.deps.projects.delete(projectKey).catch(() => undefined);
-    }
   }
 }

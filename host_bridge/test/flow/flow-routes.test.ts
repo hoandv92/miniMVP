@@ -182,6 +182,27 @@ describe("POST /flow/jobs", () => {
     expect(runner.runs[0]?.defaults.projectSwitchRestMs).toBe(600_000);
   });
 
+  it("accepts defaults.flowMode, agentBatchSize and promptStyle and hands them to the runner unchanged", async () => {
+    await startWithQueue();
+    const body = jobBody("A0123-r1-agent");
+    body.defaults = { ...body.defaults, flowMode: "agent", agentBatchSize: 3, promptStyle: "json" };
+    const response = await post("/flow/jobs", body);
+    expect(response.status).toBe(202);
+    await vi.waitFor(() => expect(runner.runs).toHaveLength(1));
+    expect(runner.runs[0]?.defaults).toMatchObject({ flowMode: "agent", agentBatchSize: 3, promptStyle: "json" });
+  });
+
+  it("answers 422 FIELD_INVALID when defaults.flowMode is not a string (the runner checks the value)", async () => {
+    await startWithQueue();
+    const body = jobBody("A0123-r1-badmode");
+    body.defaults = { ...body.defaults, flowMode: 1 as never };
+    const response = await post("/flow/jobs", body);
+    expect(response.status).toBe(422);
+    const error = (await response.json()).error;
+    expect(error.code).toBe("FLOW_JOB_INVALID");
+    expect(error.issues.map((issue: { code: string }) => issue.code)).toContain("FIELD_INVALID");
+  });
+
   it("accepts defaults.restartBrowserOnProjectSwitch and hands it to the runner", async () => {
     await startWithQueue();
     const body = jobBody("A0123-r1-restart");

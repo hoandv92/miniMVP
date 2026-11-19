@@ -3,23 +3,26 @@
  *
  *   flow\jobs\<jobId>\job.json       job input + job status + pause reason (for resume after restart)
  *   flow\jobs\<jobId>\manifest.json  per-shot manifest (spec 3.2, FR-11; ManifestStore)
+ *   flow\jobs\<jobId>\agent_batches.jsonl  one line per Agent batch (mapping, extras, rejections; no URL)
  *   flow\projects.json               projectKey → Flow Project URL (spec 7.1)
  *
  * Every write is atomic (temp file + rename). A corrupt `projects.json` only costs a new Project
  * (the safe direction), so it becomes empty with a warning; a corrupt `job.json` is refused.
  */
-import { readdir } from "node:fs/promises";
+import { appendFile, mkdir, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { FLOW_STATE_DIR, FlowGuardError, FlowGuardErrorCode, flowStatePath, JsonStateFile, STATE_SCHEMA_VERSION, type StateFileOptions, type StateWarning } from "./guard/state-file.js";
 import type { FlowJobInput } from "./job/validate.js";
-import { FlowRunnerError, FlowRunnerErrorCode, JobStatus, type JobStatusValue, type PauseReason } from "./runner-types.js";
+import { type AgentBatchLogEntry, FlowRunnerError, FlowRunnerErrorCode, JobStatus, type JobStatusValue, type PauseReason } from "./runner-types.js";
 import { ManifestStore } from "./store/manifest.js";
 
 export const FLOW_JOBS_DIR = "jobs";
 export const JOB_FILE_NAME = "job.json";
 export const MANIFEST_FILE_NAME = "manifest.json";
 export const PROJECTS_FILE_NAME = "projects.json";
+export const AGENT_BATCH_LOG_FILE_NAME = "agent_batches.jsonl";
+const LOG_LINE_END = "\n";
 
 /** A jobId becomes a folder name: safe characters only, no Windows device names. */
 const SAFE_JOB_ID = /^[A-Za-z0-9_-]{1,80}$/;
@@ -118,6 +121,16 @@ export class FlowJobStore {
 
   jobFilePath(jobId: string): string {
     return join(this.jobDir(jobId), JOB_FILE_NAME);
+  }
+
+  agentBatchLogPath(jobId: string): string {
+    return join(this.jobDir(jobId), AGENT_BATCH_LOG_FILE_NAME);
+  }
+
+  /** Appends one Agent batch line (append-only log for the operator; the manifest stays the source of truth). */
+  async appendAgentBatchLog(entry: AgentBatchLogEntry): Promise<void> {
+    await mkdir(this.jobDir(entry.jobId), { recursive: true });
+    await appendFile(this.agentBatchLogPath(entry.jobId), `${JSON.stringify(entry)}${LOG_LINE_END}`, "utf8");
   }
 
   /** Safe jobIds that have a folder under `flow\jobs\` (for the startup scan). Missing folder ⇒ empty. */

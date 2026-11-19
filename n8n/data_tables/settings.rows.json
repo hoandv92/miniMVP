@@ -23,6 +23,8 @@
   { "key": "flow_send_interval_ms", "value": "6000" },
   { "key": "flow_project_switch_rest_ms", "value": "60000" },
   { "key": "flow_restart_browser_on_project_switch", "value": "true" },
+  { "key": "flow_mode", "value": "agent" },
+  { "key": "flow_agent_batch_size", "value": "3" },
   { "key": "gemini_model_text", "value": "" },
   { "key": "gemini_model_vision", "value": "" },
   { "key": "meta_dry_run", "value": "true" },

@@ -12,7 +12,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ConfigError, type Config, loadConfig } from "../src/config.js";
 import { resolveSkuPath } from "../src/files/paths.js";
-import type { FlowJobInput } from "../src/flow/job/validate.js";
+import { type FlowJobInput, flowModeOf } from "../src/flow/job/validate.js";
 import { BRIDGE_SECRET_HEADER } from "../src/http/auth.js";
 import {
   buildTrialJob,
@@ -170,7 +170,9 @@ ${JSON.stringify(job, null, 2)}`);
     return ExitCode.OK;
   }
   const accepted = (await bridge.post("/flow/jobs", job)) as { jobId: string; queued_position: number };
-  log(`Đã gửi job ${accepted.jobId} (${job.shots.length} cảnh, model ${job.defaults.model}, ${job.defaults.aspectRatio}), vị trí trong hàng ${accepted.queued_position}.`);
+  log(
+    `Đã gửi job ${accepted.jobId} (${job.shots.length} cảnh, chế độ ${flowModeOf(job)}, model ${job.defaults.model}, ${job.defaults.aspectRatio}), vị trí trong hàng ${accepted.queued_position}.`,
+  );
   return watchJob(bridge, accepted.jobId, job.shots.length);
 }
 

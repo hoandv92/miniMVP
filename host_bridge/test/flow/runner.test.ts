@@ -193,6 +193,12 @@ class FakeDriver implements RunnerDriver {
     return { projectUrl, settings: SettingsOutcome.Applied, chipsReused: false };
   }
 
+  /** Direct Canvas jobs never reach the Agent path. */
+  async submitBatch(): Promise<{ projectUrl: string }> {
+    this.log.push("driver:batch");
+    throw new Error("test setup: a Direct Canvas job must not send an Agent batch");
+  }
+
   async detectUnusualActivityBanner(): Promise<boolean> {
     return this.banner;
   }
@@ -234,15 +240,17 @@ let listenerErrors: unknown[];
 const outputDir = () => join(root, "sku", SKU, "02_images", "round_1");
 const jobStore = () => new FlowJobStore(root, { now: () => FIXED_NOW });
 
+/** Direct Canvas jobs: this file covers the Direct Canvas path; Agent mode lives in runner-agent.test.ts. */
 function job(shotIds: string[] = ["S1", "S2", "S3"], overrides: Partial<FlowJobInput> = {}): FlowJobInput {
+  const { defaults = { aspectRatio: "3:4", imagesPerShot: 1, model: "model-x" }, ...rest } = overrides;
   return {
     jobId: JOB_ID,
     sku: SKU,
     round: 1,
     projectKey: PROJECT_KEY,
-    defaults: { aspectRatio: "3:4", imagesPerShot: 1, model: "model-x" },
+    defaults: { flowMode: "direct", ...defaults },
     shots: shotIds.map((shotId) => ({ shotId, promptText: promptOf(shotId), referenceImages: [REF_OK] })),
-    ...overrides,
+    ...rest,
   };
 }
 
@@ -287,6 +295,9 @@ function makeRunner(overrides: Partial<JobRunnerOptions> = {}): JobRunner {
           return collector.wait(options);
         },
       };
+    },
+    createAgentCollector: () => {
+      throw new Error("test setup: a Direct Canvas job must not create an Agent collector");
     },
     guard,
     breaker,

@@ -1,11 +1,32 @@
 import { extname } from "node:path";
 import { DataArea, isValidSku, PathGuardError, resolveSkuPath } from "../../files/paths.js";
+import { AgentPromptError, buildAgentBatchPrompt, MAX_AGENT_BATCH_SHOTS, PromptStyle, type PromptStyleValue } from "../agent/prompt.js";
 
 /** Limits from the Flow spec (appendix B, section 3.1). */
 export const MAX_REFERENCE_IMAGES = 10;
 export const MAX_PROMPT_LENGTH = 480;
 export const MIN_IMAGES_PER_SHOT = 1;
 export const MAX_IMAGES_PER_SHOT = 4;
+
+/**
+ * FLW-7 (amend 2026-11-19): how a job talks to Flow. `agent` (default): Agent Mode, batches of JSON shot lines, one Send
+ * per batch. `direct`: Direct Canvas, one Send per shot (fallback). n8n reads it from `settings.flow_mode`; a job keeps
+ * its mode for its whole life (never switched on failure).
+ */
+export const FlowMode = { AGENT: "agent", DIRECT: "direct" } as const;
+export type FlowModeValue = (typeof FlowMode)[keyof typeof FlowMode];
+export const DEFAULT_FLOW_MODE: FlowModeValue = FlowMode.AGENT;
+/** Shots per Agent batch (`settings.flow_agent_batch_size`): a set of 6 runs as 3 + 3. */
+export const DEFAULT_AGENT_BATCH_SIZE = 3;
+export const MIN_AGENT_BATCH_SIZE = 1;
+export const MAX_AGENT_BATCH_SIZE = MAX_AGENT_BATCH_SHOTS;
+/** The batch header asks for one image per shot ("1 image per shot, 1x"). */
+export const AGENT_IMAGES_PER_SHOT = 1;
+/** Placeholder header values: the per-shot check only looks at the shot line (the header is checked when batching). */
+const SHOT_CHECK_HEADER = { aspectRatio: "1:1", model: "model" } as const;
+
+const FLOW_MODES: ReadonlySet<unknown> = new Set(Object.values(FlowMode));
+const PROMPT_STYLES: ReadonlySet<unknown> = new Set(Object.values(PromptStyle));
 
 const IMAGE_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".webp"]);
 const SAFE_SHOT_ID = /^[A-Za-z0-9_-]{1,40}$/;
@@ -27,7 +48,20 @@ export interface FlowJobInput {
   sku: string;
   round: number;
   projectKey: string;
-  defaults: { aspectRatio?: string; imagesPerShot?: number; model?: string; sendIntervalMs?: number; projectSwitchRestMs?: number; restartBrowserOnProjectSwitch?: boolean };
+  defaults: {
+    aspectRatio?: string;
+    imagesPerShot?: number;
+    model?: string;
+    sendIntervalMs?: number;
+    projectSwitchRestMs?: number;
+    restartBrowserOnProjectSwitch?: boolean;
+    /** `settings.flow_mode`; absent means DEFAULT_FLOW_MODE. */
+    flowMode?: FlowModeValue;
+    /** `settings.flow_agent_batch_size`, 1-5; absent means DEFAULT_AGENT_BATCH_SIZE. Used in Agent mode only. */
+    agentBatchSize?: number;
+    /** Agent shot-line style; absent means JSON (the style proven on the real Flow). */
+    promptStyle?: PromptStyleValue;
+  };
   shots: FlowShotInput[];
 }
 
@@ -60,8 +94,84 @@ export interface ValidateContext {
 
 const issue = (code: string, message_vi: string, action_vi: string): JobIssue => ({ code, message_vi, action_vi });
 
-function validateJobLevel(job: FlowJobInput, skuPattern: RegExp | undefined): JobIssue[] {
+/** The job's mode (only validated values reach the runner). */
+export function flowModeOf(job: FlowJobInput): FlowModeValue {
+  return job.defaults?.flowMode ?? DEFAULT_FLOW_MODE;
+}
+
+export function agentBatchSizeOf(job: FlowJobInput): number {
+  return job.defaults?.agentBatchSize ?? DEFAULT_AGENT_BATCH_SIZE;
+}
+
+export function promptStyleOf(job: FlowJobInput): PromptStyleValue {
+  return job.defaults?.promptStyle ?? PromptStyle.JSON;
+}
+
+/** `defaults.flowMode`, `agentBatchSize`, `promptStyle`, and what Agent mode needs from the whole job. */
+function validateModeLevel(job: FlowJobInput): JobIssue[] {
   const issues: JobIssue[] = [];
+  const mode: unknown = job.defaults?.flowMode;
+  if (mode !== undefined && !FLOW_MODES.has(mode)) {
+    issues.push(
+      issue(
+        "FLOW_MODE_INVALID",
+        `Không biết chế độ chạy Flow ${JSON.stringify(mode)}.`,
+        `Đặt settings.flow_mode là "${FlowMode.AGENT}" (mặc định) hoặc "${FlowMode.DIRECT}" (dự phòng), rồi gửi lại job. Chưa có gì được gửi sang Flow.`,
+      ),
+    );
+  }
+  const size: unknown = job.defaults?.agentBatchSize;
+  if (size !== undefined && (typeof size !== "number" || !Number.isInteger(size) || size < MIN_AGENT_BATCH_SIZE || size > MAX_AGENT_BATCH_SIZE)) {
+    issues.push(
+      issue(
+        "AGENT_BATCH_SIZE_INVALID",
+        `Số cảnh mỗi lô Agent ${JSON.stringify(size)} không hợp lệ.`,
+        `Đặt settings.flow_agent_batch_size là số nguyên từ ${MIN_AGENT_BATCH_SIZE} đến ${MAX_AGENT_BATCH_SIZE} (mặc định ${DEFAULT_AGENT_BATCH_SIZE}: bộ 6 ảnh chạy 3 + 3), rồi gửi lại job.`,
+      ),
+    );
+  }
+  const style: unknown = job.defaults?.promptStyle;
+  if (style !== undefined && !PROMPT_STYLES.has(style)) {
+    issues.push(
+      issue(
+        "PROMPT_STYLE_INVALID",
+        `Kiểu viết kịch bản lô Agent ${JSON.stringify(style)} không hợp lệ.`,
+        `Bỏ trường defaults.promptStyle (mặc định "${PromptStyle.JSON}") hoặc đặt "${PromptStyle.JSON}" / "${PromptStyle.TEXT}", rồi gửi lại job.`,
+      ),
+    );
+  }
+  if (issues.length > 0 || flowModeOf(job) !== FlowMode.AGENT) {
+    return issues;
+  }
+  const model = job.defaults?.model;
+  if (typeof model !== "string" || model.trim() === "") {
+    issues.push(
+      issue(
+        "AGENT_MODEL_MISSING",
+        "Job chế độ Agent không có tên model; dòng đầu của kịch bản lô Agent phải nêu model.",
+        "Điền settings.flow_model (tên model đúng như menu Flow) để n8n đưa vào defaults.model, rồi gửi lại job. Chưa có gì được gửi sang Flow.",
+      ),
+    );
+  }
+  const shots = Array.isArray(job.shots) ? job.shots : [];
+  const wrongCounts = [
+    ...(job.defaults?.imagesPerShot !== undefined && job.defaults.imagesPerShot !== AGENT_IMAGES_PER_SHOT ? ["defaults"] : []),
+    ...shots.filter((shot) => shot.imagesPerShot !== undefined && shot.imagesPerShot !== AGENT_IMAGES_PER_SHOT).map((shot) => `cảnh ${shot.shotId}`),
+  ];
+  if (wrongCounts.length > 0) {
+    issues.push(
+      issue(
+        "AGENT_IMAGES_PER_SHOT_INVALID",
+        `Chế độ Agent chỉ tạo ${AGENT_IMAGES_PER_SHOT} ảnh mỗi cảnh, nhưng job đặt số ảnh khác ở: ${wrongCounts.join(", ")}.`,
+        `Đặt imagesPerShot = ${AGENT_IMAGES_PER_SHOT} (hoặc bỏ trường này) cho job chế độ Agent; cần nhiều ảnh cho một cảnh thì thêm cảnh. Chưa có gì được gửi sang Flow.`,
+      ),
+    );
+  }
+  return issues;
+}
+
+function validateJobLevel(job: FlowJobInput, skuPattern: RegExp | undefined): JobIssue[] {
+  const issues: JobIssue[] = validateModeLevel(job);
   if (!isValidSku(job.sku, skuPattern)) {
     issues.push(issue("SKU_INVALID", `SKU ${JSON.stringify(job.sku)} không đúng mẫu.`, "Sửa SKU cho khớp mẫu đang dùng (ví dụ A0123) rồi gửi lại job."));
   }
@@ -104,6 +214,9 @@ function validateShot(job: FlowJobInput, shot: FlowShotInput, context: ValidateC
   }
 
   const references = Array.isArray(shot.referenceImages) ? shot.referenceImages : [];
+  if (flowModeOf(job) === FlowMode.AGENT) {
+    issues.push(...agentShotIssues(job, shot, references.length));
+  }
   if (references.length > MAX_REFERENCE_IMAGES) {
     issues.push(issue("TOO_MANY_REFERENCES", `Cảnh ${shot.shotId} có ${references.length} ảnh tham chiếu, tối đa ${MAX_REFERENCE_IMAGES}.`, "Bớt ảnh tham chiếu của cảnh này."));
     return { issues, paths };
@@ -132,6 +245,33 @@ function validateShot(job: FlowJobInput, shot: FlowShotInput, context: ValidateC
     paths.push(absolute);
   }
   return { issues, paths };
+}
+
+/**
+ * What an Agent batch line needs from one shot: a `[SHOT_ID]`-safe id, a scene without digits, brackets or `@`, a line
+ * within 480 characters, at least one reference image. An empty prompt is already PROMPT_EMPTY.
+ */
+function agentShotIssues(job: FlowJobInput, shot: FlowShotInput, referenceCount: number): JobIssue[] {
+  const issues: JobIssue[] = [];
+  const prompt = typeof shot.promptText === "string" ? shot.promptText : "";
+  if (prompt.trim() !== "") {
+    try {
+      buildAgentBatchPrompt([{ shotId: String(shot.shotId), promptText: prompt }], { ...SHOT_CHECK_HEADER, style: promptStyleOf(job) });
+    } catch (error) {
+      if (!(error instanceof AgentPromptError)) throw error;
+      issues.push(issue(error.code, error.message_vi, error.action_vi));
+    }
+  }
+  if (referenceCount === 0) {
+    issues.push(
+      issue(
+        "AGENT_REFERENCE_REQUIRED",
+        `Cảnh ${shot.shotId} không có ảnh tham chiếu; lô Agent cần ít nhất một ảnh sản phẩm để giữ đúng sản phẩm.`,
+        "Thêm ảnh tham chiếu (trong thư mục SKU) cho cảnh này rồi tạo lại job. Chưa có gì được gửi sang Flow.",
+      ),
+    );
+  }
+  return issues;
 }
 
 /** Checks a job before anything touches Flow (spec 6.1). Pure: file existence comes from the context. */

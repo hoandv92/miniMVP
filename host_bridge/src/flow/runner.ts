@@ -1,5 +1,8 @@
 /**
- * JobRunner: runs one Flow job end to end in Direct Canvas mode (Flow spec 6, 7, 10, 11).
+ * JobRunner: runs one Flow job end to end (Flow spec 6, 7, 10, 11) in the job's mode (FLW-7, amend 2026-11-19):
+ * `agent` (default) sends batches of ≤ `agentBatchSize` shots, one Send each (runner-agent.ts); `direct` sends one
+ * shot per Send (runner-shot.ts). A job keeps its mode: `run` stores the resolved mode, a job stored without one
+ * resumes in Direct Canvas (it started there), and no failure ever switches mode.
  *
  * Job lifecycle: validate (job-level issue ⇒ reject before touching anything; shot-level issue ⇒
  * that shot `error`) → refuse while the breaker is open (`FLOW_PAUSED`) → create / load the
@@ -10,9 +13,11 @@
  * the new key's Project opens in a fresh browser session.
  *
  * Every failure is decided by the one ErrorGuard (trap B3). A trip pauses the job and stops: no
- * retry, no next shot, no other mode (spec 10.2, trap B1). Recovery stays in Direct Canvas.
+ * retry, no next shot, no other mode (spec 10.2, trap B1). Recovery stays in the job's mode.
  */
-import { validateJob, type FlowJobInput, type JobIssue } from "./job/validate.js";
+import { type PlannedShot, planAgentBatches } from "./agent/batches.js";
+import { agentBatchSizeOf, FlowMode, flowModeOf, type FlowJobInput, type JobIssue, promptStyleOf, validateJob } from "./job/validate.js";
+import { AgentBatchRunner } from "./runner-agent.js";
 import { type PreparedJob, ShotRunner } from "./runner-shot.js";
 import { FlowJobStore, isSafeJobId, ProjectMap, projectsFilePath } from "./runner-store.js";
 import {
@@ -25,6 +30,7 @@ import {
   shotErrorFromIssues,
 } from "./runner-support.js";
 import {
+  type AgentCollectorFactory,
   type CollectorFactory,
   FlowRunnerError,
   FlowRunnerErrorCode,
@@ -55,6 +61,8 @@ export interface JobRunnerOptions {
   driver: RunnerDriver;
   observer: RunnerObserver;
   createCollector: CollectorFactory;
+  /** Agent mode: one collector per batch (production: AgentBatchCollector + AgentPageWatch, runtime.ts). */
+  createAgentCollector: AgentCollectorFactory;
   guard: RunnerGuard;
   breaker: RunnerBreaker;
   taint: RunnerTaint;
@@ -81,6 +89,20 @@ interface ActiveJob {
 interface LastSend {
   at: number;
   projectKey: string;
+}
+
+/** Why the shot or batch loop stopped early: the job pauses with this reason. */
+interface LoopStop {
+  shotId: string | null;
+  reason: PauseReason;
+}
+
+const SendGate = { GO: "go", CANCEL: "cancel", BREAKER: "breaker" } as const;
+type SendGateValue = (typeof SendGate)[keyof typeof SendGate];
+
+/** A new job keeps the mode it starts with (FLW-7): the resolved mode is stored with it. */
+function withMode(job: FlowJobInput, mode: FlowJobInput["defaults"]["flowMode"]): FlowJobInput {
+  return job.defaults?.flowMode !== undefined ? job : { ...job, defaults: { ...job.defaults, flowMode: mode } };
 }
 
 const INTERRUPTED_ERROR: ShotError = {
@@ -169,6 +191,7 @@ export class JobRunner {
   private readonly store: FlowJobStore;
   private readonly projects: ProjectMap;
   private readonly shots: ShotRunner;
+  private readonly batches: AgentBatchRunner;
   private active: ActiveJob | null = null;
   private readonly cancelling = new Set<string>();
   /** The last Send (any job), so the gap and the Project-switch rest hold across shots, resumes and jobs. */
@@ -179,10 +202,9 @@ export class JobRunner {
     this.clock = { now: Date.now, sleep, random: Math.random, ...options.clock };
     this.store = options.store ?? new FlowJobStore(options.dataRoot);
     this.projects = options.projects ?? new ProjectMap(projectsFilePath(options.dataRoot));
-    this.shots = new ShotRunner({
+    const step = {
       driver: options.driver,
       observer: options.observer,
-      createCollector: options.createCollector,
       guard: options.guard,
       taint: options.taint,
       projects: this.projects,
@@ -190,10 +212,12 @@ export class JobRunner {
       clock: this.clock,
       pageUrl: options.pageUrl,
       cleanupFs: options.cleanupFs,
-      onSendAttempted: (projectKey) => {
+      onSendAttempted: (projectKey: string) => {
         this.lastSend = { at: this.clock.now(), projectKey };
       },
-    });
+    };
+    this.shots = new ShotRunner({ ...step, createCollector: options.createCollector });
+    this.batches = new AgentBatchRunner({ ...step, createAgentCollector: options.createAgentCollector, store: this.store });
   }
 
   on<E extends RunnerEventName>(event: E, listener: (payload: RunnerEventMap[E]) => void): () => void {
@@ -210,7 +234,9 @@ export class JobRunner {
   }
 
   /** Validates, refuses while the breaker is open, then runs every `pending` shot of the job. */
-  async run(job: FlowJobInput): Promise<JobOutcome> {
+  async run(input: FlowJobInput): Promise<JobOutcome> {
+    // Stored with its resolved mode, so a resume after a settings change can never switch it (FLW-7).
+    const job = withMode(input, flowModeOf(input));
     const prepared = this.prepare(job);
     this.assertBreakerClosed();
     const active = this.claim(job.jobId);
@@ -250,11 +276,13 @@ export class JobRunner {
       if (isFinal(stored.status)) {
         return { jobId, status: stored.status, stats: this.stats(existing, this.clock.now()), pauseReason: stored.pauseReason };
       }
-      const prepared = this.prepare(stored.job);
-      if (!sameShots(existing, stored.job)) {
+      // A job stored before flow_mode existed started in Direct Canvas and stays there (FLW-7).
+      const job = withMode(stored.job, FlowMode.DIRECT);
+      const prepared = this.prepare(job);
+      if (!sameShots(existing, job)) {
         throw runnerErrors.conflict(jobId);
       }
-      await this.store.saveJob({ job: stored.job, status: JobStatus.RUNNING, pauseReason: null });
+      await this.store.saveJob({ job, status: JobStatus.RUNNING, pauseReason: null });
       return await this.execute(prepared, manifest, active);
     } finally {
       this.release(active);
@@ -338,23 +366,71 @@ export class JobRunner {
       }
       await this.markInterrupted(manifest);
       await this.markInvalidShots(prepared, manifest);
-      for (const [index, shot] of job.shots.entries()) {
-        if (statusOf(manifest, shot.shotId) !== ShotStatus.PENDING) continue;
-        if (active.cancelRequested) break;
-        if (this.options.breaker.isOpen()) return await this.pause(job, manifest, shot.shotId, this.breakerReason(), startedAt);
-        await this.restartOnProjectSwitch(job);
-        await this.waitBeforeSend(job, active);
-        if (active.cancelRequested) break;
-        if (this.options.breaker.isOpen()) return await this.pause(job, manifest, shot.shotId, this.breakerReason(), startedAt);
-        const outcome = await this.shots.run(prepared, manifest, shot, index);
-        if (outcome.kind === "paused") return await this.pause(job, manifest, shot.shotId, outcome.reason, startedAt);
-      }
+      // The job's own mode only: an Agent failure never falls back to Direct Canvas (FLW-3, FLW-7).
+      const stop =
+        flowModeOf(job) === FlowMode.AGENT ? await this.runAgentBatches(prepared, manifest, active) : await this.runDirectShots(prepared, manifest, active);
+      if (stop !== null) return await this.pause(job, manifest, stop.shotId, stop.reason, startedAt);
       return await this.finish(job, manifest, active.cancelRequested, startedAt);
     } catch (error) {
       // Disk or programming failure: pause (never continue blind). A shot still `running` on disk
       // becomes `interrupted` on the next resume, so it is never sent twice.
       return this.pause(job, manifest, null, internalReason(error), startedAt);
     }
+  }
+
+  /** Direct Canvas: every pending shot in order, one Send each. */
+  private async runDirectShots(prepared: PreparedJob, manifest: ManifestStore, active: ActiveJob): Promise<LoopStop | null> {
+    const { job } = prepared;
+    for (const [index, shot] of job.shots.entries()) {
+      if (statusOf(manifest, shot.shotId) !== ShotStatus.PENDING) continue;
+      const gate = await this.gateSend(job, active);
+      if (gate === SendGate.CANCEL) break;
+      if (gate === SendGate.BREAKER) return { shotId: shot.shotId, reason: this.breakerReason() };
+      const outcome = await this.shots.run(prepared, manifest, shot, index);
+      if (outcome.kind === "paused") return { shotId: shot.shotId, reason: outcome.reason };
+    }
+    return null;
+  }
+
+  /**
+   * Agent mode: the pending shots (re-read now, so a resume regroups what is left) split into batches of
+   * `agentBatchSize` (agent/batches.ts), one Send per batch, the same gap / restart / rest rules before each Send.
+   */
+  private async runAgentBatches(prepared: PreparedJob, manifest: ManifestStore, active: ActiveJob): Promise<LoopStop | null> {
+    const { job } = prepared;
+    const pending: PlannedShot[] = job.shots
+      .filter((shot) => statusOf(manifest, shot.shotId) === ShotStatus.PENDING)
+      .map((shot) => ({
+        shotId: shot.shotId,
+        promptText: shot.promptText,
+        aspectRatio: shot.aspectRatio ?? job.defaults.aspectRatio ?? "",
+        references: prepared.references.get(shot.shotId) ?? [],
+      }));
+    const plan = planAgentBatches(pending, { batchSize: agentBatchSizeOf(job), model: job.defaults.model ?? "", style: promptStyleOf(job) });
+    for (const rejected of plan.rejected) {
+      await manifest.updateShot(rejected.shotId, { status: ShotStatus.ERROR, error: rejected.error });
+      this.events.emit("shot_failed", { jobId: job.jobId, shotId: rejected.shotId, ...rejected.error });
+    }
+    for (const [batchIndex, batch] of plan.batches.entries()) {
+      const head = batch[0]?.shotId ?? null;
+      const gate = await this.gateSend(job, active);
+      if (gate === SendGate.CANCEL) break;
+      if (gate === SendGate.BREAKER) return { shotId: head, reason: this.breakerReason() };
+      const outcome = await this.batches.run(prepared, manifest, batch, batchIndex);
+      if (outcome.kind === "paused") return { shotId: head, reason: outcome.reason };
+    }
+    return null;
+  }
+
+  /** Before every Send (shot or batch): cancel and breaker, Chrome restart on a Project switch, the gap / rest. */
+  private async gateSend(job: FlowJobInput, active: ActiveJob): Promise<SendGateValue> {
+    if (active.cancelRequested) return SendGate.CANCEL;
+    if (this.options.breaker.isOpen()) return SendGate.BREAKER;
+    await this.restartOnProjectSwitch(job);
+    await this.waitBeforeSend(job, active);
+    if (active.cancelRequested) return SendGate.CANCEL;
+    if (this.options.breaker.isOpen()) return SendGate.BREAKER;
+    return SendGate.GO;
   }
 
   private async markInterrupted(manifest: ManifestStore): Promise<void> {

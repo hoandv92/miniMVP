@@ -1,7 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import { AgentCollectStatus, AgentRejectReason } from "../../src/flow/agent/collector.js";
+import { countTextOccurrences, listImageSources } from "../../src/flow/driver/page-scripts.js";
+import { FLOW_TEXT } from "../../src/flow/driver/selectors.js";
+import { ClaimRegistry } from "../../src/flow/images/claims.js";
 import { NetworkObserver, type ObservablePage } from "../../src/flow/network/observer.js";
-import type { ImageRecord } from "../../src/flow/network/records.js";
-import { boundPageSource, browserRestarter, PageBoundObserver } from "../../src/flow/runtime.js";
+import { type ImageRecord, RpcId } from "../../src/flow/network/records.js";
+import { agentCollectorFactory, boundPageSource, browserRestarter, PageBoundObserver } from "../../src/flow/runtime.js";
 
 type Listener = (value: never) => void;
 
@@ -177,5 +184,102 @@ describe("browser restart wiring", () => {
     expect(created).toHaveLength(2);
     expect(before.count()).toBe(0);
     expect(after.count()).toBe(3);
+  });
+});
+
+/* ---------- agentCollectorFactory (Task 16 wiring of the Task 15 recipe) ---------- */
+
+const OLD_UUID = "00000000-0000-4000-8000-0000000000aa";
+const NEW_UUID = "00000000-0000-4000-8000-0000000000bb";
+const SCENE = "A bright product scene.";
+
+/** Header-only PNG, 1024 x 1024, padded past the byte minimum; `mark` keeps the bytes distinct. */
+function pngBytes(mark: number): Uint8Array {
+  const bytes = Buffer.alloc(12_000);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(bytes, 0);
+  bytes.writeUInt32BE(13, 8);
+  bytes.write("IHDR", 12, "ascii");
+  bytes.writeUInt32BE(1024, 16);
+  bytes.writeUInt32BE(1024, 20);
+  bytes.writeUInt32BE(mark, 100);
+  return new Uint8Array(bytes);
+}
+
+function agentRecord(mediaId: string, uuid: string): ImageRecord {
+  return {
+    mediaId,
+    workflowId: "wf-1",
+    url: `https://flow-content.google/image/${uuid}`,
+    seed: 7,
+    prompt: `[SHOT_ID: S1] ${SCENE}`,
+    width: 1024,
+    height: 1024,
+    sourceRpcId: RpcId.IMAGE_RESULT,
+  };
+}
+
+class FakeAgentPage {
+  images: string[] = [];
+  text = "";
+  async evaluate<R, A>(script: (arg: A) => R, arg: A): Promise<R> {
+    if (script === (listImageSources as unknown)) return [...this.images] as R;
+    if (script === (countTextOccurrences as unknown)) {
+      const { needles } = arg as unknown as { needles: string[] };
+      return needles.map((needle) => this.text.toLowerCase().split(needle.toLowerCase()).length - 1) as R;
+    }
+    throw new Error("unexpected page script");
+  }
+}
+
+function wiredCollector(page: FakeAgentPage) {
+  const outputDir = mkdtempSync(join(tmpdir(), "camflow-agent-wiring-"));
+  let mark = 0;
+  const driver = { generationSubmitted: false, clickSeeAll: vi.fn(async () => false) };
+  const factory = agentCollectorFactory({
+    claims: new ClaimRegistry(),
+    driver,
+    observer: { exclusions: () => ({ mediaIds: [], imageKeys: [] }) },
+    getPage: async () => page,
+    download: async () => {
+      mark += 1;
+      return { bytes: pngBytes(mark), contentType: "image/png" };
+    },
+  });
+  const collector = factory({ shots: [{ shotId: "S1", promptText: SCENE }], outputDir });
+  return { collector, driver, cleanup: () => rmSync(outputDir, { recursive: true, force: true }) };
+}
+
+describe("agentCollectorFactory", () => {
+  it("the pre-Send baseline (onReadyToSend) excludes images already on the page from the batch", async () => {
+    const page = new FakeAgentPage();
+    page.images = [`https://flow-content.google/image/${OLD_UUID}?sig=x`];
+    const { collector, driver, cleanup } = wiredCollector(page);
+    try {
+      await collector.onReadyToSend?.();
+      driver.generationSubmitted = true;
+      collector.accept([agentRecord("media-old", OLD_UUID), agentRecord("media-new", NEW_UUID)]);
+      await new Promise((resolve) => setImmediate(resolve));
+      const result = await collector.wait();
+      expect(result.status).toBe(AgentCollectStatus.COMPLETE);
+      expect(result.shots[0]?.image?.flowMediaId).toBe("media-new");
+      expect(result.rejections).toContainEqual(expect.objectContaining({ mediaId: "media-old", reason: AgentRejectReason.CLAIMED_OR_EXCLUDED }));
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("a chat failure that appears after the baseline ends the batch as chat_failed", async () => {
+    const page = new FakeAgentPage();
+    const { collector, driver, cleanup } = wiredCollector(page);
+    try {
+      await collector.onReadyToSend?.();
+      driver.generationSubmitted = true;
+      page.text = FLOW_TEXT.agentChatSomethingWrong;
+      const result = await collector.wait();
+      expect(result.status).toBe(AgentCollectStatus.CHAT_FAILED);
+      expect(result.shots[0]?.error?.code).toBe("FLOW_AGENT_CHAT_ERROR");
+    } finally {
+      cleanup();
+    }
   });
 });

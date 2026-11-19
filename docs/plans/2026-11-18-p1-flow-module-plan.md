@@ -244,7 +244,7 @@ Bối cảnh: cổng 20 lượt (Task 12) không đạt ba lần ở chế độ
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(flow): collect agent results and map images to shots`
 
-### [ ] Task 16: Batch runner and flow_mode setting
+### [x] Task 16: Batch runner and flow_mode setting
 - **Criteria:** `FLW-3`, `FLW-5`, `FLW-7`
 - **Tier:** deep
 - **Check:** TDD

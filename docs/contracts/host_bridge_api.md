@@ -63,9 +63,10 @@ Vào (ánh xạ hợp đồng mục 3.1 của spec điều khiển Flow):
   "sku": "A0123",
   "round": 2,
   "projectKey": "A0123",
-  "defaults": {"aspectRatio": "3:4", "imagesPerShot": 1, "model": "<settings.flow_model>", "sendIntervalMs": 6000, "projectSwitchRestMs": 60000, "restartBrowserOnProjectSwitch": true},
+  "defaults": {"aspectRatio": "3:4", "imagesPerShot": 1, "model": "<settings.flow_model>", "sendIntervalMs": 6000, "projectSwitchRestMs": 60000, "restartBrowserOnProjectSwitch": true,
+               "flowMode": "agent", "agentBatchSize": 3, "promptStyle": "json"},
   "shots": [
-    {"shotId": "2", "promptText": "...", "referenceImages": ["01_analysis/reference/ref_1.jpg"], "aspectRatio": "3:4", "imagesPerShot": 1}
+    {"shotId": "S2", "promptText": "...", "referenceImages": ["01_analysis/reference/ref_1.jpg"], "aspectRatio": "3:4", "imagesPerShot": 1}
   ]
 }
 ```
@@ -73,6 +74,11 @@ Vào (ánh xạ hợp đồng mục 3.1 của spec điều khiển Flow):
 - `defaults.sendIntervalMs`: giãn cách giữa hai lượt Send (mili giây, số không âm). n8n đọc từ `settings.flow_send_interval_ms`; thiếu thì dùng 6000.
 - `defaults.projectSwitchRestMs`: thời gian nghỉ trước lượt Send đầu tiên trên một `projectKey` khác với lượt Send trước đó (tính cả qua các job, trong cùng một lần chạy host_bridge), dao động ±25%, tính từ lúc Send trước. Mili giây, từ 0 đến 3 600 000; `0` là tắt; sai khoảng → `422 FLOW_JOB_INVALID` mã `PROJECT_SWITCH_REST_INVALID`. n8n đọc từ `settings.flow_project_switch_rest_ms`; thiếu thì dùng 60000 (1 phút, amend 2026-11-19). Lượt Send đầu tiên sau khi host_bridge khởi động không nghỉ. Trong lúc nghỉ, job vẫn `running`; hủy job hoặc cầu dao mở thì dừng chờ ngay (chậm nhất ~30 giây).
 - `defaults.restartBrowserOnProjectSwitch`: `true`/`false`. Khi `true` (mặc định), trước lượt Send đầu tiên trên một `projectKey` khác với lượt Send trước đó, host_bridge đóng hẳn Chrome của module (lệnh CDP `Browser.close` qua đúng cổng `CHROME_CDP_PORT`, không đụng Chrome của hồ sơ khác), chờ cổng CDP đóng và tiến trình Chrome của hồ sơ module thoát (tối đa 20 giây), rồi mở lại Chrome sạch cùng hồ sơ, cùng 4 cờ; việc này làm lúc bắt đầu khoảng nghỉ `projectSwitchRestMs`, trước khi mở Project của cảnh. Lượt Send đầu tiên sau khi host_bridge khởi động và các lượt cùng `projectKey` không khởi động lại. Chrome không tắt kịp → job `paused` với mã `CHROME_CLOSE_TIMEOUT` (không mở Chrome mới, không gửi gì). Sai kiểu → `422 FLOW_JOB_INVALID`. n8n đọc từ `settings.flow_restart_browser_on_project_switch`; thiếu thì dùng `true`.
+- `defaults.flowMode` (FLW-7, amend 2026-11-19): `"agent"` (mặc định khi thiếu) hoặc `"direct"`. n8n đọc từ `settings.flow_mode`. Giá trị khác → `422 FLOW_JOB_INVALID` mã `FLOW_MODE_INVALID`. Một job giữ nguyên chế độ suốt đời: host_bridge ghi chế độ đã chọn vào `job.json` lúc bắt đầu chạy; job lưu từ trước khi có trường này chạy tiếp ở `direct`. Lô Agent hỏng **không bao giờ** tự chuyển sang Direct Canvas, không tự gửi lại.
+- `defaults.agentBatchSize`: số cảnh tối đa mỗi lần Send ở chế độ `agent`, số nguyên 1–5, thiếu thì 3 (bộ 6 ảnh chạy 3 + 3). n8n đọc từ `settings.flow_agent_batch_size`. Sai → `422` mã `AGENT_BATCH_SIZE_INVALID` (kiểm cả khi `direct`, dù `direct` không dùng).
+- `defaults.promptStyle`: kiểu dòng cảnh trong kịch bản lô Agent, `"json"` (mặc định, đã chạy thật 20/20) hoặc `"text"` (chưa chạy thật). Sai → `422` mã `PROMPT_STYLE_INVALID`.
+- Chế độ `agent` cần thêm (từ chối cả job, `422`): `defaults.model` không trống (`AGENT_MODEL_MISSING`; dòng đầu kịch bản lô nêu model); mỗi cảnh đúng 1 ảnh, nên `imagesPerShot` của `defaults` hay của cảnh, nếu có, phải là `1` (`AGENT_IMAGES_PER_SHOT_INVALID`). Từng cảnh (cảnh đó thành `error` trước khi chạm Flow, cảnh khác vẫn chạy): `shotId` bắt đầu bằng chữ cái, chỉ chữ, số, `_`, `-`, tối đa 32 ký tự (`AGENT_SHOT_ID_INVALID`, vì `[SHOT_ID: <id>]` là chìa khóa ghép ảnh); câu cảnh không có chữ số, `[`, `]`, `@`, xuống dòng (`AGENT_SCENE_FORBIDDEN_CHARS`); dòng cảnh kể cả phần bọc `N. [SHOT_ID: …] Shot #N (1x): {…}` tối đa 480 ký tự (`AGENT_SHOT_LINE_TOO_LONG`); ít nhất 1 ảnh tham chiếu (`AGENT_REFERENCE_REQUIRED`); cảnh không vừa kịch bản 2.800 ký tự kể cả khi đứng một mình (`AGENT_BATCH_TOO_LONG`).
+- Chia lô ở chế độ `agent`: các cảnh `pending` theo thứ tự, tối đa `agentBatchSize` cảnh mỗi lô; cảnh khác tỉ lệ khung hoặc khác danh sách ảnh tham chiếu thì sang lô mới (mọi chip trên ô soạn áp cho mọi cảnh của một lần Send); lô sẽ vượt 2.800 ký tự thì tách tiếp. Mỗi lô **một** lần Send. Giãn cách `sendIntervalMs`, khởi động lại Chrome và nghỉ `projectSwitchRestMs` khi đổi `projectKey` áp cho từng lần Send của lô như với từng cảnh ở `direct`. Hủy job: dừng sau lô đang chạy. Chạy tiếp (`/flow/resume`): chỉ các cảnh còn `pending`, chia lô lại.
 - `outputDir` do host_bridge tự đặt: `sku\A0123\02_images\round_<n>\`. Ảnh ghi thành `image_<shotId>.<đuôi thật>`.
 - Ảnh tham chiếu đặt tên duy nhất theo nội dung (gắn hash) trước khi tải lên Flow (spec Flow 7.4, bẫy B6).
 - Thứ tự kiểm: dạng thân yêu cầu → luật của runner (mã job, SKU, vòng, cảnh, ảnh tham chiếu có tồn tại) → hàng đợi có đang tạm dừng → mã job đã có chưa. Hỏng ở bước nào thì không ghi gì.
@@ -107,6 +113,12 @@ Ra:
   - `failed`: job không bắt đầu được (ví dụ ảnh tham chiếu bị xóa sau khi xếp hàng, hoặc mất khỏi hàng đợi do `queue.json` hỏng); `reason` nêu lý do. Không tự chạy lại.
 - `queued_position`: vị trí trong hàng (cùng nghĩa với lúc gửi job; `1` là job đầu hàng đang chạy/tạm dừng); `null` khi job không còn trong hàng.
 - `reason`: `{"code", "kind", "message_vi", "action_vi"}` khi `paused` hoặc `failed`, còn lại `null`.
+- `manifest` ở chế độ `agent` vẫn **theo từng cảnh** (cùng dạng như `direct`, mỗi cảnh tối đa 1 file): chỉ các cảnh của lô đang chạy là `running`; cảnh có ảnh ghép đúng thì `completed` (`files`, `flowMediaIds`, `seeds`), kể cả khi phần còn lại của lô hỏng; cảnh không có ảnh thì `error` kèm `error.code`, hoặc về `pending` khi lô làm bật cầu dao. Cảnh đã `completed` không bao giờ bị lỗi sau ghi đè. Mã lỗi riêng của chế độ `agent` trong `error.code`:
+  - `FLOW_AGENT_SHOT_UNMAPPED`: Agent trả ảnh nhưng không ảnh nào mang `[SHOT_ID]` của cảnh hay đủ giống câu cảnh (ngưỡng 0,35); **không** ghép theo thứ tự.
+  - `FLOW_AGENT_IMAGES_TIMEOUT`: không có ảnh dùng được cho cảnh trong 150 giây kể từ Send.
+  - `FLOW_AGENT_CHAT_ERROR`: khung chat Agent báo lỗi chung ("Something went wrong" hoặc tương tự): lỗi lô, **không** bật cầu dao. Câu "unusual activity" trong khung chat thì xử như biểu ngữ bất thường: bật cầu dao, sổ đen Project, cảnh chưa có ảnh về `pending`.
+  - `FLOW_IMAGE_WRITE_FAILED`: không ghi được file ảnh.
+  - Lỗi thao tác Agent trên trang (cả lô thành `error`, chưa bấm Send hoặc không chắc đã Send; không tự gửi lại): `AGENT_REFERENCE_COUNT`, `AGENT_MODE_STUCK_ON`, `AGENT_MODE_NOT_ENABLED`, `AGENT_COMPOSER_UNEXPECTED`, `AGENT_PASTE_MISMATCH`, và các mã kịch bản `AGENT_BATCH_SIZE`, `AGENT_SHOT_ID_INVALID`, `AGENT_SHOT_ID_DUPLICATE`, `AGENT_SCENE_EMPTY`, `AGENT_SCENE_FORBIDDEN_CHARS`, `AGENT_SHOT_LINE_TOO_LONG`, `AGENT_BATCH_TOO_LONG`, `AGENT_HEADER_INVALID`.
 - n8n hỏi mỗi 20 giây tới khi `status` là `completed`, `cancelled` hoặc `failed` (`paused` thì báo Telegram và chờ).
 - Lỗi: `404 FLOW_JOB_NOT_FOUND`; `400 FLOW_JOB_ID_INVALID` khi mã job sau khi giải mã URL không khớp `^[A-Za-z0-9_-]{1,80}$` hoặc là tên thiết bị Windows (chặn `..`, `\`, `/`, ký tự điều khiển). host_bridge không bao giờ dựng đường dẫn từ mã job sai.
 
@@ -138,6 +150,7 @@ Hủy một job (spec Flow 11: tạm dừng / chạy tiếp / hủy theo job). V
 | `taint.json` | Sổ đen Project | Giữ lại các URL đọc được; không đọc được file thì module Flow không khởi động (`/health` báo `paused`) |
 | `jobs\<jobId>\job.json` | Đầu vào job, `status`, lý do tạm dừng/thất bại | `GET` trả `500 FLOW_JOB_STATE_CORRUPT`; hàng đợi bỏ job này |
 | `jobs\<jobId>\manifest.json` | Manifest từng cảnh (spec Flow 3.2) | `GET` trả `500 FLOW_JOB_STATE_CORRUPT` |
+| `jobs\<jobId>\agent_batches.jsonl` | Chế độ `agent`: mỗi lô một dòng JSON (`at`, `jobId`, `batchIndex`, `shotIds`, `status` của lô, `decisionCode`, `mapping` từng cảnh: `method` `shot_id`/`similarity`, `score`, `mediaId`; `extras` ảnh thừa không gán; `rejections` ảnh bị loại và lý do; `seeAllClicks`, `durationMs`). Không bao giờ chứa URL ảnh. Chỉ để xem lại; nguồn sự thật vẫn là `manifest.json` | Ghi hỏng không làm hỏng lô; host_bridge không đọc lại file này |
 | `projects.json` | `projectKey` → URL Project Flow | Coi như rỗng, tạo Project mới |
 
 ### `POST /flow/open-login`

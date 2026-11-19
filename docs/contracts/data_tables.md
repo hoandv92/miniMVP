@@ -92,10 +92,12 @@ Hai cột `key`, `value`, đều kiểu string (workflow tự đổi sang số h
 | `recent_scene_window` | `10` | |
 | `opening_history_days` | `60` | |
 | `report_time` | `09:00` | Giả định G5 |
-| `flow_model` | (theo menu Flow lúc thử) | Tên hiển thị trong menu model |
+| `flow_model` | (theo menu Flow lúc thử) | Tên hiển thị trong menu model. Chế độ `agent` bắt buộc có (dòng đầu kịch bản lô nêu model); để trống thì host_bridge từ chối job (`AGENT_MODEL_MISSING`) |
 | `flow_send_interval_ms` | `6000` | |
 | `flow_project_switch_rest_ms` | `60000` | Nghỉ trước lượt Send đầu tiên trên Project khác (0–3 600 000; `0` là tắt). n8n đưa vào `defaults.projectSwitchRestMs` của job Flow |
 | `flow_restart_browser_on_project_switch` | `true` | `true`: đóng hẳn rồi mở lại Chrome của module (cùng hồ sơ) trước lượt Send đầu tiên trên Project khác. n8n đưa vào `defaults.restartBrowserOnProjectSwitch` (kiểu boolean) của job Flow |
+| `flow_mode` | `agent` | `agent` (chính: lô prompt JSON, một lần Send mỗi lô) hoặc `direct` (dự phòng: Direct Canvas, một lần Send mỗi cảnh). n8n đưa vào `defaults.flowMode` của job Flow; một job giữ nguyên chế độ từ đầu đến cuối, không tự đổi khi lô hỏng (FLW-7) |
+| `flow_agent_batch_size` | `3` | Số cảnh tối đa mỗi lần Send ở chế độ `agent` (1–5; bộ 6 ảnh chạy 3 + 3). n8n đưa vào `defaults.agentBatchSize` (kiểu số) của job Flow |
 | `gemini_model_text`, `gemini_model_vision` | (model Flash hiện hành) | Tra khi cài; không ghi cứng trong workflow |
 | `meta_dry_run` | `true` | `true`: ghi lệnh định gọi vào nhật ký thay vì gọi Meta |
 | `pancake_dry_run` | `true` | Tương tự cho Pancake |

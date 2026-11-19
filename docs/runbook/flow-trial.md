@@ -335,3 +335,14 @@ Mốc thời gian:
 - Mục 22 và 47 đã có kết quả (xem bảng trên). Các mục 36, 39, 40, 41 (khi cầu dao mở), 43 và 51 vẫn chưa kiểm.
 - Bộ nghe (`b6/job1`, `b6/job2` trong scratchpad) có 5 phản hồi `ogiZ0b` thành công và 1 khung lỗi `PUBLIC_ERROR_UNUSUAL_ACTIVITY` thật. Mẫu này chưa được đưa vào `test/fixtures/`.
 
+
+## Sau cổng: đổi sang hồ sơ Chrome của công cụ cũ (2026-11-19)
+
+- Bắp Đại Ca làm tay 1 lượt trên hồ sơ cũ của module (`D:\camflow-chrome`), Project mới, ảnh H0359: **cũng bị `PUBLIC_ERROR_UNUSUAL_ACTIVITY`** ngay khi Send, dù mọi sự kiện nhập liệu đều là sự kiện thật (`isTrusted = true`). Cùng tài khoản, công cụ cũ (hồ sơ `ecom-flow\data\browser-profiles\google-flow`) vẫn tạo ảnh bình thường, và ảnh H0359 đã chạy nhiều lần ở công cụ cũ. Kết luận có căn cứ (chưa chứng minh): hồ sơ Chrome mới của module bị chấm điểm thấp; không phải tài khoản, không phải ảnh, không phải cách thao tác.
+- Bắp Đại Ca đổi `CHROME_PROFILE_DIR` sang hồ sơ của công cụ cũ và mở lại cầu dao (`/resume_flow`).
+- Lần chạy tiếp: 4 cảnh lỗi **trước Send** (`UI_CONTROL_MISSING`, "Upload media"). Nguyên nhân: trên Project **trống**, ngăn Ingredients hiện giao diện trạng thái trống: nút tải là nút biểu tượng chỉ có `aria-label="Upload media"` (không có class `sidebar-upload-btn`), ô tìm có `placeholder="Search"`. Khi Project đã có ảnh thì ngăn hiện giao diện quen thuộc (`sidebar-upload-btn`, `button.asset-item`, `detail-add-to-prompt-btn`). Đã sửa `selectors.ts` để nhận cả hai, giới hạn trong `.cdk-overlay-container`.
+
+| Mục | Kết quả |
+| --- | --- |
+| 63 (mới) | Ngăn Ingredients có hai bố cục: trống và có ảnh. Driver phải nhận cả hai |
+| 64 (mới) | Hồ sơ Chrome là yếu tố chính của `PUBLIC_ERROR_UNUSUAL_ACTIVITY` lần này; chờ xác nhận bằng các lượt chạy trên hồ sơ cũ |

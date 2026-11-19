@@ -38,8 +38,15 @@ export const FLOW_SELECTORS = {
     'button[aria-label="Add ingredients to the prompt box"]:visible',
     'button.empty-chip:has-text("Start"):visible',
   ),
-  uploadMediaButton: anyOf("button.sidebar-upload-btn:visible", 'button:has-text("Upload media"):visible'),
-  searchAssets: 'input[placeholder="Search assets"]',
+  // Real Flow 2026-11-19: an EMPTY Project shows an empty-state popover whose upload control is an icon button with
+  // only aria-label "Upload media" and whose search box says "Search"; scoped to the overlay so nothing on the page
+  // behind it can match.
+  uploadMediaButton: anyOf(
+    "button.sidebar-upload-btn:visible",
+    'button:has-text("Upload media"):visible',
+    '.cdk-overlay-container button[aria-label="Upload media"]:visible',
+  ),
+  searchAssets: anyOf('input[placeholder="Search assets"]', '.cdk-overlay-container input[placeholder="Search"]'),
   /**
    * Asset cards of the Project library. Plain CSS: a page script reads each card's text once (file name and the
    * "Uploading" label, B2) instead of asking Playwright twice.

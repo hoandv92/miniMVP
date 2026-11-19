@@ -75,6 +75,21 @@ describe("telegram client getUpdates", () => {
     expectNoToken(error);
   });
 
+  it("maps a 409 caused by another getUpdates caller to POLL_CONFLICT, not to the webhook message", async () => {
+    const { fetchImpl } = recording(() => jsonResponse(409, { ok: false, error_code: 409, description: "Conflict: terminated by other getUpdates request; make sure that only one bot instance is running" }));
+    const error = await caught(clientWith(fetchImpl).getUpdates(0));
+    expect(error.code).toBe(TelegramErrorCode.PollConflict);
+    expect(error.message_vi).not.toContain("webhook");
+    expect(error.action_vi).not.toContain("delete-webhook");
+    expectNoToken(error);
+  });
+
+  it("maps a 409 with an unreadable body to POLL_CONFLICT", async () => {
+    const { fetchImpl } = recording(() => new Response("not json", { status: 409 }));
+    const error = await caught(clientWith(fetchImpl).getUpdates(0));
+    expect(error.code).toBe(TelegramErrorCode.PollConflict);
+  });
+
   it("maps 401 to TOKEN_REJECTED", async () => {
     const { fetchImpl } = recording(() => jsonResponse(401, { ok: false, error_code: 401, description: "Unauthorized" }));
     const error = await caught(clientWith(fetchImpl).getUpdates(0));
@@ -131,6 +146,21 @@ describe("telegram client deleteWebhook", () => {
     await expect(clientWith(fetchImpl).deleteWebhook()).resolves.toBeUndefined();
     expect(calls[0]?.url).toBe(`https://api.telegram.org/bot${TOKEN}/deleteWebhook`);
     expect(calls[0]?.init.method).toBe("POST");
+  });
+
+  it("maps a 409 caused by another getUpdates caller to POLL_CONFLICT, not to the webhook message", async () => {
+    const { fetchImpl } = recording(() => jsonResponse(409, { ok: false, error_code: 409, description: "Conflict: terminated by other getUpdates request; make sure that only one bot instance is running" }));
+    const error = await caught(clientWith(fetchImpl).getUpdates(0));
+    expect(error.code).toBe(TelegramErrorCode.PollConflict);
+    expect(error.message_vi).not.toContain("webhook");
+    expect(error.action_vi).not.toContain("delete-webhook");
+    expectNoToken(error);
+  });
+
+  it("maps a 409 with an unreadable body to POLL_CONFLICT", async () => {
+    const { fetchImpl } = recording(() => new Response("not json", { status: 409 }));
+    const error = await caught(clientWith(fetchImpl).getUpdates(0));
+    expect(error.code).toBe(TelegramErrorCode.PollConflict);
   });
 
   it("maps 401 to TOKEN_REJECTED", async () => {

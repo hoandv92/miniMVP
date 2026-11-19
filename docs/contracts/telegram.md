@@ -6,7 +6,7 @@ Bot dùng **polling** (`getUpdates`), không bật webhook: máy không mở ra 
 Telegram đặt token trong đường dẫn URL (`/bot<TOKEN>/...`). Node HTTP Request của n8n không đọc được token từ credential Telegram (credential không có `authenticate`, biểu thức không có `$credentials`), nên n8n **không** tự gọi `getUpdates`/`deleteWebhook`. Hai việc này đi qua host_bridge, đọc `TELEGRAM_BOT_TOKEN` trong `.env`:
 - `POST /telegram/get-updates` `{"offset"}` → `{"updates": [...]}`; host_bridge tự thêm `timeout=0` và `allowed_updates=["message","callback_query"]`.
 - `POST /telegram/delete-webhook` → `{"ok": true}`; gọi một lần (ghi runbook).
-- Thiếu token: 503 `TELEGRAM_UNAVAILABLE`. Telegram từ chối (ví dụ 409 do còn webhook, 401 sai token): 502 kèm `message_vi`/`action_vi`. Token không bao giờ có trong phản hồi, lỗi hay nhật ký.
+- Thiếu token: 503 `TELEGRAM_UNAVAILABLE`. Telegram từ chối: 502 kèm `message_vi`/`action_vi` riêng cho từng loại: 409 do còn webhook (`TELEGRAM_WEBHOOK_SET`, gọi delete-webhook), 409 do có lệnh `getUpdates` khác chạy cùng token (`TELEGRAM_POLL_CONFLICT`, tìm tiến trình tranh chấp, không gọi delete-webhook), 401 sai token. Token không bao giờ có trong phản hồi, lỗi hay nhật ký.
 - Gửi tin, nút bấm, `answerCallbackQuery`, `editMessageReplyMarkup`, `sendMediaGroup` vẫn do node Telegram của n8n làm với credential `telegram_bot`.
 
 ## telegram_poller (TG-1)

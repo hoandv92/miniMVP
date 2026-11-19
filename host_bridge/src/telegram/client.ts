@@ -13,6 +13,8 @@ export const TELEGRAM_CALL_TIMEOUT_MS = 15_000;
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_CONFLICT = 409;
 const HTTP_OK = 200;
+/** Telegram's 409 text when a webhook is set: "can't use getUpdates method while webhook is active". */
+const WEBHOOK_HINT = /webhook/i;
 
 export interface TelegramApi {
   getUpdates(offset: number): Promise<unknown[]>;
@@ -21,6 +23,7 @@ export interface TelegramApi {
 
 export enum TelegramErrorCode {
   WebhookSet = "TELEGRAM_WEBHOOK_SET",
+  PollConflict = "TELEGRAM_POLL_CONFLICT",
   TokenRejected = "TELEGRAM_TOKEN_REJECTED",
   Rejected = "TELEGRAM_REJECTED",
   Network = "TELEGRAM_NETWORK",
@@ -42,7 +45,15 @@ export class TelegramError extends Error {
 
 const RETRY_ACTION_VI = "Chạy lại; nếu vẫn lỗi, kiểm https://status.telegram.org và nhật ký host_bridge.";
 
-function refusal(status: number): TelegramError {
+function refusal(status: number, description: string): TelegramError {
+  if (status === HTTP_CONFLICT && !WEBHOOK_HINT.test(description)) {
+    // Telegram also answers 409 when two getUpdates calls overlap (or another bot instance polls the same token).
+    return new TelegramError(
+      TelegramErrorCode.PollConflict,
+      "Telegram từ chối getUpdates (409) vì có một lệnh getUpdates khác đang chạy cùng token.",
+      "Kiểm không có tiến trình nào khác (workflow n8n chạy chồng, bot khác dùng chung token) đang getUpdates, rồi chạy lại.",
+    );
+  }
   if (status === HTTP_CONFLICT) {
     return new TelegramError(
       TelegramErrorCode.WebhookSet,
@@ -89,6 +100,16 @@ function pickUpdate(raw: unknown): Record<string, unknown> | undefined {
   return picked;
 }
 
+/** Telegram's own description of a refusal; it never contains the token. Unreadable body => empty text. */
+async function refusalDescription(response: Response): Promise<string> {
+  try {
+    const body = (await response.json()) as { description?: unknown } | null;
+    return typeof body?.description === "string" ? body.description : "";
+  } catch {
+    return "";
+  }
+}
+
 export function createTelegramClient(options: TelegramClientOptions): TelegramApi {
   const { token } = options;
   const fetchImpl = options.fetchImpl ?? fetch;
@@ -112,7 +133,7 @@ export function createTelegramClient(options: TelegramClientOptions): TelegramAp
       throw new TelegramError(TelegramErrorCode.Network, "Không nối được tới Telegram từ máy chạy host_bridge.", "Kiểm mạng của máy rồi chạy lại.");
     }
     if (response.status !== HTTP_OK) {
-      throw refusal(response.status);
+      throw refusal(response.status, await refusalDescription(response));
     }
     let body: unknown;
     try {

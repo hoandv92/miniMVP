@@ -422,3 +422,15 @@ Mốc thời gian:
 **Kết luận: KHÔNG ĐẠT.** Chỉ chạy được 6/20 lượt. Lượt 6 bị Flow chặn vì "unusual activity" và cầu dao mở. Chạy tiếp phải có người can thiệp (`/resume_flow`), nên không thể đạt ≥ 19/20 lượt hoàn thành không cần người.
 
 Trạng thái để lại: cầu dao `open`, `/health` = `paused`, job `H0359-r2-trial-20261119T020033` `paused` với 5 cảnh `pending`. Chrome có 1 tab Flow ở Project `023801e2-…`, không có popover, 3 chip trong thanh prompt, trên trang có chữ "unusual activity". host_bridge vẫn chạy. Dữ liệu bộ nghe nằm trong scratchpad (`gate2/job1`, `gate2/job2`), chưa đưa vào `test/fixtures/`.
+
+**Thử bằng công cụ cũ sau cổng chạy lại (2026-11-19, khoảng 1 giờ sau lần bị chặn lúc 02:00):** cùng tài khoản, cùng hồ sơ Chrome `ecom-flow\...\google-flow`, SKU H0359 chạy riêng (Project `a817f98e`): **tạo ảnh bình thường** (Bắp Đại Ca báo). Tổng hợp dữ liệu H0359:
+
+| Thời điểm | Hồ sơ | Bối cảnh | Kết quả |
+| --- | --- | --- | --- |
+| 00:22 | module cũ | Ngay sau 5 lần Send H0358, chuyển sang Project H0359 | Bị chặn |
+| 01:12 | module cũ | Làm tay, Project mới, khoảng 50 phút sau lần bị chặn | Bị chặn |
+| 01:50 | công cụ cũ | Module chạy riêng 1 cảnh sau khoảng 40 phút yên | Ra ảnh |
+| 02:00 | công cụ cũ | Module, ngay sau 5 lần Send H0358, chuyển sang Project H0359 | Bị chặn |
+| khoảng 03:00 | công cụ cũ | Công cụ cũ, H0359 chạy riêng | Ra ảnh |
+
+Ảnh H0359 không phải nguyên nhân. Giả thuyết mạnh nhất (chưa chứng minh): **chuyển sang sản phẩm hoặc Project khác ngay sau một loạt Send** làm Flow chấm điểm rủi ro cao. Lần 01:12 cho thấy hồ sơ module cũ có thể vẫn đang bị phạt sau lần 00:22.

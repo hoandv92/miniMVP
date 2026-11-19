@@ -10,6 +10,8 @@ import type { FlowJobInput, JobIssue } from "../flow/job/validate.js";
 import type { CancelView, EnqueueResult, FlowHealth, JobView, ResumeView } from "../flow/queue.js";
 import { isSafeJobId } from "../flow/runner-store.js";
 import { FlowRunnerError, FlowRunnerErrorCode } from "../flow/runner-types.js";
+import { upscaleErrors } from "../flow/upscale/errors.js";
+import type { UpscaleRequest, UpscaleView } from "../flow/upscale/service.js";
 import { readJsonObject } from "../http/body.js";
 import { ApiError, ErrorCode, flowUnavailableError, HttpStatus, sendJson } from "../http/errors.js";
 
@@ -17,6 +19,7 @@ export const ROUTE_FLOW_JOBS = "/flow/jobs";
 export const ROUTE_FLOW_RESUME = "/flow/resume";
 export const ROUTE_FLOW_CANCEL = "/flow/cancel";
 export const ROUTE_FLOW_OPEN_LOGIN = "/flow/open-login";
+export const ROUTE_FLOW_UPSCALE = "/flow/upscale";
 const JOB_PATH_PREFIX = `${ROUTE_FLOW_JOBS}/`;
 
 /** What the routes need from the Chrome session; tests pass a fake. */
@@ -33,9 +36,16 @@ export interface FlowJobsApi {
   health(): FlowHealth;
 }
 
+/** What the upscale route needs (FlowUpscaler); tests may pass a spy. */
+export interface FlowUpscaleApi {
+  upscale(request: UpscaleRequest): Promise<UpscaleView>;
+}
+
 export interface FlowRouteDeps {
   flowSession: FlowLoginSession | undefined;
   flowJobs: FlowJobsApi | undefined;
+  /** 2K upscale of approved images (FLW-8); missing => FLOW_UNAVAILABLE. */
+  flowUpscale?: FlowUpscaleApi | undefined;
   /** Set when the flow runtime failed to start; `/health` then reports `paused` with it. */
   flowUnavailableReason_vi: string | undefined;
 }
@@ -83,6 +93,9 @@ const jobSchema = z.strictObject({
 });
 
 const cancelSchema = z.strictObject({ jobId: z.string() });
+
+/** Shape only; FlowUpscaler checks names, count, path guard and identity. */
+const upscaleSchema = z.strictObject({ sku: z.string(), files: z.array(z.string()) });
 
 function fieldPath(path: readonly PropertyKey[]): string {
   return path.length === 0 ? "(gốc)" : path.map(String).join(".");
@@ -189,6 +202,26 @@ async function postCancel(req: IncomingMessage, res: ServerResponse, deps: FlowR
   sendJson(res, HttpStatus.Ok, { ok: true, ...(await jobs.cancel(jobId)) });
 }
 
+async function postUpscale(req: IncomingMessage, res: ServerResponse, ctx: FlowRouteContext, deps: FlowRouteDeps): Promise<void> {
+  if (!deps.flowUpscale) {
+    throw flowUnavailableError();
+  }
+  const body = await readJsonObject(req);
+  if (typeof body.sku === "string" && isValidSku(body.sku)) {
+    ctx.sku = body.sku;
+  }
+  const parsed = upscaleSchema.safeParse(body);
+  if (!parsed.success) {
+    const issues = shapeIssues(parsed.error);
+    throw upscaleErrors.invalid(
+      `Yêu cầu nâng 2K sai dạng, chưa làm gì: ${issues.map((issue) => issue.message_vi).join(" ")}`,
+      'Gửi đúng {"sku": "A0123", "files": ["image_1.jpg", …]} theo docs/contracts/host_bridge_api.md.',
+    );
+  }
+  const view = await deps.flowUpscale.upscale(parsed.data);
+  sendJson(res, HttpStatus.Ok, { ok: true, ...view });
+}
+
 async function postOpenLogin(res: ServerResponse, deps: FlowRouteDeps): Promise<void> {
   if (!deps.flowSession) {
     throw flowUnavailableError();
@@ -218,6 +251,10 @@ export async function handleFlowRoute(req: IncomingMessage, res: ServerResponse,
   }
   if (method === "POST" && path === ROUTE_FLOW_CANCEL) {
     await postCancel(req, res, deps);
+    return true;
+  }
+  if (method === "POST" && path === ROUTE_FLOW_UPSCALE) {
+    await postUpscale(req, res, ctx, deps);
     return true;
   }
   if (method === "POST" && path === ROUTE_FLOW_OPEN_LOGIN) {

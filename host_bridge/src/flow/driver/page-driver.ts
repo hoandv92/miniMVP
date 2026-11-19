@@ -438,6 +438,12 @@ export class FlowPageDriver {
     return page.evaluate(bodyTextContains, FLOW_TEXT.unusualActivity);
   }
 
+  /** Another component navigated the tab (2K upscale): Settings and chips remembered for it can no longer be trusted. */
+  invalidateUiMemory(): void {
+    this.settingsMemo = null;
+    this.chips.forgetAll();
+  }
+
   /** Drops chip and settings memory of a Project key, e.g. after the guard taints its Project. */
   forgetProject(projectKey: string): void {
     this.chips.forget(projectKey);

@@ -4,6 +4,7 @@ import { FlowBrowserError, FlowBrowserErrorCode } from "../flow/browser/errors.j
 import { FlowGuardError } from "../flow/guard/state-file.js";
 import { FlowPausedError, toReasonView } from "../flow/queue.js";
 import { FlowRunnerError, FlowRunnerErrorCode } from "../flow/runner-types.js";
+import { FlowUpscaleError, FlowUpscaleErrorCode } from "../flow/upscale/errors.js";
 
 export enum HttpStatus {
   Ok = 200,
@@ -14,6 +15,7 @@ export enum HttpStatus {
   Conflict = 409,
   UnprocessableEntity = 422,
   InternalError = 500,
+  BadGateway = 502,
   ServiceUnavailable = 503,
 }
 
@@ -55,7 +57,7 @@ export interface ErrorBody {
 export class ApiError extends Error {
   constructor(
     readonly status: HttpStatus,
-    readonly code: ErrorCode,
+    readonly code: ErrorCode | FlowUpscaleErrorCode,
     readonly message_vi: string,
     readonly action_vi: string,
     /** Extra fields of `error` beyond code / message_vi / action_vi. */
@@ -98,6 +100,35 @@ const FLOW_RUNNER_ERROR_MAPPING: Record<FlowRunnerErrorCode, { status: HttpStatu
   [FlowRunnerErrorCode.JOB_STATE_CORRUPT]: { status: HttpStatus.InternalError, code: ErrorCode.FlowJobStateCorrupt },
   [FlowRunnerErrorCode.JOB_STATE_WRITE_FAILED]: { status: HttpStatus.InternalError, code: ErrorCode.FlowJobStateWriteFailed },
 };
+
+/** 2K upscale (FLW-8): refusals before Flow is touched are 4xx; a failure while driving Flow's page is 502. */
+const FLOW_UPSCALE_STATUS: Record<FlowUpscaleErrorCode, HttpStatus> = {
+  [FlowUpscaleErrorCode.INVALID]: HttpStatus.UnprocessableEntity,
+  [FlowUpscaleErrorCode.FILE_NOT_FOUND]: HttpStatus.NotFound,
+  [FlowUpscaleErrorCode.SOURCE_UNKNOWN]: HttpStatus.UnprocessableEntity,
+  [FlowUpscaleErrorCode.SOURCE_AMBIGUOUS]: HttpStatus.UnprocessableEntity,
+  [FlowUpscaleErrorCode.PROJECT_UNKNOWN]: HttpStatus.UnprocessableEntity,
+  [FlowUpscaleErrorCode.PROJECT_TAINTED]: HttpStatus.Conflict,
+  [FlowUpscaleErrorCode.UNUSUAL_ACTIVITY]: HttpStatus.BadGateway,
+  [FlowUpscaleErrorCode.GRID_NOT_LOADED]: HttpStatus.BadGateway,
+  [FlowUpscaleErrorCode.IMAGE_NOT_FOUND]: HttpStatus.BadGateway,
+  [FlowUpscaleErrorCode.DETAIL_NOT_OPENED]: HttpStatus.BadGateway,
+  [FlowUpscaleErrorCode.TWO_K_OPTION_MISSING]: HttpStatus.BadGateway,
+  [FlowUpscaleErrorCode.CLICK_FAILED]: HttpStatus.BadGateway,
+  [FlowUpscaleErrorCode.RESULT_TIMEOUT]: HttpStatus.BadGateway,
+  [FlowUpscaleErrorCode.RESULT_UNREADABLE]: HttpStatus.BadGateway,
+  [FlowUpscaleErrorCode.TOO_SMALL]: HttpStatus.BadGateway,
+  [FlowUpscaleErrorCode.WRITE_FAILED]: HttpStatus.InternalError,
+  [FlowUpscaleErrorCode.UI_FAILED]: HttpStatus.BadGateway,
+};
+
+function fromFlowUpscaleError(error: FlowUpscaleError): ApiError {
+  return new ApiError(FLOW_UPSCALE_STATUS[error.code], error.code, error.message_vi, error.action_vi, {
+    click_attempted: error.clickAttempted,
+    file: error.file,
+    results: error.results,
+  });
+}
 
 function fromFlowRunnerError(error: FlowRunnerError): ApiError {
   const { status, code } = FLOW_RUNNER_ERROR_MAPPING[error.code];
@@ -162,6 +193,9 @@ export function toApiError(error: unknown): ApiError {
   }
   if (error instanceof FlowRunnerError) {
     return fromFlowRunnerError(error);
+  }
+  if (error instanceof FlowUpscaleError) {
+    return fromFlowUpscaleError(error);
   }
   if (error instanceof FlowGuardError) {
     // Flow state files (queue / breaker / taint / job.json): the guided message names the file, never a secret.

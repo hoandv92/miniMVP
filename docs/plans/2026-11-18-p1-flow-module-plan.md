@@ -255,7 +255,7 @@ Bối cảnh: cổng 20 lượt (Task 12) không đạt ba lần ở chế độ
 - **How to see:** `GET /flow/jobs/{id}` có manifest từng cảnh khi chạy Agent.
 - **Planned commit:** `feat(flow): run agent batches with flow_mode`
 
-### [ ] Task 17: 2K upscale of approved images through the Flow UI
+### [x] Task 17: 2K upscale of approved images through the Flow UI
 - **Criteria:** `FLW-8`
 - **Tier:** deep
 - **Check:** TDD

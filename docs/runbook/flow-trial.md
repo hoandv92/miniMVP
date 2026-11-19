@@ -589,3 +589,16 @@ Hai thời gian tổng đều gồm 3 lần nghỉ khoảng 60 s và 3 lần kh�
 - Một lượt mỗi cách, cùng hồ sơ, cách nhau khoảng 24 phút; chưa lặp lại. Agent JSON có khởi động lại Chrome qua cả 3 lần đổi SKU, gồm lần H0358 → H0359 đã hỏng ở thử 2 (khi không khởi động lại).
 - Agent JSON: ít Send hơn 5 lần, tổng thời gian ngắn hơn khoảng 2,3 lần; đổi lại là hỏng theo lô, ghép ảnh phụ thuộc vào prompt Agent ghi lại, và ảnh nhỏ hơn nhiều về byte.
 - Lỗi: không có.
+
+## Dò chỉ đọc nút nâng 2K (P1 Task 17, FLW-8, 2026-11-19)
+
+Chrome của module (cổng CDP của `.env`), Project H0358, ảnh có sẵn (không tạo ảnh mới). Gắn CDP từ ngoài, host_bridge `idle`; trả tab về Project cũ sau khi dò.
+
+- Ô ảnh trên lưới: `flow-grid-tile-container[role=group][aria-label=<tên ảnh>] … flow-image-tile > div.container > img.image[data-media-id=<mediaId>]`. `data-media-id` trùng `flowMediaIds` trong `manifest.json`: 24/24 mã của 5 job H0358 gần nhất (r4, r5 ×2, r8 ×2) và 10/11 mã của thử Agent round 9 có trên lưới; các job r1–r3 cũ không thấy (Project khác hoặc chưa tải hết lưới).
+- Bấm ô ảnh → URL `/project/<id>/edit/<editId>` (`editId` **khác** mediaId). Ảnh gốc trong khung chi tiết: 768×1376 (1K).
+- Thanh trên của khung chi tiết: `Back button to go to previous page`, `Show asset info`, dải `thumbnail-button`, `Next media`, `Favorite`, `Share media`, `Move to trash`, **`Download media`** (`aria-haspopup="menu"`, icon `download`), `Hide history`, `Done editing`. Bên trái: `Button to open image cropping menu`.
+- Menu "Download media" (`div.mat-mdc-menu-panel.flow-menu-panel[role=menu]`), ba `button[role=menuitem]` mỗi nút có `span.label` + `span.caption`: **1K / Original size**, **2K / Upscaled**, **4K / Upscaled**. Không có menu con.
+- Chỉ mở menu rồi Escape; **không** bấm 1K/2K/4K. Mở menu chỉ phát `GN0Bre`, không có sự kiện tải file.
+- Escape hai lần từ khung chi tiết (menu đang mở) đưa về lưới Project.
+
+Chưa kiểm (phải kiểm bằng 1 ảnh đã duyệt thật, Bắp Đại Ca đồng ý vì có thể tốn hạn mức): bấm 2K có phát sự kiện tải file của trình duyệt qua CDP không (hay mở hộp thoại lưu/tab mới), mất bao lâu (code chờ tối đa 180 s), file trả về định dạng gì và kích thước bao nhiêu (code đòi cạnh dài ≥ 2.048 px), có thông báo/hạn mức nào hiện ra, và Escape có đưa về lưới sau khi tải xong.

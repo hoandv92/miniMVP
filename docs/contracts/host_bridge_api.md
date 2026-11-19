@@ -23,7 +23,7 @@ host_bridge là dịch vụ Node + TypeScript chạy **ngoài Docker**, trong ph
 - Công khai (không cần secret) và luôn trả 200, kể cả khi module Flow hỏng hay Chrome chưa chạy. Gọi `/health` không bao giờ mở Chrome.
 - `flow.state` lấy từ cầu dao và hàng đợi thật:
   - `paused`: cầu dao đang mở, **hoặc** job đầu hàng đang tạm dừng (cầu dao, lỗi nội bộ, hay host_bridge khởi động lại giữa job). `reason_vi` nêu lý do (lý do của cầu dao được ưu tiên). Cũng là `paused` khi module Flow không khởi động được (ví dụ không đọc được `taint.json`), `reason_vi` nêu lỗi.
-  - `running`: hàng đợi còn job (đang chạy hoặc sắp chạy) và không tạm dừng.
+  - `running`: hàng đợi còn job (đang chạy hoặc sắp chạy) và không tạm dừng, hoặc đang nâng 2K (`POST /flow/upscale`).
   - `idle`: hàng đợi rỗng, cầu dao đóng. `reason_vi` là `null` khi không `paused`.
 
 ## files/*
@@ -136,6 +136,19 @@ Hủy một job (spec Flow 11: tạm dừng / chạy tiếp / hủy theo job). V
 - Job đang tạm dừng: hủy ngay; nếu là job đầu hàng thì hàng đợi chạy tiếp job sau (chỉ khi cầu dao đóng).
 - Ra `200 {"ok": true, "jobId", "cancelled": true|false, "status"}` (`cancelled: false` khi job đã xong từ trước).
 - Lỗi: `422 FLOW_JOB_INVALID` (thiếu `jobId` hoặc trường lạ), `400 FLOW_JOB_ID_INVALID`, `404 FLOW_JOB_NOT_FOUND`.
+
+### `POST /flow/upscale` (FLW-8)
+Nâng ảnh **đã duyệt** lên 2K bằng chính nút của Flow: mở Project chứa ảnh → bấm ô ảnh → nút "Download media" → mục **"2K / Upscaled"** (bấm đúng một lần) → nhận file trình duyệt tải về. Không bao giờ gọi `upsampleImage` hay endpoint Google nào bằng `fetch` tự dựng, không phóng lớn cục bộ.
+
+Vào: `{"sku": "A0123", "files": ["image_1.jpg", "image_2.jpg"]}`
+- Chỉ đúng hai trường; `files` gồm 1–6 tên file khác nhau (không phân biệt hoa thường), mỗi tên nằm **trực tiếp** trong `sku\<SKU>\02_images\approved\`, dạng `<chữ|số|_|->.jpg|.jpeg|.png|.webp`. Tên có thư mục con (kể cả `2k/…`), `..`, ổ đĩa hay đường dẫn tuyệt đối → `400 PATH_INVALID` (cùng bộ chặn `resolveSkuPath`); sai dạng khác → `422 FLOW_UPSCALE_INVALID`. File không có → `404 FLOW_UPSCALE_FILE_NOT_FOUND`.
+- Tìm ảnh Flow gốc: `/files/approve-round` đổi tên khi chép, nên host_bridge so **nội dung** (SHA-256) của file trong `approved\` với các file `files[i]` trong `manifest.json` của mọi job cùng SKU; khớp đúng một ảnh thì lấy `flowMediaIds[i]` (chính là `data-media-id` của ô ảnh trên lưới Project, đã dò trên Flow thật) và `projectKey` của job → URL Project trong `projects.json`. Vì vậy chỉ nâng được ảnh do module Flow tạo khi thư mục `round_*` gốc còn (chưa `cleanup win_rounds`). Không khớp → `422 FLOW_UPSCALE_SOURCE_UNKNOWN`; khớp nhiều ảnh khác nhau → `422 FLOW_UPSCALE_SOURCE_AMBIGUOUS`; thiếu khóa trong `projects.json` → `422 FLOW_UPSCALE_PROJECT_UNKNOWN`; Project trong sổ đen → `409 FLOW_UPSCALE_PROJECT_TAINTED`. Mọi kiểm tra này chạy **trước** khi đụng Chrome.
+- Ra: `sku\<SKU>\02_images\approved\2k\<tên gốc không đuôi>.<đuôi thật>` (đuôi theo định dạng thật của file Flow trả: `jpg`, `png`, `webp`), ghi nguyên tử; file cùng tên khác đuôi từ lần trước bị xóa. Cạnh dài phải **≥ 2.048 px**, không đạt thì bỏ file và báo lỗi.
+- Đã có file 2K cùng tên **mới hơn hoặc bằng** file trong `approved\` → không đụng Flow, trả `status: "skipped_fresh"` (chống tốn hạn mức khi n8n gửi lại). Bộ `approved\` được duyệt lại (file mới hơn) thì nâng lại.
+- Dùng chung **một làn** với job sinh ảnh: chỉ chạy khi hàng đợi rỗng; đang có job (chạy, chờ hay tạm dừng) hoặc một yêu cầu nâng 2K khác đang chạy → `409 FLOW_BUSY` (không chờ, gửi lại khi `/health` báo `idle`); cầu dao mở hoặc job đầu hàng tạm dừng → `409 FLOW_PAUSED` kèm `reason` như `POST /flow/jobs`. Trong lúc nâng 2K, `/health` báo `flow.state = "running"`; job gửi tới lúc đó vẫn được nhận và xếp hàng, chạy sau khi nâng 2K xong.
+- Chạy lần lượt từng file, đồng bộ (yêu cầu HTTP chờ tới khi xong; mỗi file có thể mất tới ~3 phút, chưa đo trên Flow thật). Lỗi đầu tiên dừng cả yêu cầu: **không tự thử lại**, file sau không chạy, file đã xong vẫn giữ trên đĩa.
+- Ra `200`: `{"ok": true, "sku", "results": [{"file": "image_1.jpg", "status": "upscaled|skipped_fresh", "path": "02_images/approved/2k/image_1.png", "width": 1536, "height": 2752}]}` (`width`/`height` là `null` khi `skipped_fresh`).
+- Lỗi khi đang thao tác trên Flow (`502`): `FLOW_UPSCALE_UNUSUAL_ACTIVITY` (trang hiện "We noticed some unusual activity": dừng trước mọi cú bấm), `FLOW_UPSCALE_GRID_NOT_LOADED`, `FLOW_UPSCALE_IMAGE_NOT_FOUND` (đã cuộn hết lưới), `FLOW_UPSCALE_DETAIL_NOT_OPENED`, `FLOW_UPSCALE_TWO_K_OPTION_MISSING`, `FLOW_UPSCALE_CLICK_FAILED`, `FLOW_UPSCALE_RESULT_TIMEOUT` (không có file tải về trong 180 giây), `FLOW_UPSCALE_RESULT_UNREADABLE`, `FLOW_UPSCALE_TOO_SMALL`, `FLOW_UPSCALE_UI_FAILED`; `500 FLOW_UPSCALE_WRITE_FAILED`. Chrome không nối được → các mã `503` như `/flow/open-login`. Thân lỗi có thêm `click_attempted` (`true` = đã bấm mục 2K, Flow có thể đã tính hạn mức; Bắp Đại Ca kiểm trên Flow trước khi gửi lại), `file` (file đang làm khi lỗi) và `results` (các file đã xong trong cùng yêu cầu).
 
 ### Hàng đợi, khởi động lại và file trạng thái
 - Một hàng đợi duy nhất, chạy lần lượt từng job (FIFO). Job đầu hàng ở lại trong hàng khi đang chạy hoặc tạm dừng; chỉ rời hàng khi `completed`, `cancelled` hoặc `failed`.

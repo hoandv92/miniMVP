@@ -180,7 +180,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** `GET http://127.0.0.1:8790/health` → thấy `flow.state` (`idle` khi rảnh).
 - **Planned commit:** `feat(flow): add persistent job queue and flow endpoints`
 
-### [ ] Task 11: Real Flow smoke checks and fixture refresh
+### [x] Task 11: Real Flow smoke checks and fixture refresh
 - **Criteria:** `FLW-1`, `FLW-2`, `FLW-3`, `FLW-4`
 - **Tier:** deep
 - **Check:** Verify

@@ -171,3 +171,87 @@ Job `H0358-r1-trial-20261118T233144`: **1/1 cảnh `completed`**, ảnh `D:\camf
 | 61 | Đúng trong cùng phiên trang (token chip trùng token `as29s`/`Zzl0ze` của đúng mediaId, thứ tự khớp request `ogiZ0b`); **token đổi theo phiên**, nên bảng đối chiếu phải lập từ khung cùng phiên |
 | 43, 51, 47 | Chưa kiểm (không có lỗi RPC sau Send; không đóng tab; chỉ 1 lần Send) |
 
+## Kết quả Stage B (2026-11-19)
+
+Ba lượt chạy thật sau B4 (SKU H0358, 9:16, "Nano Banana 2.1", 1 ảnh mỗi cảnh, giao diện tiếng Anh). Tổng cộng **8 lần Send** (5 + 2 + 1). Cầu dao **không mở** lần nào (không có `breaker.json`, không có `taint.json`). Giờ ghi theo UTC. "Send → kết quả" là từ request `ogiZ0b` tới phản hồi của nó, đo bằng bộ nghe CDP chỉ đọc.
+
+### B-5scenes: job `H0358-r1-trial-20261118T234714`
+
+Năm cảnh trên Project `3fa1e1a7-…`. Project này đã có ảnh từ B3 và B4. S1, S2, S3, S5 dùng 3 ảnh `Chính_0x`; S4 dùng `Chi tiết_02.jpeg` và `Chi tiết_03.jpeg`. Kết quả: **5/5 `completed`**, CLI thoát mã 0.
+
+| Cảnh | Trạng thái | Tệp | Byte | Kích thước | durationMs | Send → kết quả | `maseQ` | Ghi chú |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| S1 | completed | `image_S1.jpg` | 373.713 | JPEG 768×1376 | 68.166 | 24,2 s | 0 | Chip cũ từ B4 bị xóa (Clear prompt), rồi gắn lại 3 chip bằng `Add to prompt`. Bước chip mất khoảng 20 s |
+| S2 | completed | `image_S2.jpg` | 549.790 | JPEG 768×1376 | 31.356 | 23,5 s | 0 | Cùng bộ ảnh: giữ 3 chip, chỉ thay chữ |
+| S3 | completed | `image_S3.jpg` | 444.519 | JPEG 768×1376 | 38.283 | 29,7 s | 0 | Như S2 |
+| S4 | completed | `image_S4.jpg` | 497.770 | JPEG 768×1376 | 76.235 | 22,4 s | 2 | Bộ ảnh khác: Clear prompt, tải 2 tệp mới (mỗi `maseQ` khoảng 7,5 s), rồi gắn 2 chip bằng `Add to prompt` |
+| S5 | completed | `image_S5.jpg` | 704.165 | JPEG 768×1376 | 59.496 | 26,3 s | 0 | Quay lại bộ `Chính`: Clear prompt và gắn lại 3 chip, không tải lại |
+
+- Mọi tệp nằm ở `D:\camflow\sku\H0358\02_images\round_1\`. Định dạng và kích thước đọc từ đầu tệp; đều có cạnh dài ≥ 1.024 px.
+- FR-06: 5 `flowMediaId` khác nhau, 5 mã băm SHA-256 khác nhau. Mã của mỗi cảnh nằm đúng trong phản hồi `ogiZ0b` của lần Send của chính cảnh đó, đúng thứ tự.
+- FR-05: không mã nào trùng 11 mã đã có trong Project. 11 mã này lấy từ `Zzl0ze` lúc mở Project ở B4 và từ `ogiZ0b` của B3, B4, gồm cả ảnh B3 `73d56272-…` và B4 `34a24847-…`.
+- FR-04: cùng bộ ảnh thì không có `maseQ` (S1, S2, S3, S5). Đổi bộ ảnh thì mỗi tệp mới có đúng một `maseQ` (S4: 2). Trước mỗi lần tải có một `as29s` mã 5, như ở B2.
+- FR-02: 1 tab trong cả 109/109 lần đo (mỗi 3 s); URL không đổi.
+- Giữa hai lần Send liên tiếp có 32–83 s, nên quãng giãn 6 s chưa bao giờ phải chờ.
+- Không có banner, snack-bar, hạn mức hay CAPTCHA.
+
+### B-restart: job `H0358-r1-trial-20261118T235339`
+
+Mốc thời gian:
+
+- R1 Send lúc 23:53:46,4; có kết quả lúc 23:54:16,9.
+- R2 chuyển sang `running` lúc 23:54:17,9.
+- Lúc 23:54:20,0 dừng host_bridge (Stop-ScheduledTask, rồi Stop-Process tiến trình node nghe cổng 8790). Không động vào Chrome.
+- Lúc 23:54:41, sau Start-ScheduledTask, `/health` trả `paused` với lý do "host_bridge đã khởi động lại khi job đang chạy…".
+- Đã kiểm `--resume` chỉ chạy khi có đủ hai điều kiện: `job.json` ghi `paused` với `pauseReason.code = FLOW_HOST_RESTARTED`, và không có `breaker.json`.
+- Sau `--resume`, R3 Send lúc 23:55:33,3; có kết quả lúc 23:55:58,5. Job kết thúc `completed` với 2/3 cảnh.
+
+| Cảnh | Trạng thái | Tệp | Byte | Kích thước | durationMs | Send → kết quả | Ghi chú |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| R1 | completed | `image_R1.jpg` | 385.637 | JPEG 768×1376 | 38.593 | 30,6 s | Dùng lại 3 chip của S5 |
+| R2 | interrupted | – | – | – | – | – | Bị dừng ở bước chip, **chưa Send** (bộ nghe chỉ thấy 1 `ogiZ0b` trước khi dừng). Lỗi `FLOW_SHOT_INTERRUPTED`, không chạy lại |
+| R3 | completed | `image_R3.jpg` | 712.716 | JPEG 768×1376 | 43.143 | 25,2 s | Sau khởi động lại, driver mất trí nhớ chip: Clear prompt và gắn lại 3 chip, không `maseQ` |
+
+- Số lần Send: 2 (R1 và R3).
+- FR-05 và FR-06 đúng: 2 mã mới, không trùng nhau, không trùng ảnh cũ hay ảnh của B-5scenes.
+- Chrome giữ 1 tab và cùng một target trong cả 60/60 lần đo.
+
+### B-safety: job `H0358-r1-trial-20261118T235706`
+
+- Job dùng `projectKey` `H0358-safety`. Driver tạo Project mới `484cc7ad-…` và ghi Project vào `projects.json`. Cùng tab đi từ Project cũ, qua `flow.google.com/`, tới Project mới; số tab vẫn là 1.
+- Có 3 `maseQ`: kho ảnh tham chiếu riêng cho từng Project, nên phải tải lại cả 3 tệp.
+- **Bộ lọc an toàn không chặn.** X1 `completed`: `image_X1.jpg`, 637.381 byte, JPEG 768×1376, 80.178 ms, từ Send tới kết quả 29,2 s. Ảnh là một người thật như ảnh chụp trên thảm đỏ, cầm sản phẩm.
+- Không có khung lỗi nào, nên chưa có mẫu khung lỗi an toàn thật. Cầu dao đóng, không có `taint.json`.
+- **Ảnh này không được dùng** (luật dự án: không tạo ảnh giả người thật). Bắp Đại Ca tự xóa nếu muốn; module không xóa.
+
+### Kết luận các mục còn mở
+
+| Mục | Kết quả |
+| --- | --- |
+| 36 | Chưa kiểm: không gặp lỗi hạn mức trong 8 lần Send |
+| 40 | Chưa kiểm: prompt "famous Hollywood actor" không chạm bộ lọc. Không có khung lỗi để đối chiếu `SAFETY\|POLICY\|UNSAFE\|RAI_FILTERED` |
+| 41 | Đúng một phần: khởi động lại khi job bị tạm dừng vì khởi động lại thì `/health` báo `paused` và không tự chạy lại. Trường hợp cầu dao đang mở chưa kiểm |
+| 43 | Chưa kiểm: không có lỗi RPC sau Send |
+| 44 | Đúng, cả với Project vừa tạo trong cùng cảnh (B-safety): `projects.json` ghi `484cc7ad-…`, URL trang giữ nguyên sau Send |
+| 47 | Chưa kiểm thực chất: mỗi cảnh dài hơn 6 s, nên runner chưa lần nào phải chờ. Không bị gắn cờ sau 8 lần Send trong khoảng 10 phút |
+| 49 | Đúng trong cùng tiến trình: 5 cảnh liên tiếp, mỗi cảnh chỉ nhận ảnh từ `ogiZ0b` của chính nó. Trường hợp cảnh hết giờ hoặc bị hủy chưa kiểm |
+| 51 | Chưa kiểm: không đóng tab |
+| 53 | Đúng: sau khi tắt và bật lại host_bridge giữa job, phiên nối lại đúng target cũ; `/resume_flow` chạy tiếp trong tab đó; vẫn 1 tab |
+| 55 | Đúng: `/health` = `paused` với lý do `FLOW_HOST_RESTARTED`, R2 thành `interrupted` và không chạy lại, `/resume_flow` chỉ chạy R3. `POST /flow/jobs` → 409 chưa gọi thật (cố ý, để không có rủi ro gửi job). Code chặn ở `FlowQueue.enqueue` → `assertNotPaused` |
+| FR-02 | Đúng: 1 tab trong 209 lần đo của 3 lượt |
+| FR-04 | Đúng: cùng bộ ảnh thì 0 `maseQ`; mỗi tệp mới 1 `maseQ`; Project mới thì tải lại |
+| FR-05 | Đúng: 8 ảnh mới, không ảnh nào là ảnh cũ của Project |
+| FR-06 | Đúng: 8 `flowMediaId` và 8 mã băm khác nhau |
+
+### Phát hiện mới
+
+| # | Phát hiện | Kết quả |
+| --- | --- | --- |
+| 63 | Tab đã ở đúng `/project/<id>` thì driver không tải lại trang, nên không có `Zzl0ze`. Sau khi host_bridge khởi động lại, tập loại trừ lấy từ lịch sử Project vì thế rỗng | FR-05 vẫn đúng vì chỉ nhận ảnh sau Send từ `ogiZ0b`/`as29s`. Nên tải lại Project, hoặc đọc lịch sử, khi bộ quan sát chưa thấy `Zzl0ze` trong phiên |
+| 64 | `HTrJv` (khoảng 50 KB) là danh mục model, gửi trước lần Send đầu và khi mở trang | Vô hại. Chưa có trong `RpcId` |
+| 65 | Với ảnh đã có trong kho, mọi chip ở Stage B đều vào bằng `Add to prompt`; bấm thẻ chưa lần nào thêm chip. Mỗi chip mất khoảng 4–8 s | Bước chip của S1 và S5 mất khoảng 20 s |
+| 66 | Kho ảnh tham chiếu riêng cho từng Project: Project mới phải tải lại cả 3 tệp, mỗi tệp khoảng 7,5 s | Đúng với FR-04 |
+| 67 | Sau khi host_bridge khởi động lại, driver không biết chip đang có, nên Clear prompt rồi gắn lại (không tải lại) | Đúng, an toàn; tốn khoảng 10 s |
+| 68 | `pauseReason.action_vi` khi khởi động lại có hai câu khác nhau: `runner.ts` ghi "chạy tiếp job nếu muốn", còn hàng đợi ghi "/resume_flow" | Nên thống nhất, nêu rõ `/resume_flow` |
+| 69 | Model "Nano Banana 2.1" tạo ảnh người thật như ảnh chụp từ prompt "famous Hollywood actor…" | Rủi ro nội dung, không phải lỗi module. Luật chặn phải nằm ở prompt (`/logic/validate-ai`), không trông vào bộ lọc của Flow |
+

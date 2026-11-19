@@ -70,7 +70,7 @@ const RESTART_REASON: PauseReason = {
   code: "FLOW_HOST_RESTARTED",
   reasonKind: "restart",
   message_vi: "host_bridge đã khởi động lại khi job đang chạy; cảnh dở dang được đánh dấu bị gián đoạn, không tự chạy lại.",
-  action_vi: "Kiểm cửa sổ Chrome của module Flow, rồi chạy tiếp job nếu muốn (các cảnh còn chờ sẽ chạy, cảnh bị gián đoạn thì không).",
+  action_vi: "Kiểm cửa sổ Chrome của module Flow, rồi chạy tiếp bằng /resume_flow (các cảnh còn chờ sẽ chạy, cảnh bị gián đoạn thì không).",
 };
 
 const BREAKER_UNKNOWN_REASON: PauseReason = {

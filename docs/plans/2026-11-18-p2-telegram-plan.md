@@ -28,7 +28,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được (Task 3 sẽ cho thấy qua `/ping`).
 - **Planned commit:** `feat(bridge): relay telegram getUpdates and deleteWebhook with token from env`
 
-### [ ] Task 3: telegram_poller with chat filter, offset and routing
+### [x] Task 3: telegram_poller with chat filter, offset and routing
 - **Criteria:** `TG-1`
 - **Tier:** standard
 - **Check:** Verify

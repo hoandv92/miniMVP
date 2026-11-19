@@ -17,8 +17,8 @@ import { ACTION_PAUSE_MS, type DriverLocator, ESCAPE_KEY, PROJECT_NAVIGATION_TIM
  * take the browser download. Never calls `upsampleImage` or any Google endpoint itself, never upscales locally, never
  * clicks 2K a second time (a failure after the click is reported with `clickAttempted`, not retried).
  *
- * Proven so far: selectors and the open-menu step (read-only probe, 2026-11-19). NOT yet proven on the real Flow: what
- * the 2K click does (download event vs. something else), how long it takes, and the size and format of the file.
+ * Proven on the real Flow (2026-11-19, docs/runbook/flow-trial.md): the 2K click fires a browser download; one image
+ * took ~26 s end to end (HTTP request to file on disk) and came back as JPEG 1536×2752 (1.68 MB) from a 768×1376 original.
  */
 
 /** FLW-8: the saved file's long side must reach this. Flow's 1K original measured 768×1376 in the probe. */

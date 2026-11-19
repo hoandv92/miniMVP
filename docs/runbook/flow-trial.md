@@ -635,3 +635,28 @@ Cùng cách chạy với lần 1 (luồng chính `POST /flow/jobs`, `flowMode` `
 - Ghép ảnh (`agent_batches.jsonl`): 10 theo thẻ `[SHOT_ID]` (Project H0358), 10 theo câu cảnh chứa nguyên văn (Project H0359, Agent bỏ thẻ như lần thử trước); 0 FIFO, 0 ảnh thừa, 0 ảnh bị loại.
 - Chất lượng hình ảnh: Bắp Đại Ca đã xem mẫu (TB01, TB06, TB13, TB20) và duyệt **Đạt** (2026-11-19).
 - **Kết luận: cổng Task 18 ĐẠT** (20/20 ≥ 19/20, chất lượng được duyệt).
+
+## Cổng Agent 20 ảnh, lần 3: 4 job xếp liền nhau (sau /inspect, 2026-11-19): 20/20
+
+Sau bản sửa `952985a` (khoảng nghỉ đổi SKU tính từ lúc lô trước xong, không phải từ lúc Send) và `ef54514`. Mục đích: chạy đúng điều kiện n8n xếp job liền nhau, khoảng nghỉ chỉ do runner tạo, không chờ gì ngoài runner. 4 job được gửi vào hàng đợi trong 3 giây (13:12:40–13:12:43 UTC), một script chỉ đọc trạng thái mỗi 5 s và sẽ hủy job còn lại ở cảnh hỏng đầu tiên. Thứ tự H0359 (vòng 10) → H0358 (vòng 12) → H0359 → H0358, cảnh `TC01–TC20`; job đầu cùng SKU với Project đang mở trên Chrome (lần Send đầu sau khi host_bridge khởi động lại không khởi động lại Chrome). Các thông số khác như lần 2.
+
+| Job | Lô 0 xong | Lô 1 xong | Kết quả | Ghép ảnh | Nghỉ từ lúc job trước xong tới lúc lô 0 bắt đầu (ước theo `durationMs`) |
+| --- | --- | --- | --- | --- | --- |
+| `H0359-r10-trial-20261119T131240` | 13:13:53 | 13:15:44 | 5/5 | 5 `similarity` (500) | (job đầu) |
+| `H0358-r12-trial-20261119T131241` | 13:17:50 | 13:18:39 | 5/5 | 5 `shot_id` (1000) | ~65 s (gồm khởi động lại Chrome) |
+| `H0359-r10-trial-20261119T131242` | 13:20:30 | 13:21:18 | 5/5 | 5 `similarity` (500) | ~56 s |
+| `H0358-r12-trial-20261119T131243` | 13:23:10 | 13:23:57 | 5/5 | 5 `shot_id` (1000) | ~47 s |
+
+- **Hoàn thành 20/20**, 8 Send, 0 ảnh thừa, 0 ảnh bị loại, cầu dao `closed`. Khoảng nghỉ 60 s ±25% (45–75 s) nay rơi đúng vào giữa hai job; lần 2 (đếm từ lúc Send) gần như không nghỉ.
+- 20 file JPEG 768×1376, 78 147–244 003 byte, 20 SHA-256 khác nhau. Chrome của module lúc kết thúc mở 13:21:21 UTC, 3 s sau khi job 3 xong (khởi động lại trước khoảng nghỉ, đúng thiết kế). Chrome công cụ cũ (PID 31972) không bị đụng.
+- Kết luận: điều kiện chạy thật (job liền nhau) đạt.
+
+## Thử thật nâng 2K (FLW-8, Task 17, 2026-11-19)
+
+Bắp Đại Ca đồng ý tốn hạn mức cho 1 ảnh. Chép `H0358\02_images\round_12\image_TC06.jpg` thành `H0358\02_images\approved\image_1.jpg` (thư mục `approved\` chưa có trước đó, tạo cho lần thử này), rồi gọi `POST /flow/upscale {"sku":"H0358","files":["image_1.jpg"]}` qua host_bridge đang chạy.
+
+- `200` sau **26,2 s**: `upscaled`, `02_images/approved/2k/image_1.jpg`, **1536×2752**, JPEG, 1 679 338 byte (ảnh gốc 768×1376, 78 648 byte). Bấm "2K / Upscaled" phát sự kiện tải file của trình duyệt như code chờ.
+- Gọi lại ngay: `200` sau 81 ms, `skipped_fresh`, không đụng Flow.
+- `/health` sau đó `idle`; cầu dao `closed`.
+- Chất lượng ảnh 2K: gửi Bắp Đại Ca xem cùng ảnh gốc.
+- Thư mục thử `H0358\02_images\approved\` (1 ảnh gốc + `2k\`) vẫn nằm trên đĩa dữ liệu, ngoài repo; cần dọn trước khi duyệt vòng thật ở P3.

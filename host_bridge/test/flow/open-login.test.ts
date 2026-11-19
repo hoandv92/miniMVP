@@ -85,6 +85,8 @@ describe("POST /flow/open-login", () => {
       sleep: async () => undefined,
       listChromeProcesses: async () => [],
       killProcessTree: async () => undefined,
+      closeChrome: async () => undefined,
+      isCdpPortOpen: async () => false,
       isWindows: true,
     };
     await start(new FlowSession({ profileDir: "D:\\camflow\\flow\\chrome-profile", cdpPort: 9444, deps }));

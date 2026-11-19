@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   CONTAMINATING_FLAGS,
   findContaminatedChromePids,
+  findProfileBrowserPids,
   parseCimProcessJson,
 } from "../../src/flow/browser/processes.js";
 
@@ -79,5 +80,19 @@ describe("parseCimProcessJson", () => {
 
   it("drops entries without a numeric pid", () => {
     expect(parseCimProcessJson('[{"ProcessId":"x","CommandLine":"a"},{"CommandLine":"b"}]')).toEqual([]);
+  });
+});
+
+describe("findProfileBrowserPids", () => {
+  it("returns the browser process of our profile, clean or not, and never helpers or other profiles", () => {
+    const processes = [
+      proc(30, `${EXE} ${OURS} --remote-debugging-port=9555 --no-first-run --no-default-browser-check`),
+      proc(31, `${EXE} --type=renderer ${OURS}`),
+      proc(32, `${EXE} "--user-data-dir=C:\\other" --remote-debugging-port=9229`),
+      proc(33, `${EXE} --no-first-run`),
+      proc(34, null),
+      proc(35, `${EXE} "--user-data-dir=${PROFILE}2"`),
+    ];
+    expect(findProfileBrowserPids(processes, PROFILE)).toEqual([30]);
   });
 });

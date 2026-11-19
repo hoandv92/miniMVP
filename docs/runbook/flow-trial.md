@@ -476,3 +476,44 @@ Code sau khi merge `feat/flow-behavior-parity` (bringToFront, bấm thật vào 
 - Lần bị chặn: request `ogiZ0b` lúc 04:41:15 UTC, phản hồi 228 byte chứa `PUBLIC_ERROR_UNUSUAL_ACTIVITY` ngay sau Send. Đây là **lần Send thứ 16 trong 37 phút** của cổng; tính cả 9 lần Send của lượt thử lúc 10:41–10:55, hồ sơ này đã có **25 lần Send trong khoảng 1 giờ**. Project H0359 `cd4d2a39` bị ghi sổ đen.
 - So sánh: hồ sơ `D:\camflow-chrome` cũng bị chặn sau khoảng 15 lần Send trong 51 phút. Ba lần cổng đều hỏng ở **lần Send đầu sau khi đổi sang H0359**. Nghỉ 10 phút giúp vượt qua lần đổi thứ nhất và thứ hai, nhưng không giúp ở lần thứ ba.
 - Giả thuyết (chưa chứng minh): Flow chấm điểm rủi ro theo **tổng số lần Send của hồ sơ hoặc phiên trong một khoảng thời gian**, và việc đổi Project là lúc điểm đó được xét chặt nhất. Nghỉ khi đổi Project làm chậm việc bị chặn nhưng không ngăn được.
+
+## Thử khởi động lại Chrome khi đổi SKU (2026-11-19)
+
+Nhánh thử `exp/restart-chrome-per-sku` (tách từ `feat/p1-flow-module`, đã có các thay đổi parity). Mục đích: kiểm giả thuyết "lỗi ở lần Send đầu sau khi đổi Project là do cùng một phiên Chrome", bằng cách **đóng hẳn Chrome của module rồi mở lại (cùng hồ sơ, cùng cổng)** mỗi khi `projectKey` đổi, giống cách dùng thật: mỗi phiên một SKU.
+
+### Cách làm
+
+- Code: `FlowSession.restart()` gửi lệnh CDP `Browser.close` qua đúng cổng `CHROME_CDP_PORT`, chờ cổng đóng và tiến trình Chrome của hồ sơ module thoát (tối đa 20 s, lỗi `CHROME_CLOSE_TIMEOUT`), rồi mở Chrome sạch với đúng 4 cờ. Runner gọi việc này trước lượt Send đầu tiên trên `projectKey` khác lượt Send trước, lúc bắt đầu khoảng nghỉ đổi Project, trước khi mở Project. Bật/tắt theo job: `defaults.restartBrowserOnProjectSwitch` (mặc định `true`, n8n đọc `settings.flow_restart_browser_on_project_switch`).
+- Hồ sơ `D:\camflow-chrome-2`, cổng 9555 (chính hồ sơ đã bị chặn ở cổng lần 3 lúc 11:41; lần chạy này bắt đầu khoảng 1 giờ 55 phút sau đó). Chrome của công cụ cũ (cổng 9229, PID 31972) không bị đụng tới suốt lượt thử.
+- 4 job × 5 cảnh: H0358 `G01–G05` (vòng 8), H0359 `G06–G10` (vòng 6), H0358 `G11–G15`, H0359 `G16–G20`. 9:16, 1 ảnh mỗi cảnh, "Nano Banana 2.1", 3 ảnh tham chiếu `Chính_01–03.jpg`, câu lệnh tiếng Anh trung tính giống cổng lần 3. `sendIntervalMs` 6000, `projectSwitchRestMs` **60000** (1 phút), `restartBrowserOnProjectSwitch` `true`. Nghỉ 60 s giữa hai job. Quy tắc dừng: cầu dao mở hoặc một cảnh hỏng thì dừng ngay.
+- H0359 chưa có trong `projects.json` (Project `e40b5e78` của script thử trước không được ghi vào bản đồ; script thử chưa nhận ghi đè `projectUrl`), nên runner **tạo Project mới** `5e8140a0-8cca-434e-a3b0-d1b802b8557a` ở job 2 và job 4 dùng lại nó.
+- Bộ nghe mạng chỉ đọc (cùng loại với cổng lần 3, có thêm tự nối lại khi Chrome đóng) và một vòng đọc PID Chrome của cổng 9555 mỗi 2 s. Dữ liệu thô nằm ở scratchpad, không vào repo.
+
+### Kết quả
+
+| Job | SKU | Cảnh | Kết quả | Thời lượng mỗi cảnh | Chrome dùng (PID, giờ mở UTC) |
+| --- | --- | --- | --- | --- | --- |
+| `H0358-r8-trial-20261119T063649` | H0358 | G01–G05 | 5/5 `completed` | 31,9–49,6 s | 38484 (03:37:01, có từ trước) |
+| `H0359-r6-trial-20261119T064136` | H0359 | G06–G10 | 5/5 `completed` | 32,4–81,0 s (G06 gồm tạo Project mới) | 43736 (06:41:40) |
+| `H0358-r8-trial-20261119T064642` | H0358 | G11–G15 | 5/5 `completed` | 33,1–49,2 s | 50264 (06:46:46) |
+| `H0359-r6-trial-20261119T065108` | H0359 | G16–G20 | 5/5 `completed` | 33,3–47,7 s | 43544 (06:51:12) |
+
+- **Hoàn thành 20/20 (100%).** Cầu dao không mở (`breaker.json` `closed`, không có lần ngắt nào). 20 request `ogiZ0b` (đúng 20 lần Send), cả 20 phản hồi HTTP 200, 1,6–1,7 KB, không có `PUBLIC_ERROR_UNUSUAL_ACTIVITY`.
+- Ảnh trên đĩa: 10 file `H0358\02_images\round_8\image_G01…G05, G11…G15.jpg`, 10 file `H0359\02_images\round_6\image_G06…G20.jpg`; cả 20 file có đầu JPEG, 768×1376, 348 626–835 028 byte.
+- Mỗi lần đổi SKU có đúng một lần khởi động lại Chrome; lúc nào cũng chỉ 1 tab trang. Đóng tới khi Chrome mới nhận kết nối khoảng 5 s.
+
+### Diễn biến quanh mỗi lần đổi SKU (UTC)
+
+| Lần đổi | Send cuối SKU cũ | Chrome cũ đóng | Chrome mới mở | Send đầu SKU mới | Khoảng cách Send |
+| --- | --- | --- | --- | --- | --- |
+| H0358 → H0359 | 06:39:43 | 06:41:37 (PID 38484) | 06:41:40 (PID 43736) | 06:42:34 (Project mới) | 2 phút 51 s |
+| H0359 → H0358 | 06:44:49 | 06:46:42 (PID 43736) | 06:46:46 (PID 50264) | 06:47:07 | 2 phút 18 s |
+| H0358 → H0359 | 06:49:26 | 06:51:08 (PID 50264) | 06:51:12 (PID 43544) | 06:51:31 | 2 phút 05 s |
+
+Nghỉ đổi Project (60 s ±25%) đã trôi qua trong lúc chờ giữa job, nên Send đầu trên Chrome mới diễn ra ngay sau khi trang Project mở xong (19–54 s sau khi Chrome mở). Chrome mở lại có lúc tự khôi phục tab của phiên trước (Project cũ) thay vì trang chủ Flow; runner vẫn điều hướng đúng Project.
+
+### Đánh giá
+
+- **Thử nghiệm ĐẠT 20/20**, kể cả lần đổi thứ ba (H0358 → H0359), là chỗ cả ba cổng trước đều hỏng ở lần Send đầu. Đây là lần đầu cổng 20 lượt qua hết.
+- Chưa đủ để kết luận nguyên nhân: chỉ một lượt chạy; nghỉ đổi Project chỉ 1 phút (ngắn hơn cổng lần 3); hồ sơ đã nghỉ gần 2 giờ trước khi chạy; H0359 dùng Project mới chứ không phải Project đã bị ghi sổ đen. Cần lặp lại (ít nhất một lượt nữa, tốt nhất xen kẽ bật/tắt `restartBrowserOnProjectSwitch` trong điều kiện giống nhau) trước khi coi khởi động lại Chrome là cách sửa.
+- Lỗi: không có.

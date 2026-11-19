@@ -51,6 +51,8 @@ const trialSpecSchema = z.strictObject({
       sendIntervalMs: z.number().int().nonnegative().optional(),
       /** Optional: without it host_bridge uses its default rest when the Project key changes. */
       projectSwitchRestMs: z.number().int().min(0).max(MAX_PROJECT_SWITCH_REST_MS).optional(),
+      /** Optional: without it host_bridge restarts Chrome on a Project-key switch (its default). */
+      restartBrowserOnProjectSwitch: z.boolean().optional(),
     })
     .optional(),
   shots: z.array(shotSpecSchema).min(1),
@@ -99,6 +101,7 @@ export function buildTrialJob(spec: TrialSpec, now: Date): FlowJobInput {
   const sku = spec.sku ?? TRIAL_DEFAULTS.sku;
   const round = spec.round ?? TRIAL_DEFAULTS.round;
   const rest = spec.defaults?.projectSwitchRestMs;
+  const restart = spec.defaults?.restartBrowserOnProjectSwitch;
   return {
     jobId: `${sku}-r${round}-trial-${compactUtcStamp(now)}`,
     sku,
@@ -110,6 +113,7 @@ export function buildTrialJob(spec: TrialSpec, now: Date): FlowJobInput {
       model: spec.defaults?.model ?? TRIAL_DEFAULTS.model,
       sendIntervalMs: spec.defaults?.sendIntervalMs ?? TRIAL_DEFAULTS.sendIntervalMs,
       ...(rest === undefined ? {} : { projectSwitchRestMs: rest }),
+      ...(restart === undefined ? {} : { restartBrowserOnProjectSwitch: restart }),
     },
     shots: spec.shots.map((shot) => ({ shotId: shot.shotId, promptText: shot.promptText, referenceImages: [...shot.referenceImages] })),
   };

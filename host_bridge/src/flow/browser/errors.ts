@@ -2,6 +2,8 @@
 export enum FlowBrowserErrorCode {
   ChromeNotFound = "CHROME_NOT_FOUND",
   ChromeConnectFailed = "CHROME_CONNECT_FAILED",
+  /** `restart()`: the module's Chrome did not exit within the bounded wait; nothing new was started. */
+  ChromeCloseTimeout = "CHROME_CLOSE_TIMEOUT",
   CdpPortInvalid = "CDP_PORT_INVALID",
   ProfileDirInvalid = "PROFILE_DIR_INVALID",
   FlowUnreachable = "FLOW_UNREACHABLE",

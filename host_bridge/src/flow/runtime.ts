@@ -5,7 +5,9 @@
  *
  * The NetworkObserver is bound to one tab. `PageBoundObserver` re-creates it whenever
  * `session.getPage()` hands out a different tab (Chrome restarted, tab closed and reopened), and
- * keeps the runner's subscriptions across the switch.
+ * keeps the runner's subscriptions across the switch. `restartBrowser` (Project-key switch) closes and restarts
+ * Chrome through `session.restart()`; the next page hand-out re-binds the observer and the driver drops its
+ * chip and settings memory because the tab is a different object.
  */
 import { existsSync } from "node:fs";
 import type { Page } from "playwright-core";
@@ -139,6 +141,22 @@ export class PageBoundObserver<P extends ObservablePage = ObservablePage> implem
   }
 }
 
+/** Every tab hand-out goes through here, so the observer always listens to the tab in use. */
+export function boundPageSource<P extends ObservablePage>(session: { getPage(): Promise<P> }, bound: PageBoundObserver<P>): () => Promise<P> {
+  return async () => {
+    const page = await session.getPage();
+    bound.bind(page);
+    return page;
+  };
+}
+
+/** The runner's `restartBrowser` hook: a full close and a clean start of the module's Chrome. */
+export function browserRestarter(session: { restart(): Promise<unknown> }): () => Promise<void> {
+  return async () => {
+    await session.restart();
+  };
+}
+
 export interface FlowRuntimeOptions {
   dataRoot: string;
   chromeProfileDir: string;
@@ -162,13 +180,8 @@ export async function createFlowRuntime(options: FlowRuntimeOptions): Promise<Fl
   await taint.load();
 
   const session = createFlowSession({ profileDir: options.chromeProfileDir, cdpPort: options.chromeCdpPort, isTainted: taint.isTainted });
-  // Every tab hand-out goes through here, so the observer always listens to the tab in use.
   // The closures run only during a job, after `bound` exists.
-  const currentPage = async (): Promise<Page> => {
-    const page = await session.getPage();
-    bound.bind(page);
-    return page;
-  };
+  const currentPage = (): Promise<Page> => boundPageSource(session, bound)();
   const driver = createFlowPageDriver(currentPage, flowUploadsDir(dataRoot), {
     isTainted: taint.isTainted,
     hooks: {
@@ -198,6 +211,7 @@ export async function createFlowRuntime(options: FlowRuntimeOptions): Promise<Fl
     guard,
     breaker,
     taint,
+    restartBrowser: browserRestarter(session),
     createCollector: (spec) =>
       new ImageCollector({
         ...spec,

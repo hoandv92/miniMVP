@@ -22,6 +22,7 @@
   { "key": "flow_model", "value": "" },
   { "key": "flow_send_interval_ms", "value": "6000" },
   { "key": "flow_project_switch_rest_ms", "value": "600000" },
+  { "key": "flow_restart_browser_on_project_switch", "value": "true" },
   { "key": "gemini_model_text", "value": "" },
   { "key": "gemini_model_vision", "value": "" },
   { "key": "meta_dry_run", "value": "true" },

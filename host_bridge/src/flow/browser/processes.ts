@@ -69,6 +69,17 @@ function isContaminatingToken(token: string): boolean {
  * Never returns a Chrome on another profile or the default profile.
  */
 export function findContaminatedChromePids(processes: readonly ChromeProcess[], profileDir: string): number[] {
+  const ours = new Set(findProfileBrowserPids(processes, profileDir));
+  return processes
+    .filter(({ pid, commandLine }) => ours.has(pid) && commandLine !== null && tokenize(commandLine).some(isContaminatingToken))
+    .map(({ pid }) => pid);
+}
+
+/**
+ * PIDs of Chrome browser processes (not helpers) that use exactly `profileDir`, clean or not. Used to wait until the
+ * module's Chrome has really exited before a new one takes the profile. Never matches another profile.
+ */
+export function findProfileBrowserPids(processes: readonly ChromeProcess[], profileDir: string): number[] {
   const ours = normalizeDir(profileDir);
   return processes
     .filter(({ commandLine }) => {
@@ -80,10 +91,7 @@ export function findContaminatedChromePids(processes: readonly ChromeProcess[], 
         return false;
       }
       const userDataDir = tokens.find((token) => flagName(token) === USER_DATA_DIR_FLAG);
-      if (!userDataDir || normalizeDir(flagValue(userDataDir)) !== ours) {
-        return false;
-      }
-      return tokens.some(isContaminatingToken);
+      return userDataDir !== undefined && normalizeDir(flagValue(userDataDir)) === ours;
     })
     .map(({ pid }) => pid);
 }

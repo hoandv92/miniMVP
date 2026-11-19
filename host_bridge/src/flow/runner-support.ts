@@ -6,7 +6,12 @@ import * as nodeFs from "node:fs/promises";
 import { dirname, join, relative, sep } from "node:path";
 import type { FlowJobInput, FlowShotInput, JobIssue } from "./job/validate.js";
 import { isSafeJobId } from "./runner-store.js";
-import { DEFAULT_PROJECT_SWITCH_REST_MS, DEFAULT_SEND_INTERVAL_MS, MAX_PROJECT_SWITCH_REST_MS } from "./runner-types.js";
+import {
+  DEFAULT_PROJECT_SWITCH_REST_MS,
+  DEFAULT_RESTART_BROWSER_ON_PROJECT_SWITCH,
+  DEFAULT_SEND_INTERVAL_MS,
+  MAX_PROJECT_SWITCH_REST_MS,
+} from "./runner-types.js";
 import type { ShotError } from "./store/manifest.js";
 
 const IMAGE_FILE_PREFIX = "image_";
@@ -50,6 +55,16 @@ export function runnerJobIssues(job: FlowJobInput): JobIssue[] {
         "PROJECT_SWITCH_REST_INVALID",
         `Thời gian nghỉ khi đổi Project ${JSON.stringify(rest)} không hợp lệ.`,
         `Đặt settings.flow_project_switch_rest_ms là số mili giây từ 0 đến ${MAX_PROJECT_SWITCH_REST_MS} (mặc định ${DEFAULT_PROJECT_SWITCH_REST_MS}; 0 là không nghỉ).`,
+      ),
+    );
+  }
+  const restart: unknown = job.defaults?.restartBrowserOnProjectSwitch;
+  if (restart !== undefined && typeof restart !== "boolean") {
+    issues.push(
+      issue(
+        "RESTART_BROWSER_FLAG_INVALID",
+        `Cờ khởi động lại Chrome khi đổi Project ${JSON.stringify(restart)} không hợp lệ.`,
+        `Đặt settings.flow_restart_browser_on_project_switch là true hoặc false (mặc định ${DEFAULT_RESTART_BROWSER_ON_PROJECT_SWITCH}).`,
       ),
     );
   }
@@ -105,6 +120,10 @@ export function sendIntervalOf(job: FlowJobInput): number {
 
 export function projectSwitchRestOf(job: FlowJobInput): number {
   return job.defaults?.projectSwitchRestMs ?? DEFAULT_PROJECT_SWITCH_REST_MS;
+}
+
+export function restartBrowserOnProjectSwitchOf(job: FlowJobInput): boolean {
+  return job.defaults?.restartBrowserOnProjectSwitch ?? DEFAULT_RESTART_BROWSER_ON_PROJECT_SWITCH;
 }
 
 /** `02_images/round_1/image_S1.png`: relative to the SKU folder (two levels above the round folder), `/` separators. */

@@ -8,6 +8,8 @@ import {
   CONNECT_ATTEMPTS,
   CONNECT_RETRY_DELAY_MS,
   FLOW_HOME_URL,
+  RESTART_EXIT_POLL_MS,
+  RESTART_EXIT_TIMEOUT_MS,
   FlowSession,
   type FlowSessionDeps,
 } from "../../src/flow/browser/session.js";
@@ -129,6 +131,10 @@ interface HarnessOptions {
   /** Browsers returned by successive connect attempts; `null` means "nothing listening". */
   connectResults?: Array<FakeBrowser | null>;
   processes?: ChromeProcess[];
+  /** Successive answers of the process list (last one repeats); overrides `processes`. */
+  processSequence?: ChromeProcess[][];
+  /** Successive answers of the CDP port probe (last one repeats); default: closed. */
+  portOpenSequence?: boolean[];
   listProcessesFails?: boolean;
   isWindows?: boolean;
   findChrome?: () => string;
@@ -143,6 +149,9 @@ function harness(options: HarnessOptions = {}): Harness {
   const connectCalls: string[] = [];
   const killed: number[] = [];
   const results = [...(options.connectResults ?? [])];
+  const processSequence = [...(options.processSequence ?? [])];
+  const portSequence = [...(options.portOpenSequence ?? [])];
+  const nextOf = <T,>(queue: T[], fallback: T): T => (queue.length > 1 ? (queue.shift() as T) : (queue[0] ?? fallback));
   const deps: FlowSessionDeps<FakePage> = {
     connect: async (endpoint) => {
       connectCalls.push(endpoint);
@@ -166,11 +175,19 @@ function harness(options: HarnessOptions = {}): Harness {
       if (options.listProcessesFails) {
         throw new Error("powershell missing");
       }
-      return options.processes ?? [];
+      return processSequence.length > 0 ? nextOf(processSequence, []) : (options.processes ?? []);
     },
     killProcessTree: async (pid) => {
       events.push(`kill:${pid}`);
       killed.push(pid);
+    },
+    closeChrome: async (browser) => {
+      events.push("close");
+      (browser as FakeBrowser).disconnect();
+    },
+    isCdpPortOpen: async (port) => {
+      events.push(`probe:${port}`);
+      return nextOf(portSequence, false);
     },
     isWindows: options.isWindows ?? true,
   };
@@ -306,6 +323,96 @@ describe("FlowSession.ensureConnected", () => {
     first.disconnect();
     await expect(h.session.ensureConnected()).resolves.toBe(second);
     expect(h.connectCalls).toHaveLength(2);
+  });
+});
+
+const OUR_BROWSER = (pid: number): ChromeProcess => ({
+  pid,
+  commandLine: `chrome.exe "--user-data-dir=${PROFILE}" --remote-debugging-port=${PORT} --no-first-run --no-default-browser-check`,
+});
+const OTHER_PROFILE_BROWSER: ChromeProcess = {
+  pid: 9229,
+  commandLine: 'chrome.exe "--user-data-dir=C:\\older-tool" --remote-debugging-port=9229',
+};
+
+describe("FlowSession.restart", () => {
+  it("closes the connected Chrome, waits for the port and the profile's browser process to go, then spawns the same clean Chrome", async () => {
+    const first = browserWith(PROJECT_A);
+    const second = browserWith(FLOW_HOME_URL);
+    const h = harness({
+      connectResults: [first, null, second],
+      portOpenSequence: [true, false],
+      processSequence: [[OUR_BROWSER(500), OTHER_PROFILE_BROWSER], [OTHER_PROFILE_BROWSER]],
+    });
+    const oldPage = await h.session.getPage();
+
+    await expect(h.session.restart()).resolves.toBe(second);
+
+    expect(first.connected).toBe(false);
+    expect(h.events.indexOf("close")).toBeGreaterThanOrEqual(0);
+    expect(h.events.indexOf("close")).toBeLessThan(h.events.indexOf("spawn"));
+    expect(h.events.filter((event) => event === `probe:${PORT}`).length).toBeGreaterThanOrEqual(2);
+    expect(h.killed).toEqual([]);
+    expect(h.spawned).toEqual([
+      {
+        executable: CHROME,
+        args: [`--user-data-dir=${PROFILE}`, `--remote-debugging-port=${PORT}`, "--no-first-run", "--no-default-browser-check", FLOW_HOME_URL],
+      },
+    ]);
+    const newPage = await h.session.getPage();
+    expect(newPage).not.toBe(oldPage);
+    expect(second.context.tabs).toContain(newPage);
+  });
+
+  it("connects first when it holds no connection, so the Chrome on the module port is still closed", async () => {
+    const running = browserWith(PROJECT_A);
+    const fresh = browserWith(FLOW_HOME_URL);
+    const h = harness({ connectResults: [running, null, fresh] });
+    await expect(h.session.restart()).resolves.toBe(fresh);
+    expect(running.connected).toBe(false);
+    expect(h.events.indexOf("close")).toBeLessThan(h.events.indexOf("spawn"));
+  });
+
+  it("just starts Chrome when nothing listens on the port", async () => {
+    const fresh = browserWith(FLOW_HOME_URL);
+    const h = harness({ connectResults: [null, null, fresh] });
+    await expect(h.session.restart()).resolves.toBe(fresh);
+    expect(h.events).not.toContain("close");
+    expect(h.spawned).toHaveLength(1);
+  });
+
+  it("fails with a Vietnamese CHROME_CLOSE_TIMEOUT and spawns nothing when the port never closes", async () => {
+    const h = harness({ connectResults: [browserWith(PROJECT_A)], portOpenSequence: [true] });
+    await h.session.ensureConnected();
+    const error = await expectFlowError(h.session.restart(), FlowBrowserErrorCode.ChromeCloseTimeout);
+    expect(error.message_vi).toContain(String(PORT));
+    expect(h.spawned).toEqual([]);
+    expect(h.killed).toEqual([]);
+    expect(h.sleeps.filter((ms) => ms === RESTART_EXIT_POLL_MS)).toHaveLength(Math.ceil(RESTART_EXIT_TIMEOUT_MS / RESTART_EXIT_POLL_MS));
+  });
+
+  it("times out while our profile's browser process lingers, and never kills it or another profile's Chrome", async () => {
+    const h = harness({ connectResults: [browserWith(PROJECT_A)], processSequence: [[OUR_BROWSER(501), OTHER_PROFILE_BROWSER]] });
+    await h.session.ensureConnected();
+    await expectFlowError(h.session.restart(), FlowBrowserErrorCode.ChromeCloseTimeout);
+    expect(h.killed).toEqual([]);
+    expect(h.spawned).toEqual([]);
+  });
+
+  it("ignores a Chrome of another profile that stays running (older tool on 9229, daily Chrome)", async () => {
+    const fresh = browserWith(FLOW_HOME_URL);
+    const h = harness({ connectResults: [browserWith(PROJECT_A), null, fresh], processSequence: [[OTHER_PROFILE_BROWSER]] });
+    await h.session.ensureConnected();
+    await expect(h.session.restart()).resolves.toBe(fresh);
+    expect(h.killed).toEqual([]);
+  });
+
+  it("skips the process check outside Windows and relies on the port alone", async () => {
+    const fresh = browserWith(FLOW_HOME_URL);
+    const h = harness({ isWindows: false, connectResults: [browserWith(PROJECT_A), null, fresh] });
+    await h.session.ensureConnected();
+    await expect(h.session.restart()).resolves.toBe(fresh);
+    expect(h.events).not.toContain("list");
   });
 });
 

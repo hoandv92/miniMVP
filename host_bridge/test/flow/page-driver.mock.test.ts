@@ -539,6 +539,8 @@ interface Harness {
   driver: FlowPageDriver;
   sleeps: number[];
   staged: StagedFile[];
+  /** Makes `getPage` hand out another tab from now on (Chrome restarted). */
+  swapPage(next: FakeFlowPage): void;
 }
 
 function setup(
@@ -548,6 +550,7 @@ function setup(
 ): Harness {
   const page = new FakeFlowPage();
   configure(page);
+  let current = page;
   const sleeps: number[] = [];
   const staged: StagedFile[] = [];
   const driver: FlowPageDriver = new FlowPageDriver({
@@ -556,7 +559,7 @@ function setup(
       staged.push({ name, bytes });
       return `${UPLOAD_DIR}/${name}`;
     },
-    getPage: async () => page,
+    getPage: async () => current,
     readFile: async (path) => {
       const bytes = BYTES[path];
       if (!bytes) throw new Error(`ENOENT: ${path}`);
@@ -582,7 +585,11 @@ function setup(
     },
   });
   page.readFlag = () => driver.generationSubmitted;
-  return { page, driver, sleeps, staged };
+  const swapPage = (next: FakeFlowPage) => {
+    next.readFlag = () => driver.generationSubmitted;
+    current = next;
+  };
+  return { page, driver, sleeps, staged, swapPage };
 }
 
 function shot(overrides: Partial<ShotSubmission> = {}): ShotSubmission {
@@ -704,6 +711,20 @@ describe("chips (spec 7.4)", () => {
     // The previous prompt text is cleared with the keyboard before pasting (spec 7.5).
     expect(actions).toContain("press:Control+A");
     expect(actions).toContain("press:Backspace");
+  });
+
+  it("forgets every chip memory on a new tab (Chrome restarted): re-attaches even if the chip count happens to match", async () => {
+    const { page, driver, swapPage } = setup((p) => p.assets.add(NAME_A).add(NAME_B));
+    await driver.submitShot(shot());
+    const fresh = new FakeFlowPage();
+    fresh.assets.add(NAME_A).add(NAME_B);
+    fresh.chips = page.chips;
+    swapPage(fresh);
+
+    const result = await driver.submitShot(shot({ promptText: "After restart" }));
+
+    expect(result.chipsReused).toBe(false);
+    expect(fresh.addedOrder).toEqual([NAME_A, NAME_B]);
   });
 
   it("re-attaches when the set is the same but the visible chip count differs", async () => {

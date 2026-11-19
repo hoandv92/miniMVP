@@ -5,7 +5,9 @@
  * that shot `error`) → refuse while the breaker is open (`FLOW_PAUSED`) → create / load the
  * manifest (shots left `running` by a crash ⇒ `interrupted`, never re-run) → every `pending` shot
  * in order through `ShotRunner` (runner-shot.ts), `jitter(sendIntervalMs)` between Sends, and a longer
- * `jitter(projectSwitchRestMs)` before the first Send on another Project key than the previous Send.
+ * `jitter(projectSwitchRestMs)` before the first Send on another Project key than the previous Send. At the start of
+ * that rest the module's Chrome is fully closed and started again (`restartBrowser`, unless the job turns it off), so
+ * the new key's Project opens in a fresh browser session.
  *
  * Every failure is decided by the one ErrorGuard (trap B3). A trip pauses the job and stops: no
  * retry, no next shot, no other mode (spec 10.2, trap B1). Recovery stays in Direct Canvas.
@@ -13,7 +15,15 @@
 import { validateJob, type FlowJobInput, type JobIssue } from "./job/validate.js";
 import { type PreparedJob, ShotRunner } from "./runner-shot.js";
 import { FlowJobStore, isSafeJobId, ProjectMap, projectsFilePath } from "./runner-store.js";
-import { type CleanupFs, projectSwitchRestOf, runnerJobIssues, runnerShotIssues, sendIntervalOf, shotErrorFromIssues } from "./runner-support.js";
+import {
+  type CleanupFs,
+  projectSwitchRestOf,
+  restartBrowserOnProjectSwitchOf,
+  runnerJobIssues,
+  runnerShotIssues,
+  sendIntervalOf,
+  shotErrorFromIssues,
+} from "./runner-support.js";
 import {
   type CollectorFactory,
   FlowRunnerError,
@@ -48,6 +58,11 @@ export interface JobRunnerOptions {
   guard: RunnerGuard;
   breaker: RunnerBreaker;
   taint: RunnerTaint;
+  /**
+   * Fully closes the module's Chrome and starts a clean one (same profile). Called before the first Send on another
+   * Project key than the previous Send, before that shot's Project is opened. Absent: never restarts.
+   */
+  restartBrowser?: () => Promise<void>;
   /** URL of the Flow tab, for the login-page signal and the Project actually in use. */
   pageUrl?: () => Promise<string | null>;
   store?: FlowJobStore;
@@ -327,6 +342,7 @@ export class JobRunner {
         if (statusOf(manifest, shot.shotId) !== ShotStatus.PENDING) continue;
         if (active.cancelRequested) break;
         if (this.options.breaker.isOpen()) return await this.pause(job, manifest, shot.shotId, this.breakerReason(), startedAt);
+        await this.restartOnProjectSwitch(job);
         await this.waitBeforeSend(job, active);
         if (active.cancelRequested) break;
         if (this.options.breaker.isOpen()) return await this.pause(job, manifest, shot.shotId, this.breakerReason(), startedAt);
@@ -401,6 +417,20 @@ export class JobRunner {
       await this.clock.sleep(slice);
       remaining -= slice;
     }
+  }
+
+  /**
+   * The previous Send (any job, this process) used another Project key: restart Chrome before the rest, so the rest
+   * runs on the fresh browser. Never before the first Send of the process. A failure throws (the job pauses with the
+   * session's guided error); every Send attempt updates `lastSend`, so one switch restarts at most once.
+   */
+  private async restartOnProjectSwitch(job: FlowJobInput): Promise<void> {
+    const last = this.lastSend;
+    const restart = this.options.restartBrowser;
+    if (last === null || restart === undefined || last.projectKey === job.projectKey || !restartBrowserOnProjectSwitchOf(job)) {
+      return;
+    }
+    await restart();
   }
 
   private breakerReason(): PauseReason {

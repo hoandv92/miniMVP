@@ -182,6 +182,16 @@ describe("POST /flow/jobs", () => {
     expect(runner.runs[0]?.defaults.projectSwitchRestMs).toBe(600_000);
   });
 
+  it("accepts defaults.restartBrowserOnProjectSwitch and hands it to the runner", async () => {
+    await startWithQueue();
+    const body = jobBody("A0123-r1-restart");
+    body.defaults = { ...body.defaults, restartBrowserOnProjectSwitch: false };
+    const response = await post("/flow/jobs", body);
+    expect(response.status).toBe(202);
+    await vi.waitFor(() => expect(runner.runs).toHaveLength(1));
+    expect(runner.runs[0]?.defaults.restartBrowserOnProjectSwitch).toBe(false);
+  });
+
   it("answers 409 FLOW_PAUSED with the reason while the breaker is open and enqueues nothing", async () => {
     await startWithQueue();
     await breaker.trip(QUOTA_TRIP);

@@ -1,18 +1,19 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/start`, `/steps`, `/code`, `/fix`, `/tweak`, `/ship`, `/pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-11-19 17:57` (`/steps`)
+- **Updated At:** `2026-11-19 21:00` (`/pause`)
 - **Active Branch:** `feat/p1-flow-module`
 - **Current Phase:** `READY_TO_SHIP`
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (APPROVED — do not run `/spec`)
 - **Active Plan File:** `docs/plans/2026-11-18-p1-flow-module-plan.md`
 - **Task Progress:** `17/17` (Task 12 superseded by Task 18, amend 2026-11-19)
-- **Last Commit:** `test(flow): record the agent 20-image reliability gate (Task 18)`
+- **Last Commit:** `85db058 test(flow): record the back-to-back agent gate and the real 2k upscale`
 
 ## Next Action
-- P1 17/17. After /inspect (2026-11-19): fixes 952985a (switch rest from batch end) and ef54514 (upscale banner trips breaker) committed. Next: re-run the Agent 20-image gate with no wait outside the runner, then a real 2K upscale of 1 approved image (Bắp Đại Ca approved both), record in docs/runbook/flow-trial.md, then `/ship`.
-- Experiment branches `exp/agent-json-batch`, `exp/restart-chrome-per-sku`, `exp/flow-agent-batch` are merged into `feat/p1-flow-module` (Task 13). Not pushed.
-- Module Chrome profile now `D:\camflow-chrome-2` (port 9555, set by Bắp Đại Ca in `.env`); `D:\camflow-chrome` is flagged, do not reuse for Flow. Do not touch the older tool's Chrome (port 9229).
+- `/ship` for P1 (`feat/p1-flow-module`) only after Bắp Đại Ca approves the 2K image `D:\camflow\sku\H0358_imagespprovedk\image_1.jpg` (1536×2752) against `approved\image_1.jpg` (1K, from `round_12\image_TC06.jpg`). Before `/ship`: delete the test folder `D:\camflow\sku\H0358_imagespproved\` (outside repo) if it is not part of the real round. P1 gates done: Task 18 (20/20 twice, back-to-back 20/20 with the rest counted from batch end) and FLW-8 real 2K (26 s, 1536×2752).
+- Fixes after /inspect committed: `952985a` (switch rest from batch end), `ef54514` (upscale banner trips breaker), `eea5983` (plan path + STATE), `85db058` (runbook + contract + upscale comment).
+- Open after P1: `settings.flow_model` must be filled in n8n (empty → 422 AGENT_MODEL_MISSING); validate-ai does not block prompts naming real people yet; /inspect YAGNI items not done (`promptStyle: "text"` untested; `host_bridge/scripts/flow-agent-trial.ts` 899 lines still in lint); branches not pushed.
+- Chrome: module profile `D:\camflow-chrome-2`, port 9555; do not touch the old tool's Chrome (port 9229, PID 31972).
 - Remote `origin` = https://github.com/hoandv92/miniMVP.git (`main` pushed through P0).
 
 ## Locked Decisions & Context Notes

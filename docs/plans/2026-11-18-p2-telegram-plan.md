@@ -50,7 +50,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** gõ `/demo_approval` trên điện thoại bằng 4G → bấm nút → nhận "Đã nhận: ok" trong khoảng 15 giây.
 - **Planned commit:** `feat(n8n): add approval sub-workflow with resume and text answers`
 
-### [ ] Task 5: Approval reminders, expiry and error handler
+### [x] Task 5: Approval reminders, expiry and error handler
 - **Criteria:** `TG-2`, `OPS-1`
 - **Tier:** standard
 - **Check:** Verify

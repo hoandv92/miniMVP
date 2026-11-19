@@ -29,3 +29,9 @@
 2. Bấm `Ok`: bàn phím biến mất, tin có thêm dòng "Đã chọn: Ok", sau đó nhận "Đã nhận: ok".
 3. Gõ `/demo_approval` lần nữa, bấm `Góp ý`: bot hỏi "Gõ góp ý theo từng ảnh, ví dụ: ..."; gõ `2,4: tay méo` thì nhận "Đã nhận: fb" kèm dòng `2,4: tay méo`.
 4. Bấm nhanh `Ok` hai lần (hoặc bấm lại nút của tin cũ): chỉ một "Đã nhận", lần hai hiện "Đã xử lý".
+
+## approval_watchdog và error_handler (Task 5)
+- `approval_watchdog` chạy mỗi phút: lượt chờ duyệt (`waiting` hoặc `awaiting_text:*`) quá `settings.approval_remind_hours` (12) thì nhắc một lần (ghi `reminded_at`); quá `approval_expire_hours` (48) thì `state=expired`, gọi `resume_url` với `{"choice":"expired","text":""}` để execution đang chờ kết thúc (workflow nào dùng `request_approval` phải xử lý choice `expired`), nhắn Telegram và chuyển SKU sang `blocked` (ghi `status_before_block`, `last_error`). Giờ tính từ `created_at` theo settings hiện tại, nên thử nhanh bằng cách đặt tạm giá trị nhỏ (ví dụ 0.01 giờ) rồi đặt lại 12 và 48.
+- `error_handler` là Error Workflow của `telegram_poller`, `request_approval`, `approval_watchdog` (mọi workflow mới phải đặt nó trong Settings → Error workflow). Tin báo: `⛔ <SKU> · <workflow> · <bước>` + `message_vi` + `action_vi` + gợi ý `/retry`. Workflow xử lý một SKU phải ném lỗi có chuỗi `[sku=A0123]` để error_handler biết SKU; lỗi từ host_bridge đã có `message_vi`/`action_vi` thì được tách ra. Lỗi trùng (cùng workflow, bước, nội dung) chỉ báo một lần mỗi 10 phút (bộ nhớ tĩnh của workflow), tránh dồn tin khi poller 10 giây lỗi liên tục.
+- Đã kiểm thật 2026-11-19 bằng SKU TEST1 (lỗi cố ý, thành `blocked` với `status_before_block=images_review`) và TEST2 (nhắc rồi hết hạn, thành `blocked`).
+- API Data Table của n8n không xóa được hàng: hàng thử `TEST1`, `TEST2` (skus) và `wdtest01` (approvals) phải xóa tay trong giao diện n8n.

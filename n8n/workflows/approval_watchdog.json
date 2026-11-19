@@ -1,0 +1,539 @@
+{
+  "id": "zty4HKmMV1W46LQu",
+  "name": "approval_watchdog",
+  "nodes": [
+    {
+      "id": "a21942dd-666a-47c7-a5ab-be65b957392b",
+      "name": "Every minute",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "6c8b0a1b-f716-4e04-9159-6f3a5174d1c8",
+      "name": "Load settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ypqrUvm6vQ2RuXtF"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "7929cb6c-18ab-4a7c-819e-8051b920fa54",
+      "name": "Load skus",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "3fue6piiRntYFHx5"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "57b65b3e-0233-4e40-a8e7-2fe3845f9b7d",
+      "name": "Load approvals",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "fgKZBRokJTUgb23H"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "5758eeba-e24d-4785-9114-3c58d9d78339",
+      "name": "Plan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Decides which open approvals need a reminder or must expire. Times come from settings (hours, decimals allowed).\nconst HOUR_MS = 3600 * 1000;\nconst OPEN = (state) => state === 'waiting' || String(state).startsWith('awaiting_text');\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst remindH = Number(settings.approval_remind_hours);\nconst expireH = Number(settings.approval_expire_hours);\nif (!(remindH > 0) || !(expireH > remindH)) throw new Error('approval_remind_hours / approval_expire_hours không hợp lệ trong settings: cần 0 < nhắc < hết hạn.');\nconst chatId = String(settings.telegram_chat_id ?? '').trim();\nconst skus = $('Load skus').all().map((i) => i.json).filter((row) => row.sku);\nconst approvals = $('Load approvals').all().map((i) => i.json).filter((row) => row.approval_id && OPEN(row.state));\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst now = Date.now();\nconst out = [];\nfor (const row of approvals) {\n  const created = Date.parse(row.created_at);\n  if (Number.isNaN(created)) continue;\n  const ageH = (now - created) / HOUR_MS;\n  const skuRow = skus.find((r) => r.sku === row.sku);\n  const resumeUrl = String(row.resume_url ?? '').replace(/^https?:\\/\\/[^/]+(?=\\/webhook-waiting\\/)/, 'http://localhost:5678');\n  if (ageH >= expireH) {\n    const block = Boolean(skuRow) && !['blocked', 'win', 'fail', 'cleaned'].includes(skuRow.status);\n    const text = '⏰ Hết hạn duyệt: ' + row.sku + ' · ' + row.stage + (block ? '\\nSKU chuyển sang blocked. Gõ /retry ' + row.sku + ' để làm lại.' : '');\n    out.push({ json: { action: 'expire', approval_id: row.approval_id, sku: row.sku, resume_url: resumeUrl, chat_id: chatId, text: escape(text), block, status_before_block: skuRow?.status ?? '', last_error: 'Hết hạn duyệt ' + row.stage + ' sau ' + expireH + ' giờ.' } });\n  } else if (ageH >= remindH && !row.reminded_at) {\n    const text = '⏰ Nhắc: ' + row.sku + ' · ' + row.stage + ' đang chờ duyệt ' + Math.floor(ageH) + ' giờ.';\n    out.push({ json: { action: 'remind', approval_id: row.approval_id, sku: row.sku, chat_id: chatId, text: escape(text) } });\n  }\n}\nreturn out;"
+      }
+    },
+    {
+      "id": "4b965344-89a2-440b-b059-bad244a67878",
+      "name": "Route action",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "750f029d-c82f-46f2-9591-baa17a09f718",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "remind",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "remind"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "396608d6-1827-4de2-b2aa-42d40528b63e",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "expire",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "expire"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "04e0b9ad-425b-4083-ba11-5ba187d5b74a",
+      "name": "Send reminder",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1320,
+        -140
+      ],
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "telegram_bot"
+        }
+      }
+    },
+    {
+      "id": "44b1bc16-61c8-4a8b-8141-68e5820587e7",
+      "name": "Mark reminded",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        1540,
+        -140
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "fgKZBRokJTUgb23H"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "approval_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Route action').item.json.approval_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "reminded_at": "={{ $now.toISO() }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "6e7d3725-6faf-496f-a03d-087102512058",
+      "name": "Mark expired",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        140
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "fgKZBRokJTUgb23H"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "approval_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.approval_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "state": "expired"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "9207a763-6e49-4391-93e6-62cc8e847551",
+      "name": "Resume as expired",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        140
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Route action').item.json.resume_url }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ choice: 'expired', text: '' }) }}",
+        "options": {
+          "timeout": 8000
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "61a25724-d684-4e39-8cf9-6ddd0a92db2f",
+      "name": "Send expiry notice",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1760,
+        140
+      ],
+      "parameters": {
+        "chatId": "={{ $('Route action').item.json.chat_id }}",
+        "text": "={{ $('Route action').item.json.text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "telegram_bot"
+        }
+      }
+    },
+    {
+      "id": "de5eebd3-fcb7-4ad6-a750-eaa932584bae",
+      "name": "Needs block",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1980,
+        140
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "6e681fed-8b0e-4b64-bbc0-6c3ba63fe9de",
+              "leftValue": "={{ $('Route action').item.json.block }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "cdc87e22-47de-4ee7-b860-6af29bb5ffa5",
+      "name": "Block SKU",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        2200,
+        100
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "3fue6piiRntYFHx5"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sku",
+              "condition": "eq",
+              "keyValue": "={{ $('Route action').item.json.sku }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "blocked",
+            "status_before_block": "={{ $('Route action').item.json.status_before_block }}",
+            "last_error": "={{ $('Route action').item.json.last_error }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Every minute": {
+      "main": [
+        [
+          {
+            "node": "Load settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load settings": {
+      "main": [
+        [
+          {
+            "node": "Load skus",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load skus": {
+      "main": [
+        [
+          {
+            "node": "Load approvals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load approvals": {
+      "main": [
+        [
+          {
+            "node": "Plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan": {
+      "main": [
+        [
+          {
+            "node": "Route action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route action": {
+      "main": [
+        [
+          {
+            "node": "Send reminder",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark expired",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send reminder": {
+      "main": [
+        [
+          {
+            "node": "Mark reminded",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark expired": {
+      "main": [
+        [
+          {
+            "node": "Resume as expired",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resume as expired": {
+      "main": [
+        [
+          {
+            "node": "Send expiry notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send expiry notice": {
+      "main": [
+        [
+          {
+            "node": "Needs block",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs block": {
+      "main": [
+        [
+          {
+            "node": "Block SKU",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "executionTimeout": 50,
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all",
+    "errorWorkflow": "y6By28m847mwyJwJ"
+  }
+}

@@ -9,7 +9,9 @@
  * - `uploadMark()` / `uploadsCompletedSince(mark)`: did a `maseQ` that started after the mark return (B2)?
  * - `uploadedMediaIds`, `preExistingMediaIds`, `preExistingImageKeys`, `exclusions()`: what
  *   existed before Send (uploads, Project history), for the collector's ClaimRegistry.
- * - `onRecords`: image records from `ogiZ0b` frames after Send only (never `as29s` or `Zzl0ze`, trap B11).
+ * - `onRecords`: image records from `ogiZ0b` frames after Send only (never `as29s` or `Zzl0ze`, trap B11). In an
+ *   Agent scene (`beginScene({ agentMode: true })`) also the `as29s` / `bOKtO` records that carry a prompt or a seed
+ *   and did not exist before Send (FLW-1 amended 2026-11-19).
  * - `onError` / `fatalError`: classified RPC errors after Send; errors before Send are ignored.
  *
  * Send moment: a response is judged by the state at the moment its REQUEST left (scene and
@@ -24,7 +26,14 @@ import type { Exclusions } from "../images/claims.js";
 import { extractImageKey, normalizeImageUrl } from "../images/url.js";
 import { parseEnvelope } from "./envelope.js";
 import { classifyEnvelopeErrors, type RpcErrorResult } from "./errors.js";
-import { extractImageRecords, extractMediaIds, extractProjectHistory, type ImageRecord, RpcId } from "./records.js";
+import {
+  extractAgentImageRecords,
+  extractImageRecords,
+  extractMediaIds,
+  extractProjectHistory,
+  type ImageRecord,
+  RpcId,
+} from "./records.js";
 
 /** Path fragment of every batchexecute endpoint (spec 5.1). */
 export const BATCH_EXECUTE_PATH = "/data/batchexecute";
@@ -67,6 +76,14 @@ export interface NetworkObserverOptions {
   onInternalError?: (error: unknown) => void;
 }
 
+export interface SceneOptions {
+  /**
+   * Agent batch (FLW-1/3 amended 2026-11-19): after Send, results come from `as29s` / `bOKtO` (prompt or seed
+   * required, nothing that existed before Send); before Send, Agent records also join the exclusion set.
+   */
+  agentMode?: boolean;
+}
+
 interface RequestStamp {
   scene: number;
   submitted: boolean;
@@ -106,6 +123,11 @@ function safeUrl(target: { url(): string } | null | undefined): string | null {
   }
 }
 
+/** Claim-registry key of a record's image (`=s0` normalized URL), or null. */
+function imageKeyOf(record: ImageRecord): string | null {
+  return extractImageKey(normalizeImageUrl(record.url));
+}
+
 function safeRequestOf(response: ObservableResponse): ObservableRequest | null {
   try {
     return response.request() ?? null;
@@ -133,6 +155,7 @@ export class NetworkObserver {
   private readonly preExistingKeys = new Set<string>();
 
   private scene = 0;
+  private agentScene = false;
   private fatal: RpcErrorResult | null = null;
   private disposed = false;
 
@@ -200,9 +223,18 @@ export class NetworkObserver {
     return completed;
   }
 
-  /** Starts a new shot: clears the Send flag and the fatal error; older responses become stale. */
-  beginScene(): void {
+  /** True while the current scene is an Agent batch (set by `beginScene({ agentMode: true })`). */
+  get agentMode(): boolean {
+    return this.agentScene;
+  }
+
+  /**
+   * Starts a new shot (Direct Canvas) or Agent batch: clears the Send flag and the fatal error; older responses become
+   * stale. The mode holds for this scene only; a plain `beginScene()` is Direct Canvas.
+   */
+  beginScene(options: SceneOptions = {}): void {
     this.scene += 1;
+    this.agentScene = options?.agentMode === true;
     this.flag.generationSubmitted = false;
     this.fatal = null;
   }
@@ -319,7 +351,7 @@ export class NetworkObserver {
     if (stamp.scene !== this.scene) {
       return; // belongs to an earlier shot
     }
-    const records = extractImageRecords(frames);
+    const records = this.agentScene ? this.agentResults(frames) : extractImageRecords(frames);
     if (records.length > 0) {
       this.emit(this.recordListeners, records);
     }
@@ -348,13 +380,26 @@ export class NetworkObserver {
         }
       }
     }
-    for (const record of extractImageRecords(frames, { includeHistory: this.includeHistory })) {
+    const seen = extractImageRecords(frames, { includeHistory: this.includeHistory });
+    if (this.agentScene) {
+      // A previous batch's images may still be listed by the Agent before this batch's Send.
+      seen.push(...extractAgentImageRecords(frames));
+    }
+    for (const record of seen) {
       this.preExistingIds.add(record.mediaId);
-      const key = extractImageKey(normalizeImageUrl(record.url));
+      const key = imageKeyOf(record);
       if (key !== null) {
         this.preExistingKeys.add(key);
       }
     }
+  }
+
+  /** Agent results after Send: Agent records minus anything that existed before Send. */
+  private agentResults(frames: ReturnType<typeof parseEnvelope>): ImageRecord[] {
+    return extractAgentImageRecords(frames).filter((record) => {
+      const key = imageKeyOf(record);
+      return !this.preExistingIds.has(record.mediaId) && (key === null || !this.preExistingKeys.has(key));
+    });
   }
 
   private emit<T>(listeners: ReadonlySet<(value: T) => void>, value: T): void {

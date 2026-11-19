@@ -4,6 +4,7 @@
  * - `extractMediaIds`: upload results (`maseQ`) -> mediaId list.
  * - `extractImageRecords`: generated images from `ogiZ0b` (and, behind flags, the
  *   media-by-id / agent media lists).
+ * - `extractAgentImageRecords`: Agent mode results (`as29s` / `bOKtO`, prompt or seed required).
  * - `extractProjectHistory`: what the Project already holds, from `Zzl0ze` (pre-Send exclusion set).
  *
  * Nothing here filters by pixel size or decides which image belongs to which shot;
@@ -364,4 +365,15 @@ export function extractImageRecords(frames: readonly Frame[], options: ExtractIm
     });
   }
   return records;
+}
+
+/**
+ * Agent mode results (FLW-1 amended 2026-11-19): the Agent's images arrive through `as29s` and `bOKtO` (`vrrFtb`
+ * carries workflow nodes only), never through `ogiZ0b` in the trial; an `ogiZ0b` record is still read if one shows.
+ * Records from the Agent frames must carry a prompt or a seed, which drops the reference lookups Flow sends right
+ * after Send. The same image usually comes in both `as29s` and `bOKtO`: it is returned once (first frame wins).
+ * Whether a record existed before Send is NOT decided here (observer exclusions and the ClaimRegistry do that).
+ */
+export function extractAgentImageRecords(frames: readonly Frame[]): ImageRecord[] {
+  return extractImageRecords(frames, { includeAgentMedia: true });
 }

@@ -273,6 +273,47 @@ export const readComposer = (args: ComposerArgs): ComposerState => {
   return state;
 };
 
+export interface TextCountArgs {
+  /** Phrases to count (FLOW_TEXT); matched case-insensitively. */
+  needles: string[];
+}
+
+/**
+ * How many times each phrase shows in the page's visible text, case-insensitive, non-overlapping; an empty phrase
+ * counts 0. Agent chat failures are judged by the growth of these counts against a pre-Send baseline.
+ */
+export const countTextOccurrences = (args: TextCountArgs): number[] => {
+  const page = globalThis as unknown as PageGlobals;
+  // biome-ignore lint/performance/useDomNodeTextContent: visible text only, like the unusual-activity banner check; hidden copies must not count.
+  const text = page.document.body ? page.document.body.innerText.toLowerCase() : "";
+  const counts: number[] = [];
+  for (let index = 0; index < args.needles.length; index += 1) {
+    const needle = (args.needles[index] ?? "").toLowerCase();
+    let count = 0;
+    if (needle !== "") {
+      for (let at = text.indexOf(needle); at !== -1; at = text.indexOf(needle, at + needle.length)) {
+        count += 1;
+      }
+    }
+    counts.push(count);
+  }
+  return counts;
+};
+
+/** The non-empty `src` of every element matching `selector`, in DOM order (pre-Send image baseline, spec 9.1). */
+export const listImageSources = (selector: string): string[] => {
+  const page = globalThis as unknown as PageGlobals;
+  const images = page.document.querySelectorAll(selector);
+  const sources: string[] = [];
+  for (let index = 0; index < images.length; index += 1) {
+    const source = images[index]?.src ?? "";
+    if (source !== "") {
+      sources.push(source);
+    }
+  }
+  return sources;
+};
+
 /** Every page script, for the self-containment guard test and for fakes that recognize scripts by identity. */
 export const PAGE_SCRIPTS = {
   moveCursorToEnd,
@@ -284,4 +325,6 @@ export const PAGE_SCRIPTS = {
   bodyTextContains,
   pasteBatchText,
   readComposer,
+  countTextOccurrences,
+  listImageSources,
 } as const;

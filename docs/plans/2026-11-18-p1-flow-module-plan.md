@@ -233,7 +233,7 @@ Bối cảnh: cổng 20 lượt (Task 12) không đạt ba lần ở chế độ
 - **How to see:** không nhìn thấy được tới Task 18.
 - **Planned commit:** `feat(flow): add agent mode operations to the driver`
 
-### [ ] Task 15: Agent result collection and shot mapping
+### [x] Task 15: Agent result collection and shot mapping
 - **Criteria:** `FLW-1`, `FLW-3`, `FLW-4`
 - **Tier:** deep
 - **Check:** TDD

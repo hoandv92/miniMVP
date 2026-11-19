@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { type Frame, parseEnvelope } from "../../src/flow/network/envelope.js";
-import { extractImageRecords, extractMediaIds, extractProjectHistory, RpcId } from "../../src/flow/network/records.js";
+import { extractAgentImageRecords, extractImageRecords, extractMediaIds, extractProjectHistory, RpcId } from "../../src/flow/network/records.js";
 
 function fixture(name: string): string {
   return readFileSync(fileURLToPath(new URL(`../fixtures/batchexecute/${name}`, import.meta.url)), "utf8");
@@ -390,3 +390,54 @@ describe("real masked sample: ogiZ0b image result (Task 11, run B4)", () => {
   });
 });
 
+
+describe("real masked samples: Agent results after Send (Task 15, Agent JSON trial)", () => {
+  const AGENT_MEDIA = "00000000-0000-4000-8000-000000000001";
+  const UNTAGGED_MEDIA = "00000000-0000-4000-8000-000000000007";
+  const frames = (name: string) => parseEnvelope(fixture(name));
+
+  it("bOKtO: one generated record with seed, the Agent's prompt (tag kept), size and the asb URL", () => {
+    const records = extractAgentImageRecords(frames("real-agent-bokto-shot-id.txt"));
+    expect(records).toEqual([
+      expect.objectContaining({
+        mediaId: AGENT_MEDIA,
+        seed: 589459,
+        width: 768,
+        height: 1376,
+        url: "https://example.invalid/asb/1",
+        sourceRpcId: RpcId.AGENT_MEDIA_URLS,
+      }),
+    ]);
+    expect(records[0]?.prompt).toContain("[SHOT_ID: AG01]");
+  });
+
+  it("as29s after Send carries the same generated record; together they give it once", () => {
+    const as29s = extractAgentImageRecords(frames("real-agent-as29s-shot-id.txt"));
+    expect(as29s.map((record) => [record.mediaId, record.sourceRpcId])).toEqual([[AGENT_MEDIA, RpcId.MEDIA_BY_ID]]);
+    const both = extractAgentImageRecords([...frames("real-agent-as29s-shot-id.txt"), ...frames("real-agent-bokto-shot-id.txt")]);
+    expect(both.map((record) => record.mediaId)).toEqual([AGENT_MEDIA]);
+  });
+
+  it("bOKtO whose prompt lost the tag still carries the scene JSON (Project H0359 behaviour)", () => {
+    const records = extractAgentImageRecords(frames("real-agent-bokto-no-shot-id.txt"));
+    expect(records.map((record) => [record.mediaId, record.prompt])).toEqual([[UNTAGGED_MEDIA, '{"Scene:":"MASKED_TEXT_3"}']]);
+  });
+
+  it("an as29s reference lookup (no prompt, no seed) and a vrrFtb workflow list are never results", () => {
+    expect(extractAgentImageRecords(frames("real-agent-as29s-reference.txt"))).toEqual([]);
+    expect(extractAgentImageRecords(frames("real-agent-vrrftb.txt"))).toEqual([]);
+  });
+
+  it("the default reader (Direct Canvas) still ignores every Agent frame (bẫy B11)", () => {
+    for (const name of ["real-agent-bokto-shot-id.txt", "real-agent-as29s-shot-id.txt", "real-agent-bokto-no-shot-id.txt"]) {
+      expect(extractImageRecords(frames(name))).toEqual([]);
+    }
+  });
+
+  it("drops a synthetic Agent record without prompt and seed, and never throws on garbage", () => {
+    const bare = imageNode(MEDIA_A, WORKFLOW, details({ url: "https://example.invalid/asb/x" }));
+    expect(extractAgentImageRecords([frame(RpcId.AGENT_MEDIA_URLS, [bare])])).toEqual([]);
+    expect(extractAgentImageRecords(null as unknown as Frame[])).toEqual([]);
+    expect(extractAgentImageRecords([frame(RpcId.AGENT_MEDIA_URLS, "garbage")])).toEqual([]);
+  });
+});

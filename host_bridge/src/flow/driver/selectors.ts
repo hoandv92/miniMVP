@@ -113,6 +113,14 @@ export const FLOW_TEXT = {
   chipImageClass: "chip-image",
   /** Class of a result tile that is still being generated (spec 8.4 step 6). */
   loadingClass: "loading",
+  /**
+   * Generic Agent chat failures (FLW-1 amended 2026-11-19), matched case-insensitively in the page's visible text and
+   * counted against a pre-Send baseline. Trial 2 showed the first one ("Something went wrong. Please try again.") as
+   * the only trace of a dead batch; the other two are the usual wordings of the same generic failure (not seen yet).
+   */
+  agentChatSomethingWrong: "Something went wrong",
+  agentChatErrorOccurred: "An error occurred",
+  agentChatUnexpectedError: "An unexpected error occurred",
 } as const;
 
 /**

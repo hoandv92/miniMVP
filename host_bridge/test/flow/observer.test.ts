@@ -573,3 +573,100 @@ describe("NetworkObserver: robustness", () => {
     expect(records).toEqual([]);
   });
 });
+
+/* ---------- Agent mode (Task 15): results come from as29s / bOKtO, never ogiZ0b ---------- */
+
+function agentFixture(name: string): string {
+  return readFileSync(fileURLToPath(new URL(`../fixtures/batchexecute/${name}`, import.meta.url)), "utf8");
+}
+
+const AGENT_MEDIA = "00000000-0000-4000-8000-000000000001";
+const AGENT_UNTAGGED = "00000000-0000-4000-8000-000000000007";
+const AGENT_REFERENCE = "00000000-0000-4000-8000-000000000006";
+
+describe("NetworkObserver: Agent mode", () => {
+  it("after Send, emits the Agent records of as29s and bOKtO (real masked samples)", async () => {
+    const { page, observer, records } = setup();
+    observer.beginScene({ agentMode: true });
+    expect(observer.agentMode).toBe(true);
+    observer.markSubmitted();
+    page.exchange("bOKtO", agentFixture("real-agent-bokto-shot-id.txt"));
+    page.exchange("as29s", agentFixture("real-agent-bokto-no-shot-id.txt").replace('"bOKtO"', '"as29s"'));
+    await observer.whenIdle();
+    expect(records.flat().map((record) => [record.mediaId, record.sourceRpcId])).toEqual([
+      [AGENT_MEDIA, "bOKtO"],
+      [AGENT_UNTAGGED, "as29s"],
+    ]);
+  });
+
+  it("never emits a reference lookup (no prompt, no seed) or a workflow list after Send", async () => {
+    const { page, observer, records } = setup();
+    observer.beginScene({ agentMode: true });
+    observer.markSubmitted();
+    page.exchange("as29s", agentFixture("real-agent-as29s-reference.txt"));
+    page.exchange("vrrFtb", agentFixture("real-agent-vrrftb.txt"));
+    await observer.whenIdle();
+    expect(records).toEqual([]);
+  });
+
+  it("before Send, Agent records count as pre-existing (exclusions), not as results", async () => {
+    const { page, observer, records } = setup();
+    observer.beginScene({ agentMode: true });
+    page.exchange("bOKtO", agentFixture("real-agent-bokto-shot-id.txt"));
+    page.exchange("as29s", agentFixture("real-agent-as29s-reference.txt"));
+    await observer.whenIdle();
+    expect(records).toEqual([]);
+    expect(observer.preExistingMediaIds.has(AGENT_MEDIA)).toBe(true);
+    expect(observer.preExistingMediaIds.has(AGENT_REFERENCE)).toBe(false);
+    expect(observer.preExistingImageKeys.has("asb:1")).toBe(true);
+  });
+
+  it("after Send, drops an Agent record that already existed before Send", async () => {
+    const { page, observer, records } = setup();
+    observer.beginScene({ agentMode: true });
+    page.exchange("bOKtO", agentFixture("real-agent-bokto-shot-id.txt"));
+    await observer.whenIdle();
+    observer.markSubmitted();
+    page.exchange("as29s", agentFixture("real-agent-as29s-shot-id.txt"));
+    page.exchange("bOKtO", agentFixture("real-agent-bokto-no-shot-id.txt"));
+    await observer.whenIdle();
+    expect(records.flat().map((record) => record.mediaId)).toEqual([AGENT_UNTAGGED]);
+  });
+
+  it("drops a late Agent response of the previous batch", async () => {
+    const { page, observer, records } = setup();
+    observer.beginScene({ agentMode: true });
+    observer.markSubmitted();
+    const late = page.request("bOKtO");
+    observer.beginScene({ agentMode: true });
+    observer.markSubmitted();
+    page.respond(late, agentFixture("real-agent-bokto-shot-id.txt"));
+    await observer.whenIdle();
+    expect(records).toEqual([]);
+  });
+
+  it("Direct Canvas scenes are unchanged: as29s / bOKtO after Send are not results, and the mode resets per scene", async () => {
+    const { page, observer, records } = setup();
+    observer.beginScene({ agentMode: true });
+    observer.beginScene();
+    expect(observer.agentMode).toBe(false);
+    observer.markSubmitted();
+    page.exchange("bOKtO", agentFixture("real-agent-bokto-shot-id.txt"));
+    page.exchange("as29s", agentFixture("real-agent-as29s-shot-id.txt"));
+    await observer.whenIdle();
+    expect(records).toEqual([]);
+  });
+
+  it("still emits ogiZ0b results in Agent mode and keeps the RPC error rules", async () => {
+    const { page, observer, records, errors } = setup();
+    observer.beginScene({ agentMode: true });
+    observer.markSubmitted();
+    page.exchange("ogiZ0b", body(okFrame("ogiZ0b", imagePayload(NEW_MEDIA, NEW_IMAGE))));
+    page.exchange("as29s", body(errorFrame("as29s", 13)));
+    page.exchange("bOKtO", body(errorFrame("bOKtO", 7, ["PUBLIC_ERROR_UNUSUAL_ACTIVITY"])));
+    await observer.whenIdle();
+    expect(records.flat().map((record) => record.mediaId)).toEqual([NEW_MEDIA]);
+    expect(observer.fatalError).toMatchObject({ rpcid: "bOKtO", kind: "unusual_activity" });
+    expect(errors.some((error) => error.rpcid === "as29s" && error.fatal === false)).toBe(true);
+  });
+});

@@ -10,7 +10,7 @@ Telegram đặt token trong đường dẫn URL (`/bot<TOKEN>/...`). Node HTTP R
 - Gửi tin, nút bấm, `answerCallbackQuery`, `editMessageReplyMarkup`, `sendMediaGroup` vẫn do node Telegram của n8n làm với credential `telegram_bot`.
 
 ## telegram_poller (TG-1)
-- Kích hoạt: Schedule mỗi 1 phút. Cài đặt workflow: không cho hai lượt chạy chồng nhau.
+- Kích hoạt: Schedule mỗi 10 giây. n8n không có công tắc "không chạy chồng", nên `executionTimeout` 9 giây giữ một lượt không kéo sang lượt sau (lượt quá chậm bị cắt, offset chưa lưu, lượt sau xử lý lại; có thể lặp một tin trả lời, không mất tin). Workflow không lưu execution thành công (`saveDataSuccessExecution: none`), vẫn lưu lỗi.
 - Gọi relay `POST /telegram/get-updates` với `offset = settings.telegram_offset` (host_bridge thêm `timeout=0`, `allowed_updates=["message","callback_query"]`).
 - Bỏ qua (không trả lời) mọi update không đến từ `settings.telegram_chat_id`. Ghi một dòng cảnh báo vào nhật ký.
 - Xử lý xong mới lưu `offset = update_id + 1`. Lỗi giữa chừng thì không lưu, lượt sau xử lý lại. Vì vậy mọi lệnh phải chịu được việc chạy lại (idempotent).

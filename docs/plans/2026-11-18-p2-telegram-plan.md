@@ -33,10 +33,10 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **Tier:** standard
 - **Check:** Verify
 - **Files:** `n8n/workflows/telegram_poller.json`
-- **Config / constants:** mỗi 1 phút; không chạy chồng; `settings.telegram_offset`, `settings.telegram_chat_id`; `deleteWebhook` đã gọi một lần qua relay ở Task 2 (ghi runbook).
+- **Config / constants:** mỗi 10 giây (amend 2026-11-19); `executionTimeout` 9 giây để không chạy chồng; `settings.telegram_offset`, `settings.telegram_chat_id`; `deleteWebhook` đã gọi một lần qua relay ở Task 2 (ghi runbook).
 - **Red / verification step:** tin từ chat khác bị bỏ qua; `/ping` trả "pong" + giờ máy + `/health` host_bridge + trạng thái cầu dao; lỗi giữa chừng không mất tin (offset chỉ lưu sau khi xử lý).
 - **Green implementation:** gọi `POST /telegram/get-updates` của host_bridge (không gọi thẳng Telegram); định tuyến lệnh theo bảng trong hợp đồng; lệnh chưa làm trả "chưa hỗ trợ"; `/status` đọc `skus`.
-- **How to see:** nhắn `/ping` cho bot → trả lời trong 1 phút.
+- **How to see:** nhắn `/ping` cho bot → trả lời trong khoảng 15 giây.
 - **Planned commit:** `feat(n8n): add telegram poller with chat filter and routing`
 
 ### [x] Task 4: Approval sub-workflow with resume and text answers
@@ -47,7 +47,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **Config / constants:** `callback_data = a:<approval_id>:<choice>` ≤ 64 byte.
 - **Red / verification step:** bấm nút → `answerCallbackQuery`, gỡ bàn phím, workflow chờ chạy tiếp với `choice`; bấm "Góp ý" → bot hỏi, tin chữ kế tiếp thành `text`; bấm hai lần không chạy hai lần.
 - **Green implementation:** sub-workflow nhận `sku, stage, text, buttons, media?`, ghi `approvals`, node Wait (resume bằng gọi địa chỉ tiếp tục); poller tìm `approvals` và gọi `resume_url` trong máy.
-- **How to see:** gõ `/demo_approval` trên điện thoại bằng 4G → bấm nút → nhận "Đã nhận: ok" trong 1 phút.
+- **How to see:** gõ `/demo_approval` trên điện thoại bằng 4G → bấm nút → nhận "Đã nhận: ok" trong khoảng 15 giây.
 - **Planned commit:** `feat(n8n): add approval sub-workflow with resume and text answers`
 
 ### [ ] Task 5: Approval reminders, expiry and error handler

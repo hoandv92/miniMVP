@@ -3,8 +3,9 @@ import { basename, dirname, join, resolve } from "node:path";
 import { z } from "zod";
 import { DEFAULT_SKU_PATTERN, PathErrorCode, PathGuardError, resolveSkuPath } from "../../files/paths.js";
 import type { UpscaleImageOutcome, UpscaleImageRequest } from "../driver/upscale.js";
+import { FlowSignalKind, type GuardContext } from "../guard/error-guard.js";
 import { FlowJobStore, projectsFilePath } from "../runner-store.js";
-import { FlowUpscaleError, type UpscaleFileResult, upscaleErrors } from "./errors.js";
+import { FlowUpscaleError, FlowUpscaleErrorCode, type UpscaleFileResult, upscaleErrors } from "./errors.js";
 import { findImageSources, type ImageSource } from "./identity.js";
 
 /*
@@ -14,7 +15,8 @@ import { findImageSources, type ImageSource } from "./identity.js";
  * and Project, skip files whose 2K copy is already newer than the approved file, and only then take the single Flow
  * lane (FlowQueue.runExclusive: refused while paused or while any job is in the lane, never waits) and drive the UI one
  * file at a time. The first failure stops the request; nothing is retried, files already done stay on disk and are
- * listed on the error.
+ * listed on the error. Flow's unusual-activity banner is judged by the one ErrorGuard like during generation (spec 5,
+ * FLW-5): breaker open, Project tainted, then the error reaches the caller.
  */
 
 /** An approved set is image_1 … image_6 (contract `/files/approve-round`). */
@@ -43,12 +45,21 @@ export interface UpscaleUiDriver {
   upscaleToTwoK(request: UpscaleImageRequest): Promise<UpscaleImageOutcome>;
 }
 
+/** The ErrorGuard surface the upscaler uses (production: the runner's guard). */
+export interface UpscaleGuard {
+  handle(input: { signal: typeof FlowSignalKind.UNUSUAL_ACTIVITY_BANNER }, ctx: GuardContext): Promise<unknown>;
+}
+
+const UPSCALE_SHOT_PREFIX = "upscale:";
+
 export interface FlowUpscalerOptions {
   dataRoot: string;
   skuPattern?: RegExp;
   lane: UpscaleLane;
   driver: UpscaleUiDriver;
   isTainted: (url: string) => boolean;
+  /** Trips the breaker and taints the Project on the unusual-activity banner. */
+  guard: UpscaleGuard;
   store?: FlowJobStore;
 }
 
@@ -106,6 +117,12 @@ export class FlowUpscaler {
           results.push({ file: item.file, status: "upscaled", path: this.relTwoK(basename(outcome.path)), width: outcome.width, height: outcome.height });
         } catch (error) {
           if (error instanceof FlowUpscaleError) {
+            if (error.code === FlowUpscaleErrorCode.UNUSUAL_ACTIVITY) {
+              await this.options.guard.handle(
+                { signal: FlowSignalKind.UNUSUAL_ACTIVITY_BANNER },
+                { shotId: `${UPSCALE_SHOT_PREFIX}${item.file}`, projectUrl: item.projectUrl, projectKey: item.source.projectKey, generationSubmitted: false },
+              );
+            }
             throw error.inRequest(item.file, this.inRequestOrder(planned, results));
           }
           throw error;

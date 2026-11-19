@@ -289,7 +289,7 @@ export async function createFlowRuntime(options: FlowRuntimeOptions): Promise<Fl
     isTainted: taint.isTainted,
     onNavigated: () => driver.invalidateUiMemory(),
   });
-  const upscaler = new FlowUpscaler({ dataRoot, skuPattern: options.skuPattern, lane: queue, driver: upscaleDriver, isTainted: taint.isTainted });
+  const upscaler = new FlowUpscaler({ dataRoot, skuPattern: options.skuPattern, lane: queue, driver: upscaleDriver, isTainted: taint.isTainted, guard });
 
   return {
     session,

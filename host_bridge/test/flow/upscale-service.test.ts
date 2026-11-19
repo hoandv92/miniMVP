@@ -4,7 +4,10 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { PathErrorCode, PathGuardError } from "../../src/files/paths.js";
 import type { UpscaleImageOutcome, UpscaleImageRequest } from "../../src/flow/driver/upscale.js";
+import { breakerFilePath, CircuitBreaker } from "../../src/flow/guard/breaker.js";
+import { ErrorGuard } from "../../src/flow/guard/error-guard.js";
 import { FLOW_STATE_DIR } from "../../src/flow/guard/state-file.js";
+import { TaintStore, taintFilePath } from "../../src/flow/guard/taint.js";
 import { FlowRunnerError, FlowRunnerErrorCode } from "../../src/flow/runner-types.js";
 import { FlowUpscaleError, FlowUpscaleErrorCode, upscaleErrors } from "../../src/flow/upscale/errors.js";
 import { FlowUpscaler, MAX_UPSCALE_FILES } from "../../src/flow/upscale/service.js";
@@ -79,6 +82,7 @@ function upscaler(): FlowUpscaler {
       },
     },
     isTainted: (url) => tainted.has(url),
+    guard: { handle: async () => undefined },
   });
 }
 
@@ -248,5 +252,54 @@ describe("FlowUpscaler lane, freshness and no retry", () => {
     const error = await expectError(upscaler().upscale({ sku: SKU, files: ["image_1.jpg"] }));
     expect(error).toBe(laneRefusal);
     expect(driverCalls).toEqual([]);
+  });
+});
+
+// Inspect of P1: the unusual-activity banner during a 2K upscale only answered 502; the breaker stayed closed.
+describe("FlowUpscaler unusual activity trips the breaker (spec 5, FLW-5)", () => {
+  it("judges the banner with the ErrorGuard: breaker open, Project tainted, the error still reaches the caller", async () => {
+    const breaker = new CircuitBreaker(breakerFilePath(dataRoot), { now: () => new Date(Date.UTC(2026, 10, 19)), sleep: async () => undefined });
+    const taint = new TaintStore(taintFilePath(dataRoot), { now: () => new Date(Date.UTC(2026, 10, 19)), sleep: async () => undefined });
+    await Promise.all([breaker.load(), taint.load()]);
+    const guard = new ErrorGuard({ breaker, taint });
+    driverFailOn.set("image_1", upscaleErrors.unusualActivity());
+    const subject = new FlowUpscaler({
+      dataRoot,
+      lane: { runExclusive: async <T>(task: () => Promise<T>): Promise<T> => task() },
+      driver: {
+        upscaleToTwoK: async (request: UpscaleImageRequest): Promise<UpscaleImageOutcome> => {
+          driverCalls.push(request);
+          throw driverFailOn.get(request.baseName) ?? new Error("unexpected");
+        },
+      },
+      isTainted: (url) => taint.isTainted(url),
+      guard,
+    });
+    const error = await expectError(subject.upscale({ sku: SKU, files: ["image_1.jpg", "image_2.jpg"] }));
+    expect((error as FlowUpscaleError).code).toBe(FlowUpscaleErrorCode.UNUSUAL_ACTIVITY);
+    expect(breaker.isOpen()).toBe(true);
+    expect(taint.isTainted(PROJECT)).toBe(true);
+    expect(driverCalls.map((call) => call.baseName)).toEqual(["image_1"]);
+  });
+
+  it("other upscale failures never trip the breaker", async () => {
+    const breaker = new CircuitBreaker(breakerFilePath(dataRoot), { now: () => new Date(Date.UTC(2026, 10, 19)), sleep: async () => undefined });
+    const taint = new TaintStore(taintFilePath(dataRoot), { now: () => new Date(Date.UTC(2026, 10, 19)), sleep: async () => undefined });
+    await Promise.all([breaker.load(), taint.load()]);
+    driverFailOn.set("image_1", upscaleErrors.resultTimeout(180_000));
+    const subject = new FlowUpscaler({
+      dataRoot,
+      lane: { runExclusive: async <T>(task: () => Promise<T>): Promise<T> => task() },
+      driver: {
+        upscaleToTwoK: async (request: UpscaleImageRequest): Promise<UpscaleImageOutcome> => {
+          throw driverFailOn.get(request.baseName) ?? new Error("unexpected");
+        },
+      },
+      isTainted: (url) => taint.isTainted(url),
+      guard: new ErrorGuard({ breaker, taint }),
+    });
+    await expectError(subject.upscale({ sku: SKU, files: ["image_1.jpg"] }));
+    expect(breaker.isOpen()).toBe(false);
+    expect(taint.isTainted(PROJECT)).toBe(false);
   });
 });

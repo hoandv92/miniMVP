@@ -91,6 +91,7 @@ async function startWithRealLane(): Promise<{ queue: FlowQueue; breaker: Circuit
     dataRoot,
     lane: queue,
     isTainted: () => false,
+    guard: { handle: async () => undefined },
     driver: {
       upscaleToTwoK: async (request) => {
         driverCalls.push(request);

@@ -434,3 +434,11 @@ Trạng thái để lại: cầu dao `open`, `/health` = `paused`, job `H0359-r2
 | khoảng 03:00 | công cụ cũ | Công cụ cũ, H0359 chạy riêng | Ra ảnh |
 
 Ảnh H0359 không phải nguyên nhân. Giả thuyết mạnh nhất (chưa chứng minh): **chuyển sang sản phẩm hoặc Project khác ngay sau một loạt Send** làm Flow chấm điểm rủi ro cao. Lần 01:12 cho thấy hồ sơ module cũ có thể vẫn đang bị phạt sau lần 00:22.
+
+## Thử nhánh `feat/flow-behavior-parity` trên hồ sơ `D:\camflow-chrome` (2026-11-19 10:29)
+
+Nhánh thử áp 4 thay đổi theo công cụ cũ (bringToFront mỗi cảnh, bấm thật vào ô soạn trước khi dán, tải ảnh bằng đường dẫn file, nghỉ khi đổi Project). Bắp Đại Ca đặt lại `CHROME_PROFILE_DIR=D:\camflow-chrome` và mở cầu dao.
+
+- Job `H0358-r4-trial-20261119T032924`, cảnh đầu P01 trên Project `3fa1e1a7` (Project H0358 đã chạy được khoảng 25 lượt): **cầu dao mở ngay ở cảnh đầu** với `FLOW_UNUSUAL_ACTIVITY`; manifest ghi P01 `FLOW_UNEXPECTED_ERROR` (TimeoutError), 17,3 s. Project `3fa1e1a7` bị ghi sổ đen. Job H0359 không được gửi (module đang tạm dừng). Không có ảnh nào; thư mục `flow\uploads` không được tạo (ảnh tham chiếu đã có sẵn trong kho Project, không cần tải).
+- Lần này không bật bộ nghe mạng, nên **không xác định được** lỗi tới từ khung `ogiZ0b` sau Send hay từ banner trên trang.
+- Kết luận: **chưa đánh giá được 4 thay đổi**. Lượt thử bị lẫn yếu tố hồ sơ: `D:\camflow-chrome` bị chặn cả khi làm tay lúc 01:12 và nay vẫn bị chặn ngay lượt đầu, kể cả trên Project vốn chạy tốt. Nhánh thử **chưa merge**.

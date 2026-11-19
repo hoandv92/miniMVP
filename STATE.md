@@ -10,7 +10,7 @@
 - **Last Commit:** `85db058 test(flow): record the back-to-back agent gate and the real 2k upscale`
 
 ## Next Action
-- `/ship` for P1 (`feat/p1-flow-module`) only after Bắp Đại Ca approves the 2K image `D:\camflow\sku\H0358_imagespprovedk\image_1.jpg` (1536×2752) against `approved\image_1.jpg` (1K, from `round_12\image_TC06.jpg`). Before `/ship`: delete the test folder `D:\camflow\sku\H0358_imagespproved\` (outside repo) if it is not part of the real round. P1 gates done: Task 18 (20/20 twice, back-to-back 20/20 with the rest counted from batch end) and FLW-8 real 2K (26 s, 1536×2752).
+- `/ship` for P1 (`feat/p1-flow-module`) only after Bắp Đại Ca approves the 2K image `D:\camflow\sku\H0358_imagespprovedk\image_1.jpg` (1536×2752) against `D:\camflow\sku\H0358_imagespproved\image_1.jpg` (1K, from `round_12\image_TC06.jpg`). Before `/ship`: delete the test folder `D:\camflow\sku\H0358_imagespproved\` (outside repo) if it is not part of the real round. P1 gates done: Task 18 (20/20 twice, back-to-back 20/20 with the rest counted from batch end) and FLW-8 real 2K (26 s, 1536×2752).
 - Fixes after /inspect committed: `952985a` (switch rest from batch end), `ef54514` (upscale banner trips breaker), `eea5983` (plan path + STATE), `85db058` (runbook + contract + upscale comment).
 - Open after P1: `settings.flow_model` must be filled in n8n (empty → 422 AGENT_MODEL_MISSING); validate-ai does not block prompts naming real people yet; /inspect YAGNI items not done (`promptStyle: "text"` untested; `host_bridge/scripts/flow-agent-trial.ts` 899 lines still in lint); branches not pushed.
 - Chrome: module profile `D:\camflow-chrome-2`, port 9555; do not touch the old tool's Chrome (port 9229, PID 31972).

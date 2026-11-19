@@ -188,7 +188,9 @@ Cách dùng: **chỉ trước Send**, đọc `node[0]` và mọi URL của bản
 
 ---
 
-## 7. Chế độ chính — Direct Canvas (mỗi cảnh một lượt Send)
+## 7. Chế độ dự phòng — Direct Canvas (mỗi cảnh một lượt Send)
+
+> Amend 2026-11-19: từ nay là chế độ **dự phòng** (`settings.flow_mode = direct`). Chế độ chính là Agent Batch (mục 8).
 
 Đây là chế độ nên làm trước: đơn giản, dễ kiểm, đã dùng ổn định.
 
@@ -247,9 +249,9 @@ Xem mục 9.3.
 
 ---
 
-## 8. Chế độ mở rộng — Agent Batch (nhiều cảnh trong 1 lần Send)
+## 8. Chế độ chính — Agent Batch (nhiều cảnh trong 1 lần Send)
 
-**Tùy chọn.** Dùng khi cần giảm số lần Send. Phức tạp hơn nhiều và dễ bị đánh dấu bất thường hơn; chỉ làm sau khi chế độ 7 ổn định.
+> Amend 2026-11-19: đây là **chế độ chính** của dự án. Đã chạy thật 20/20 ảnh với 4 lần Send (`docs/runbook/flow-trial.md`, mục "So sánh Agent JSON và Direct Canvas"). Quy tắc của dự án, khác bản gốc: bộ 6 ảnh chia 3 + 3; **không ghép FIFO** (cảnh không ghép được thì `error`); **không watchdog gửi lại**; không tự chuyển sang mục 7 khi lô hỏng; khởi động lại Chrome khi đổi SKU. Dữ liệu thật: kết quả về qua `as29s`/`bOKtO`, không qua `ogiZ0b`, không thấy `StreamChat`; lỗi có thể chỉ hiện trong khung chat ("Something went wrong").
 
 ### 8.1 Ý tưởng
 Bật **Agent Mode** (`button.agent-mode-chip`), dán **một** kịch bản chứa tối đa 5 cảnh, bấm Send **một lần**. Flow tự vẽ lần lượt rồi trả ảnh qua `StreamChat` và các gói `as29s/vrrFtb/bOKtO`.
@@ -364,6 +366,8 @@ Hàm «giải phóng mặt bằng»: bấm các nút `Close` / `Back` / `Done` c
 Cùng phiên Chrome. Settings → **Video** → **Frames** → tỉ lệ → `x1` → model; đính ảnh nguồn làm khung đầu; nhập motion prompt; Send. Chờ gói `jwpduf`/`as29s`: bản ghi video có `status 6` (đã gửi) → `2` (đang render) → `3` (xong). Khi `status === 3`: `videoUrl` ở `rec[7][0][8]`, `posterUrl` ở `rec[5][10]`, `sizeBytes` ở `rec[5][13]`, với `rec[0]=workflowId`, `rec[1]=projectId`, `rec[2]=mediaId`, `rec[5][8]=[status]`. Chờ tối đa ~180 s. **Áp dụng cùng mọi chốt chặn của ảnh** (một tab, sổ đen, cầu dao, dán Clipboard).
 
 ### 12.2 Nâng 2K
+> Amend 2026-11-19 (`FLW-8`): ảnh đã duyệt được nâng 2K bằng **tính năng có sẵn trên giao diện Flow** (nút bấm). Vị trí nút phải dò trên Flow thật trước khi làm (P1 Task 17). Ghi chú bản gốc bên dưới giữ để tham khảo.
+
 Cách an toàn nhất đã dùng: **phóng lớn cục bộ** (không gọi dịch vụ ngoài). Đường gọi `…/v1/flow/upsampleImage` bằng `fetch` trong trang cần token phiên chỉ học được từ yêu cầu tới `aisandbox-pa.googleapis.com`, và là `fetch` không có reCAPTCHA — không khuyến nghị nếu không kiểm chứng.
 
 ---

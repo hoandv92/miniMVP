@@ -1,11 +1,11 @@
-# Implementation Plan: P1 — Module Flow (Direct Canvas)
+# Implementation Plan: P1 — Module Flow (Agent JSON, Direct Canvas dự phòng)
 - **Spec:** `docs/specs/2026-11-18-mini-mvp.md` (`FLW-1` … `FLW-6`). Chi tiết kỹ thuật: `docs/specs/flow-automation-spec.md` (mục 3–7, 9–11, 13–15, Phụ lục A, B). Hợp đồng HTTP: `docs/contracts/host_bridge_api.md` mục `flow/*`.
 - **Branch:** `feat/p1-flow-module`
 - **Cần Bắp Đại Ca:** M3 (đăng nhập Google trong Chrome của module) **sau Task 5, trước Task 11**. Task 5 làm ra `POST /flow/open-login` để thực hiện M3.
 - **Ghi nhớ:**
   - Đọc kỹ mục 14 "Bẫy đã gặp" trước Task 5.
   - Mọi selector nằm ở `host_bridge/src/flow/driver/selectors.ts`. Mọi lệnh tạo ảnh đi qua nút bấm giao diện.
-  - Chỉ dùng chế độ Direct Canvas. Không làm Agent Batch (FR-13), video hay nâng 2K.
+  - ~~Chỉ dùng chế độ Direct Canvas. Không làm Agent Batch (FR-13), video hay nâng 2K.~~ *(Amend 2026-11-19)* Chế độ chính: Agent Mode nhận lô prompt JSON (≤ 5 cảnh mỗi lần Send, bộ 6 ảnh chia 3 + 3, ghép theo `[SHOT_ID]` rồi độ giống, không FIFO, không tự chuyển chế độ khi hỏng). Direct Canvas là dự phòng (`settings.flow_mode`). Khởi động lại Chrome khi đổi SKU, nghỉ 1 phút. Ảnh đã duyệt nâng 2K bằng giao diện Flow. Không làm video.
   - Một tab, một luồng.
   - Đường dẫn ra và tên ảnh theo hợp đồng `host_bridge_api.md`: `sku\<SKU>\02_images\round_<n>\image_<shotId>.<đuôi>`. Hợp đồng này thắng mục 3.2 của spec Flow.
   - Tham số nghiệp vụ (giãn cách Send, model, tỉ lệ khung) do n8n đọc từ `settings` rồi gửi kèm job, không đặt trong `.env`.
@@ -197,7 +197,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** `docs/runbook/flow-trial.md` có bảng 6 mục kiểm 15.3, kết quả từng mục; ảnh nằm trong `sku\<SKU>\02_images\round_1\`.
 - **Planned commit:** `test(flow): run real flow smoke checks and refresh fixtures`
 
-### [ ] Task 12: 20-run reliability gate
+### [-] Task 12: 20-run reliability gate *(không đạt 3 lần ở Direct Canvas; thay bằng Task 18 theo amend 2026-11-19)*
 - **Criteria:** `FLW-6`
 - **Tier:** deep
 - **Check:** Verify
@@ -207,3 +207,73 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **Green implementation:** chỉ ghi kết quả. Nếu dưới 95% thì **dừng, báo Bắp Đại Ca** kèm nguyên nhân từng lượt hỏng, không sửa vá để ép đạt.
 - **How to see:** `docs/runbook/flow-trial.md` có bảng 20 dòng (lượt, thời gian, số ảnh, lỗi) và tỉ lệ hoàn thành.
 - **Planned commit:** `test(flow): record 20-run reliability gate`
+
+## Tasks thêm sau amend 2026-11-19 (Agent JSON)
+Bối cảnh: cổng 20 lượt (Task 12) không đạt ba lần ở chế độ Direct Canvas, đều hỏng ở lần đổi SKU. Thử nghiệm trên các nhánh `exp/restart-chrome-per-sku` (Direct Canvas + khởi động lại Chrome: 20/20) và `exp/agent-json-batch` (Agent JSON + khởi động lại Chrome: 20/20 với 4 Send). Bằng chứng: `docs/runbook/flow-trial.md`.
+
+### [ ] Task 13: Merge restart-per-SKU and the agent trial tooling into the P1 branch
+- **Criteria:** `FLW-2`
+- **Tier:** standard
+- **Check:** Verify
+- **Files:** merge `exp/agent-json-batch` (đã gồm `exp/restart-chrome-per-sku` và `exp/flow-agent-batch`) vào `feat/p1-flow-module`; giải xung đột runbook nếu có.
+- **Config / constants:** `settings.flow_restart_browser_on_project_switch` (`true`), `settings.flow_project_switch_rest_ms` (đổi mặc định thành `60000` theo amend).
+- **Red / verification step:** `python .hooks/kit.py check --full` xanh sau merge; test khởi động lại Chrome khi đổi `projectKey` có sẵn.
+- **Green implementation:** merge; đổi mặc định nghỉ khi đổi SKU từ 10 phút xuống 1 phút trong code, hợp đồng và `settings.rows.json`.
+- **How to see:** `GET /health` vẫn `idle`; `docs/contracts/host_bridge_api.md` ghi `restartBrowserOnProjectSwitch` và `projectSwitchRestMs` mặc định 60000.
+- **Planned commit:** `chore(flow): merge restart-per-sku and agent trial tooling`
+
+### [ ] Task 14: Agent Mode operations in the production driver
+- **Criteria:** `FLW-3`
+- **Tier:** deep
+- **Check:** TDD
+- **Files:** `host_bridge/src/flow/driver/agent.ts` (mới), `host_bridge/src/flow/driver/selectors.ts`, `host_bridge/src/flow/agent/prompt.ts` (mới), tests
+- **Config / constants:** ≤ 5 cảnh/lô, ≤ 480 ký tự/cảnh, ≤ 2.800 ký tự/lô, ≤ 10 chip; giới hạn số lần bấm "See all"; prompt JSON theo dạng đã chạy ở `host_bridge/scripts/flow-agent-core.ts`.
+- **Red / verification step:** test với trang giả: cài đặt khi Agent tắt → đính chip → bật Agent → dán lô nhiều dòng (không dán đôi) → đặt cờ Send trước click → Send một lần; bấm nút xác nhận nếu có; không bao giờ gửi lại.
+- **Green implementation:** chuyển phần thao tác Agent từ script thử vào driver; mọi selector trong `selectors.ts`.
+- **How to see:** không nhìn thấy được tới Task 18.
+- **Planned commit:** `feat(flow): add agent mode operations to the driver`
+
+### [ ] Task 15: Agent result collection and shot mapping
+- **Criteria:** `FLW-1`, `FLW-3`, `FLW-4`
+- **Tier:** deep
+- **Check:** TDD
+- **Files:** `host_bridge/src/flow/network/records.ts`, `host_bridge/src/flow/agent/mapping.ts` (mới), `host_bridge/src/flow/images/collector.ts`, tests, fixture thật đã che (`as29s`/`bOKtO` của Agent)
+- **Config / constants:** chỉ nhận bản ghi Agent có prompt hoặc seed và không có trước Send; ngưỡng độ giống 0,35; **không FIFO**.
+- **Red / verification step:** test: ghép theo `[SHOT_ID]`; ghép theo độ giống khi Agent bỏ thẻ; cảnh không ghép được ⇒ `error`; ảnh dư không gán; nhận biết lỗi chat Agent ("Something went wrong") ⇒ lỗi lô.
+- **Green implementation:** hàm thuần + collector dùng chung sổ độc quyền.
+- **How to see:** không nhìn thấy được.
+- **Planned commit:** `feat(flow): collect agent results and map images to shots`
+
+### [ ] Task 16: Batch runner and flow_mode setting
+- **Criteria:** `FLW-3`, `FLW-5`, `FLW-7`
+- **Tier:** deep
+- **Check:** TDD
+- **Files:** `host_bridge/src/flow/runner*.ts`, `host_bridge/src/flow/job/validate.ts`, `host_bridge/src/routes/flow.ts`, `docs/contracts/host_bridge_api.md`, `docs/contracts/data_tables.md`, `n8n/data_tables/settings.rows.json`, tests
+- **Config / constants:** `defaults.flowMode` (`agent` | `direct`, n8n đọc `settings.flow_mode`, mặc định `agent`); chia cảnh thành lô ≤ 5, bộ 6 ảnh chia 3 + 3 (`settings.flow_agent_batch_size` = 3).
+- **Red / verification step:** test: chia lô; mỗi lô 1 Send; manifest từng cảnh; lỗi lô ⇒ các cảnh `error`; bất thường ⇒ cầu dao, cảnh về `pending`; không tự chuyển chế độ; khởi động lại Chrome và nghỉ khi đổi `projectKey` vẫn đúng.
+- **Green implementation:** runner chọn đường Agent hoặc Direct Canvas theo job; hợp đồng và settings cập nhật cùng commit.
+- **How to see:** `GET /flow/jobs/{id}` có manifest từng cảnh khi chạy Agent.
+- **Planned commit:** `feat(flow): run agent batches with flow_mode`
+
+### [ ] Task 17: 2K upscale of approved images through the Flow UI
+- **Criteria:** `FLW-8`
+- **Tier:** deep
+- **Check:** TDD
+- **Files:** `host_bridge/src/flow/driver/upscale.ts` (mới), `host_bridge/src/flow/driver/selectors.ts`, `host_bridge/src/routes/flow.ts` (route mới, ví dụ `POST /flow/upscale`), `docs/contracts/host_bridge_api.md`, tests
+- **Config / constants:** chỉ ảnh trong `approved\`; chỉ qua nút bấm giao diện Flow; không `fetch` `upsampleImage`.
+- **Red / verification step:** trước hết **dò chỉ đọc** xem Flow có nút nâng 2K/tải 2K ở đâu (ghi vào runbook); rồi test trang giả cho trình tự bấm và tải; ảnh ra có cạnh dài ≥ 2.048 px.
+- **Green implementation:** thao tác giao diện + tải về `approvedk\` (tên theo hợp đồng).
+- **How to see:** thư mục `sku\<SKU>_imagespprovedk\` có ảnh cạnh dài ≥ 2.048 px.
+- **Planned commit:** `feat(flow): upscale approved images to 2k through the flow ui`
+
+### [ ] Task 18: Agent 20-image reliability gate (follow-up of Task 12)
+- **Criteria:** `FLW-6`
+- **Tier:** deep
+- **Check:** Verify
+- **Files:** `docs/runbook/flow-trial.md`
+- **Config / constants:** 20 ảnh, 2 SKU xen kẽ, chế độ `agent`, khởi động lại Chrome khi đổi SKU, nghỉ 1 phút; dừng ở lô hỏng đầu tiên hoặc khi cầu dao bật.
+- **Red / verification step:** chạy qua `POST /flow/jobs` (luồng chính, không dùng script thử); kiểm từng ảnh trên đĩa và việc ghép cảnh; Bắp Đại Ca duyệt chất lượng một mẫu ảnh.
+- **Green implementation:** chỉ ghi kết quả; dưới 19/20 hoặc chất lượng không đạt thì dừng, báo Bắp Đại Ca, không sửa vá để ép đạt.
+- **How to see:** `docs/runbook/flow-trial.md` có bảng 20 ảnh, tỉ lệ, kết luận và ý kiến duyệt chất lượng.
+- **Planned commit:** `test(flow): record the agent 20-image reliability gate`
+

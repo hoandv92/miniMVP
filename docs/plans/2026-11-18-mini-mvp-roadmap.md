@@ -30,7 +30,7 @@ Dữ liệu chạy (`D:\camflow\inbox`, `sku`, `logs`, `backup`) nằm **ngoài 
 | Plan | Nhánh | Mục tiêu | Tiêu chí | Cổng qua giai đoạn |
 | --- | --- | --- | --- | --- |
 | P0 | `chore/p0-foundation` | Repo, host_bridge khung, n8n Docker, kết nối, kiểm | ENV-1..3 | n8n gọi được `/health` của host_bridge; `kit.py check --full` xanh |
-| P1 | `feat/p1-flow-module` | Module Flow Direct Canvas | FLW-1..6 | **20 lượt sinh ảnh ≥ 95% hoàn thành**. Không đạt thì dừng toàn dự án, bàn lại với Bắp Đại Ca |
+| P1 | `feat/p1-flow-module` | Module Flow: Agent JSON (Direct Canvas dự phòng, amend 2026-11-19) | FLW-1..8 | **20 lượt sinh ảnh ≥ 95% hoàn thành**. Không đạt thì dừng toàn dự án, bàn lại với Bắp Đại Ca |
 | P2 | `feat/p2-telegram` | Poller, chờ duyệt, báo lỗi | TG-1, TG-2, OPS-1 (một phần) | Bấm nút trên điện thoại bằng 4G, workflow chạy tiếp trong 1 phút |
 | P3 | `feat/p3-intake-images` | Nhập SKU, xác nhận thông tin, bộ ảnh | INT-1, INT-2, IMG-1, IMG-2 | 3 SKU thật có `approved\` sau ≥ 2 vòng góp ý |
 | P4 | `feat/p4-content-khmer` | Bài, mẫu trả lời, Khmer | TXT-1, TXT-2, KM-1 | Số sai cài cố ý bị chặn; nhân viên Campuchia đọc 5 bài + 5 mẫu không lỗi hiểu sai |

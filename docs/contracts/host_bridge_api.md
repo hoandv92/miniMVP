@@ -3,7 +3,7 @@
 host_bridge là dịch vụ Node + TypeScript chạy **ngoài Docker**, trong phiên Windows của Bắp Đại Ca (cần Chrome đã đăng nhập Google). n8n gọi nó qua HTTP. Nó có ba nhóm việc:
 
 1. `files/*`: chuyển, chép, dọn thư mục SKU. n8n không tự xóa hay di chuyển thư mục.
-2. `flow/*`: chạy job sinh ảnh bằng module Flow (theo `docs/specs/flow-automation-spec.md`, chỉ Direct Canvas).
+2. `flow/*`: chạy job sinh ảnh bằng module Flow (theo `docs/specs/flow-automation-spec.md`; chế độ chính Agent Mode nhận lô prompt JSON, Direct Canvas dự phòng, amend 2026-11-19).
 3. `logic/*`: **hàm thuần, không trạng thái**, chứa mọi luật cứng của nghiệp vụ. n8n đọc Data Tables, gửi dữ liệu vào, nhận kết quả. Mọi hàm `logic/*` phải có unit test.
 
 ## Quy ước chung

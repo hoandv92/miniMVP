@@ -70,6 +70,8 @@ const jobSchema = z.strictObject({
     sendIntervalMs: z.number().optional(),
     /** n8n reads it from `settings.flow_project_switch_rest_ms`; the runner checks the range. */
     projectSwitchRestMs: z.number().optional(),
+    /** n8n reads it from `settings.flow_restart_browser_on_project_switch` (default true). */
+    restartBrowserOnProjectSwitch: z.boolean().optional(),
   }),
   shots: z.array(shotSchema),
 });

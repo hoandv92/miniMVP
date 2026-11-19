@@ -63,7 +63,7 @@ Vào (ánh xạ hợp đồng mục 3.1 của spec điều khiển Flow):
   "sku": "A0123",
   "round": 2,
   "projectKey": "A0123",
-  "defaults": {"aspectRatio": "3:4", "imagesPerShot": 1, "model": "<settings.flow_model>", "sendIntervalMs": 6000, "projectSwitchRestMs": 600000},
+  "defaults": {"aspectRatio": "3:4", "imagesPerShot": 1, "model": "<settings.flow_model>", "sendIntervalMs": 6000, "projectSwitchRestMs": 600000, "restartBrowserOnProjectSwitch": true},
   "shots": [
     {"shotId": "2", "promptText": "...", "referenceImages": ["01_analysis/reference/ref_1.jpg"], "aspectRatio": "3:4", "imagesPerShot": 1}
   ]
@@ -72,6 +72,7 @@ Vào (ánh xạ hợp đồng mục 3.1 của spec điều khiển Flow):
 - Chỉ nhận đúng các trường trên (`aspectRatio`, `imagesPerShot` của cảnh và mọi trường trong `defaults` là tùy chọn). Trường lạ hoặc sai kiểu → `422 FLOW_JOB_INVALID`, `issues` có mã `FIELD_UNKNOWN` / `FIELD_INVALID`.
 - `defaults.sendIntervalMs`: giãn cách giữa hai lượt Send (mili giây, số không âm). n8n đọc từ `settings.flow_send_interval_ms`; thiếu thì dùng 6000.
 - `defaults.projectSwitchRestMs`: thời gian nghỉ trước lượt Send đầu tiên trên một `projectKey` khác với lượt Send trước đó (tính cả qua các job, trong cùng một lần chạy host_bridge), dao động ±25%, tính từ lúc Send trước. Mili giây, từ 0 đến 3 600 000; `0` là tắt; sai khoảng → `422 FLOW_JOB_INVALID` mã `PROJECT_SWITCH_REST_INVALID`. n8n đọc từ `settings.flow_project_switch_rest_ms`; thiếu thì dùng 600000 (10 phút). Lượt Send đầu tiên sau khi host_bridge khởi động không nghỉ. Trong lúc nghỉ, job vẫn `running`; hủy job hoặc cầu dao mở thì dừng chờ ngay (chậm nhất ~30 giây).
+- `defaults.restartBrowserOnProjectSwitch`: `true`/`false`. Khi `true` (mặc định), trước lượt Send đầu tiên trên một `projectKey` khác với lượt Send trước đó, host_bridge đóng hẳn Chrome của module (lệnh CDP `Browser.close` qua đúng cổng `CHROME_CDP_PORT`, không đụng Chrome của hồ sơ khác), chờ cổng CDP đóng và tiến trình Chrome của hồ sơ module thoát (tối đa 20 giây), rồi mở lại Chrome sạch cùng hồ sơ, cùng 4 cờ; việc này làm lúc bắt đầu khoảng nghỉ `projectSwitchRestMs`, trước khi mở Project của cảnh. Lượt Send đầu tiên sau khi host_bridge khởi động và các lượt cùng `projectKey` không khởi động lại. Chrome không tắt kịp → job `paused` với mã `CHROME_CLOSE_TIMEOUT` (không mở Chrome mới, không gửi gì). Sai kiểu → `422 FLOW_JOB_INVALID`. n8n đọc từ `settings.flow_restart_browser_on_project_switch`; thiếu thì dùng `true`.
 - `outputDir` do host_bridge tự đặt: `sku\A0123\02_images\round_<n>\`. Ảnh ghi thành `image_<shotId>.<đuôi thật>`.
 - Ảnh tham chiếu đặt tên duy nhất theo nội dung (gắn hash) trước khi tải lên Flow (spec Flow 7.4, bẫy B6).
 - Thứ tự kiểm: dạng thân yêu cầu → luật của runner (mã job, SKU, vòng, cảnh, ảnh tham chiếu có tồn tại) → hàng đợi có đang tạm dừng → mã job đã có chưa. Hỏng ở bước nào thì không ghi gì.

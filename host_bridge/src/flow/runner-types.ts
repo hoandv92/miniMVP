@@ -19,6 +19,12 @@ export const DEFAULT_SEND_INTERVAL_MS = 6_000;
  * override it (`defaults.projectSwitchRestMs`, from `settings.flow_project_switch_rest_ms`); 0 disables it.
  */
 export const DEFAULT_PROJECT_SWITCH_REST_MS = 600_000;
+/**
+ * Whether the module's Chrome is fully closed and started again (same profile) at the start of that rest, so the
+ * first Send on a new Project key happens in a fresh browser session. The job may override it
+ * (`defaults.restartBrowserOnProjectSwitch`, from `settings.flow_restart_browser_on_project_switch`).
+ */
+export const DEFAULT_RESTART_BROWSER_ON_PROJECT_SWITCH = true;
 /** Upper bound accepted for `defaults.projectSwitchRestMs` (1 hour). */
 export const MAX_PROJECT_SWITCH_REST_MS = 3_600_000;
 /** Long waits before a Send are slept in slices of at most this, so cancel and the breaker are seen in time. */

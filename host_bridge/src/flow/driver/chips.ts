@@ -116,6 +116,11 @@ export class ChipAttacher {
     this.memory.delete(projectKey);
   }
 
+  /** A different tab (e.g. Chrome restarted): no chip remembered for any Project is known to be on screen. */
+  forgetAll(): void {
+    this.memory.clear();
+  }
+
   countChips(ui: UiActions): Promise<number> {
     return ui.page.evaluate(countPromptChips, S.promptChip);
   }

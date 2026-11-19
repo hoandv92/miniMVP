@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { NetworkObserver, type ObservablePage } from "../../src/flow/network/observer.js";
 import type { ImageRecord } from "../../src/flow/network/records.js";
-import { PageBoundObserver } from "../../src/flow/runtime.js";
+import { boundPageSource, browserRestarter, PageBoundObserver } from "../../src/flow/runtime.js";
 
 type Listener = (value: never) => void;
 
@@ -134,5 +134,48 @@ describe("PageBoundObserver", () => {
     expect(flag.generationSubmitted).toBe(true);
     bound.beginScene();
     expect(flag.generationSubmitted).toBe(false);
+  });
+});
+
+describe("browser restart wiring", () => {
+  /** Session stand-in: `restart()` replaces the tab, as a fresh Chrome would. */
+  class FakeSession {
+    restarts = 0;
+    current = new FakePage();
+    async getPage(): Promise<FakePage> {
+      return this.current;
+    }
+    async restart(): Promise<unknown> {
+      this.restarts += 1;
+      this.current = new FakePage();
+      return null;
+    }
+  }
+
+  it("re-binds the observer to the fresh Chrome's tab on the next page hand-out and detaches the dead tab", async () => {
+    const session = new FakeSession();
+    const created: NetworkObserver[] = [];
+    const bound = new PageBoundObserver<FakePage>({ generationSubmitted: false }, (page, options) => {
+      const observer = new NetworkObserver(page, options);
+      created.push(observer);
+      return observer;
+    });
+    const received: ImageRecord[][] = [];
+    bound.onRecords((records) => received.push(records));
+    const pageOf = boundPageSource(session, bound);
+    const restart = browserRestarter(session);
+
+    const before = await pageOf();
+    expect(bound.page()).toBe(before);
+
+    await restart();
+    const after = await pageOf();
+
+    expect(session.restarts).toBe(1);
+    expect(after).not.toBe(before);
+    expect(bound.page()).toBe(after);
+    expect(created).toHaveLength(2);
+    expect(before.count()).toBe(0);
+    expect(after.count()).toBe(3);
   });
 });

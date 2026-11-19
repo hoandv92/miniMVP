@@ -95,6 +95,7 @@ Hai cột `key`, `value`, đều kiểu string (workflow tự đổi sang số h
 | `flow_model` | (theo menu Flow lúc thử) | Tên hiển thị trong menu model |
 | `flow_send_interval_ms` | `6000` | |
 | `flow_project_switch_rest_ms` | `600000` | Nghỉ trước lượt Send đầu tiên trên Project khác (0–3 600 000; `0` là tắt). n8n đưa vào `defaults.projectSwitchRestMs` của job Flow |
+| `flow_restart_browser_on_project_switch` | `true` | `true`: đóng hẳn rồi mở lại Chrome của module (cùng hồ sơ) trước lượt Send đầu tiên trên Project khác. n8n đưa vào `defaults.restartBrowserOnProjectSwitch` (kiểu boolean) của job Flow |
 | `gemini_model_text`, `gemini_model_vision` | (model Flash hiện hành) | Tra khi cài; không ghi cứng trong workflow |
 | `meta_dry_run` | `true` | `true`: ghi lệnh định gọi vào nhật ký thay vì gọi Meta |
 | `pancake_dry_run` | `true` | Tương tự cho Pancake |

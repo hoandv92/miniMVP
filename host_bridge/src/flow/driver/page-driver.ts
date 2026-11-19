@@ -389,6 +389,7 @@ export class FlowPageDriver {
     if (page !== this.lastPage) {
       this.lastPage = page;
       this.settingsMemo = null;
+      this.chips.forgetAll();
     }
     return new UiActions(page, this.timing);
   }

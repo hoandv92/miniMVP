@@ -543,6 +543,125 @@ describe("JobRunner happy path", () => {
   });
 });
 
+describe("JobRunner browser restart on Project switch", () => {
+  const OTHER_KEY = "B0456";
+  let restarts: number;
+
+  function restartingRunner(overrides: Partial<JobRunnerOptions> = {}): JobRunner {
+    restarts = 0;
+    return makeRunner({
+      restartBrowser: async () => {
+        restarts += 1;
+        log.push("browser:restart");
+      },
+      clock: {
+        now: () => runnerNow,
+        sleep: async (ms) => {
+          intervalSleeps.push(ms);
+          log.push(`clock:sleep:${ms}`);
+          runnerNow += ms;
+        },
+        random: () => RANDOM_MID,
+      },
+      ...overrides,
+    });
+  }
+
+  it("restarts once when the Project key changes, before the rest and before the new key's Project is opened", async () => {
+    const runner = restartingRunner();
+    await runner.run(job(["S1"], { jobId: "job-rs-1" }));
+    expect(restarts).toBe(0);
+    log.length = 0;
+
+    await runner.run(job(["S1", "S2"], { jobId: "job-rs-2", projectKey: OTHER_KEY }));
+
+    expect(restarts).toBe(1);
+    const restartAt = log.indexOf("browser:restart");
+    const firstSleep = log.findIndex((line) => line.startsWith("clock:sleep:"));
+    const submitAt = log.findIndex((line) => line.startsWith("driver:submit:S1"));
+    expect(restartAt).toBeGreaterThanOrEqual(0);
+    expect(restartAt).toBeLessThan(firstSleep);
+    expect(restartAt).toBeLessThan(submitAt);
+    // The rest itself is unchanged: still the full jittered rest before the first Send on the new key.
+    expect(intervalSleeps.slice(0, -1).reduce((sum, ms) => sum + ms, 0)).toBe(DEFAULT_PROJECT_SWITCH_REST_MS);
+  });
+
+  it("never restarts before the first Send of the process", async () => {
+    const runner = restartingRunner();
+    await runner.run(job(["S1", "S2"], { jobId: "job-rs-first", projectKey: OTHER_KEY }));
+    expect(restarts).toBe(0);
+  });
+
+  it("never restarts while the Project key stays the same, within or across jobs", async () => {
+    const runner = restartingRunner();
+    await runner.run(job(["S1", "S2"], { jobId: "job-rs-same-1" }));
+    await runner.run(job(["S1", "S2"], { jobId: "job-rs-same-2" }));
+    expect(restarts).toBe(0);
+  });
+
+  it("restarts on every switch back and forth", async () => {
+    const runner = restartingRunner();
+    await runner.run(job(["S1"], { jobId: "job-rs-ab-1" }));
+    await runner.run(job(["S1"], { jobId: "job-rs-ab-2", projectKey: OTHER_KEY }));
+    await runner.run(job(["S1"], { jobId: "job-rs-ab-3" }));
+    await runner.run(job(["S1"], { jobId: "job-rs-ab-4", projectKey: OTHER_KEY }));
+    expect(restarts).toBe(3);
+  });
+
+  it("does not restart when the job sets defaults.restartBrowserOnProjectSwitch false", async () => {
+    const runner = restartingRunner();
+    await runner.run(job(["S1"], { jobId: "job-rs-off-1" }));
+    await runner.run(
+      job(["S1"], {
+        jobId: "job-rs-off-2",
+        projectKey: OTHER_KEY,
+        defaults: { aspectRatio: "3:4", imagesPerShot: 1, restartBrowserOnProjectSwitch: false },
+      }),
+    );
+    expect(restarts).toBe(0);
+    expect(driver.submittedShotIds()).toEqual(["S1", "S1"]);
+  });
+
+  it("restarts once only when the first shot on the new key fails before Send", async () => {
+    const runner = restartingRunner();
+    await runner.run(job(["S1"], { jobId: "job-rs-pre-1" }));
+    driver.behaviours.set("S1", { failBeforeSend: driverErrors.chipsMissingBeforeSend(1, 0) });
+
+    await runner.run(job(["S1", "S2"], { jobId: "job-rs-pre-2", projectKey: OTHER_KEY }));
+
+    expect(restarts).toBe(1);
+    expect(shotOf(readManifest("job-rs-pre-2"), "S1").status).toBe(ShotStatus.ERROR);
+    expect(shotOf(readManifest("job-rs-pre-2"), "S2").status).toBe(ShotStatus.COMPLETED);
+  });
+
+  it("a failed restart pauses the job with the session's guided error and sends nothing on the new key", async () => {
+    const runner = restartingRunner({
+      restartBrowser: async () => {
+        throw Object.assign(new Error("CHROME_CLOSE_TIMEOUT"), {
+          code: "CHROME_CLOSE_TIMEOUT",
+          message_vi: "Chrome không tắt kịp.",
+          action_vi: "Đóng Chrome của module rồi chạy tiếp.",
+        });
+      },
+    });
+    await runner.run(job(["S1"], { jobId: "job-rs-fail-1" }));
+
+    const outcome = await runner.run(job(["S1"], { jobId: "job-rs-fail-2", projectKey: OTHER_KEY }));
+
+    expect(outcome.status).toBe(JobStatus.PAUSED);
+    expect(outcome.pauseReason?.code).toBe("CHROME_CLOSE_TIMEOUT");
+    expect(driver.submittedShotIds()).toEqual(["S1"]);
+    expect(shotOf(readManifest("job-rs-fail-2"), "S1").status).toBe(ShotStatus.PENDING);
+  });
+
+  it.each([1, "true", null])("rejects defaults.restartBrowserOnProjectSwitch %j that is not a boolean", async (value) => {
+    const error = await restartingRunner()
+      .run(job(["S1"], { defaults: { aspectRatio: "3:4", imagesPerShot: 1, restartBrowserOnProjectSwitch: value as unknown as boolean } }))
+      .catch((caught: unknown) => caught);
+    expect((error as FlowRunnerError).issues.map((issue) => issue.code)).toContain("RESTART_BROWSER_FLAG_INVALID");
+  });
+});
+
 describe("JobRunner shot failures (fail_shot)", () => {
   it("a safety error fails only that shot; the others complete", async () => {
     driver.behaviours.set("S2", { afterSend: (obs) => obs.emitError(rpcError(RpcErrorKind.SAFETY, 3, ["SAFETY_FILTER"])) });

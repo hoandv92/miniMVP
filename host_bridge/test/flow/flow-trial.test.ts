@@ -85,6 +85,16 @@ describe("buildTrialJob", () => {
     expect(job.defaults.projectSwitchRestMs).toBe(0);
   });
 
+  it("passes defaults.restartBrowserOnProjectSwitch through only when the spec sets it", () => {
+    expect(buildTrialJob(parseTrialSpec(spec()), NOW).defaults).not.toHaveProperty("restartBrowserOnProjectSwitch");
+    const job = buildTrialJob(parseTrialSpec(spec({ defaults: { restartBrowserOnProjectSwitch: true } })), NOW);
+    expect(job.defaults.restartBrowserOnProjectSwitch).toBe(true);
+  });
+
+  it.each([1, "true"])("refuses restartBrowserOnProjectSwitch %j in a spec file", (value) => {
+    expect(() => parseTrialSpec(spec({ defaults: { restartBrowserOnProjectSwitch: value } }))).toThrow(TrialSpecError);
+  });
+
   it.each([-1, 3_600_001, 1.5])("refuses projectSwitchRestMs %j in a spec file", (value) => {
     expect(() => parseTrialSpec(spec({ defaults: { projectSwitchRestMs: value } }))).toThrow(TrialSpecError);
   });

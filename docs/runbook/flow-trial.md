@@ -517,3 +517,19 @@ Nghỉ đổi Project (60 s ±25%) đã trôi qua trong lúc chờ giữa job, n
 - **Thử nghiệm ĐẠT 20/20**, kể cả lần đổi thứ ba (H0358 → H0359), là chỗ cả ba cổng trước đều hỏng ở lần Send đầu. Đây là lần đầu cổng 20 lượt qua hết.
 - Chưa đủ để kết luận nguyên nhân: chỉ một lượt chạy; nghỉ đổi Project chỉ 1 phút (ngắn hơn cổng lần 3); hồ sơ đã nghỉ gần 2 giờ trước khi chạy; H0359 dùng Project mới chứ không phải Project đã bị ghi sổ đen. Cần lặp lại (ít nhất một lượt nữa, tốt nhất xen kẽ bật/tắt `restartBrowserOnProjectSwitch` trong điều kiện giống nhau) trước khi coi khởi động lại Chrome là cách sửa.
 - Lỗi: không có.
+
+## Thử Agent Mode (nhánh `exp/flow-agent-batch`, hồ sơ `D:\camflow-chrome-2`, 2026-11-19)
+
+Script thử `host_bridge/scripts/flow-agent-trial.ts`: mỗi lô 5 cảnh, 1 lần Send, ghép ảnh theo `[SHOT_ID]` hoặc độ giống prompt. Luồng Direct Canvas không đổi.
+
+| Lượt | Lô | Kết quả |
+| --- | --- | --- |
+| Thử 1 (12:03) | H0358, 1 Send | **5/5** ảnh sau 30,7 s (JPEG 768×1376, 91–137 KB) |
+| Thử 1 (12:08) | H0359, 1 Send, cách lần Send trước 4 phút 38 giây | **5/5** ảnh sau 41,0 s |
+| Thử 2 (12:28) | H0358, 1 Send | **5/5** ảnh sau 32,3 s |
+| Thử 2 (12:30) | H0359, 1 Send, nghỉ khoảng 70 s sau lô H0358 | **0/5**: sau 150 s không có ảnh; khung chat Agent hiện "Something went wrong. Please try again."; không có khung `PUBLIC_ERROR_UNUSUAL_ACTIVITY` nào, không có banner |
+| Thử 2 | 2 lô còn lại | không chạy (dừng sau lô hỏng) |
+
+- Ở Agent Mode, kết quả về qua `as29s`/`bOKtO`, **không** qua `ogiZ0b`; lệnh tạo ảnh đi qua một endpoint bộ nghe chưa bắt được. Spec 5.3 và 8.4 cần sửa theo dữ liệu thật.
+- Lần hỏng lại rơi đúng **lần tạo ảnh đầu tiên của H0359 ngay sau một lô H0358**, lần này dưới dạng lỗi chung của Agent thay vì mã "unusual activity". Hồ sơ này đã có khoảng 20 lần Send trong khoảng 1 giờ 30 phút trước đó (cổng lần 3 và thử 1).
+- Kết luận: Agent Mode **giảm mạnh số lần Send** (5 ảnh một lần Send, khoảng 30–40 s), nhưng **chưa vượt qua** được lần chuyển sản phẩm dồn dập. Không đủ để thay cho cổng.

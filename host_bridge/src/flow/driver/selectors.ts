@@ -78,6 +78,25 @@ export const FLOW_SELECTORS = {
     'button[aria-label="Back"]:visible',
     'button.done-button:has-text("Done"):visible',
   ),
+  /*
+   * Agent Batch (spec 8, appendix A; EXPERIMENT, only scripts/flow-agent-trial.ts uses these). Copied from the older
+   * tool's agent helpers; not yet checked on the real Flow by this module.
+   */
+  /** Plain CSS twins of `editor` / `sendButton` for page scripts (no `:visible`): the Agent panel may add a second composer. */
+  editorCss: 'div.ProseMirror[contenteditable="true"]',
+  sendButtonCss: anyOf("button.generate-icon-button", 'button[aria-label="Start generation"]', 'button[aria-label="Send"]'),
+  /** "See all" under an Agent turn whose images are collapsed. */
+  agentExpandButton: anyOf("button.expand-button:visible", 'button:has-text("See all"):visible'),
+  /** Agent plan confirmation ("Confirm before generating"). Clicked only after Send. */
+  agentConfirmButton: anyOf(
+    'button:has-text("Confirm"):visible',
+    'button:has-text("Proceed"):visible',
+    'button:has-text("Generate all"):visible',
+  ),
+  /** Result images in the page (plain CSS for a page script); chip thumbnails and loading tiles are skipped by class. */
+  resultImage: anyOf("img.image", "img.image-thumbnail"),
+  /** Every image of the page: pre-Send snapshot of what already exists (spec 9.1 `beforeImageKeys`). */
+  anyImage: "img",
 } as const;
 
 export type FlowSelectorName = keyof typeof FLOW_SELECTORS;
@@ -90,6 +109,20 @@ export const FLOW_TEXT = {
   imageTab: "Image",
   /** Label on an asset card while its file is uploading (B2: shown next to the file name from the first moment). */
   uploading: "Uploading",
+  /** Class of a prompt chip's thumbnail image; never a result (spec 8.4 step 6). */
+  chipImageClass: "chip-image",
+  /** Class of a result tile that is still being generated (spec 8.4 step 6). */
+  loadingClass: "loading",
+} as const;
+
+/**
+ * Text patterns, as `{source, flags}` so a page script can rebuild them (RegExp objects do not cross `evaluate`).
+ * Agent completion sentence (appendix A); counted against a pre-Send baseline. The unusual-activity sentence is counted
+ * case-insensitively for the Agent baseline, as the older tool did.
+ */
+export const FLOW_PATTERNS = {
+  agentCompletion: { source: "I(?:'ve|\\s+have)\\s+generated\\s+(?:\\d+|the\\s+requested)\\s+[^\\n]*image", flags: "gi" },
+  unusualActivity: { source: "We noticed some unusual activity", flags: "gi" },
 } as const;
 
 /** Parameterized selectors. Each output is a selector-table entry by construction. */

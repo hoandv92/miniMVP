@@ -38,8 +38,9 @@ Lệnh sai cú pháp: trả lời mẫu đúng, không làm gì.
 ## Nút bấm và chờ duyệt (TG-2)
 - `callback_data` = `a:<approval_id>:<choice>`, tối đa 64 byte.
 - `choice`: `ok`, `edit`, `redo`, `fb` (góp ý), `d1`/`d2`/`d3` (chọn bài), `now`, `next`, `v1`…`v9` (chọn video).
-- Bấm nút: `answerCallbackQuery` ngay, gỡ bàn phím của tin cũ (`editMessageReplyMarkup`) để không bấm hai lần, rồi gọi `resume_url` với `{"choice", "text"}`.
-- `edit` hoặc `fb`: bot hỏi lại một câu kèm ví dụ, đặt `approvals.state = awaiting_text`. Tin chữ kế tiếp là câu trả lời.
+- Bấm nút: `answerCallbackQuery` ngay, gỡ bàn phím của tin cũ (n8n dùng `editMessageText`: giữ nguyên chữ, thêm dòng `Đã chọn: <nhãn nút>`, không gửi `reply_markup`) để không bấm hai lần, rồi gọi `resume_url` với `{"choice", "text"}`.
+- `edit` hoặc `fb`: bot hỏi lại một câu kèm ví dụ, đặt `approvals.state = awaiting_text:<choice>` (ví dụ `awaiting_text:fb`; bảng `approvals` không có cột riêng cho nút đã bấm nên `choice` nằm sau dấu hai chấm). Tin chữ kế tiếp từ chat được phép là câu trả lời: workflow tiếp tục với `{choice, text}` và `state` thành `answered`. Bấm lần hai (state không còn `waiting`) chỉ trả "Đã xử lý", không chạy lại. Trạng thái `resume_failed`: gọi `resume_url` lỗi (ví dụ execution đã bị xóa); `/retry` ở P8 xử lý.
+- `request_approval` nhận `sku, stage, text, buttons [{label, choice}]` (1–9 nút, `choice` khớp `^[a-z0-9]{1,16}$`, `callback_data` ≤ 64 byte, quá thì từ chối), trả `{choice, text}`. `resume_url` lưu trong `approvals` là địa chỉ n8n tự sinh (có `?signature=`); poller đổi phần gốc thành `http://localhost:5678` rồi gọi.
 - Nhắc một lần sau `approval_remind_hours`. Quá `approval_expire_hours` thì `expired`, SKU `blocked`.
 
 ## Mẫu tin (tiếng Việt, ngắn)

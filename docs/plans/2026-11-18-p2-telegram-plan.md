@@ -39,7 +39,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** nhắn `/ping` cho bot → trả lời trong 1 phút.
 - **Planned commit:** `feat(n8n): add telegram poller with chat filter and routing`
 
-### [ ] Task 4: Approval sub-workflow with resume and text answers
+### [x] Task 4: Approval sub-workflow with resume and text answers
 - **Criteria:** `TG-2`
 - **Tier:** deep
 - **Check:** Verify

@@ -55,7 +55,7 @@ Thời gian lưu ISO 8601 có múi giờ. Giờ đăng tính theo `Asia/Phnom_Pe
 | `approval_id` | string | Ngắn, dùng trong `callback_data` |
 | `sku`, `stage` | string | `info`, `images`, `content`, `schedule`, `scene_suggestion`, `video_choice` |
 | `resume_url` | string | Địa chỉ tiếp tục của node Wait (chỉ gọi trong máy) |
-| `state` | string | `waiting` → `awaiting_text` → `answered` \| `expired` |
+| `state` | string | `waiting` → `awaiting_text:<choice>` (`edit` hoặc `fb`, ví dụ `awaiting_text:fb`) → `answered` \| `expired` \| `resume_failed` |
 | `telegram_message_id` | number | Để sửa tin, gỡ nút sau khi bấm |
 | `created_at`, `reminded_at`, `expires_at` | date | |
 

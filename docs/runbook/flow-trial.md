@@ -346,3 +346,5 @@ Mốc thời gian:
 | --- | --- |
 | 63 (mới) | Ngăn Ingredients có hai bố cục: trống và có ảnh. Driver phải nhận cả hai |
 | 64 (mới) | Hồ sơ Chrome là yếu tố chính của `PUBLIC_ERROR_UNUSUAL_ACTIVITY` lần này; chờ xác nhận bằng các lượt chạy trên hồ sơ cũ |
+
+**Lượt kiểm trên hồ sơ cũ (2026-11-19 08:50):** job `H0359-r1-trial-20261119T015055`, 1 cảnh `T01`, ảnh H0359 `Chính_01/02/03`, sau bản sửa `e903702`: **`completed`**, ảnh `D:\camflow\sku\H0359\02_images\round_1\image_T01.jpg` (396.914 byte, JPEG), 87,8 s, cầu dao đóng. Cùng ảnh H0359 đã bị chặn trên hồ sơ cũ của module (cả khi làm tay) nay chạy được trên hồ sơ của công cụ cũ: ủng hộ mạnh kết luận ở mục 64 (hồ sơ Chrome là yếu tố chính). Cổng 20 lượt vẫn **chưa đạt** cho tới khi chạy lại.

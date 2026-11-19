@@ -251,6 +251,8 @@ let guard: ErrorGuard;
 let runnerNow: number;
 let intervalSleeps: number[];
 let collectorTimeoutMs: number | undefined;
+/** Runner-clock time that passes while a batch waits for its images (the real wait is ~50-70 s). */
+let collectWaitMs: number;
 
 const outputDir = () => join(root, "sku", SKU, "02_images", "round_1");
 const jobStore = () => new FlowJobStore(root, { now: () => FIXED_NOW });
@@ -311,6 +313,7 @@ function makeRunner(overrides: Partial<JobRunnerOptions> = {}): JobRunner {
         accept: (records) => collector.accept(records),
         wait: (options) => {
           log.push(`agent-collector:wait:${key}`);
+          runnerNow += collectWaitMs;
           return collector.wait(options);
         },
         onReadyToSend: async () => {
@@ -367,6 +370,7 @@ beforeEach(async () => {
   runnerNow = 1_000_000;
   intervalSleeps = [];
   collectorTimeoutMs = undefined;
+  collectWaitMs = 0;
   uuidCounter = 0;
   imageCounter = 0;
   await newGuardState();
@@ -740,6 +744,25 @@ describe("Agent mode Project switch (restart Chrome + rest per batch Send)", () 
     expect(restartAt).toBeGreaterThan(log.indexOf("driver:send:S4+S5+S6"));
     expect(firstRestSleep).toBeGreaterThan(restartAt);
     expect(firstRestSleep).toBeLessThan(log.indexOf("driver:batch:S1+S2+S3:new", restartAt));
+  });
+});
+
+// Inspect of gate Task 18: counted from the Send, the image wait (~50-70 s) used up the 1-minute rest.
+describe("Agent mode Project-switch rest counts from the end of the previous batch", () => {
+  it("rests the full minute after the previous batch's image wait, not after its Send", async () => {
+    collectWaitMs = 50_000;
+    const runner = makeRunner();
+    await runner.run(job(ids(3)));
+    intervalSleeps = [];
+    await runner.run(job(ids(3), { jobId: "B0456-r1-agent", sku: "B0456", projectKey: OTHER_KEY }));
+    expect(intervalSleeps.reduce((total, ms) => total + ms, 0)).toBe(DEFAULT_PROJECT_SWITCH_REST_MS);
+  });
+
+  it("keeps the send interval between batches of one key counted from the Send", async () => {
+    collectWaitMs = 50_000;
+    const runner = makeRunner();
+    await runner.run(job(ids(6)));
+    expect(intervalSleeps).toEqual([]);
   });
 });
 

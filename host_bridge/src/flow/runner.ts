@@ -89,6 +89,8 @@ interface ActiveJob {
 interface LastSend {
   at: number;
   projectKey: string;
+  /** When that Send's shot or batch finished (images collected or failed); the Project-switch rest counts from here. */
+  doneAt: number | null;
 }
 
 /** Why the shot or batch loop stopped early: the job pauses with this reason. */
@@ -213,7 +215,7 @@ export class JobRunner {
       pageUrl: options.pageUrl,
       cleanupFs: options.cleanupFs,
       onSendAttempted: (projectKey: string) => {
-        this.lastSend = { at: this.clock.now(), projectKey };
+        this.lastSend = { at: this.clock.now(), projectKey, doneAt: null };
       },
     };
     this.shots = new ShotRunner({ ...step, createCollector: options.createCollector });
@@ -387,6 +389,7 @@ export class JobRunner {
       if (gate === SendGate.CANCEL) break;
       if (gate === SendGate.BREAKER) return { shotId: shot.shotId, reason: this.breakerReason() };
       const outcome = await this.shots.run(prepared, manifest, shot, index);
+      this.markSendDone();
       if (outcome.kind === "paused") return { shotId: shot.shotId, reason: outcome.reason };
     }
     return null;
@@ -417,6 +420,7 @@ export class JobRunner {
       if (gate === SendGate.CANCEL) break;
       if (gate === SendGate.BREAKER) return { shotId: head, reason: this.breakerReason() };
       const outcome = await this.batches.run(prepared, manifest, batch, batchIndex);
+      this.markSendDone();
       if (outcome.kind === "paused") return { shotId: head, reason: outcome.reason };
     }
     return null;
@@ -474,19 +478,20 @@ export class JobRunner {
 
   /**
    * Spec 10.1: `jitter(sendIntervalMs)` between two Sends, counting time already spent since the last one. When the
-   * previous Send used another Project key, the gap is at least `jitter(projectSwitchRestMs)` (0 disables it). The
-   * first Send of the process never waits. Slept in slices, stopping early on cancel or an open breaker (the caller
+   * previous Send used another Project key, the rest `jitter(projectSwitchRestMs)` (0 disables it) counts from the end
+   * of that Send's shot or batch, so the image wait never eats the rest; the send interval still counts from the Send.
+   * The first Send of the process never waits. Slept in slices, stopping early on cancel or an open breaker (the caller
    * checks both right after).
    */
   private async waitBeforeSend(job: FlowJobInput, active: ActiveJob): Promise<void> {
     const last = this.lastSend;
     if (last === null) return;
-    let gap = jitter(sendIntervalOf(job), this.clock.random);
+    const now = this.clock.now();
+    let remaining = jitter(sendIntervalOf(job), this.clock.random) - (now - last.at);
     const rest = projectSwitchRestOf(job);
     if (last.projectKey !== job.projectKey && rest > 0) {
-      gap = Math.max(gap, jitter(rest, this.clock.random));
+      remaining = Math.max(remaining, jitter(rest, this.clock.random) - (now - (last.doneAt ?? last.at)));
     }
-    let remaining = gap - (this.clock.now() - last.at);
     while (remaining > 0) {
       if (active.cancelRequested || this.options.breaker.isOpen()) return;
       const slice = Math.min(remaining, SEND_WAIT_SLICE_MS);
@@ -507,6 +512,13 @@ export class JobRunner {
       return;
     }
     await restart();
+  }
+
+  /** The shot or batch of the last Send has finished: the Project-switch rest starts now. */
+  private markSendDone(): void {
+    if (this.lastSend !== null) {
+      this.lastSend.doneAt = this.clock.now();
+    }
   }
 
   private breakerReason(): PauseReason {

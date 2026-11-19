@@ -1,16 +1,16 @@
 ﻿# Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/start`, `/steps`, `/code`, `/fix`, `/tweak`, `/ship`, `/pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-11-19 21:16` (`/ship`)
-- **Active Branch:** `main`
-- **Current Phase:** `IDLE`
+- **Updated At:** `2026-11-19 21:21` (`/steps`)
+- **Active Branch:** `feat/p2-telegram`
+- **Current Phase:** `READY_TO_BUILD`
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (APPROVED — do not run `/spec`)
-- **Active Plan File:** none (P1 shipped)
-- **Task Progress:** `-` (P1 17/17 shipped)
+- **Active Plan File:** `docs/plans/2026-11-18-p2-telegram-plan.md`
+- **Task Progress:** `0/4`
 - **Last Commit:** `f87bc6d chore(release): merge feat/p1-flow-module`
 
 ## Next Action
-- P1 shipped to main (pushed). Next: P2 per `docs/plans/2026-11-18-mini-mvp-roadmap.md` via `/start` then `/steps`/`/spec` as the roadmap says.
+- `/code all` for P2 (`feat/p2-telegram`). Task 1 (parsers, TDD) can run now; Task 2-4 need M4 from Bắp Đại Ca (Telegram bot, n8n credential, `telegram_chat_id`) for real checks.
 - Open after P1: `settings.flow_model` must be filled in n8n (empty -> 422 AGENT_MODEL_MISSING); validate-ai does not block prompts naming real people; /inspect YAGNI items not done; feature branch not pushed.
 - Chrome: module profile `D:\camflow-chrome-2`, port 9555; do not touch the old tool's Chrome (port 9229).
 

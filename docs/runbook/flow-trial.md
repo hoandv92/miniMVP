@@ -602,3 +602,18 @@ Chrome của module (cổng CDP của `.env`), Project H0358, ảnh có sẵn (k
 - Escape hai lần từ khung chi tiết (menu đang mở) đưa về lưới Project.
 
 Chưa kiểm (phải kiểm bằng 1 ảnh đã duyệt thật, Bắp Đại Ca đồng ý vì có thể tốn hạn mức): bấm 2K có phát sự kiện tải file của trình duyệt qua CDP không (hay mở hộp thoại lưu/tab mới), mất bao lâu (code chờ tối đa 180 s), file trả về định dạng gì và kích thước bao nhiêu (code đòi cạnh dài ≥ 2.048 px), có thông báo/hạn mức nào hiện ra, và Escape có đưa về lưới sau khi tải xong.
+
+## Cổng Agent 20 ảnh (P1 Task 18, lần 1, 2026-11-19): KHÔNG ĐẠT, dừng ở job 1
+
+Chạy qua luồng chính `POST /flow/jobs` (CLI `flow-trial.ts`), host_bridge vừa khởi động lại với code Task 13–17. 4 job dự kiến × 5 cảnh: H0358 `TA01–TA05` (vòng 10) → H0359 `TA06–TA10` (vòng 8) → H0358 `TA11–TA15` → H0359 `TA16–TA20`. `flowMode` `agent`, `agentBatchSize` 3 (mỗi job 2 lô: 3 + 2), 9:16, x1, "Nano Banana 2.1", 3 ảnh tham chiếu `Chính_01–03.jpg`, `projectSwitchRestMs` 60000, `restartBrowserOnProjectSwitch` `true`. Không thêm khoảng nghỉ ngoài runner. Quy tắc dừng: một cảnh hỏng hoặc cầu dao mở.
+
+| Job | Lô | Cảnh | Kết quả | Thời lượng lô | Ghép ảnh |
+| --- | --- | --- | --- | --- | --- |
+| `H0358-r10-trial-20261119T093513` | 0 | TA01–TA03 | 0/3, `FLOW_AGENT_IMAGES_TIMEOUT` ("Chưa nhận được ảnh … sau 150 giây kể từ lần Send") | 176 064 ms | không có (`status: none`, 5 lần "See all") |
+| | 1 | TA04–TA05 | 2/2 `completed` | 50 752 ms | 2 `shot_id` (điểm 1000) |
+
+- Job 1 xong 2/5; script dừng, job 2–4 **không chạy**. Tổng Send thật: 2. Cầu dao vẫn `closed`, không có banner hay câu "unusual" trên trang.
+- Ảnh trên đĩa: `H0358\02_images\round_10\image_TA04.jpg` (145 226 byte), `image_TA05.jpg` (160 703 byte), đầu JPEG.
+- Đọc chỉ đọc khung chat Agent sau khi job dừng: Agent đã nhận đủ lô 0 (thấy nguyên lệnh với `[SHOT_ID: TA01…TA03]`) và trả lời đã tạo xong 3 ảnh. Trên lưới Project, ba ô mới nhất ngay sau TA04/TA05 là `6d7d85f3-…`, `3a0b5d26-…`, `506cf905-…` (chưa đối chiếu prompt, nhiều khả năng là TA01–TA03). Như vậy Flow **có tạo ảnh**; phần hỏng là host_bridge **không thu được** ảnh của lô đầu trong 150 s. Chưa rõ ảnh xuất hiện trước hay sau mốc 150 s.
+- Khác biệt giữa lô 0 và lô 1: lô 0 là lô đầu của job, gồm mở Project và gắn ảnh tham chiếu trên Chrome có sẵn (PID 50404, mở từ lượt thử Agent trước, host_bridge mới khởi động lại nên không khởi động lại Chrome); lô 1 chạy ngay sau trên cùng trang.
+- Kết luận: cổng **không đạt** (2/5 ở job đầu). Theo plan, không sửa vá để ép đạt; cần `/diagnose` lỗi thu ảnh của lô đầu rồi `/fix`, sau đó chạy lại cổng.

@@ -7,7 +7,7 @@
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (APPROVED — do not run `/spec`)
 - **Active Plan File:** `docs/plans/2026-11-18-p1-flow-module-plan.md`
 - **Task Progress:** `16/17` (Task 12 superseded by Task 18, amend 2026-11-19)
-- **Last Commit:** `feat(flow): upscale approved images to 2k through the flow ui (Task 17)`
+- **Last Commit:** `fix(flow): carry the agent scene mode to observers of newly bound tabs`
 
 ## Next Action
 - `/code all` from **Task 13** of `docs/plans/2026-11-18-p1-flow-module-plan.md` (amend 2026-11-19: Agent JSON is the main Flow mode, Direct Canvas fallback via `settings.flow_mode`, Chrome restart on SKU switch with 1-minute rest, 6 images split 3 + 3, no FIFO mapping, no automatic mode switch, approved images upscaled to 2K through the Flow UI). Task 17 starts with a read-only probe of Flow's 2K control. Task 18 is the new gate (20 images, ≥ 19/20, plus Bắp Đại Ca's visual quality approval).
@@ -26,3 +26,4 @@
 - host_bridge binds loopback only (decision 0007, enforced in `host_bridge/src/config.ts`).
 - P1 Task 8 is the project gate: 20 real Flow runs, ≥ 95% complete, else stop the whole project and report to Bắp Đại Ca.
 - Runtime data `D:\camflow` (inbox, sku created) is outside the repo; never commit it.
+<!-- PreCompact Checkpoint: 2026-11-19 16:28:54 | Branch: feat/p1-flow-module | Commit: 44e2922 -->

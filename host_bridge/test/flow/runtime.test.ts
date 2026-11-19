@@ -68,6 +68,34 @@ describe("PageBoundObserver", () => {
     expect(received).toEqual([]);
   });
 
+  // Gate Task 18 run 1 (2026-11-19): the first Agent batch of a fresh host_bridge got no records for 150 s.
+  it("an Agent scene begun before the first tab is bound holds on the observer created at bind", () => {
+    const flag = { generationSubmitted: false };
+    const created: NetworkObserver[] = [];
+    const bound = new PageBoundObserver<FakePage>(flag, (page, options) => {
+      const observer = new NetworkObserver(page, options);
+      created.push(observer);
+      return observer;
+    });
+    bound.beginScene({ agentMode: true });
+    bound.bind(new FakePage());
+    expect(created[0]?.agentMode).toBe(true);
+  });
+
+  it("an Agent scene begun on the old tab holds on the observer of the fresh tab after a Chrome restart", () => {
+    const flag = { generationSubmitted: false };
+    const created: NetworkObserver[] = [];
+    const bound = new PageBoundObserver<FakePage>(flag, (page, options) => {
+      const observer = new NetworkObserver(page, options);
+      created.push(observer);
+      return observer;
+    });
+    bound.bind(new FakePage());
+    bound.beginScene({ agentMode: true });
+    bound.bind(new FakePage());
+    expect(created[1]?.agentMode).toBe(true);
+  });
+
   it("delivers records from the current tab's observer to listeners registered before the switch", () => {
     const flag = { generationSubmitted: false };
     const emitters: ((records: ImageRecord[]) => void)[] = [];

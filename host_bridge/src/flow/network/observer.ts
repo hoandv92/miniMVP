@@ -74,6 +74,11 @@ export interface NetworkObserverOptions {
   includeHistory?: boolean;
   /** Called when a subscriber throws or an unexpected internal failure is swallowed. */
   onInternalError?: (error: unknown) => void;
+  /**
+   * Scene mode at creation (default Direct Canvas). `PageBoundObserver` passes the current scene's mode when it binds a
+   * new tab, so an Agent batch begun before the bind keeps reading Agent results (gate Task 18 run 1).
+   */
+  agentMode?: boolean;
 }
 
 export interface SceneOptions {
@@ -166,6 +171,7 @@ export class NetworkObserver {
     this.flag = options.flag ?? { generationSubmitted: false };
     this.includeHistory = options.includeHistory ?? true;
     this.onInternalError = options.onInternalError ?? (() => undefined);
+    this.agentScene = options.agentMode === true;
     page.on("request", this.handleRequest);
     page.on("requestfailed", this.handleRequestFailed);
     page.on("response", this.handleResponse);

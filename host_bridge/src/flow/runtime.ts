@@ -51,6 +51,8 @@ type ObserverFactory<P extends ObservablePage> = (page: P, options: NetworkObser
  */
 export class PageBoundObserver<P extends ObservablePage = ObservablePage> implements BoundObserver {
   private current: { page: P; observer: NetworkObserver; unsubscribe: () => void } | null = null;
+  /** Mode of the current scene, handed to every observer created by a later bind. */
+  private agentScene = false;
   private readonly recordListeners = new Set<(records: ImageRecord[]) => void>();
   private readonly errorListeners = new Set<(error: RpcErrorResult) => void>();
   /** Uploads counted by observers of earlier tabs, so the upload mark stays monotonic across a tab switch. */
@@ -70,7 +72,8 @@ export class PageBoundObserver<P extends ObservablePage = ObservablePage> implem
     this.current?.unsubscribe();
     this.uploadMarkBase += this.current?.observer.uploadMark() ?? 0;
     this.current?.observer.dispose();
-    const observer = this.create(page, { flag: this.flag, onInternalError: this.onInternalError });
+    // The scene mode carries over: a batch may begin before its tab is bound (first job, Chrome restart).
+    const observer = this.create(page, { flag: this.flag, onInternalError: this.onInternalError, agentMode: this.agentScene });
     const offRecords = observer.onRecords((records) => this.fan(this.recordListeners, records));
     const offErrors = observer.onError((error) => this.fan(this.errorListeners, error));
     this.current = {
@@ -89,6 +92,7 @@ export class PageBoundObserver<P extends ObservablePage = ObservablePage> implem
   }
 
   beginScene(options?: { agentMode?: boolean }): void {
+    this.agentScene = options?.agentMode === true;
     if (this.current) {
       this.current.observer.beginScene(options);
     } else {

@@ -79,8 +79,8 @@ export const FLOW_SELECTORS = {
     'button.done-button:has-text("Done"):visible',
   ),
   /*
-   * Agent Batch (spec 8, appendix A; EXPERIMENT, only scripts/flow-agent-trial.ts uses these). Copied from the older
-   * tool's agent helpers; not yet checked on the real Flow by this module.
+   * Agent Batch (spec 8, appendix A). Copied from the older tool's agent helpers; used by the Agent trial (20/20 on the
+   * real Flow, docs/runbook/flow-trial.md) and by the production driver (driver/agent.ts) since P1 Task 14.
    */
   /** Plain CSS twins of `editor` / `sendButton` for page scripts (no `:visible`): the Agent panel may add a second composer. */
   editorCss: 'div.ProseMirror[contenteditable="true"]',

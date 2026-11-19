@@ -2,7 +2,19 @@ import { readFile } from "node:fs/promises";
 import type { Page } from "playwright-core";
 import { FLOW_HOME_URL } from "../browser/session.js";
 import { isFlowProjectUrl } from "../browser/tabs.js";
+import { type AgentShot, buildAgentBatchPrompt, type PromptStyleValue } from "../agent/prompt.js";
 import { sleep } from "../timing.js";
+import {
+  AGENT_IMAGES_PER_SHOT,
+  assertAgentComposer,
+  assertAgentReferenceCount,
+  clickConfirmOnce,
+  isAgentModeOn,
+  pasteBatchPrompt,
+  SeeAllBudget,
+  turnAgentModeOff,
+  turnAgentModeOn,
+} from "./agent.js";
 import { type AttachedChip, type AttachResult, ChipAttacher, type ReferenceFile, readReferences, type UploadProgress } from "./chips.js";
 import { driverErrors } from "./errors.js";
 import { bodyTextContains, pasteText, readEditorText } from "./page-scripts.js";
@@ -25,7 +37,8 @@ import {
 import { createFileStager, type StageFile } from "./staging.js";
 
 /*
- * FlowPageDriver: every UI operation of Direct Canvas mode (Flow spec 7), one method each (trap B8).
+ * FlowPageDriver: every UI operation of Direct Canvas mode (Flow spec 7), one method each (trap B8), and the UI phase
+ * of an Agent batch (`submitBatch`, spec 8 as amended for FLW-3; the Agent steps live in agent.ts).
  * Image generation happens only by clicking Flow's own Send button; nothing here calls Google endpoints.
  *
  * Verified against a recording MOCK page (test/flow/page-driver.mock.test.ts) and, up to the chip step, against the
@@ -108,6 +121,47 @@ export interface ShotSubmitResult {
   chips: AttachedChip[];
 }
 
+/** Frame settings of an Agent batch: always one image per shot (AGENT_IMAGES_PER_SHOT), so no count here. */
+export interface AgentFrameSettings {
+  aspectRatio: string;
+  /** Visible model name; also written (as an id) into the batch header. */
+  model: string;
+}
+
+/** One Agent batch (FLW-3 amended): ≤ 5 shots, one JSON prompt, ONE Send. */
+export interface BatchSubmission {
+  projectKey: string;
+  /** Known Project URL for the key, or null to create a new Project. */
+  projectUrl: string | null;
+  /** Absolute paths, already validated; the union of the batch's references, 1–10, in chip order. */
+  references: readonly string[];
+  settings: AgentFrameSettings;
+  shots: readonly AgentShot[];
+  /** Defaults to JSON (the style proven on the real Flow). */
+  promptStyle?: PromptStyleValue;
+  /** As in ShotSubmission: the Project URL as soon as it is open, before chips and Send (B1 Project leak). */
+  onProjectOpened?: (projectUrl: string) => void | Promise<void>;
+  /**
+   * Runs once the batch is pasted and verified and the chips are checked, right before Send, with
+   * `generationSubmitted` still false: the place for a pre-Send DOM baseline (Task 15). Throwing stops the batch
+   * before Send.
+   */
+  onReadyToSend?: () => void | Promise<void>;
+}
+
+export interface BatchSubmitResult {
+  projectUrl: string;
+  settings: SettingsOutcome;
+  chipsReused: boolean;
+  chips: AttachedChip[];
+  /** The exact batch prompt that was pasted (without the leading space). */
+  prompt: string;
+  /** 1, or 2 when the first paste was doubled or lost. */
+  pasteAttempts: number;
+  /** A confirm button showed within the short window after Send and was clicked once. */
+  confirmClicked: boolean;
+}
+
 export function stripMentionAt(text: string): string {
   return text.replace(MENTION_AT, "");
 }
@@ -147,6 +201,7 @@ export class FlowPageDriver {
   private settingsMemo: string | null = null;
   private lastPage: DriverPage | null = null;
   private uiLock: Promise<void> = Promise.resolve();
+  private readonly seeAll = new SeeAllBudget();
 
   constructor(private readonly options: FlowPageDriverOptions) {
     this.timing = { sleep: options.sleep ?? sleep, random: options.random ?? Math.random };
@@ -184,6 +239,64 @@ export class FlowPageDriver {
     });
   }
 
+  /**
+   * The whole UI phase of one Agent batch (FLW-3 amended, spec 8.4): Project → clear way (Agent chat may be open) →
+   * Agent Mode OFF → Settings (x1) → chips → uploads → Agent Mode ON → composer check → batch paste (verified, one
+   * retry) → chip check → `onReadyToSend` → ONE Send (`generationSubmitted` and `hooks.onBeforeSend` before the click)
+   * → a confirm button clicked at most once. Never re-sends; never falls back to Direct Canvas. The prompt and the
+   * references are checked before the UI is touched.
+   */
+  submitBatch(batch: BatchSubmission): Promise<BatchSubmitResult> {
+    return this.withUiLock(async () => {
+      this.generationSubmitted = false;
+      this.seeAll.reset();
+      const { aspectRatio, model } = batch.settings;
+      const prompt = buildAgentBatchPrompt(batch.shots, { aspectRatio, model, style: batch.promptStyle });
+      assertAgentReferenceCount(batch.references.length);
+      const references = await readReferences(batch.references, this.options.readFile);
+      await this.bringToFront();
+      const projectUrl = await this.openProject(batch.projectUrl);
+      await batch.onProjectOpened?.(projectUrl);
+      const ui = await this.ui();
+      const agentWasOn = await isAgentModeOn(ui);
+      await this.clearWay();
+      await turnAgentModeOff(ui);
+      if (agentWasOn) {
+        // Agent Mode was on (e.g. left on by the previous batch): do not trust Settings remembered before it.
+        this.settingsMemo = null;
+      }
+      const settings = await this.applySettings({ aspectRatio, imagesPerShot: AGENT_IMAGES_PER_SHOT, model });
+      if (settings === SettingsOutcome.SkippedAgentMode) {
+        throw driverErrors.agentModeStuckOn();
+      }
+      const attached = await this.attachReferenceFiles(batch.projectKey, references);
+      await this.waitUploadsDone();
+      await turnAgentModeOn(ui);
+      // Escape only while an overlay pane shows: the Agent chat panel stays (spec 8.4 step 2).
+      await ui.closeOverlays();
+      await assertAgentComposer(ui, references.length);
+      const pasteAttempts = await pasteBatchPrompt(ui, prompt);
+      await this.assertChipCount(batch.projectKey, references.length);
+      await batch.onReadyToSend?.();
+      await this.send();
+      const confirmClicked = await clickConfirmOnce(ui);
+      return { projectUrl, settings, chipsReused: attached.reused, chips: attached.chips, prompt, pasteAttempts, confirmClicked };
+    });
+  }
+
+  /**
+   * One "See all" click under a collapsed Agent turn, within the UI lock; at most MAX_SEE_ALL_CLICKS_PER_BATCH per
+   * batch (the budget restarts with each submitBatch). For the result collection of Task 15.
+   */
+  clickSeeAll(): Promise<boolean> {
+    return this.withUiLock(async () => this.seeAll.click(await this.ui()));
+  }
+
+  /** "See all" clicks spent in the current batch. */
+  get seeAllClicksUsed(): number {
+    return this.seeAll.clicksUsed;
+  }
+
   /** Spec 7.1. Returns the Project URL in use. A tainted URL is never reopened: a new Project is made instead. */
   async openProject(projectUrl: string | null): Promise<string> {
     const ui = await this.ui();
@@ -201,13 +314,16 @@ export class FlowPageDriver {
     return wanted;
   }
 
-  /** Spec 7.2: cookie bar, Agent Mode off, then Close/Back/Done ≤ 2 and Escape ≤ 2 (10.5). */
+  /**
+   * Spec 7.2: cookie bar, Agent Mode off, then Close/Back/Done ≤ 2 and Escape ≤ 2 (10.5). The drawer's Close selector
+   * also matches the Agent chat's Close, which can vanish mid-click while the panel closes; clickIfVisible tolerates it.
+   */
   async clearWay(): Promise<void> {
     const ui = await this.ui();
-    await ui.clickIfVisible(S.cookieButton);
-    if (await this.isAgentModeOn(ui)) {
-      await ui.clickIfVisible(S.agentChatClose);
-      await ui.clickIfVisible(S.agentModeChip);
+    await ui.clickIfVisible(S.cookieButton, "nút cookie");
+    if (await isAgentModeOn(ui)) {
+      await ui.clickIfVisible(S.agentChatClose, "nút đóng khung chat Agent");
+      await ui.clickIfVisible(S.agentModeChip, "chip Agent Mode");
     }
     await ui.releaseUi();
   }
@@ -215,7 +331,7 @@ export class FlowPageDriver {
   /** Spec 7.3. Skipped while Agent Mode is on (trap B10) and when nothing changed in this Project and tab. */
   async applySettings(settings: FrameSettings): Promise<SettingsOutcome> {
     const ui = await this.ui();
-    if (await this.isAgentModeOn(ui)) {
+    if (await isAgentModeOn(ui)) {
       return SettingsOutcome.SkippedAgentMode;
     }
     const key = JSON.stringify([this.currentProjectUrl, settings.aspectRatio, settings.imagesPerShot, settings.model ?? null]);
@@ -377,10 +493,6 @@ export class FlowPageDriver {
     }
     // A reload may reset Flow's settings panel; do not trust the memo across navigations.
     this.settingsMemo = null;
-  }
-
-  private async isAgentModeOn(ui: UiActions): Promise<boolean> {
-    return (await ui.page.locator(S.agentModeActive).count()) > 0;
   }
 
   /** UI helpers bound to the current tab. A different tab means Flow state we remembered is gone. */

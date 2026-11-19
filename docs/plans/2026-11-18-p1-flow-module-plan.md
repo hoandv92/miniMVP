@@ -222,7 +222,7 @@ Bối cảnh: cổng 20 lượt (Task 12) không đạt ba lần ở chế độ
 - **How to see:** `GET /health` vẫn `idle`; `docs/contracts/host_bridge_api.md` ghi `restartBrowserOnProjectSwitch` và `projectSwitchRestMs` mặc định 60000.
 - **Planned commit:** `chore(flow): merge restart-per-sku and agent trial tooling`
 
-### [ ] Task 14: Agent Mode operations in the production driver
+### [x] Task 14: Agent Mode operations in the production driver
 - **Criteria:** `FLW-3`
 - **Tier:** deep
 - **Check:** TDD

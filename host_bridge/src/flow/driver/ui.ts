@@ -44,6 +44,8 @@ export const CHIP_COUNT_TIMEOUT_MS = 5_000;
  * Real run B4: when the panel is shown the click only selects the card, so waiting the full timeout wasted ~5 s per image.
  */
 export const CARD_CLICK_CHIP_GRACE_MS = 1_500;
+/** Own: after a failed click, how long a closing control (e.g. the Agent chat's Close) may take to disappear. */
+export const VANISH_GRACE_MS = 1_600;
 
 export const ESCAPE_KEY = "Escape";
 export const SELECT_ALL_KEY = "Control+A";
@@ -118,14 +120,37 @@ export class UiActions {
     await this.pause();
   }
 
-  /** Clicks only when visible; returns whether it clicked. */
-  async clickIfVisible(selector: string): Promise<boolean> {
+  /**
+   * Clicks only when visible; returns whether it clicked. A control that vanishes during the click counts as not
+   * clicked: the Agent trial (run 05:05) saw the chat panel's Close button detach mid-click while the panel closed.
+   * A control that stays visible but cannot be clicked is a Vietnamese UI_CONTROL_MISSING error.
+   */
+  async clickIfVisible(selector: string, controlVi: string): Promise<boolean> {
     if (!(await this.isVisible(selector))) {
       return false;
     }
-    await this.page.locator(selector).first().click({ timeout: UI_CONTROL_TIMEOUT_MS });
+    try {
+      await this.page.locator(selector).first().click({ timeout: UI_CONTROL_TIMEOUT_MS });
+    } catch {
+      if (await this.waitGone(selector)) {
+        return false;
+      }
+      throw driverErrors.uiControlMissing(controlVi, UI_CONTROL_TIMEOUT_MS);
+    }
     await this.pause();
     return true;
+  }
+
+  /** True once the control is no longer visible, polled for at most VANISH_GRACE_MS. */
+  private async waitGone(selector: string): Promise<boolean> {
+    const polls = Math.ceil(VANISH_GRACE_MS / UPLOAD_POLL_MS);
+    for (let poll = 0; poll < polls; poll += 1) {
+      await this.poll();
+      if (!(await this.isVisible(selector))) {
+        return true;
+      }
+    }
+    return false;
   }
 
   async press(key: string): Promise<void> {
@@ -146,7 +171,7 @@ export class UiActions {
   /** Spec 10.5: Close / Back / Done of an open drawer at most twice, then Escape at most twice. */
   async releaseUi(): Promise<void> {
     for (let clicked = 0; clicked < MAX_DRAWER_CLOSE_CLICKS; clicked += 1) {
-      if (!(await this.clickIfVisible(FLOW_SELECTORS.drawerCloseButton))) {
+      if (!(await this.clickIfVisible(FLOW_SELECTORS.drawerCloseButton, "nút Close / Back / Done"))) {
         break;
       }
     }

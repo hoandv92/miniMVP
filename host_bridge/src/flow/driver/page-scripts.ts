@@ -199,6 +199,80 @@ export const bodyTextContains = (text: string): boolean => {
   return page.document.body ? page.document.body.innerText.includes(text) : false;
 };
 
+export interface BatchPasteArgs {
+  selector: string;
+  text: string;
+  /** How many leading characters prove the ClipboardEvent paste landed (older tool: 30). */
+  probeChars: number;
+}
+
+/**
+ * Multi-line paste of an Agent batch (older tool's `pasteTextNaturallyIntoFlowEditor`, proven in the Agent trial).
+ * ProseMirror turns lines into paragraphs, so the whole text never shows in `textContent` and `pasteText`'s
+ * whole-text check would insert it a second time; here only the first `probeChars` characters decide whether the
+ * `execCommand` fallback runs. False when the editor is absent.
+ */
+export const pasteBatchText = (args: BatchPasteArgs): boolean => {
+  const page = globalThis as unknown as PageGlobals;
+  const editor = page.document.querySelector(args.selector);
+  if (!editor) {
+    return false;
+  }
+  editor.focus();
+  const data = new page.DataTransfer();
+  data.setData("text/plain", args.text);
+  editor.dispatchEvent(new page.ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  if (!(editor.textContent ?? "").includes(args.text.trim().slice(0, args.probeChars))) {
+    page.document.execCommand("insertText", false, args.text);
+  }
+  editor.dispatchEvent(new page.InputEvent("input", { inputType: "insertFromPaste", data: args.text, bubbles: true }));
+  return true;
+};
+
+export interface ComposerArgs {
+  /** Plain CSS for every prompt editor. */
+  editorSelector: string;
+  /** Plain CSS for every Send button. */
+  sendSelector: string;
+  /** Plain CSS for the prompt chips. */
+  chipSelector: string;
+}
+
+export interface ComposerState {
+  /** DOM index of the first visible editor, -1 when none. The driver pastes into the FIRST editor in DOM order. */
+  firstVisibleEditor: number;
+  visibleSendButtons: number;
+  visibleChips: number;
+}
+
+/** The composer with Agent Mode on (Agent trial): which editor is the first visible one, visible Send buttons and chips. */
+export const readComposer = (args: ComposerArgs): ComposerState => {
+  const page = globalThis as unknown as PageGlobals;
+  const state: ComposerState = { firstVisibleEditor: -1, visibleSendButtons: 0, visibleChips: 0 };
+  const editors = page.document.querySelectorAll(args.editorSelector);
+  for (let index = 0; index < editors.length && state.firstVisibleEditor === -1; index += 1) {
+    const rect = editors[index]?.getBoundingClientRect();
+    if (rect && rect.width > 0 && rect.height > 0) {
+      state.firstVisibleEditor = index;
+    }
+  }
+  const sends = page.document.querySelectorAll(args.sendSelector);
+  for (let index = 0; index < sends.length; index += 1) {
+    const rect = sends[index]?.getBoundingClientRect();
+    if (rect && rect.width > 0 && rect.height > 0) {
+      state.visibleSendButtons += 1;
+    }
+  }
+  const chips = page.document.querySelectorAll(args.chipSelector);
+  for (let index = 0; index < chips.length; index += 1) {
+    const rect = chips[index]?.getBoundingClientRect();
+    if (rect && rect.width > 0 && rect.height > 0) {
+      state.visibleChips += 1;
+    }
+  }
+  return state;
+};
+
 /** Every page script, for the self-containment guard test and for fakes that recognize scripts by identity. */
 export const PAGE_SCRIPTS = {
   moveCursorToEnd,
@@ -208,4 +282,6 @@ export const PAGE_SCRIPTS = {
   readAssetCard,
   readPromptChipImages,
   bodyTextContains,
+  pasteBatchText,
+  readComposer,
 } as const;

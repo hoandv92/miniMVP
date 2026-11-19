@@ -11,12 +11,37 @@
  *   must stand as a whole word.
  */
 import { z } from "zod";
+import {
+  AgentPromptError,
+  type BatchPromptOptions,
+  batchHeader,
+  buildAgentBatchPrompt as buildProductionBatchPrompt,
+  MAX_AGENT_BATCH_CHARS,
+  MAX_AGENT_BATCH_SHOTS,
+  MAX_AGENT_REFERENCE_CHIPS,
+  MAX_SHOT_LINE_CHARS,
+  modelIdOf,
+  PromptStyle,
+  type PromptStyleValue,
+  SHOT_ID_PATTERN,
+  shotLine,
+} from "../src/flow/agent/prompt.js";
+import { PASTE_PROBE_CHARS } from "../src/flow/driver/agent.js";
 
-/** Spec 8.3 limits (same values as the older tool). */
-export const MAX_AGENT_BATCH_SHOTS = 5;
-export const MAX_SHOT_LINE_CHARS = 480;
-export const MAX_AGENT_BATCH_CHARS = 2800;
-export const MAX_AGENT_REFERENCE_CHIPS = 10;
+/** Spec 8.3 limits, prompt format and paste probe: owned by production code since P1 Task 14, re-exported for the trial. */
+export {
+  type BatchPromptOptions,
+  batchHeader,
+  MAX_AGENT_BATCH_CHARS,
+  MAX_AGENT_BATCH_SHOTS,
+  MAX_AGENT_REFERENCE_CHIPS,
+  MAX_SHOT_LINE_CHARS,
+  modelIdOf,
+  PASTE_PROBE_CHARS,
+  PromptStyle,
+  type PromptStyleValue,
+  shotLine,
+};
 /** Spec 8.4 step 9. */
 export const SIMILARITY_THRESHOLD = 0.35;
 export const SHOT_ID_SCORE = 1000;
@@ -33,18 +58,10 @@ export const MAX_CONFIRM_CLICKS = 2;
 /** Hard cap for one run: Bắp Đại Ca authorized at most four Sends (four batches, one Send each). */
 export const MAX_SENDS_PER_RUN = 4;
 
-/** How the batch prompt writes each shot: one-key JSON per line (older tool) or a plain sentence. */
-export const PromptStyle = { JSON: "json", TEXT: "text" } as const;
-export type PromptStyleValue = (typeof PromptStyle)[keyof typeof PromptStyle];
-
 /** Agent chat stream (not batchexecute), spec 5.3. */
 export const STREAM_CHAT_PATH = "FlowCreationAgentService/StreamChat";
 export const UNUSUAL_ACTIVITY_REASON = "PUBLIC_ERROR_UNUSUAL_ACTIVITY";
 const UNUSUAL_ACTIVITY_SENTENCE = /we noticed some unusual activity/i;
-
-/** Text a shot prompt must not carry: digits (numbers only come from data files), brackets (break `[SHOT_ID]`), `@`, newlines. */
-const FORBIDDEN_PROMPT_CHARS = /[\d[\]@\n\r]/;
-const SHOT_ID_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;
 
 export class AgentTrialError extends Error {
   constructor(readonly message_vi: string) {
@@ -108,53 +125,17 @@ export function batchReferences(batch: AgentBatchSpec): string[] {
   return seen;
 }
 
-/** `Nano Banana 2.1` → `nano-banana-2.1`, the model id form the older tool's header used. */
-export function modelIdOf(model: string): string {
-  return model.trim().toLowerCase().replace(/\s+/g, "-");
-}
-
-export interface BatchPromptOptions {
-  aspectRatio: string;
-  model: string;
-  /** Defaults to JSON (the format the earlier trials used). */
-  style?: PromptStyleValue;
-}
-
-export function batchHeader(shotCount: number, options: BatchPromptOptions): string {
-  const head = `Generate ${shotCount} separate ${options.aspectRatio} images (1 image per shot, 1x, ${modelIdOf(options.model)}), STRICT 1:1 CLONE of ref product`;
-  return options.style === PromptStyle.TEXT ? `${head}, one image per numbered line, keep each [SHOT_ID]:` : `${head}, VERBATIM JSON [SHOT_ID]:`;
-}
-
-export function shotLine(index: number, shot: Pick<AgentShotSpec, "shotId" | "promptText">, style: PromptStyleValue = PromptStyle.JSON): string {
-  const tag = `${index + 1}. [SHOT_ID: ${shot.shotId}]`;
-  if (style === PromptStyle.TEXT) return `${tag} ${shot.promptText.trim()}`;
-  const json = JSON.stringify({ "Scene:": shot.promptText.trim() });
-  return `${tag} Shot #${index + 1} (1x): ${json}`;
-}
-
-/** Spec 8.2 batch prompt, refusing anything over the spec 8.3 limits instead of truncating. */
+/**
+ * Spec 8.2 batch prompt: the production builder (src/flow/agent/prompt.ts), its typed errors turned into this
+ * script's AgentTrialError so the trial reports them as before.
+ */
 export function buildAgentBatchPrompt(shots: readonly Pick<AgentShotSpec, "shotId" | "promptText">[], options: BatchPromptOptions): string {
-  if (shots.length === 0 || shots.length > MAX_AGENT_BATCH_SHOTS) {
-    throw new AgentTrialError(`Một lô cần 1–${MAX_AGENT_BATCH_SHOTS} cảnh, đang có ${shots.length}.`);
+  try {
+    return buildProductionBatchPrompt(shots, options);
+  } catch (error) {
+    if (error instanceof AgentPromptError) throw new AgentTrialError(error.message_vi);
+    throw error;
   }
-  const lines = shots.map((shot, index) => {
-    if (!SHOT_ID_PATTERN.test(shot.shotId)) {
-      throw new AgentTrialError(`shotId "${shot.shotId}" không hợp lệ.`);
-    }
-    if (FORBIDDEN_PROMPT_CHARS.test(shot.promptText)) {
-      throw new AgentTrialError(`Prompt của ${shot.shotId} có chữ số, dấu ngoặc vuông, @ hoặc xuống dòng; bỏ chúng đi.`);
-    }
-    const line = shotLine(index, shot, options.style);
-    if (line.length > MAX_SHOT_LINE_CHARS) {
-      throw new AgentTrialError(`Dòng của ${shot.shotId} dài ${line.length} ký tự; tối đa ${MAX_SHOT_LINE_CHARS}.`);
-    }
-    return line;
-  });
-  const prompt = [batchHeader(shots.length, options), ...lines].join("\n");
-  if (prompt.length > MAX_AGENT_BATCH_CHARS) {
-    throw new AgentTrialError(`Kịch bản lô dài ${prompt.length} ký tự; tối đa ${MAX_AGENT_BATCH_CHARS}.`);
-  }
-  return prompt;
 }
 
 /** A batch on another Project key than the previous batch starts on a freshly restarted Chrome; the first batch never does. */
@@ -282,9 +263,6 @@ export function countPattern(text: string, pattern: { source: string; flags: str
 export function isTurnComplete(state: { streamCompleted: number; streamPending: number; completionCount: number; completionBaseline: number }): boolean {
   return (state.streamCompleted > 0 && state.streamPending === 0) || state.completionCount > state.completionBaseline;
 }
-
-/** Older tool: the first 30 pasted characters prove a synthetic paste landed. */
-export const PASTE_PROBE_CHARS = 30;
 
 /**
  * True when the editor holds exactly the batch prompt (whitespace ignored: ProseMirror turns lines into paragraphs).

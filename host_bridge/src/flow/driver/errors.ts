@@ -14,6 +14,11 @@ export enum FlowDriverErrorCode {
   SendButtonMissing = "SEND_BUTTON_MISSING",
   SendButtonDisabled = "SEND_BUTTON_DISABLED",
   SendClickFailed = "SEND_CLICK_FAILED",
+  AgentReferenceCount = "AGENT_REFERENCE_COUNT",
+  AgentModeStuckOn = "AGENT_MODE_STUCK_ON",
+  AgentModeNotEnabled = "AGENT_MODE_NOT_ENABLED",
+  AgentComposerUnexpected = "AGENT_COMPOSER_UNEXPECTED",
+  AgentPasteMismatch = "AGENT_PASTE_MISMATCH",
 }
 
 export class FlowDriverError extends Error {
@@ -116,5 +121,35 @@ export const driverErrors = {
       FlowDriverErrorCode.SendClickFailed,
       "Không bấm được nút Send của Flow.",
       `${CHECK_CHROME}, đóng thứ đang che nút Send (nếu có), rồi chạy lại cảnh.`,
+    ),
+  agentReferenceCount: (count: number, max: number) =>
+    new FlowDriverError(
+      FlowDriverErrorCode.AgentReferenceCount,
+      `Lô Agent có ${count} ảnh tham chiếu; cần từ 1 đến ${max}.`,
+      `Chọn lại ảnh tham chiếu cho lô (tối đa ${max}, quá nhiều chip làm Flow gộp chip và quá tải), rồi chạy lại. Chưa có gì được gửi sang Flow.`,
+    ),
+  agentModeStuckOn: () =>
+    new FlowDriverError(
+      FlowDriverErrorCode.AgentModeStuckOn,
+      "Không tắt được Agent Mode trên Flow, nên chưa mở Settings (mở Settings lúc Agent Mode bật sẽ che ô soạn thảo).",
+      `${CHECK_CHROME}, tự bấm chip Agent để tắt Agent Mode và đóng khung chat Agent, rồi chạy lại lô. Chưa bấm Send.`,
+    ),
+  agentModeNotEnabled: (timeoutMs: number) =>
+    new FlowDriverError(
+      FlowDriverErrorCode.AgentModeNotEnabled,
+      `Đã bấm chip Agent Mode nhưng chip không chuyển sang trạng thái bật sau ${seconds(timeoutMs)} giây.`,
+      `${CHECK_CHROME}; nếu Flow đổi giao diện, cập nhật selector "agentModeChip" / "agentModeActive" trong host_bridge/src/flow/driver/selectors.ts. Chưa bấm Send.`,
+    ),
+  agentComposerUnexpected: (firstVisibleEditor: number, visibleSendButtons: number, visibleChips: number, expectedChips: number) =>
+    new FlowDriverError(
+      FlowDriverErrorCode.AgentComposerUnexpected,
+      `Ô soạn của Agent Mode khác dự kiến (ô soạn hiện đầu tiên #${firstVisibleEditor}, ${visibleSendButtons} nút Send đang hiện, ${visibleChips}/${expectedChips} ảnh tham chiếu); dừng để không dán nhầm chỗ.`,
+      `${CHECK_CHROME}: có khung soạn thứ hai hoặc chip bị mất không; đóng khung thừa rồi chạy lại lô. Chưa bấm Send.`,
+    ),
+  agentPasteMismatch: (state: string, attempts: number, actualChars: number, expectedChars: number) =>
+    new FlowDriverError(
+      FlowDriverErrorCode.AgentPasteMismatch,
+      `Sau ${attempts} lần dán, chữ trong ô soạn vẫn khác kịch bản lô (${state}: ${actualChars} ký tự so với ${expectedChars}).`,
+      `${CHECK_CHROME}: xóa chữ trong ô soạn rồi chạy lại lô. Chưa bấm Send.`,
     ),
 } as const;

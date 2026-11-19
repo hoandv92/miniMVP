@@ -174,7 +174,7 @@ export class ChipAttacher {
    * over from an aborted run that Clear prompt cannot remove stops the shot before anything is attached.
    */
   private async clearPrompt(ui: UiActions): Promise<void> {
-    await ui.clickIfVisible(S.clearPrompt);
+    await ui.clickIfVisible(S.clearPrompt, 'nút "Clear prompt"');
     const leftover = await this.waitChipCount(ui, 0);
     if (leftover !== 0) {
       throw driverErrors.promptNotCleared(leftover);

@@ -476,3 +476,19 @@ Code sau khi merge `feat/flow-behavior-parity` (bringToFront, bấm thật vào 
 - Lần bị chặn: request `ogiZ0b` lúc 04:41:15 UTC, phản hồi 228 byte chứa `PUBLIC_ERROR_UNUSUAL_ACTIVITY` ngay sau Send. Đây là **lần Send thứ 16 trong 37 phút** của cổng; tính cả 9 lần Send của lượt thử lúc 10:41–10:55, hồ sơ này đã có **25 lần Send trong khoảng 1 giờ**. Project H0359 `cd4d2a39` bị ghi sổ đen.
 - So sánh: hồ sơ `D:\camflow-chrome` cũng bị chặn sau khoảng 15 lần Send trong 51 phút. Ba lần cổng đều hỏng ở **lần Send đầu sau khi đổi sang H0359**. Nghỉ 10 phút giúp vượt qua lần đổi thứ nhất và thứ hai, nhưng không giúp ở lần thứ ba.
 - Giả thuyết (chưa chứng minh): Flow chấm điểm rủi ro theo **tổng số lần Send của hồ sơ hoặc phiên trong một khoảng thời gian**, và việc đổi Project là lúc điểm đó được xét chặt nhất. Nghỉ khi đổi Project làm chậm việc bị chặn nhưng không ngăn được.
+
+## Thử Agent Mode (nhánh `exp/flow-agent-batch`, hồ sơ `D:\camflow-chrome-2`, 2026-11-19)
+
+Script thử `host_bridge/scripts/flow-agent-trial.ts`: mỗi lô 5 cảnh, 1 lần Send, ghép ảnh theo `[SHOT_ID]` hoặc độ giống prompt. Luồng Direct Canvas không đổi.
+
+| Lượt | Lô | Kết quả |
+| --- | --- | --- |
+| Thử 1 (12:03) | H0358, 1 Send | **5/5** ảnh sau 30,7 s (JPEG 768×1376, 91–137 KB) |
+| Thử 1 (12:08) | H0359, 1 Send, cách lần Send trước 4 phút 38 giây | **5/5** ảnh sau 41,0 s |
+| Thử 2 (12:28) | H0358, 1 Send | **5/5** ảnh sau 32,3 s |
+| Thử 2 (12:30) | H0359, 1 Send, nghỉ khoảng 70 s sau lô H0358 | **0/5**: sau 150 s không có ảnh; khung chat Agent hiện "Something went wrong. Please try again."; không có khung `PUBLIC_ERROR_UNUSUAL_ACTIVITY` nào, không có banner |
+| Thử 2 | 2 lô còn lại | không chạy (dừng sau lô hỏng) |
+
+- Ở Agent Mode, kết quả về qua `as29s`/`bOKtO`, **không** qua `ogiZ0b`; lệnh tạo ảnh đi qua một endpoint bộ nghe chưa bắt được. Spec 5.3 và 8.4 cần sửa theo dữ liệu thật.
+- Lần hỏng lại rơi đúng **lần tạo ảnh đầu tiên của H0359 ngay sau một lô H0358**, lần này dưới dạng lỗi chung của Agent thay vì mã "unusual activity". Hồ sơ này đã có khoảng 20 lần Send trong khoảng 1 giờ 30 phút trước đó (cổng lần 3 và thử 1).
+- Kết luận: Agent Mode **giảm mạnh số lần Send** (5 ảnh một lần Send, khoảng 30–40 s), nhưng **chưa vượt qua** được lần chuyển sản phẩm dồn dập. Không đủ để thay cho cổng.

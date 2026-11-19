@@ -617,3 +617,21 @@ Chạy qua luồng chính `POST /flow/jobs` (CLI `flow-trial.ts`), host_bridge v
 - Đọc chỉ đọc khung chat Agent sau khi job dừng: Agent đã nhận đủ lô 0 (thấy nguyên lệnh với `[SHOT_ID: TA01…TA03]`) và trả lời đã tạo xong 3 ảnh. Trên lưới Project, ba ô mới nhất ngay sau TA04/TA05 là `6d7d85f3-…`, `3a0b5d26-…`, `506cf905-…` (chưa đối chiếu prompt, nhiều khả năng là TA01–TA03). Như vậy Flow **có tạo ảnh**; phần hỏng là host_bridge **không thu được** ảnh của lô đầu trong 150 s. Chưa rõ ảnh xuất hiện trước hay sau mốc 150 s.
 - Khác biệt giữa lô 0 và lô 1: lô 0 là lô đầu của job, gồm mở Project và gắn ảnh tham chiếu trên Chrome có sẵn (PID 50404, mở từ lượt thử Agent trước, host_bridge mới khởi động lại nên không khởi động lại Chrome); lô 1 chạy ngay sau trên cùng trang.
 - Kết luận: cổng **không đạt** (2/5 ở job đầu). Theo plan, không sửa vá để ép đạt; cần `/diagnose` lỗi thu ảnh của lô đầu rồi `/fix`, sau đó chạy lại cổng.
+
+## Cổng Agent 20 ảnh (P1 Task 18, lần 2 sau bản sửa `29349fb`, 2026-11-19): 20/20
+
+Cùng cách chạy với lần 1 (luồng chính `POST /flow/jobs`, `flowMode` `agent`, `agentBatchSize` 3, 9:16, x1, "Nano Banana 2.1", 3 ảnh tham chiếu, `projectSwitchRestMs` 60000, `restartBrowserOnProjectSwitch` `true`, không có khoảng nghỉ ngoài runner ngoài 60 s giữa hai lần gọi CLI). host_bridge khởi động lại để nạp bản sửa (bộ nghe của tab mới giữ chế độ Agent). Cảnh `TB01–TB20`: H0358 vòng 11, H0359 vòng 9.
+
+| Job | SKU | Lô 0 (3 cảnh) | Lô 1 (2 cảnh) | Ghép ảnh |
+| --- | --- | --- | --- | --- |
+| `H0358-r11-trial-20261119T095728` | H0358 | 3/3, 64,1 s | 2/2, 56,2 s | 5 `shot_id` (1000) |
+| `H0359-r9-trial-20261119T100034` | H0359 | 3/3, 52,5 s | 2/2, 52,3 s | 5 `similarity` (500) |
+| `H0358-r11-trial-20261119T100340` | H0358 | 3/3, 71,1 s | 2/2, 54,9 s | 5 `shot_id` (1000) |
+| `H0359-r9-trial-20261119T100706` | H0359 | 3/3, 66,1 s | 2/2, 46,5 s | 5 `similarity` (500) |
+
+- **Hoàn thành 20/20 (100%)**, 8 lần Send, 09:57:28 → 10:09:06 UTC (khoảng 11 phút 40 s gồm 3 lần đổi SKU với nghỉ 60 s của runner và 60 s giữa hai lần gọi CLI). Cầu dao `closed`.
+- Lô đầu của cả 4 job đều thu đủ ảnh, gồm cả 3 lô đầu chạy ngay sau khi Chrome khởi động lại (lỗi của lần 1 không lặp lại). Chrome của module lúc kết thúc: PID 53740, mở 10:07:09 UTC (đúng lúc job 4 đổi sang H0359). Chrome công cụ cũ (PID 31972) vẫn chạy, không bị đụng.
+- Ảnh trên đĩa: `H0358\02_images\round_11\image_TB01…TB05, TB11…TB15.jpg`, `H0359\02_images\round_9\image_TB06…TB10, TB16…TB20.jpg`; cả 20 file đầu JPEG, 768×1376, 77 431–267 326 byte, 20 SHA-256 khác nhau.
+- Ghép ảnh (`agent_batches.jsonl`): 10 theo thẻ `[SHOT_ID]` (Project H0358), 10 theo câu cảnh chứa nguyên văn (Project H0359, Agent bỏ thẻ như lần thử trước); 0 FIFO, 0 ảnh thừa, 0 ảnh bị loại.
+- Chất lượng hình ảnh: Bắp Đại Ca đã xem mẫu (TB01, TB06, TB13, TB20) và duyệt **Đạt** (2026-11-19).
+- **Kết luận: cổng Task 18 ĐẠT** (20/20 ≥ 19/20, chất lượng được duyệt).

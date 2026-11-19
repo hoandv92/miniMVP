@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/start`, `/steps`, `/code`, `/fix`, `/tweak`, `/ship`, `/pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-11-19 16:28` (`/steps`)
+- **Updated At:** `2026-11-19 17:57` (`/steps`)
 - **Active Branch:** `feat/p1-flow-module`
-- **Current Phase:** `READY_TO_BUILD`
+- **Current Phase:** `READY_TO_SHIP`
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (APPROVED — do not run `/spec`)
 - **Active Plan File:** `docs/plans/2026-11-18-p1-flow-module-plan.md`
-- **Task Progress:** `16/17` (Task 12 superseded by Task 18, amend 2026-11-19)
-- **Last Commit:** `fix(flow): carry the agent scene mode to observers of newly bound tabs`
+- **Task Progress:** `17/17` (Task 12 superseded by Task 18, amend 2026-11-19)
+- **Last Commit:** `test(flow): record the agent 20-image reliability gate (Task 18)`
 
 ## Next Action
 - `/code all` from **Task 13** of `docs/plans/2026-11-18-p1-flow-module-plan.md` (amend 2026-11-19: Agent JSON is the main Flow mode, Direct Canvas fallback via `settings.flow_mode`, Chrome restart on SKU switch with 1-minute rest, 6 images split 3 + 3, no FIFO mapping, no automatic mode switch, approved images upscaled to 2K through the Flow UI). Task 17 starts with a read-only probe of Flow's 2K control. Task 18 is the new gate (20 images, ≥ 19/20, plus Bắp Đại Ca's visual quality approval).

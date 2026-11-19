@@ -266,7 +266,7 @@ Bối cảnh: cổng 20 lượt (Task 12) không đạt ba lần ở chế độ
 - **How to see:** thư mục `sku\<SKU>_imagespprovedk\` có ảnh cạnh dài ≥ 2.048 px.
 - **Planned commit:** `feat(flow): upscale approved images to 2k through the flow ui`
 
-### [ ] Task 18: Agent 20-image reliability gate (follow-up of Task 12)
+### [x] Task 18: Agent 20-image reliability gate (follow-up of Task 12)
 - **Criteria:** `FLW-6`
 - **Tier:** deep
 - **Check:** Verify

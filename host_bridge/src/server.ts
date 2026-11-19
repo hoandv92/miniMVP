@@ -3,19 +3,18 @@ import { createServer as createHttpServer, type IncomingMessage, type Server, ty
 import { performance } from "node:perf_hooks";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { type Config, ConfigError, loadConfig } from "./config.js";
+import { createFlowRuntime } from "./flow/runtime.js";
 import { BRIDGE_SECRET_HEADER, isAuthorized, isPublicRoute } from "./http/auth.js";
 import { HttpStatus, notFoundError, sendError, sendJson, toApiError, unauthorizedError } from "./http/errors.js";
 import { createRequestLogger, type RequestLogger } from "./http/log.js";
+import { type FlowJobsApi, type FlowLoginSession, type FlowRouteDeps, type FlowUpscaleApi, flowHealth, handleFlowRoute } from "./routes/flow.js";
+
+export type { FlowJobsApi, FlowLoginSession, FlowUpscaleApi } from "./routes/flow.js";
 
 const ROUTE_HEALTH = "/health";
 const URL_BASE = "http://localhost";
+const FLOW_UNAVAILABLE_PREFIX_VI = "Module Flow không khởi động được nên không nhận job";
 const ENV_FILE_URL = new URL("../../.env", import.meta.url);
-
-export enum FlowState {
-  Idle = "idle",
-  Running = "running",
-  Paused = "paused",
-}
 
 const packageJson = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
   version: string;
@@ -25,7 +24,17 @@ export const VERSION = packageJson.version;
 export interface ServerOptions extends Pick<Config, "secret" | "dataRoot"> {
   /** Defaults to the daily JSONL logger under `<dataRoot>\logs\`. */
   logger?: RequestLogger;
+  /** The module's Chrome session. Without it, POST /flow/open-login answers FLOW_UNAVAILABLE. */
+  flowSession?: FlowLoginSession;
+  /** The Flow job queue. Without it, the job routes answer FLOW_UNAVAILABLE. */
+  flowJobs?: FlowJobsApi;
+  /** 2K upscale of approved images (FLW-8). Without it, POST /flow/upscale answers FLOW_UNAVAILABLE. */
+  flowUpscale?: FlowUpscaleApi;
+  /** Why the flow runtime is missing; `/health` then reports `flow.state=paused` with it. */
+  flowUnavailableReason_vi?: string;
 }
+
+type RouteDeps = FlowRouteDeps;
 
 /** Per-request state handlers may fill in (for example the SKU) so it lands in the request log. */
 interface RequestContext {
@@ -34,9 +43,12 @@ interface RequestContext {
   sku: string | null;
 }
 
-function route(ctx: RequestContext, res: ServerResponse): void {
+async function route(req: IncomingMessage, ctx: RequestContext, res: ServerResponse, deps: RouteDeps): Promise<void> {
   if (ctx.method === "GET" && ctx.path === ROUTE_HEALTH) {
-    sendJson(res, HttpStatus.Ok, { ok: true, version: VERSION, flow: { state: FlowState.Idle, reason_vi: null } });
+    sendJson(res, HttpStatus.Ok, { ok: true, version: VERSION, flow: flowHealth(deps) });
+    return;
+  }
+  if (await handleFlowRoute(req, res, ctx, deps)) {
     return;
   }
   sendError(res, notFoundError(ctx.method, ctx.path));
@@ -60,8 +72,14 @@ function attachRequestLog(res: ServerResponse, ctx: RequestContext, logger: Requ
 export function createServer(options: ServerOptions): Server {
   const { secret, dataRoot } = options;
   const logger = options.logger ?? createRequestLogger({ dataRoot, secret });
+  const deps: RouteDeps = {
+    flowSession: options.flowSession,
+    flowJobs: options.flowJobs,
+    flowUpscale: options.flowUpscale,
+    flowUnavailableReason_vi: options.flowUnavailableReason_vi,
+  };
 
-  return createHttpServer((req: IncomingMessage, res: ServerResponse) => {
+  const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const ctx: RequestContext = { method: req.method ?? "", path: "/", sku: null };
     attachRequestLog(res, ctx, logger);
     try {
@@ -72,7 +90,7 @@ export function createServer(options: ServerOptions): Server {
         sendError(res, unauthorizedError(BRIDGE_SECRET_HEADER));
         return;
       }
-      route(ctx, res);
+      await route(req, ctx, res, deps);
     } catch (error) {
       if (!res.headersSent) {
         sendError(res, toApiError(error));
@@ -80,18 +98,54 @@ export function createServer(options: ServerOptions): Server {
         res.destroy();
       }
     }
+  };
+
+  return createHttpServer((req: IncomingMessage, res: ServerResponse) => {
+    // handle() catches everything it can; this guard only keeps a failing error response from going unhandled.
+    handle(req, res).catch(() => res.destroy());
   });
 }
 
-function main(): void {
+function describeError(error: unknown): { message_vi: string; action_vi: string } {
+  const guided = error as { message_vi?: unknown; action_vi?: unknown } | null;
+  if (typeof guided?.message_vi === "string" && typeof guided.action_vi === "string") {
+    return { message_vi: guided.message_vi, action_vi: guided.action_vi };
+  }
+  return {
+    message_vi: `lỗi ${error instanceof Error ? error.name : typeof error} khi đọc trạng thái trong thư mục flow`,
+    action_vi: "Xem cửa sổ host_bridge, sửa nguyên nhân rồi khởi động lại host_bridge.",
+  };
+}
+
+/**
+ * Builds the Flow module from its state files (no Chrome yet: Chrome starts with the first job or
+ * /flow/open-login). A failure keeps host_bridge up; /health then reports `paused` with the reason.
+ */
+async function startFlow(config: Config): Promise<Pick<ServerOptions, "flowSession" | "flowJobs" | "flowUpscale" | "flowUnavailableReason_vi">> {
+  try {
+    const runtime = await createFlowRuntime({
+      dataRoot: config.dataRoot,
+      chromeProfileDir: config.chromeProfileDir,
+      chromeCdpPort: config.chromeCdpPort,
+    });
+    for (const warning of runtime.warnings()) {
+      console.warn(`[flow] ${warning.code}: ${warning.message_vi} ${warning.action_vi}`);
+    }
+    return { flowSession: runtime.session, flowJobs: runtime.queue, flowUpscale: runtime.upscaler };
+  } catch (error) {
+    const { message_vi, action_vi } = describeError(error);
+    console.error(`[flow] ${FLOW_UNAVAILABLE_PREFIX_VI}: ${message_vi} ${action_vi}`);
+    return { flowUnavailableReason_vi: `${FLOW_UNAVAILABLE_PREFIX_VI}: ${message_vi}` };
+  }
+}
+
+async function main(): Promise<void> {
   if (existsSync(ENV_FILE_URL)) {
     process.loadEnvFile(fileURLToPath(ENV_FILE_URL));
   }
+  let config: Config;
   try {
-    const config = loadConfig();
-    createServer(config).listen(config.port, config.bind, () => {
-      console.log(`host_bridge ${VERSION} listening on http://${config.bind}:${config.port}`);
-    });
+    config = loadConfig();
   } catch (error) {
     if (error instanceof ConfigError) {
       console.error(error.message_vi);
@@ -100,9 +154,13 @@ function main(): void {
     }
     throw error;
   }
+  const flow = await startFlow(config);
+  createServer({ ...config, ...flow }).listen(config.port, config.bind, () => {
+    console.log(`host_bridge ${VERSION} listening on http://${config.bind}:${config.port}`);
+  });
 }
 
 const entry = process.argv[1];
 if (entry && import.meta.url === pathToFileURL(entry).href) {
-  main();
+  void main();
 }

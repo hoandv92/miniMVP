@@ -3,7 +3,7 @@
 host_bridge là dịch vụ Node + TypeScript chạy **ngoài Docker**, trong phiên Windows của Bắp Đại Ca (cần Chrome đã đăng nhập Google). n8n gọi nó qua HTTP. Nó có ba nhóm việc:
 
 1. `files/*`: chuyển, chép, dọn thư mục SKU. n8n không tự xóa hay di chuyển thư mục.
-2. `flow/*`: chạy job sinh ảnh bằng module Flow (theo `docs/specs/flow-automation-spec.md`, chỉ Direct Canvas).
+2. `flow/*`: chạy job sinh ảnh bằng module Flow (theo `docs/specs/flow-automation-spec.md`; chế độ chính Agent Mode nhận lô prompt JSON, Direct Canvas dự phòng, amend 2026-11-19).
 3. `logic/*`: **hàm thuần, không trạng thái**, chứa mọi luật cứng của nghiệp vụ. n8n đọc Data Tables, gửi dữ liệu vào, nhận kết quả. Mọi hàm `logic/*` phải có unit test.
 
 ## Quy ước chung
@@ -20,6 +20,11 @@ host_bridge là dịch vụ Node + TypeScript chạy **ngoài Docker**, trong ph
 
 ### `GET /health`
 `200 {"ok": true, "version": "x.y.z", "flow": {"state": "idle|running|paused", "reason_vi": null}}`
+- Công khai (không cần secret) và luôn trả 200, kể cả khi module Flow hỏng hay Chrome chưa chạy. Gọi `/health` không bao giờ mở Chrome.
+- `flow.state` lấy từ cầu dao và hàng đợi thật:
+  - `paused`: cầu dao đang mở, **hoặc** job đầu hàng đang tạm dừng (cầu dao, lỗi nội bộ, hay host_bridge khởi động lại giữa job). `reason_vi` nêu lý do (lý do của cầu dao được ưu tiên). Cũng là `paused` khi module Flow không khởi động được (ví dụ không đọc được `taint.json`), `reason_vi` nêu lỗi.
+  - `running`: hàng đợi còn job (đang chạy hoặc sắp chạy) và không tạm dừng, hoặc đang nâng 2K (`POST /flow/upscale`).
+  - `idle`: hàng đợi rỗng, cầu dao đóng. `reason_vi` là `null` khi không `paused`.
 
 ## files/*
 
@@ -58,25 +63,114 @@ Vào (ánh xạ hợp đồng mục 3.1 của spec điều khiển Flow):
   "sku": "A0123",
   "round": 2,
   "projectKey": "A0123",
-  "defaults": {"aspectRatio": "3:4", "imagesPerShot": 1, "model": "<settings.flow_model>"},
+  "defaults": {"aspectRatio": "3:4", "imagesPerShot": 1, "model": "<settings.flow_model>", "sendIntervalMs": 6000, "projectSwitchRestMs": 60000, "restartBrowserOnProjectSwitch": true,
+               "flowMode": "agent", "agentBatchSize": 3, "promptStyle": "json"},
   "shots": [
-    {"shotId": "2", "promptText": "...", "referenceImages": ["01_analysis/reference/ref_1.jpg"]}
+    {"shotId": "S2", "promptText": "...", "referenceImages": ["01_analysis/reference/ref_1.jpg"], "aspectRatio": "3:4", "imagesPerShot": 1}
   ]
 }
 ```
+- Chỉ nhận đúng các trường trên (`aspectRatio`, `imagesPerShot` của cảnh và mọi trường trong `defaults` là tùy chọn). Trường lạ hoặc sai kiểu → `422 FLOW_JOB_INVALID`, `issues` có mã `FIELD_UNKNOWN` / `FIELD_INVALID`.
+- `defaults.sendIntervalMs`: giãn cách giữa hai lượt Send (mili giây, số không âm). n8n đọc từ `settings.flow_send_interval_ms`; thiếu thì dùng 6000.
+- `defaults.projectSwitchRestMs`: thời gian nghỉ trước lượt Send đầu tiên trên một `projectKey` khác với lượt Send trước đó (tính cả qua các job, trong cùng một lần chạy host_bridge), dao động ±25%, tính từ lúc cảnh hoặc lô của lượt Send trước kết thúc (đã thu xong ảnh hoặc đã hỏng), để thời gian chờ ảnh không ăn vào khoảng nghỉ; giãn cách `sendIntervalMs` vẫn tính từ lúc Send. Mili giây, từ 0 đến 3 600 000; `0` là tắt; sai khoảng → `422 FLOW_JOB_INVALID` mã `PROJECT_SWITCH_REST_INVALID`. n8n đọc từ `settings.flow_project_switch_rest_ms`; thiếu thì dùng 60000 (1 phút, amend 2026-11-19). Lượt Send đầu tiên sau khi host_bridge khởi động không nghỉ. Trong lúc nghỉ, job vẫn `running`; hủy job hoặc cầu dao mở thì dừng chờ ngay (chậm nhất ~30 giây).
+- `defaults.restartBrowserOnProjectSwitch`: `true`/`false`. Khi `true` (mặc định), trước lượt Send đầu tiên trên một `projectKey` khác với lượt Send trước đó, host_bridge đóng hẳn Chrome của module (lệnh CDP `Browser.close` qua đúng cổng `CHROME_CDP_PORT`, không đụng Chrome của hồ sơ khác), chờ cổng CDP đóng và tiến trình Chrome của hồ sơ module thoát (tối đa 20 giây), rồi mở lại Chrome sạch cùng hồ sơ, cùng 4 cờ; việc này làm lúc bắt đầu khoảng nghỉ `projectSwitchRestMs`, trước khi mở Project của cảnh. Lượt Send đầu tiên sau khi host_bridge khởi động và các lượt cùng `projectKey` không khởi động lại. Chrome không tắt kịp → job `paused` với mã `CHROME_CLOSE_TIMEOUT` (không mở Chrome mới, không gửi gì). Sai kiểu → `422 FLOW_JOB_INVALID`. n8n đọc từ `settings.flow_restart_browser_on_project_switch`; thiếu thì dùng `true`.
+- `defaults.flowMode` (FLW-7, amend 2026-11-19): `"agent"` (mặc định khi thiếu) hoặc `"direct"`. n8n đọc từ `settings.flow_mode`. Giá trị khác → `422 FLOW_JOB_INVALID` mã `FLOW_MODE_INVALID`. Một job giữ nguyên chế độ suốt đời: host_bridge ghi chế độ đã chọn vào `job.json` lúc bắt đầu chạy; job lưu từ trước khi có trường này chạy tiếp ở `direct`. Lô Agent hỏng **không bao giờ** tự chuyển sang Direct Canvas, không tự gửi lại.
+- `defaults.agentBatchSize`: số cảnh tối đa mỗi lần Send ở chế độ `agent`, số nguyên 1–5, thiếu thì 3 (bộ 6 ảnh chạy 3 + 3). n8n đọc từ `settings.flow_agent_batch_size`. Sai → `422` mã `AGENT_BATCH_SIZE_INVALID` (kiểm cả khi `direct`, dù `direct` không dùng).
+- `defaults.promptStyle`: kiểu dòng cảnh trong kịch bản lô Agent, `"json"` (mặc định, đã chạy thật 20/20) hoặc `"text"` (chưa chạy thật). Sai → `422` mã `PROMPT_STYLE_INVALID`.
+- Chế độ `agent` cần thêm (từ chối cả job, `422`): `defaults.model` không trống (`AGENT_MODEL_MISSING`; dòng đầu kịch bản lô nêu model); mỗi cảnh đúng 1 ảnh, nên `imagesPerShot` của `defaults` hay của cảnh, nếu có, phải là `1` (`AGENT_IMAGES_PER_SHOT_INVALID`). Từng cảnh (cảnh đó thành `error` trước khi chạm Flow, cảnh khác vẫn chạy): `shotId` bắt đầu bằng chữ cái, chỉ chữ, số, `_`, `-`, tối đa 32 ký tự (`AGENT_SHOT_ID_INVALID`, vì `[SHOT_ID: <id>]` là chìa khóa ghép ảnh); câu cảnh không có chữ số, `[`, `]`, `@`, xuống dòng (`AGENT_SCENE_FORBIDDEN_CHARS`); dòng cảnh kể cả phần bọc `N. [SHOT_ID: …] Shot #N (1x): {…}` tối đa 480 ký tự (`AGENT_SHOT_LINE_TOO_LONG`); ít nhất 1 ảnh tham chiếu (`AGENT_REFERENCE_REQUIRED`); cảnh không vừa kịch bản 2.800 ký tự kể cả khi đứng một mình (`AGENT_BATCH_TOO_LONG`).
+- Chia lô ở chế độ `agent`: các cảnh `pending` theo thứ tự, tối đa `agentBatchSize` cảnh mỗi lô; cảnh khác tỉ lệ khung hoặc khác danh sách ảnh tham chiếu thì sang lô mới (mọi chip trên ô soạn áp cho mọi cảnh của một lần Send); lô sẽ vượt 2.800 ký tự thì tách tiếp. Mỗi lô **một** lần Send. Giãn cách `sendIntervalMs`, khởi động lại Chrome và nghỉ `projectSwitchRestMs` khi đổi `projectKey` áp cho từng lần Send của lô như với từng cảnh ở `direct`. Hủy job: dừng sau lô đang chạy. Chạy tiếp (`/flow/resume`): chỉ các cảnh còn `pending`, chia lô lại.
 - `outputDir` do host_bridge tự đặt: `sku\A0123\02_images\round_<n>\`. Ảnh ghi thành `image_<shotId>.<đuôi thật>`.
 - Ảnh tham chiếu đặt tên duy nhất theo nội dung (gắn hash) trước khi tải lên Flow (spec Flow 7.4, bẫy B6).
-- Ra `202 {"jobId", "queued_position"}`. Job chạy tuần tự, một tab, giãn cách theo `settings.flow_send_interval_ms`.
-- Khi cầu dao đang mở (`paused`): `409 FLOW_PAUSED` kèm lý do, không nhận job mới.
+- Thứ tự kiểm: dạng thân yêu cầu → luật của runner (mã job, SKU, vòng, cảnh, ảnh tham chiếu có tồn tại) → hàng đợi có đang tạm dừng → mã job đã có chưa. Hỏng ở bước nào thì không ghi gì.
+- Ra `202 {"jobId", "queued_position"}`. `queued_position` đếm từ 1 và **tính cả job đang chạy hoặc đang tạm dừng ở đầu hàng**: `1` nghĩa là hàng rỗng, job chạy ngay; `3` nghĩa là còn 2 job đứng trước.
+- Job chạy tuần tự, một luồng, một tab, giãn cách theo `defaults.sendIntervalMs` (và `defaults.projectSwitchRestMs` khi đổi `projectKey`).
+- Ảnh tham chiếu cần tải lên được chép một lần vào `<dataRoot>\flow\uploads\<tên có hash>` rồi đưa đường dẫn file đó cho hộp chọn file của Flow; file đã có cùng tên được dùng lại, thư mục này không tự dọn.
+- Lỗi:
+  - `400 BODY_INVALID` (không phải JSON, thân rỗng, mảng hay giá trị đơn); `400 BODY_TOO_LARGE` (thân lớn hơn 1 048 576 byte).
+  - `422 FLOW_JOB_INVALID` kèm `issues: [{"code", "message_vi", "action_vi"}]` (ví dụ `REFERENCE_MISSING`, `JOB_ID_INVALID`, `SKU_INVALID`).
+  - `409 FLOW_PAUSED` khi hàng đợi đang `paused` (cầu dao mở, hoặc job đầu hàng đang tạm dừng): không nhận job mới, không xếp hàng; gửi lại sau khi Bắp Đại Ca chạy tiếp. Thân lỗi có thêm lý do:
+    ```json
+    {"error": {"code": "FLOW_PAUSED", "message_vi": "Module Flow đang tạm dừng nên không nhận job mới: <lý do>", "action_vi": "<việc cần làm> Chỉ Bắp Đại Ca mở lại bằng /resume_flow; …",
+               "reason": {"code": "FLOW_QUOTA", "kind": "quota", "message_vi": "...", "action_vi": "..."}}}
+    ```
+    `reason.kind`: `unusual_activity`, `quota`, `authentication`, `state_unreadable` (cầu dao), `restart` (host_bridge khởi động lại giữa job), `internal`.
+  - `409 FLOW_JOB_CONFLICT`: mã job đã có (đang chờ, đang chạy hay đã xong). Muốn chạy lại thì gửi mã mới.
+  - `503 FLOW_UNAVAILABLE`: host_bridge chạy mà module Flow không khởi động được (xem `/health`).
+  - `500 FLOW_STATE_ERROR`, `500 FLOW_JOB_STATE_CORRUPT`, `500 FLOW_JOB_STATE_WRITE_FAILED`: không đọc/ghi được file trạng thái trong `flow\`.
 
 ### `GET /flow/jobs/{jobId}`
-Ra `manifest.json` của job (spec Flow 3.2) + `{"status": "queued|running|completed|paused|failed"}`. n8n hỏi mỗi 20 giây tới khi xong.
+Ra:
+```json
+{"jobId": "A0123-r2-20261118T101500", "status": "queued|running|paused|completed|cancelled|failed",
+ "queued_position": 2, "reason": null, "manifest": { "...": "manifest.json của job (spec Flow 3.2)" }}
+```
+- `status`:
+  - `queued`: đã nhận, chưa chạy; `manifest` là `null`.
+  - `running`: đang chạy.
+  - `paused`: dừng chờ Bắp Đại Ca (cầu dao, lỗi nội bộ, hay host_bridge khởi động lại giữa job); `reason` nêu lý do.
+  - `completed`: mọi cảnh đã có kết quả cuối (một số cảnh có thể `error` hoặc `interrupted`, xem `manifest`).
+  - `cancelled`: bị hủy; cảnh chưa chạy thành `skipped`.
+  - `failed`: job không bắt đầu được (ví dụ ảnh tham chiếu bị xóa sau khi xếp hàng, hoặc mất khỏi hàng đợi do `queue.json` hỏng); `reason` nêu lý do. Không tự chạy lại.
+- `queued_position`: vị trí trong hàng (cùng nghĩa với lúc gửi job; `1` là job đầu hàng đang chạy/tạm dừng); `null` khi job không còn trong hàng.
+- `reason`: `{"code", "kind", "message_vi", "action_vi"}` khi `paused` hoặc `failed`, còn lại `null`.
+- `manifest` ở chế độ `agent` vẫn **theo từng cảnh** (cùng dạng như `direct`, mỗi cảnh tối đa 1 file): chỉ các cảnh của lô đang chạy là `running`; cảnh có ảnh ghép đúng thì `completed` (`files`, `flowMediaIds`, `seeds`), kể cả khi phần còn lại của lô hỏng; cảnh không có ảnh thì `error` kèm `error.code`, hoặc về `pending` khi lô làm bật cầu dao. Cảnh đã `completed` không bao giờ bị lỗi sau ghi đè. Mã lỗi riêng của chế độ `agent` trong `error.code`:
+  - `FLOW_AGENT_SHOT_UNMAPPED`: Agent trả ảnh nhưng không ảnh nào mang `[SHOT_ID]` của cảnh hay đủ giống câu cảnh (ngưỡng 0,35); **không** ghép theo thứ tự.
+  - `FLOW_AGENT_IMAGES_TIMEOUT`: không có ảnh dùng được cho cảnh trong 150 giây kể từ Send.
+  - `FLOW_AGENT_CHAT_ERROR`: khung chat Agent báo lỗi chung ("Something went wrong" hoặc tương tự): lỗi lô, **không** bật cầu dao. Câu "unusual activity" trong khung chat thì xử như biểu ngữ bất thường: bật cầu dao, sổ đen Project, cảnh chưa có ảnh về `pending`.
+  - `FLOW_IMAGE_WRITE_FAILED`: không ghi được file ảnh.
+  - Lỗi thao tác Agent trên trang (cả lô thành `error`, chưa bấm Send hoặc không chắc đã Send; không tự gửi lại): `AGENT_REFERENCE_COUNT`, `AGENT_MODE_STUCK_ON`, `AGENT_MODE_NOT_ENABLED`, `AGENT_COMPOSER_UNEXPECTED`, `AGENT_PASTE_MISMATCH`, và các mã kịch bản `AGENT_BATCH_SIZE`, `AGENT_SHOT_ID_INVALID`, `AGENT_SHOT_ID_DUPLICATE`, `AGENT_SCENE_EMPTY`, `AGENT_SCENE_FORBIDDEN_CHARS`, `AGENT_SHOT_LINE_TOO_LONG`, `AGENT_BATCH_TOO_LONG`, `AGENT_HEADER_INVALID`.
+- n8n hỏi mỗi 20 giây tới khi `status` là `completed`, `cancelled` hoặc `failed` (`paused` thì báo Telegram và chờ).
+- Lỗi: `404 FLOW_JOB_NOT_FOUND`; `400 FLOW_JOB_ID_INVALID` khi mã job sau khi giải mã URL không khớp `^[A-Za-z0-9_-]{1,80}$` hoặc là tên thiết bị Windows (chặn `..`, `\`, `/`, ký tự điều khiển). host_bridge không bao giờ dựng đường dẫn từ mã job sai.
 
 ### `POST /flow/resume`
-Mở lại cầu dao sau khi Bắp Đại Ca kiểm Chrome (`/resume_flow`). Cảnh đang `pending` chạy tiếp; không tự chạy lại cảnh `interrupted`.
+**Chỉ** lệnh Telegram `/resume_flow` của Bắp Đại Ca (qua n8n) gọi đường dẫn này, sau khi kiểm Chrome. Không có chỗ nào khác trong host_bridge hay n8n tự chạy tiếp: không hẹn giờ, không thử lại, không chạy tiếp khi khởi động lại.
+- Thân yêu cầu tùy chọn (rỗng hoặc `{}`; nếu có thì phải là JSON đúng).
+- Việc làm: đóng cầu dao (nếu đang mở); nếu job đầu hàng đang `paused` thì cho phép chạy tiếp **đúng job đó, một lần**: cảnh `pending` chạy tiếp, cảnh `interrupted` không chạy lại; xong thì hàng đợi chạy tiếp các job sau.
+- Ra `200 {"ok": true, "was_paused": true|false, "resumed_job_id": "<jobId>|null", "message_vi": "..."}`. Không có gì tạm dừng → `was_paused: false`, không làm gì.
+- Lỗi: `500 FLOW_STATE_ERROR` khi không ghi được `breaker.json` (cầu dao vẫn mở).
+
+### `POST /flow/cancel`
+Hủy một job (spec Flow 11: tạm dừng / chạy tiếp / hủy theo job). Vào `{"jobId"}`.
+- Job đang chờ (`queued`): bỏ khỏi hàng, không bao giờ chạy, `status` thành `cancelled`.
+- Job đang chạy: dừng sau cảnh hiện tại, các cảnh còn lại thành `skipped`; trả `status: "running"`, hỏi lại `GET /flow/jobs/{jobId}` để thấy `cancelled`.
+- Job đang tạm dừng: hủy ngay; nếu là job đầu hàng thì hàng đợi chạy tiếp job sau (chỉ khi cầu dao đóng).
+- Ra `200 {"ok": true, "jobId", "cancelled": true|false, "status"}` (`cancelled: false` khi job đã xong từ trước).
+- Lỗi: `422 FLOW_JOB_INVALID` (thiếu `jobId` hoặc trường lạ), `400 FLOW_JOB_ID_INVALID`, `404 FLOW_JOB_NOT_FOUND`.
+
+### `POST /flow/upscale` (FLW-8)
+Nâng ảnh **đã duyệt** lên 2K bằng chính nút của Flow: mở Project chứa ảnh → bấm ô ảnh → nút "Download media" → mục **"2K / Upscaled"** (bấm đúng một lần) → nhận file trình duyệt tải về. Không bao giờ gọi `upsampleImage` hay endpoint Google nào bằng `fetch` tự dựng, không phóng lớn cục bộ.
+
+Vào: `{"sku": "A0123", "files": ["image_1.jpg", "image_2.jpg"]}`
+- Chỉ đúng hai trường; `files` gồm 1–6 tên file khác nhau (không phân biệt hoa thường), mỗi tên nằm **trực tiếp** trong `sku\<SKU>\02_images\approved\`, dạng `<chữ|số|_|->.jpg|.jpeg|.png|.webp`. Tên có thư mục con (kể cả `2k/…`), `..`, ổ đĩa hay đường dẫn tuyệt đối → `400 PATH_INVALID` (cùng bộ chặn `resolveSkuPath`); sai dạng khác → `422 FLOW_UPSCALE_INVALID`. File không có → `404 FLOW_UPSCALE_FILE_NOT_FOUND`.
+- Tìm ảnh Flow gốc: `/files/approve-round` đổi tên khi chép, nên host_bridge so **nội dung** (SHA-256) của file trong `approved\` với các file `files[i]` trong `manifest.json` của mọi job cùng SKU; khớp đúng một ảnh thì lấy `flowMediaIds[i]` (chính là `data-media-id` của ô ảnh trên lưới Project, đã dò trên Flow thật) và `projectKey` của job → URL Project trong `projects.json`. Vì vậy chỉ nâng được ảnh do module Flow tạo khi thư mục `round_*` gốc còn (chưa `cleanup win_rounds`). Không khớp → `422 FLOW_UPSCALE_SOURCE_UNKNOWN`; khớp nhiều ảnh khác nhau → `422 FLOW_UPSCALE_SOURCE_AMBIGUOUS`; thiếu khóa trong `projects.json` → `422 FLOW_UPSCALE_PROJECT_UNKNOWN`; Project trong sổ đen → `409 FLOW_UPSCALE_PROJECT_TAINTED`. Mọi kiểm tra này chạy **trước** khi đụng Chrome.
+- Ra: `sku\<SKU>\02_images\approved\2k\<tên gốc không đuôi>.<đuôi thật>` (đuôi theo định dạng thật của file Flow trả: `jpg`, `png`, `webp`), ghi nguyên tử; file cùng tên khác đuôi từ lần trước bị xóa. Cạnh dài phải **≥ 2.048 px**, không đạt thì bỏ file và báo lỗi.
+- Đã có file 2K cùng tên **mới hơn hoặc bằng** file trong `approved\` → không đụng Flow, trả `status: "skipped_fresh"` (chống tốn hạn mức khi n8n gửi lại). Bộ `approved\` được duyệt lại (file mới hơn) thì nâng lại.
+- Dùng chung **một làn** với job sinh ảnh: chỉ chạy khi hàng đợi rỗng; đang có job (chạy, chờ hay tạm dừng) hoặc một yêu cầu nâng 2K khác đang chạy → `409 FLOW_BUSY` (không chờ, gửi lại khi `/health` báo `idle`); cầu dao mở hoặc job đầu hàng tạm dừng → `409 FLOW_PAUSED` kèm `reason` như `POST /flow/jobs`. Trong lúc nâng 2K, `/health` báo `flow.state = "running"`; job gửi tới lúc đó vẫn được nhận và xếp hàng, chạy sau khi nâng 2K xong.
+- Chạy lần lượt từng file, đồng bộ (yêu cầu HTTP chờ tới khi xong; mỗi file có thể mất tới ~3 phút; đo trên Flow thật 2026-11-19: 1 ảnh mất ~26 giây, ra JPEG 1536×2752). Lỗi đầu tiên dừng cả yêu cầu: **không tự thử lại**, file sau không chạy, file đã xong vẫn giữ trên đĩa.
+- Ra `200`: `{"ok": true, "sku", "results": [{"file": "image_1.jpg", "status": "upscaled|skipped_fresh", "path": "02_images/approved/2k/image_1.png", "width": 1536, "height": 2752}]}` (`width`/`height` là `null` khi `skipped_fresh`).
+- Lỗi khi đang thao tác trên Flow (`502`): `FLOW_UPSCALE_UNUSUAL_ACTIVITY` (trang hiện "We noticed some unusual activity": dừng trước mọi cú bấm; như lúc sinh ảnh, host_bridge **bật cầu dao** và ghi Project vào sổ đen, hàng đợi thành `paused` tới khi Bắp Đại Ca `/resume_flow`), `FLOW_UPSCALE_GRID_NOT_LOADED`, `FLOW_UPSCALE_IMAGE_NOT_FOUND` (đã cuộn hết lưới), `FLOW_UPSCALE_DETAIL_NOT_OPENED`, `FLOW_UPSCALE_TWO_K_OPTION_MISSING`, `FLOW_UPSCALE_CLICK_FAILED`, `FLOW_UPSCALE_RESULT_TIMEOUT` (không có file tải về trong 180 giây), `FLOW_UPSCALE_RESULT_UNREADABLE`, `FLOW_UPSCALE_TOO_SMALL`, `FLOW_UPSCALE_UI_FAILED`; `500 FLOW_UPSCALE_WRITE_FAILED`. Chrome không nối được → các mã `503` như `/flow/open-login`. Thân lỗi có thêm `click_attempted` (`true` = đã bấm mục 2K, Flow có thể đã tính hạn mức; Bắp Đại Ca kiểm trên Flow trước khi gửi lại), `file` (file đang làm khi lỗi) và `results` (các file đã xong trong cùng yêu cầu).
+
+### Hàng đợi, khởi động lại và file trạng thái
+- Một hàng đợi duy nhất, chạy lần lượt từng job (FIFO). Job đầu hàng ở lại trong hàng khi đang chạy hoặc tạm dừng; chỉ rời hàng khi `completed`, `cancelled` hoặc `failed`.
+- Hàng đợi `paused` khi cầu dao mở **hoặc** job đầu hàng tạm dừng (kể cả do lỗi nội bộ khi cầu dao vẫn đóng). Khi đó không lấy job nào chạy, job đang chờ vẫn nằm nguyên trong hàng, `POST /flow/jobs` trả `409 FLOW_PAUSED`.
+- Khởi động lại host_bridge: job nào đang `running` thì cảnh đang chạy thành `interrupted`, job thành `paused` (lý do `FLOW_HOST_RESTARTED`) và đứng đầu hàng; job đang chờ vẫn chờ. **Không** tự chạy lại: hàng đợi chỉ tự chạy khi không `paused`. Khởi động host_bridge không mở Chrome; Chrome chỉ mở khi job đầu tiên chạy hoặc khi gọi `/flow/open-login`.
+- File (trong `CAMFLOW_DATA_ROOT\flow\`, ghi nguyên tử: file tạm rồi đổi tên; `queue.json`, `breaker.json`, `taint.json`, `job.json`, `projects.json` hỏng thì bản lỗi được giữ lại thành `<tên>.corrupt-<thời điểm>`, không bị xóa):
+
+| File | Nội dung | Khi hỏng |
+| --- | --- | --- |
+| `queue.json` | `{"schemaVersion", "items": [{"jobId", "enqueuedAt"}]}`, chỉ mã job và thời điểm nhận | Hàng bắt đầu rỗng, có cảnh báo; job `queued` không còn trong hàng thành `failed` (`FLOW_QUEUE_LOST`) |
+| `breaker.json` | Trạng thái cầu dao và lý do | Coi như cầu dao **mở** |
+| `taint.json` | Sổ đen Project | Giữ lại các URL đọc được; không đọc được file thì module Flow không khởi động (`/health` báo `paused`) |
+| `jobs\<jobId>\job.json` | Đầu vào job, `status`, lý do tạm dừng/thất bại | `GET` trả `500 FLOW_JOB_STATE_CORRUPT`; hàng đợi bỏ job này |
+| `jobs\<jobId>\manifest.json` | Manifest từng cảnh (spec Flow 3.2) | `GET` trả `500 FLOW_JOB_STATE_CORRUPT` |
+| `jobs\<jobId>\agent_batches.jsonl` | Chế độ `agent`: mỗi lô một dòng JSON (`at`, `jobId`, `batchIndex`, `shotIds`, `status` của lô, `decisionCode`, `mapping` từng cảnh: `method` `shot_id`/`similarity`, `score`, `mediaId`; `extras` ảnh thừa không gán; `rejections` ảnh bị loại và lý do; `seeAllClicks`, `durationMs`). Không bao giờ chứa URL ảnh. Chỉ để xem lại; nguồn sự thật vẫn là `manifest.json` | Ghi hỏng không làm hỏng lô; host_bridge không đọc lại file này |
+| `projects.json` | `projectKey` → URL Project Flow | Coi như rỗng, tạo Project mới |
 
 ### `POST /flow/open-login`
 Mở cửa sổ Chrome của hồ sơ module tại `https://flow.google.com/` để Bắp Đại Ca tự đăng nhập. host_bridge không bao giờ nhập mật khẩu.
+- Không có thân yêu cầu. Chrome chưa chạy thì host_bridge tự mở Chrome sạch 4 cờ rồi nối CDP; đã chạy thì đưa tab Flow duy nhất lên trước, không mở tab mới.
+- Ra `200 {"ok": true, "message_vi": "..."}`.
+- Lỗi: `CHROME_NOT_FOUND` (503), `CHROME_CONNECT_FAILED` (503), `FLOW_UNREACHABLE` (503), `FLOW_UNAVAILABLE` (503, host_bridge chạy mà chưa dựng phiên Chrome), `CDP_PORT_INVALID` (500, cổng 9229 hoặc sai), `PROFILE_DIR_INVALID` (500).
 
 ## logic/* (hàm thuần, có test)
 

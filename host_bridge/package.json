@@ -8,11 +8,12 @@
     "dev": "tsx watch src/server.ts",
     "start": "tsx src/server.ts",
     "typecheck": "tsc --noEmit",
-    "lint": "biome lint src test",
+    "lint": "biome lint src test scripts",
     "test": "vitest run",
     "check": "npm run typecheck && npm run lint && npm run test"
   },
   "dependencies": {
+    "playwright-core": "1.65.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {

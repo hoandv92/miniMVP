@@ -4,7 +4,7 @@
 
 ## Nguồn sự thật
 - Nghiệp vụ: `docs/specs/mini-mvp-detail.md`. Tiêu chí có mã: `docs/specs/2026-11-18-mini-mvp.md`.
-- Kỹ thuật: `docs/contracts/*.md`. Module Flow: `docs/specs/flow-automation-spec.md` (chỉ Direct Canvas).
+- Kỹ thuật: `docs/contracts/*.md`. Module Flow: `docs/specs/flow-automation-spec.md` (chế độ chính Agent Mode nhận lô prompt JSON, Direct Canvas dự phòng; amend 2026-11-19).
 - Kế hoạch: `docs/plans/2026-11-18-mini-mvp-roadmap.md` và plan của giai đoạn đang làm.
 - Đổi hợp đồng thì sửa file hợp đồng trong cùng commit, và nói rõ trong báo cáo.
 

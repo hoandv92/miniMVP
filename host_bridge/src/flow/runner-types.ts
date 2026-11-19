@@ -18,7 +18,7 @@ export const DEFAULT_SEND_INTERVAL_MS = 6_000;
  * ±25%. Main suspect of the flags: the first Send on another product right after a burst of Sends. The job may
  * override it (`defaults.projectSwitchRestMs`, from `settings.flow_project_switch_rest_ms`); 0 disables it.
  */
-export const DEFAULT_PROJECT_SWITCH_REST_MS = 600_000;
+export const DEFAULT_PROJECT_SWITCH_REST_MS = 60_000;
 /**
  * Whether the module's Chrome is fully closed and started again (same profile) at the start of that rest, so the
  * first Send on a new Project key happens in a fresh browser session. The job may override it

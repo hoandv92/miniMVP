@@ -431,8 +431,8 @@ describe("JobRunner happy path", () => {
     expect(intervalSleeps[0]).toBeLessThanOrEqual(2500);
   });
 
-  it("rests DEFAULT_PROJECT_SWITCH_REST_MS (10 min) when the previous Send used another Project key", async () => {
-    expect(DEFAULT_PROJECT_SWITCH_REST_MS).toBe(600_000);
+  it("rests DEFAULT_PROJECT_SWITCH_REST_MS (1 min, amend 2026-11-19) when the previous Send used another Project key", async () => {
+    expect(DEFAULT_PROJECT_SWITCH_REST_MS).toBe(60_000);
     const runner = makeRunner();
     await runner.run(job(["S1"], { jobId: "job-key-1" }));
     expect(intervalSleeps).toEqual([]);
@@ -470,9 +470,9 @@ describe("JobRunner happy path", () => {
   it("waits only what is left of the rest when part of it has passed", async () => {
     const runner = makeRunner();
     await runner.run(job(["S1"], { jobId: "job-partial-1" }));
-    runnerNow += 100_000;
+    runnerNow += 20_000;
     await runner.run(job(["S1"], { jobId: "job-partial-2", projectKey: "B0456" }));
-    expect(intervalSleeps.reduce((sum, ms) => sum + ms, 0)).toBe(DEFAULT_PROJECT_SWITCH_REST_MS - 100_000);
+    expect(intervalSleeps.reduce((sum, ms) => sum + ms, 0)).toBe(DEFAULT_PROJECT_SWITCH_REST_MS - 20_000);
   });
 
   it("uses defaults.projectSwitchRestMs from the job, jittered ±25%", async () => {

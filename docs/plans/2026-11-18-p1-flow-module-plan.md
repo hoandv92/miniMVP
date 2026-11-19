@@ -211,7 +211,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 ## Tasks thêm sau amend 2026-11-19 (Agent JSON)
 Bối cảnh: cổng 20 lượt (Task 12) không đạt ba lần ở chế độ Direct Canvas, đều hỏng ở lần đổi SKU. Thử nghiệm trên các nhánh `exp/restart-chrome-per-sku` (Direct Canvas + khởi động lại Chrome: 20/20) và `exp/agent-json-batch` (Agent JSON + khởi động lại Chrome: 20/20 với 4 Send). Bằng chứng: `docs/runbook/flow-trial.md`.
 
-### [ ] Task 13: Merge restart-per-SKU and the agent trial tooling into the P1 branch
+### [x] Task 13: Merge restart-per-SKU and the agent trial tooling into the P1 branch
 - **Criteria:** `FLW-2`
 - **Tier:** standard
 - **Check:** Verify

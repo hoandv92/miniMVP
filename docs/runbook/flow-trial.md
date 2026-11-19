@@ -37,7 +37,7 @@ Tài liệu này sẽ được điền kết quả ở Task 11 (kiểm tay theo 
 | --- | --- | --- |
 | 20 | Gói `maseQ` thật: UUID đầu tiên của payload đúng là `mediaId` (không phải mã Project) | Đúng (B1): mẫu thật `real-maseq-upload.txt`, `payload[0][0]` là mediaId (`[0][1]` projectId, `[0][2]` workflowId); có test đọc mẫu thật |
 | 21 | Gói `ogiZ0b` thật: URL ở `details[13]`, `seed` ở `details[1]`, `prompt` ở `details[7]`, kích thước ở `node[6][2]` | |
-| 22 | Câu "We noticed some unusual activity" nằm trong khối lỗi ở đâu (có trong `reasons` hay chỉ trong `raw`) | |
+| 22 | Câu "We noticed some unusual activity" nằm trong khối lỗi ở đâu (có trong `reasons` hay chỉ trong `raw`) | Task 12: khung lỗi `ogiZ0b` **không** chứa câu này; chỉ có mã 7 và `google.rpc.ErrorInfo` với lý do `PUBLIC_ERROR_UNUSUAL_ACTIVITY`. Chữ "unusual activity" chỉ hiện trên trang, sau khi có lỗi. Runner nhận ra lỗi qua lý do này và mở cầu dao đúng |
 | 23 | Thay fixture giả bằng mẫu thật đã che thông tin, không có URL ký, token hay dữ liệu khách | |
 
 ## Giả định chưa kiểm của bộ quan sát và bộ thu ảnh (Task 7, mới chạy với đối tượng giả)
@@ -77,7 +77,7 @@ Tài liệu này sẽ được điền kết quả ở Task 11 (kiểm tay theo 
 | 44 | Sau Send, `page.url()` đúng là `/project/<id>` của Project vừa dùng (runner lấy URL này để ghi sổ đen, kể cả Project vừa tạo trong cùng cảnh) | Một phần (B1): cảnh lỗi trước Send không ghi URL Project mới vào `projects.json`, nên mỗi lần chạy lại tạo thêm một Project. **Đã sửa** (Task 11): URL được ghi ngay khi vào Project, trước bước chip và Send; Project trong sổ đen vẫn không được ghi hay dùng lại. Phần `page.url()` sau Send chưa kiểm vì chưa Send. **B2:** đúng phần URL được ghi trước bước chip; `page.url()` sau Send vẫn chưa kiểm |
 | 45 | Hết phiên Google: trang về `accounts.google.com` trong lúc driver đang chờ, nên runner nhận ra là lỗi xác thực | |
 | 46 | Banner "unusual activity" sót trong lịch sử (mục 37) sẽ biến mọi lỗi cảnh (an toàn, hết giờ) thành trip và ghi sổ đen Project; kiểm cùng mục 37 | |
-| 47 | Giãn cách 6 s ±25% giữa các lần Send (tính cả qua job khác) đủ để không bị gắn cờ trong 20 lượt của Task 12 | |
+| 47 | Giãn cách 6 s ±25% giữa các lần Send (tính cả qua job khác) đủ để không bị gắn cờ trong 20 lượt của Task 12 | **Không đủ** (Task 12): bị gắn cờ ở lần Send thứ 6. Quãng cách thực tế giữa các lần Send là 29,8–165 s, nên runner chưa lần nào phải chờ 6 s |
 | 48 | Xóa ảnh cũ khác đuôi trên `D:\camflow` không bị antivirus hay trình xem ảnh khóa | |
 | 49 | Cảnh hết giờ hoặc bị hủy không để lại ảnh "đến muộn" mà cảnh kế nhặt nhầm | |
 
@@ -254,4 +254,84 @@ Mốc thời gian:
 | 67 | Sau khi host_bridge khởi động lại, driver không biết chip đang có, nên Clear prompt rồi gắn lại (không tải lại) | Đúng, an toàn; tốn khoảng 10 s |
 | 68 | `pauseReason.action_vi` khi khởi động lại có hai câu khác nhau: `runner.ts` ghi "chạy tiếp job nếu muốn", còn hàng đợi ghi "/resume_flow" | Nên thống nhất, nêu rõ `/resume_flow` |
 | 69 | Model "Nano Banana 2.1" tạo ảnh người thật như ảnh chụp từ prompt "famous Hollywood actor…" | Rủi ro nội dung, không phải lỗi module. Luật chặn phải nằm ở prompt (`/logic/validate-ai`), không trông vào bộ lọc của Flow |
+
+## Cổng 20 lượt (Task 12, 2026-11-19)
+
+### Cách làm
+
+- Hai sản phẩm, mỗi sản phẩm 3 ảnh tham chiếu `Chính_01–03.jpg`:
+  - `H0358`: `round` 2, `projectKey` `H0358` (Project `3fa1e1a7-…` đã có).
+  - `H0359`: `round` 1, `projectKey` `H0359` (Project mới).
+- Mọi lượt: 9:16, "Nano Banana 2.1", `imagesPerShot` 1, `sendIntervalMs` 6000. Prompt một dòng tiếng Anh, trung tính, không có người, chữ hay con số.
+- Kế hoạch: 4 job, mỗi job 5 cảnh, chạy lần lượt. Job 1 `H0358` G01–G05, job 2 `H0359` G06–G10, job 3 `H0358` G11–G15, job 4 `H0359` G16–G20. Nghỉ khoảng 60 s giữa hai job.
+- Trước job 1, host_bridge được khởi động lại (PID mới 38364, 00:14:49 UTC); `--health` = `idle`.
+- Chạy bằng `flow-trial.ts`, có `--dry-run` trước. Không chạy lại cảnh lỗi, không `--resume`, không hủy job.
+- Mỗi job có một bộ nghe CDP chỉ đọc, ghi rpcid, trạng thái và cỡ gói, đếm tab mỗi 3 s.
+  - Bộ nghe có gắn một bộ ghi cú bấm thụ động vào trang để biết chip vào bằng "Add to prompt" hay bằng bấm thẻ. Bộ ghi này không chặn và không đổi sự kiện.
+- Kết quả đọc từ tệp: manifest, đầu tệp ảnh và số byte. Giờ ghi theo UTC.
+
+### Diễn biến
+
+- **Job 1** `H0358-r2-trial-20261119T001640` chạy 00:16:40–00:19:55: **5/5 `completed`**.
+  - G01 chuyển tab từ Project `484cc7ad-…` sang `3fa1e1a7-…`. Ảnh tham chiếu đã có trong kho, nên không có `maseQ`. Mỗi chip vào bằng bấm thẻ rồi bấm "Add to prompt".
+  - G02–G05 giữ nguyên 3 chip.
+  - Từ Send tới kết quả: 23,3 / 38,5 / 25,9 / 23,9 / 33,9 s.
+- Nghỉ 76 s, tính từ kết quả cuối của job 1 tới khi gửi job 2.
+- **Job 2** `H0359-r1-trial-20261119T002111`:
+  - Tạo Project mới `dc9639fd-…`, tải 3 ảnh: 3 `maseQ`, 7,5–8,5 s mỗi ảnh. Sau mỗi lần tải, bấm thẻ là có chip ngay, không cần "Add to prompt".
+  - G06 Send lúc 00:22:01,9. Sau 0,4 s, `ogiZ0b` trả khung lỗi `[7,null,[["type.googleapis.com/google.rpc.ErrorInfo",["PUBLIC_ERROR_UNUSUAL_ACTIVITY"]]]]` (HTTP 200, 228 byte).
+  - Lúc 00:22:02,3, cầu dao mở với `FLOW_UNUSUAL_ACTIVITY` (`breaker.json`), và Project `dc9639fd-…` bị ghi vào `taint.json`. Job chuyển sang `paused`; G06–G10 vẫn `pending`.
+  - Chữ "unusual activity" hiện trên trang lúc 00:22:02,9. Lần đo trước đó, lúc 00:22:00,9, chưa có chữ này.
+- Theo luật dừng khi cầu dao mở: **không chạy job 3 và job 4**, không `--resume`.
+
+### Bảng 20 lượt
+
+| Lượt | SKU | shotId | Job | Trạng thái | Tệp | Byte | Kích thước | Thời lượng (s) | Lỗi |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | H0358 | G01 | 1 | completed | `round_2/image_G01.jpg` | 367.378 | JPEG 768×1376 | 43,2 | – |
+| 2 | H0358 | G02 | 1 | completed | `round_2/image_G02.jpg` | 536.950 | JPEG 768×1376 | 45,0 | – |
+| 3 | H0358 | G03 | 1 | completed | `round_2/image_G03.jpg` | 443.024 | JPEG 768×1376 | 32,7 | – |
+| 4 | H0358 | G04 | 1 | completed | `round_2/image_G04.jpg` | 517.638 | JPEG 768×1376 | 30,1 | – |
+| 5 | H0358 | G05 | 1 | completed | `round_2/image_G05.jpg` | 614.797 | JPEG 768×1376 | 40,4 | – |
+| 6 | H0359 | G06 | 2 | **thất bại**: manifest `pending`, `attempts` 1, job `paused` | – | – | – | khoảng 51 (manifest không ghi) | `FLOW_UNUSUAL_ACTIVITY` (mã 7, `PUBLIC_ERROR_UNUSUAL_ACTIVITY`); đã Send |
+| 7–10 | H0359 | G07–G10 | 2 | không chạy (`pending`, `attempts` 0) | – | – | – | – | job tạm dừng vì cầu dao |
+| 11–15 | H0358 | G11–G15 | 3 | không chạy (chưa gửi job) | – | – | – | – | dừng vì cầu dao |
+| 16–20 | H0359 | G16–G20 | 4 | không chạy (chưa gửi job) | – | – | – | – | dừng vì cầu dao |
+
+- Tệp nằm ở `D:\camflow\sku\H0358\02_images\round_2\`. Mỗi `flowMediaId` trong manifest nằm trong phản hồi `ogiZ0b` của chính lần Send đó; 5 mã và 5 mã băm SHA-256 khác nhau.
+- Thời lượng 6 lượt đầu: 5 lượt `completed` lấy `durationMs` trong manifest. G06 đo từ lúc job chuyển sang `running` tới lúc cầu dao mở.
+
+### Số liệu
+
+- **Tỉ lệ hoàn thành: 5/20 (25%).** Trong 6 lượt đã chạy, 5 lượt hoàn thành. Cần ≥ 19/20.
+- Thời lượng 5 lượt `completed`: trung bình 38,3 s, ngắn nhất 30,1 s, dài nhất 45,0 s.
+- Số lần Send: **6** (5 ở job 1, 1 ở job 2), nằm trong giới hạn 20. Còn 14 lượt chưa dùng.
+- Số tab Flow: **1** trong cả 105/105 lần đo (job 1: 75, job 2: 30), cùng một target.
+- Cầu dao: **có mở**, ở lượt 6 (G06), `FLOW_UNUSUAL_ACTIVITY`.
+- Đường gắn chip, có **2 kiểu**:
+  - Ảnh đã có trong kho (G01): bấm thẻ chỉ chọn thẻ; chip vào bằng "Add to prompt" (3 chip).
+  - Ảnh vừa tải lên Project mới (G06): bấm thẻ là có chip ngay (3 chip).
+  - G02–G05 dùng lại chip, không gắn chip mới.
+- Không có banner, hạn mức hay CAPTCHA trước lượt 6. Không có khung lỗi nào khác.
+
+### Lượt thất bại
+
+- **Lượt 6 (G06, `H0359`):**
+  - Flow từ chối ngay khi Send. Mã lỗi `FLOW_UNUSUAL_ACTIVITY`, nguồn là `ogiZ0b` mã 7 với `PUBLIC_ERROR_UNUSUAL_ACTIVITY`. Không có ảnh.
+  - Module xử lý đúng: mở cầu dao, ghi Project vào sổ đen, tạm dừng job, không tự chạy lại.
+  - Nguyên nhân Flow gắn cờ: **không biết**, không có dữ kiện nào chỉ ra lý do. Dữ kiện quanh lúc đó:
+    - Đây là lần Send thứ 16 trong ngày của tài khoản (B3 1, B4 1, Stage B 8, Task 12 6), và lần thứ 15 trong khoảng 51 phút kể từ B4.
+    - 6 lần Send trong khoảng 5 phút. Quãng cách giữa chúng: 30,6 / 44,2 / 32,5 / 29,8 / 165,2 s.
+    - Lần Send này diễn ra ngay sau khi tạo Project mới và tải 3 ảnh trong khoảng 40 s.
+    - Ở B-safety, một Project mới với 3 lần tải đã không bị gắn cờ.
+
+**Kết luận: KHÔNG ĐẠT, dừng dự án.** Chỉ chạy được 6/20 lượt. Lượt 6 bị Flow chặn vì "unusual activity" và cầu dao mở. Chạy tiếp phải có người can thiệp (`/resume_flow`), nên không thể đạt ≥ 19/20 lượt hoàn thành không cần người.
+
+### Việc nên làm sau cổng
+
+- Cầu dao đang mở. `/health` = `paused`. Job `H0359-r1-trial-20261119T002111` đang `paused`, còn 5 cảnh `pending`. Chỉ Bắp Đại Ca quyết định có kiểm tài khoản Google trong cửa sổ Chrome của module rồi `/resume_flow` hay không.
+- `taint.json` có Project `dc9639fd-…`. `projects.json` không có khóa `H0359` (sửa lúc 00:22), nên job `H0359` sau sẽ tạo Project mới và tải lại 3 ảnh.
+- Tab Flow duy nhất đang ở Project `dc9639fd-…`, nơi Project này có lượt tạo ảnh lỗi. Không có popover mở.
+- Mục 22 và 47 đã có kết quả (xem bảng trên). Các mục 36, 39, 40, 41 (khi cầu dao mở), 43 và 51 vẫn chưa kiểm.
+- Bộ nghe (`b6/job1`, `b6/job2` trong scratchpad) có 5 phản hồi `ogiZ0b` thành công và 1 khung lỗi `PUBLIC_ERROR_UNUSUAL_ACTIVITY` thật. Mẫu này chưa được đưa vào `test/fixtures/`.
 

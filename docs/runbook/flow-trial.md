@@ -457,3 +457,22 @@ Bắp Đại Ca tạo hồ sơ Chrome mới (cổng CDP 9555), tự đăng nhậ
 - **Tải ảnh bằng đường dẫn chạy đúng:** 6 request `maseQ` (3 ảnh × 2 Project mới); thư mục `D:\camflow\flow\uploads\` có các file tên gắn hash.
 - Sự kiện nhập liệu: mọi click, pointer, phím đều `isTrusted = true`; còn 15 sự kiện `input` giả từ bước dán (dán vẫn bằng `ClipboardEvent`).
 - **Giới hạn:** lượt này đổi hai yếu tố cùng lúc (hồ sơ Chrome mới và các thay đổi code), nên chưa tách được yếu tố nào quyết định. Cổng 20 lượt chính thức **vẫn chưa đạt** cho tới khi chạy lại.
+
+## Cổng 20 lượt, lần 3 (2026-11-19 10:59–11:41, hồ sơ mới `D:\camflow-chrome-2`, có nghỉ khi đổi Project)
+
+Code sau khi merge `feat/flow-behavior-parity` (bringToFront, bấm thật vào ô soạn, tải ảnh bằng đường dẫn, nghỉ 10 phút ±25% khi đổi `projectKey`). 4 job × 5 cảnh, nghỉ 60 s giữa job. Bộ nghe mạng chỉ đọc chạy suốt.
+
+| Job | SKU | Cảnh | Kết quả | Thời lượng mỗi cảnh |
+| --- | --- | --- | --- | --- |
+| `H0358-r5-trial-20261119T035940` | H0358 | G01–G05 | 5/5 `completed` | 31,8–47,7 s |
+| `H0359-r3-trial-20261119T040806` | H0359 | G06–G10 | 5/5 `completed` | 32,6–47,3 s |
+| `H0358-r5-trial-20261119T042153` | H0358 | G11–G15 | 5/5 `completed` | 30,0–41,6 s |
+| `H0359-r3-trial-20261119T043219` | H0359 | G16 | **bị chặn** `PUBLIC_ERROR_UNUSUAL_ACTIVITY`, cầu dao mở | – |
+| | H0359 | G17–G20 | không chạy | – |
+
+- **Hoàn thành 15/20 (75%). Kết luận: KHÔNG ĐẠT** (cần ≥ 19/20).
+- Ảnh trên đĩa: 10 file ở `H0358\02_images\round_5\`, 5 file ở `H0359\02_images\round_3\`, JPEG 768×1376.
+- Nghỉ khi đổi Project chạy đúng: 04:06:14 → 04:18:00 (11 phút 46 giây), 04:20:13 → 04:28:13 (8 phút), 04:30:19 → 04:41:15 (10 phút 56 giây).
+- Lần bị chặn: request `ogiZ0b` lúc 04:41:15 UTC, phản hồi 228 byte chứa `PUBLIC_ERROR_UNUSUAL_ACTIVITY` ngay sau Send. Đây là **lần Send thứ 16 trong 37 phút** của cổng; tính cả 9 lần Send của lượt thử lúc 10:41–10:55, hồ sơ này đã có **25 lần Send trong khoảng 1 giờ**. Project H0359 `cd4d2a39` bị ghi sổ đen.
+- So sánh: hồ sơ `D:\camflow-chrome` cũng bị chặn sau khoảng 15 lần Send trong 51 phút. Ba lần cổng đều hỏng ở **lần Send đầu sau khi đổi sang H0359**. Nghỉ 10 phút giúp vượt qua lần đổi thứ nhất và thứ hai, nhưng không giúp ở lần thứ ba.
+- Giả thuyết (chưa chứng minh): Flow chấm điểm rủi ro theo **tổng số lần Send của hồ sơ hoặc phiên trong một khoảng thời gian**, và việc đổi Project là lúc điểm đó được xét chặt nhất. Nghỉ khi đổi Project làm chậm việc bị chặn nhưng không ngăn được.

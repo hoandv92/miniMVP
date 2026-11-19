@@ -10,11 +10,10 @@
 - **Last Commit:** `test(flow): run real flow smoke checks and refresh fixtures (Task 11)`
 
 ## Next Action
-- **P1 GATE FAILED (2026-11-19):** Task 12 stopped at run 6 of 20 (5/20 completed, 25%). Flow answered `PUBLIC_ERROR_UNUSUAL_ACTIVITY` on the first Send of SKU H0359 (new Project, 3 uploads), the circuit breaker is OPEN (`D:\camflowlowreaker.json`) and Project `dc9639fd` is in `taint.json`. Per plan: STOP the whole project and report to Bắp Đại Ca; do not resume, do not patch to force a pass. Evidence: `docs/runbook/flow-trial.md` section "Cổng 20 lượt".
-- Waiting for Bắp Đại Ca's decision (continue P1 with changes, rethink Flow, or stop). Only Bắp Đại Ca reopens the breaker (`/resume_flow`).
-- Task 12 is NOT ticked in the plan on purpose.
-- Remote `origin` = https://github.com/hoandv92/miniMVP.git (`main` pushed through P0; branch `feat/p1-flow-module` not pushed).
-- Open `/inspect` suggestions from P0 (not blockers): push.mjs should match by name before creating; validator gaps; wrapper `LogDir` hardcoded; consider rotating `N8N_ENCRYPTION_KEY` if it was generated with `Get-Random`.
+- **P1 GATE FAILED 3 TIMES (2026-11-19):** run 1 5/20, run 2 5/20 (older-tool profile), run 3 **15/20** (fresh profile `D:\camflow-chrome-2` + parity changes + 10-min rest on project switch, merged as 410b4f6). Each time Flow returned `PUBLIC_ERROR_UNUSUAL_ACTIVITY` at the first Send right after switching to SKU H0359. Breaker is OPEN. Per plan: stop and report to Bắp Đại Ca; do not resume, do not patch to force a pass. Evidence: `docs/runbook/flow-trial.md` (last sections).
+- Waiting for Bắp Đại Ca's decision. Only Bắp Đại Ca reopens the breaker.
+- Task 12 stays unticked. Branch `feat/p1-flow-module` and `feat/flow-behavior-parity` are not pushed.
+- Remote `origin` = https://github.com/hoandv92/miniMVP.git (`main` pushed through P0).
 
 ## Locked Decisions & Context Notes
 - Persona & language: user is **`Bắp Đại Ca`**, agent is **`MeoHuHong`**; chat/docs in Vietnamese; code, identifiers, branches and commits in English.

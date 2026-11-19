@@ -178,9 +178,9 @@ Mở cửa sổ Chrome của hồ sơ module tại `https://flow.google.com/` đ
 | --- | --- | --- | --- |
 | `/logic/parse-product-info` | `{"text"}` | `{"fields": {...}, "errors": [...]}`; bắt buộc `fanpages`, `sell_price_usd`; `promo` không được chứa số tiền | INT-1 |
 | `/logic/merge-brief` | `{"product_info", "ai_suggestion", "user_edits"}` | brief có `source: ai|user` cho mỗi mục; `product_info` thắng `user_edits` thắng AI | INT-2 |
-| `/logic/parse-edits` | `{"text"}` (dạng `key: value` mỗi dòng) | `{"edits", "errors"}`; từ chối khóa không cho sửa (`sell_price_usd`, `promo`, `budget_vnd` chỉ sửa trong file) | INT-2 |
+| `/logic/parse-edits` | `{"text"}` (dạng `key: value` mỗi dòng) | `{"edits", "errors"}`; từ chối khóa không cho sửa (`sell_price_usd`, `promo`, `budget_vnd`, `fanpages` chỉ sửa trong file); có lỗi thì `edits` rỗng, luôn trả 200 | INT-2 |
 | `/logic/pick-scenes` | `{"category", "scenes", "recent_scene_ids", "n": 5, "explore_ratio": 0.3, "seed"}` | `{"scene_ids"}`; có `seed` để test lặp lại được | IMG-1 |
-| `/logic/parse-feedback` | `{"text", "image_count": 6}` | `{"items": [{"image_no", "note"}], "redo": [2, 4], "errors"}`; dạng "2,4: tay méo; 4: sai màu nắp" | IMG-2 |
+| `/logic/parse-feedback` | `{"text", "image_count": 6}` | `{"items": [{"image_no", "note"}], "redo": [2, 4], "errors"}`; dạng "2,4: tay méo; 4: sai màu nắp"; có lỗi (kể cả số ảnh ngoài 1..image_count) thì `items` và `redo` rỗng, luôn trả 200; sai dạng thân là 400 | IMG-2 |
 | `/logic/check-post` | `{"text_vi", "promo"}` | `{"ok", "problems"}`: không ký hiệu tiền tệ, không số ngoài đoạn khuyến mãi | TXT-1 |
 | `/logic/check-opening` | `{"opening_line", "history": [{"fanpage", "opening_line", "posted_at"}], "fanpage", "now", "days": 60}` | `{"duplicate": bool, "match"}`; so sau khi chuẩn hóa khoảng trắng, dấu câu, hoa thường | TXT-1 |
 | `/logic/fill-templates` | `{"texts": {...}, "values": {"PRICE", "PROMO", "POLICY", "SHOP"}}` | `{"filled", "unfilled_placeholders"}`; giá định dạng `$29` | TXT-2 |

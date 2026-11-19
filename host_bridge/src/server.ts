@@ -7,6 +7,7 @@ import { createFlowRuntime } from "./flow/runtime.js";
 import { BRIDGE_SECRET_HEADER, isAuthorized, isPublicRoute } from "./http/auth.js";
 import { HttpStatus, notFoundError, sendError, sendJson, toApiError, unauthorizedError } from "./http/errors.js";
 import { createRequestLogger, type RequestLogger } from "./http/log.js";
+import { handleLogicRoute } from "./routes/logic.js";
 import { type FlowJobsApi, type FlowLoginSession, type FlowRouteDeps, type FlowUpscaleApi, flowHealth, handleFlowRoute } from "./routes/flow.js";
 
 export type { FlowJobsApi, FlowLoginSession, FlowUpscaleApi } from "./routes/flow.js";
@@ -49,6 +50,9 @@ async function route(req: IncomingMessage, ctx: RequestContext, res: ServerRespo
     return;
   }
   if (await handleFlowRoute(req, res, ctx, deps)) {
+    return;
+  }
+  if (await handleLogicRoute(req, res, ctx)) {
     return;
   }
   sendError(res, notFoundError(ctx.method, ctx.path));

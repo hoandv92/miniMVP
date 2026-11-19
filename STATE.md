@@ -1,13 +1,13 @@
-﻿# Session State Tracker (`STATE.md`)
+# Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/start`, `/steps`, `/code`, `/fix`, `/tweak`, `/ship`, `/pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-11-19 21:21` (`/steps`)
+- **Updated At:** `2026-11-19 21:23` (`/steps`)
 - **Active Branch:** `feat/p2-telegram`
 - **Current Phase:** `READY_TO_BUILD`
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (APPROVED — do not run `/spec`)
 - **Active Plan File:** `docs/plans/2026-11-18-p2-telegram-plan.md`
-- **Task Progress:** `0/4`
-- **Last Commit:** `f87bc6d chore(release): merge feat/p1-flow-module`
+- **Task Progress:** `1/4`
+- **Last Commit:** `feat(logic): parse telegram feedback and info edits (Task 1)`
 
 ## Next Action
 - `/code all` for P2 (`feat/p2-telegram`). Task 1 (parsers, TDD) can run now; Task 2-4 need M4 from Bắp Đại Ca (Telegram bot, n8n credential, `telegram_chat_id`) for real checks.

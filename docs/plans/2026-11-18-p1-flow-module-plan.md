@@ -262,8 +262,8 @@ Bối cảnh: cổng 20 lượt (Task 12) không đạt ba lần ở chế độ
 - **Files:** `host_bridge/src/flow/driver/upscale.ts` (mới), `host_bridge/src/flow/driver/selectors.ts`, `host_bridge/src/routes/flow.ts` (route mới, ví dụ `POST /flow/upscale`), `docs/contracts/host_bridge_api.md`, tests
 - **Config / constants:** chỉ ảnh trong `approved\`; chỉ qua nút bấm giao diện Flow; không `fetch` `upsampleImage`.
 - **Red / verification step:** trước hết **dò chỉ đọc** xem Flow có nút nâng 2K/tải 2K ở đâu (ghi vào runbook); rồi test trang giả cho trình tự bấm và tải; ảnh ra có cạnh dài ≥ 2.048 px.
-- **Green implementation:** thao tác giao diện + tải về `approvedk\` (tên theo hợp đồng).
-- **How to see:** thư mục `sku\<SKU>_imagespprovedk\` có ảnh cạnh dài ≥ 2.048 px.
+- **Green implementation:** thao tác giao diện + tải về `approved\2k\` (tên theo hợp đồng).
+- **How to see:** thư mục `sku\<SKU>\02_images\approved\2k\` có ảnh cạnh dài ≥ 2.048 px.
 - **Planned commit:** `feat(flow): upscale approved images to 2k through the flow ui`
 
 ### [x] Task 18: Agent 20-image reliability gate (follow-up of Task 12)

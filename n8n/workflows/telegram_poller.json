@@ -125,7 +125,8 @@
           "id": "bTxQuMBtuUO8EsYr",
           "name": "host_bridge_secret"
         }
-      }
+      },
+      "executeOnce": true
     },
     {
       "id": "3f1e3737-8af2-243a-da38-abc748ac0717",

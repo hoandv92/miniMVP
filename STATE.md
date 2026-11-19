@@ -6,11 +6,11 @@
 - **Current Phase:** `READY_TO_BUILD`
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (APPROVED — do not run `/spec`)
 - **Active Plan File:** `docs/plans/2026-11-18-p2-telegram-plan.md`
-- **Task Progress:** `1/4`
+- **Task Progress:** `1/5` (amend 2026-11-19: Task 2 relay added)
 - **Last Commit:** `feat(logic): parse telegram feedback and info edits (Task 1)`
 
 ## Next Action
-- `/code all` for P2 (`feat/p2-telegram`). Task 1 (parsers, TDD) can run now; Task 2-4 need M4 from Bắp Đại Ca (Telegram bot, n8n credential, `telegram_chat_id`) for real checks.
+- `/code all` for P2: Task 2 (relay Telegram trong host_bridge, tier deep, TDD) then Task 3-5. .claude/rules/camflow-mini.md và .env.example đang bị rỗng trong working tree do lỗi của MeoHuHong, cần khôi phục bằng `git checkout` trước khi commit.
 - Open after P1: `settings.flow_model` must be filled in n8n (empty -> 422 AGENT_MODEL_MISSING); validate-ai does not block prompts naming real people; /inspect YAGNI items not done; feature branch not pushed.
 - Chrome: module profile `D:\camflow-chrome-2`, port 9555; do not touch the old tool's Chrome (port 9229).
 

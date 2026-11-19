@@ -172,6 +172,12 @@ Mở cửa sổ Chrome của hồ sơ module tại `https://flow.google.com/` đ
 - Ra `200 {"ok": true, "message_vi": "..."}`.
 - Lỗi: `CHROME_NOT_FOUND` (503), `CHROME_CONNECT_FAILED` (503), `FLOW_UNREACHABLE` (503), `FLOW_UNAVAILABLE` (503, host_bridge chạy mà chưa dựng phiên Chrome), `CDP_PORT_INVALID` (500, cổng 9229 hoặc sai), `PROFILE_DIR_INVALID` (500).
 
+## telegram/* (relay, token từ `.env`)
+| Đường dẫn | Vào | Ra | Tiêu chí |
+| --- | --- | --- | --- |
+| `POST /telegram/get-updates` | `{"offset"}` (số nguyên ≥ 0) | `{"updates": [...]}`; 503 `TELEGRAM_UNAVAILABLE` khi thiếu `TELEGRAM_BOT_TOKEN`; 502 khi Telegram từ chối | TG-1, TG-3 |
+| `POST /telegram/delete-webhook` | `{}` | `{"ok": true}` | TG-3 |
+
 ## logic/* (hàm thuần, có test)
 
 | Đường dẫn | Vào | Ra | Tiêu chí |

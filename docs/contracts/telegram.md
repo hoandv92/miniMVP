@@ -2,9 +2,16 @@
 
 Bot dùng **polling** (`getUpdates`), không bật webhook: máy không mở ra Internet. Bot có webhook thì `getUpdates` không chạy, nên P2 phải gọi `deleteWebhook` một lần và ghi chú vào runbook.
 
+## Relay getUpdates trong host_bridge (TG-3)
+Telegram đặt token trong đường dẫn URL (`/bot<TOKEN>/...`). Node HTTP Request của n8n không đọc được token từ credential Telegram (credential không có `authenticate`, biểu thức không có `$credentials`), nên n8n **không** tự gọi `getUpdates`/`deleteWebhook`. Hai việc này đi qua host_bridge, đọc `TELEGRAM_BOT_TOKEN` trong `.env`:
+- `POST /telegram/get-updates` `{"offset"}` → `{"updates": [...]}`; host_bridge tự thêm `timeout=0` và `allowed_updates=["message","callback_query"]`.
+- `POST /telegram/delete-webhook` → `{"ok": true}`; gọi một lần (ghi runbook).
+- Thiếu token: 503 `TELEGRAM_UNAVAILABLE`. Telegram từ chối (ví dụ 409 do còn webhook, 401 sai token): 502 kèm `message_vi`/`action_vi`. Token không bao giờ có trong phản hồi, lỗi hay nhật ký.
+- Gửi tin, nút bấm, `answerCallbackQuery`, `editMessageReplyMarkup`, `sendMediaGroup` vẫn do node Telegram của n8n làm với credential `telegram_bot`.
+
 ## telegram_poller (TG-1)
 - Kích hoạt: Schedule mỗi 1 phút. Cài đặt workflow: không cho hai lượt chạy chồng nhau.
-- `getUpdates?offset=<settings.telegram_offset>&timeout=0&allowed_updates=["message","callback_query"]`.
+- Gọi relay `POST /telegram/get-updates` với `offset = settings.telegram_offset` (host_bridge thêm `timeout=0`, `allowed_updates=["message","callback_query"]`).
 - Bỏ qua (không trả lời) mọi update không đến từ `settings.telegram_chat_id`. Ghi một dòng cảnh báo vào nhật ký.
 - Xử lý xong mới lưu `offset = update_id + 1`. Lỗi giữa chừng thì không lưu, lượt sau xử lý lại. Vì vậy mọi lệnh phải chịu được việc chạy lại (idempotent).
 - Định tuyến: lệnh `/...` → workflow tương ứng (Execute Workflow). `callback_query` → tìm `approvals`. Tin chữ thường khi có `approvals.state = awaiting_text` → góp ý của lượt đó. Video có chú thích là SKU → lưu vào `sku\<SKU>\video\` (VID-1).

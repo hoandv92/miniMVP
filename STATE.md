@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/start`, `/steps`, `/code`, `/fix`, `/tweak`, `/ship`, `/pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-11-19 21:23` (`/steps`)
+- **Updated At:** `2026-11-19 21:50` (`/steps`)
 - **Active Branch:** `feat/p2-telegram`
 - **Current Phase:** `READY_TO_BUILD`
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (APPROVED — do not run `/spec`)
 - **Active Plan File:** `docs/plans/2026-11-18-p2-telegram-plan.md`
-- **Task Progress:** `1/5` (amend 2026-11-19: Task 2 relay added)
-- **Last Commit:** `feat(logic): parse telegram feedback and info edits (Task 1)`
+- **Task Progress:** `2/5` (amend 2026-11-19: Task 2 relay added)
+- **Last Commit:** `feat(bridge): relay telegram getUpdates and deleteWebhook with token from env (Task 2)`
 
 ## Next Action
 - `/code all` for P2: Task 2 (relay Telegram trong host_bridge, tier deep, TDD) then Task 3-5. .claude/rules/camflow-mini.md và .env.example đang bị rỗng trong working tree do lỗi của MeoHuHong, cần khôi phục bằng `git checkout` trước khi commit.

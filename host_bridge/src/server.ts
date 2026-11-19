@@ -8,6 +8,8 @@ import { BRIDGE_SECRET_HEADER, isAuthorized, isPublicRoute } from "./http/auth.j
 import { HttpStatus, notFoundError, sendError, sendJson, toApiError, unauthorizedError } from "./http/errors.js";
 import { createRequestLogger, type RequestLogger } from "./http/log.js";
 import { handleLogicRoute } from "./routes/logic.js";
+import { handleTelegramRoute } from "./routes/telegram.js";
+import { createTelegramClient, type TelegramApi } from "./telegram/client.js";
 import { type FlowJobsApi, type FlowLoginSession, type FlowRouteDeps, type FlowUpscaleApi, flowHealth, handleFlowRoute } from "./routes/flow.js";
 
 export type { FlowJobsApi, FlowLoginSession, FlowUpscaleApi } from "./routes/flow.js";
@@ -33,9 +35,11 @@ export interface ServerOptions extends Pick<Config, "secret" | "dataRoot"> {
   flowUpscale?: FlowUpscaleApi;
   /** Why the flow runtime is missing; `/health` then reports `flow.state=paused` with it. */
   flowUnavailableReason_vi?: string;
+  /** Telegram relay (TG-3). Without it, /telegram/* answers TELEGRAM_UNAVAILABLE. */
+  telegram?: TelegramApi;
 }
 
-type RouteDeps = FlowRouteDeps;
+type RouteDeps = FlowRouteDeps & { telegram?: TelegramApi };
 
 /** Per-request state handlers may fill in (for example the SKU) so it lands in the request log. */
 interface RequestContext {
@@ -50,6 +54,9 @@ async function route(req: IncomingMessage, ctx: RequestContext, res: ServerRespo
     return;
   }
   if (await handleFlowRoute(req, res, ctx, deps)) {
+    return;
+  }
+  if (await handleTelegramRoute(req, res, ctx, deps)) {
     return;
   }
   if (await handleLogicRoute(req, res, ctx)) {
@@ -81,6 +88,7 @@ export function createServer(options: ServerOptions): Server {
     flowJobs: options.flowJobs,
     flowUpscale: options.flowUpscale,
     flowUnavailableReason_vi: options.flowUnavailableReason_vi,
+    telegram: options.telegram,
   };
 
   const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
@@ -159,7 +167,8 @@ async function main(): Promise<void> {
     throw error;
   }
   const flow = await startFlow(config);
-  createServer({ ...config, ...flow }).listen(config.port, config.bind, () => {
+  const telegram = config.telegramBotToken ? createTelegramClient({ token: config.telegramBotToken }) : undefined;
+  createServer({ ...config, ...flow, telegram }).listen(config.port, config.bind, () => {
     console.log(`host_bridge ${VERSION} listening on http://${config.bind}:${config.port}`);
   });
 }

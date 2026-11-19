@@ -1,0 +1,142 @@
+/**
+ * Telegram Bot API relay client (docs/contracts/telegram.md, TG-3).
+ * The bot token sits in the request URL, so NO error produced here may carry a fetch error text,
+ * cause or stack: every failure is rebuilt from fixed Vietnamese text plus the HTTP status.
+ */
+
+export const TELEGRAM_API_BASE_URL = "https://api.telegram.org";
+export const TELEGRAM_ALLOWED_UPDATES = ["message", "callback_query"] as const;
+/** The poller runs every minute and never long-polls: timeout=0 returns at once. */
+export const TELEGRAM_POLL_TIMEOUT_SECONDS = 0;
+export const TELEGRAM_CALL_TIMEOUT_MS = 15_000;
+
+const HTTP_UNAUTHORIZED = 401;
+const HTTP_CONFLICT = 409;
+const HTTP_OK = 200;
+
+export interface TelegramApi {
+  getUpdates(offset: number): Promise<unknown[]>;
+  deleteWebhook(): Promise<void>;
+}
+
+export enum TelegramErrorCode {
+  WebhookSet = "TELEGRAM_WEBHOOK_SET",
+  TokenRejected = "TELEGRAM_TOKEN_REJECTED",
+  Rejected = "TELEGRAM_REJECTED",
+  Network = "TELEGRAM_NETWORK",
+  Timeout = "TELEGRAM_TIMEOUT",
+  BadResponse = "TELEGRAM_BAD_RESPONSE",
+}
+
+/** A Telegram call that failed. Never carries the token, the URL or the underlying error text. */
+export class TelegramError extends Error {
+  constructor(
+    readonly code: TelegramErrorCode,
+    readonly message_vi: string,
+    readonly action_vi: string,
+  ) {
+    super(code);
+    this.name = "TelegramError";
+  }
+}
+
+const RETRY_ACTION_VI = "Chạy lại; nếu vẫn lỗi, kiểm https://status.telegram.org và nhật ký host_bridge.";
+
+function refusal(status: number): TelegramError {
+  if (status === HTTP_CONFLICT) {
+    return new TelegramError(
+      TelegramErrorCode.WebhookSet,
+      "Telegram từ chối getUpdates (409) vì bot còn đặt webhook.",
+      "Gọi POST /telegram/delete-webhook một lần (xem runbook), rồi chạy lại.",
+    );
+  }
+  if (status === HTTP_UNAUTHORIZED) {
+    return new TelegramError(
+      TelegramErrorCode.TokenRejected,
+      "Telegram từ chối token của bot (401).",
+      "Kiểm TELEGRAM_BOT_TOKEN trong file môi trường có đúng token BotFather cấp không, sửa rồi khởi động lại host_bridge.",
+    );
+  }
+  return new TelegramError(TelegramErrorCode.Rejected, `Telegram từ chối yêu cầu (mã ${status}).`, RETRY_ACTION_VI);
+}
+
+function isTimeout(error: unknown): boolean {
+  return error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+}
+
+export interface TelegramClientOptions {
+  token: string;
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+  baseUrl?: string;
+}
+
+function pickUpdate(raw: unknown): Record<string, unknown> | undefined {
+  if (typeof raw !== "object" || raw === null) {
+    return undefined;
+  }
+  const update = raw as Record<string, unknown>;
+  if (typeof update.update_id !== "number") {
+    return undefined;
+  }
+  const picked: Record<string, unknown> = { update_id: update.update_id };
+  if (update.message !== undefined) {
+    picked.message = update.message;
+  }
+  if (update.callback_query !== undefined) {
+    picked.callback_query = update.callback_query;
+  }
+  return picked;
+}
+
+export function createTelegramClient(options: TelegramClientOptions): TelegramApi {
+  const { token } = options;
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const timeoutMs = options.timeoutMs ?? TELEGRAM_CALL_TIMEOUT_MS;
+  const baseUrl = options.baseUrl ?? TELEGRAM_API_BASE_URL;
+
+  async function call(method: string, payload: Record<string, unknown>): Promise<unknown> {
+    let response: Response;
+    try {
+      response = await fetchImpl(`${baseUrl}/bot${token}/${method}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    } catch (error) {
+      // The caught error may quote the URL (and so the token): it is dropped, not wrapped.
+      if (isTimeout(error)) {
+        throw new TelegramError(TelegramErrorCode.Timeout, `Telegram không trả lời trong ${timeoutMs} ms.`, RETRY_ACTION_VI);
+      }
+      throw new TelegramError(TelegramErrorCode.Network, "Không nối được tới Telegram từ máy chạy host_bridge.", "Kiểm mạng của máy rồi chạy lại.");
+    }
+    if (response.status !== HTTP_OK) {
+      throw refusal(response.status);
+    }
+    let body: unknown;
+    try {
+      body = await response.json();
+    } catch {
+      throw new TelegramError(TelegramErrorCode.BadResponse, "Telegram trả về dữ liệu không đọc được.", RETRY_ACTION_VI);
+    }
+    const parsed = body as { ok?: unknown; result?: unknown } | null;
+    if (parsed?.ok !== true) {
+      throw new TelegramError(TelegramErrorCode.BadResponse, "Telegram trả về dữ liệu sai dạng.", RETRY_ACTION_VI);
+    }
+    return parsed.result;
+  }
+
+  return {
+    async getUpdates(offset) {
+      const result = await call("getUpdates", { offset, timeout: TELEGRAM_POLL_TIMEOUT_SECONDS, allowed_updates: [...TELEGRAM_ALLOWED_UPDATES] });
+      if (!Array.isArray(result)) {
+        throw new TelegramError(TelegramErrorCode.BadResponse, "Telegram trả về danh sách cập nhật sai dạng.", RETRY_ACTION_VI);
+      }
+      return result.map(pickUpdate).filter((update) => update !== undefined);
+    },
+    async deleteWebhook() {
+      await call("deleteWebhook", {});
+    },
+  };
+}

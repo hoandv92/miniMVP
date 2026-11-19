@@ -17,7 +17,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(logic): parse telegram feedback and info edits`
 
-### [ ] Task 2: Telegram relay in host_bridge (getUpdates, deleteWebhook)
+### [x] Task 2: Telegram relay in host_bridge (getUpdates, deleteWebhook)
 - **Criteria:** `TG-1`, `TG-3`
 - **Tier:** deep
 - **Check:** TDD

@@ -5,6 +5,7 @@ import { FlowGuardError } from "../flow/guard/state-file.js";
 import { FlowPausedError, toReasonView } from "../flow/queue.js";
 import { FlowRunnerError, FlowRunnerErrorCode } from "../flow/runner-types.js";
 import { FlowUpscaleError, FlowUpscaleErrorCode } from "../flow/upscale/errors.js";
+import { TelegramError, type TelegramErrorCode } from "../telegram/client.js";
 
 export enum HttpStatus {
   Ok = 200,
@@ -44,6 +45,7 @@ export enum ErrorCode {
   FlowJobStateCorrupt = "FLOW_JOB_STATE_CORRUPT",
   FlowJobStateWriteFailed = "FLOW_JOB_STATE_WRITE_FAILED",
   FlowStateError = "FLOW_STATE_ERROR",
+  TelegramUnavailable = "TELEGRAM_UNAVAILABLE",
 }
 
 const JSON_CONTENT_TYPE = "application/json; charset=utf-8";
@@ -57,7 +59,7 @@ export interface ErrorBody {
 export class ApiError extends Error {
   constructor(
     readonly status: HttpStatus,
-    readonly code: ErrorCode | FlowUpscaleErrorCode,
+    readonly code: ErrorCode | FlowUpscaleErrorCode | TelegramErrorCode,
     readonly message_vi: string,
     readonly action_vi: string,
     /** Extra fields of `error` beyond code / message_vi / action_vi. */
@@ -151,6 +153,15 @@ export function flowUnavailableError(): ApiError {
   );
 }
 
+export function telegramUnavailableError(): ApiError {
+  return new ApiError(
+    HttpStatus.ServiceUnavailable,
+    ErrorCode.TelegramUnavailable,
+    "host_bridge chưa có TELEGRAM_BOT_TOKEN nên không chuyển tiếp được tới Telegram.",
+    "Điền TELEGRAM_BOT_TOKEN trong file môi trường (cùng token với credential telegram_bot của n8n) rồi khởi động lại host_bridge.",
+  );
+}
+
 export function unauthorizedError(headerName: string): ApiError {
   return new ApiError(
     HttpStatus.Unauthorized,
@@ -196,6 +207,10 @@ export function toApiError(error: unknown): ApiError {
   }
   if (error instanceof FlowUpscaleError) {
     return fromFlowUpscaleError(error);
+  }
+  if (error instanceof TelegramError) {
+    // Telegram refused or was unreachable: the guided text is fixed and never holds the token.
+    return new ApiError(HttpStatus.BadGateway, error.code, error.message_vi, error.action_vi);
   }
   if (error instanceof FlowGuardError) {
     // Flow state files (queue / breaker / taint / job.json): the guided message names the file, never a secret.

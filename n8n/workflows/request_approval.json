@@ -1026,7 +1026,7 @@
         "columns": {
           "mappingMode": "defineBelow",
           "value": {
-            "state": "answered"
+            "state": "={{ $json.choice === 'expired' ? 'expired' : 'answered' }}"
           },
           "matchingColumns": [],
           "schema": []

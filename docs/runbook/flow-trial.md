@@ -348,3 +348,77 @@ Mốc thời gian:
 | 64 (mới) | Hồ sơ Chrome là yếu tố chính của `PUBLIC_ERROR_UNUSUAL_ACTIVITY` lần này; chờ xác nhận bằng các lượt chạy trên hồ sơ cũ |
 
 **Lượt kiểm trên hồ sơ cũ (2026-11-19 08:50):** job `H0359-r1-trial-20261119T015055`, 1 cảnh `T01`, ảnh H0359 `Chính_01/02/03`, sau bản sửa `e903702`: **`completed`**, ảnh `D:\camflow\sku\H0359\02_images\round_1\image_T01.jpg` (396.914 byte, JPEG), 87,8 s, cầu dao đóng. Cùng ảnh H0359 đã bị chặn trên hồ sơ cũ của module (cả khi làm tay) nay chạy được trên hồ sơ của công cụ cũ: ủng hộ mạnh kết luận ở mục 64 (hồ sơ Chrome là yếu tố chính). Cổng 20 lượt vẫn **chưa đạt** cho tới khi chạy lại.
+
+## Cổng 20 lượt, chạy lại (2026-11-19, hồ sơ Chrome của công cụ cũ)
+
+### Cách làm
+
+- Hồ sơ Chrome: hồ sơ của công cụ cũ (`CHROME_PROFILE_DIR` do Bắp Đại Ca đổi). Code tới `e1d2e78`, có bản sửa `e903702`. host_bridge không khởi động lại; `--health` = `idle` trước mỗi job; cầu dao `closed` lúc bắt đầu.
+- Hai sản phẩm, mỗi sản phẩm 3 ảnh tham chiếu `Chính_01–03.jpg`:
+  - `H0358`: `round` 3, `projectKey` `H0358` → Project `3fa1e1a7-…` (tạo bằng hồ sơ cũ của module bị gắn cờ; dùng nguyên, không sửa `projects.json`).
+  - `H0359`: `round` 2, `projectKey` `H0359` → Project `023801e2-…` (tạo trên hồ sơ này, đã có `T01` thành công lúc 01:50 UTC).
+- Mọi lượt: 9:16, "Nano Banana 2.1", `imagesPerShot` 1, `sendIntervalMs` 6000. Prompt một dòng tiếng Anh, trung tính, mỗi lượt một bối cảnh khác nhau, không có người, chữ, con số hay nhãn hiệu.
+- Kế hoạch: job 1 `H0358` G01–G05, job 2 `H0359` G06–G10, job 3 `H0358` G11–G15, job 4 `H0359` G16–G20; nghỉ khoảng 60 s giữa hai job.
+- Chạy bằng `flow-trial.ts`, có `--dry-run` trước. Không chạy lại, không `--resume`, không hủy job.
+- Mỗi job có một bộ nghe CDP chỉ nghe mạng và đếm tab mỗi 3 s. Lần này **bỏ** phần đọc DOM mỗi giây của bộ nghe cũ, để bớt tác động lên trang.
+- Kết quả đọc từ tệp: manifest `D:\camflow\flow\jobs\<jobId>\manifest.json`, đầu tệp ảnh (khung SOF của JPEG) và số byte. Giờ ghi theo UTC.
+
+### Diễn biến
+
+- **Job 1** `H0358-r3-trial-20261119T015557` chạy 01:55:57–01:59:08: **5/5 `completed`**.
+  - G01 chuyển tab từ Project `023801e2-…` sang `3fa1e1a7-…`. Lần Send đầu tiên của Project `3fa1e1a7-…` trên hồ sơ này **chạy được**.
+  - Mỗi lần Send gồm `recaptcha/enterprise/reload` rồi khoảng 0,17 s sau là `ogiZ0b`. Từ Send tới kết quả: 23,8 / 23,4 / 23,3 / 23,0 / 27,7 s. Quãng cách giữa các lần Send: 29,5 / 30,4 / 30,2 / 30,2 s.
+- Nghỉ 70 s, tính từ kết quả cuối của job 1 (01:59:08) tới khi kiểm `--health` cho job 2 (02:00:18).
+- **Job 2** `H0359-r2-trial-20261119T020033`:
+  - G06 chuyển tab sang Project `023801e2-…`. Ảnh tham chiếu đã có trong Project nên không có `maseQ`.
+  - Send lúc 02:00:50,7 (130,1 s sau lần Send cuối của job 1). Sau 0,45 s, `ogiZ0b` trả khung lỗi `[7,null,[["type.googleapis.com/google.rpc.ErrorInfo",["PUBLIC_ERROR_UNUSUAL_ACTIVITY"]]]]` (HTTP 200, 229 byte).
+  - Lúc 02:00:51,15 cầu dao mở với `FLOW_UNUSUAL_ACTIVITY` (`breaker.json`), Project `023801e2-…` vào `taint.json`, khóa `H0359` bị module xóa khỏi `projects.json`. Job chuyển sang `paused`; G06 `pending` với `attempts` 1, G07–G10 `pending` với `attempts` 0.
+  - Trang hiện chữ "unusual activity" sau lần này.
+- Theo luật dừng khi cầu dao mở: **không chạy job 3 và job 4**, không `--resume`.
+
+### Bảng 20 lượt
+
+| Lượt | SKU | shotId | Job | Trạng thái | Tệp | Byte | Kích thước | Thời lượng (s) | Lỗi |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | H0358 | G01 | 1 | completed | `round_3/image_G01.jpg` | 348.358 | JPEG 768×1376 | 67,3 | – |
+| 2 | H0358 | G02 | 1 | completed | `round_3/image_G02.jpg` | 560.082 | JPEG 768×1376 | 30,3 | – |
+| 3 | H0358 | G03 | 1 | completed | `round_3/image_G03.jpg` | 285.997 | JPEG 768×1376 | 29,6 | – |
+| 4 | H0358 | G04 | 1 | completed | `round_3/image_G04.jpg` | 559.776 | JPEG 768×1376 | 30,1 | – |
+| 5 | H0358 | G05 | 1 | completed | `round_3/image_G05.jpg` | 504.940 | JPEG 768×1376 | 34,2 | – |
+| 6 | H0359 | G06 | 2 | **thất bại**: manifest `pending`, `attempts` 1, job `paused` | – | – | – | khoảng 17,5 (manifest không ghi) | `FLOW_UNUSUAL_ACTIVITY` (mã 7, `PUBLIC_ERROR_UNUSUAL_ACTIVITY`); đã Send |
+| 7–10 | H0359 | G07–G10 | 2 | không chạy (`pending`, `attempts` 0) | – | – | – | – | job tạm dừng vì cầu dao |
+| 11–15 | H0358 | G11–G15 | 3 | không chạy (chưa gửi job) | – | – | – | – | dừng vì cầu dao |
+| 16–20 | H0359 | G16–G20 | 4 | không chạy (chưa gửi job) | – | – | – | – | dừng vì cầu dao |
+
+- Tệp nằm ở `D:\camflow\sku\H0358\02_images\round_3\`. 5 `flowMediaId` và 5 mã băm SHA-256 khác nhau; mỗi `flowMediaId` trong manifest đi kèm một phản hồi `ogiZ0b` thành công.
+- Thời lượng 5 lượt `completed` lấy `durationMs` trong manifest; G01 dài hơn vì có chuyển Project và gắn chip. G06 đo từ lúc gửi job (02:00:33,6) tới lúc cầu dao mở.
+
+### Số liệu
+
+- **Tỉ lệ hoàn thành: 5/20 (25%).** Trong 6 lượt đã chạy, 5 lượt hoàn thành. Cần ≥ 19/20.
+- Thời lượng 5 lượt `completed`: trung bình 38,3 s, ngắn nhất 29,6 s, dài nhất 67,3 s.
+- Số lần Send: **6** (5 ở job 1, 1 ở job 2), nằm trong giới hạn 20.
+- Số tab Flow: **1** trong cả 87/87 lần đo (job 1: 78, job 2: 9), cùng một target.
+- Cầu dao: **có mở**, ở lượt 6 (G06), `FLOW_UNUSUAL_ACTIVITY`.
+- Không có khung lỗi nào khác, không có yêu cầu mạng nào thất bại trong job 1.
+
+### Lượt thất bại
+
+- **Lượt 6 (G06, `H0359`):**
+  - Flow từ chối ngay khi Send, mã `FLOW_UNUSUAL_ACTIVITY` (`ogiZ0b` mã 7, `PUBLIC_ERROR_UNUSUAL_ACTIVITY`). Không có ảnh.
+  - Module xử lý đúng: mở cầu dao, ghi Project vào sổ đen, tạm dừng job, không tự chạy lại.
+  - Nguyên nhân Flow gắn cờ: **không biết**. Dữ kiện:
+    - Hai lần chạy cổng đều hỏng **đúng ở lượt 6**: lần Send đầu tiên của `H0359` sau 5 lần Send `H0358` cách nhau khoảng 30 s, ngay sau khi chuyển Project. Hai lần đó dùng hai hồ sơ Chrome khác nhau và hai Project `H0359` khác nhau.
+    - Cùng hồ sơ và cùng Project `023801e2-…`, `T01` (một lượt riêng, lúc 01:50) vẫn chạy được.
+    - Mỗi lần Send đều lấy token reCAPTCHA Enterprise ngay trước `ogiZ0b`. Lỗi trả về sau 0,45 s, nên nhiều khả năng đây là điểm rủi ro chấm lúc Send, không phải lỗi khi tạo ảnh. Chưa chứng minh.
+    - Như vậy, mục 64 (chỉ hồ sơ Chrome là yếu tố chính) **bị yếu đi**: hồ sơ của công cụ cũ vẫn bị chặn. Các giả thuyết còn lại, chưa kiểm: tốc độ Send (lần thứ 6 trong khoảng 4 phút 10 s), chuyển Project giữa các lần Send, hoặc riêng Project/ảnh của `H0359`.
+
+| Mục | Kết quả |
+| --- | --- |
+| 64 | Chưa xác nhận: hồ sơ Chrome của công cụ cũ cũng bị `PUBLIC_ERROR_UNUSUAL_ACTIVITY` ở lượt 6 |
+| 70 (mới) | Project tạo bằng hồ sơ khác (`3fa1e1a7-…`) vẫn dùng được trên hồ sơ này: 5/5 lượt |
+| 71 (mới) | Cả hai lần chạy cổng đều hỏng ở lần Send đầu tiên của SKU thứ hai, sau 5 lần Send nhanh và một lần chuyển Project |
+
+**Kết luận: KHÔNG ĐẠT.** Chỉ chạy được 6/20 lượt. Lượt 6 bị Flow chặn vì "unusual activity" và cầu dao mở. Chạy tiếp phải có người can thiệp (`/resume_flow`), nên không thể đạt ≥ 19/20 lượt hoàn thành không cần người.
+
+Trạng thái để lại: cầu dao `open`, `/health` = `paused`, job `H0359-r2-trial-20261119T020033` `paused` với 5 cảnh `pending`. Chrome có 1 tab Flow ở Project `023801e2-…`, không có popover, 3 chip trong thanh prompt, trên trang có chữ "unusual activity". host_bridge vẫn chạy. Dữ liệu bộ nghe nằm trong scratchpad (`gate2/job1`, `gate2/job2`), chưa đưa vào `test/fixtures/`.

@@ -1,16 +1,16 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/start`, `/steps`, `/code`, `/fix`, `/tweak`, `/ship`, `/pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-11-19 23:47` (`/start`)
+- **Updated At:** `2026-11-19 23:58` (`/fix`)
 - **Active Branch:** `feat/p2-telegram`
 - **Current Phase:** `READY_TO_SHIP`
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (APPROVED — do not run `/spec`)
 - **Active Plan File:** `docs/plans/2026-11-18-p2-telegram-plan.md`
 - **Task Progress:** `5/5` (amend 2026-11-19: Task 2 relay added)
-- **Last Commit:** `ce8eec3 feat(n8n): add approval watchdog and error handler`
+- **Last Commit:** `b0238da fix(bridge): tell a getUpdates conflict apart from a set webhook on telegram 409`
 
 ## Next Action
-- P2 (`feat/p2-telegram`) 5/5, gate đủ đạt. Việc còn: Bắp Đại Ca sửa nốt dòng token Telegram trong `.claude/rules/camflow-mini.md` (xem báo cáo `/start` 23:47), commit; `/fix` relay 409 (phân biệt webhook với getUpdates song song); rồi `/inspect` (tùy chọn) và `/ship`.
+- P2 (`feat/p2-telegram`) 5/5, `/fix` 409 đã xong. Tiếp: `/inspect` (tùy chọn) rồi `/ship`. Trước `/ship` kiểm lại `git status` sạch.
 - Open after P1: `settings.flow_model` must be filled in n8n (empty -> 422 AGENT_MODEL_MISSING); validate-ai does not block prompts naming real people; /inspect YAGNI items not done; feature branch not pushed.
 - Chrome: module profile `D:\camflow-chrome-2`, port 9555; do not touch the old tool's Chrome (port 9229).
 

@@ -8,6 +8,9 @@
  *
  * Safety:
  * - At most one Send per batch and MAX_SENDS_PER_RUN per run; no watchdog re-send (spec 8.4 step 7 is NOT done).
+ * - A batch on another Project key than the previous batch first restarts the module's Chrome (FlowSession.restart(),
+ *   like the runner on a Project switch); the observer and tap are rebuilt on the new tab. A failed restart stops the run.
+ * - The run stops after the first batch that did not save every image; the next batch never starts.
  * - "Unusual activity" in any frame (batchexecute or StreamChat), a fatal unusual RPC error or a new DOM banner stops
  *   the run at once; the next batch never starts.
  * - Refuses to run while host_bridge `/health` says `paused`, unless `--ack-paused` records that Bắp Đại Ca decided
@@ -22,6 +25,7 @@ import { fileURLToPath } from "node:url";
 import type { Page, Request, Response } from "playwright-core";
 import { ConfigError, type Config, loadConfig } from "../src/config.js";
 import { resolveSkuPath } from "../src/files/paths.js";
+import { findProfileBrowserPids, listChromeProcesses } from "../src/flow/browser/processes.js";
 import { createFlowSession } from "../src/flow/browser/session.js";
 import { createFlowPageDriver, type FlowPageDriver } from "../src/flow/driver/page-driver.js";
 import { FLOW_PATTERNS, FLOW_SELECTORS, FLOW_TEXT } from "../src/flow/driver/selectors.js";
@@ -54,6 +58,7 @@ import {
   MAX_CONFIRM_CLICKS,
   MAX_SENDS_PER_RUN,
   mapImagesToShots,
+  needsBrowserRestart,
   PASTE_PROBE_CHARS,
   parseAgentTrialSpec,
   pastedMatches,
@@ -243,7 +248,22 @@ interface SavedShot {
   error: string | null;
 }
 
+interface ChromeRestartInfo {
+  /** Browser PIDs of the module's profile before the restart. */
+  oldPids: number[];
+  startedAt: string;
+  readyAt: string | null;
+  ms: number | null;
+  error: string | null;
+}
+
 interface BatchReport {
+  runId: string;
+  batchIndex: number;
+  promptStyle: string;
+  /** Browser PIDs of the module's profile (port CHROME_CDP_PORT) while this batch ran. */
+  chromePids: number[];
+  chromeRestart: ChromeRestartInfo | null;
   sku: string;
   round: number;
   projectKey: string;
@@ -255,6 +275,11 @@ interface BatchReport {
   sendClickError: string | null;
   firstStreamChatAfterSendMs: number | null;
   firstRecordAfterSendMs: number | null;
+  /** First new image seen anywhere (network record or DOM tile) after Send. */
+  firstImageAfterSendMs: number | null;
+  /** All the batch's images seen (network or DOM), or null when they never all came. */
+  allImagesAfterSendMs: number | null;
+  imagesSaved: number;
   turnCompletedAfterSendMs: number | null;
   waitEndedAfterSendMs: number | null;
   waitEndReason: string | null;
@@ -321,6 +346,37 @@ interface Ctx {
   observer: NetworkObserver;
   tap: AgentNetTap;
   sendsUsed: number;
+  runId: string;
+  chromePids: number[];
+  /** Set by main for the batch that follows a restart, cleared before the next batch. */
+  chromeRestart: ChromeRestartInfo | null;
+}
+
+/** Browser PIDs on the module's profile; an unreadable process list gives []. Never touches another profile. */
+async function profileChromePids(profileDir: string): Promise<number[]> {
+  try {
+    return findProfileBrowserPids(await listChromeProcesses(), profileDir);
+  } catch {
+    return [];
+  }
+}
+
+/** One JSON array per round folder: batches of the same SKU and round (e.g. H0358 batch 1 and 3) never overwrite each other. */
+function mergeReports(path: string, report: BatchReport): BatchReport[] {
+  let existing: unknown[] = [];
+  if (existsSync(path)) {
+    try {
+      const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
+      existing = Array.isArray(parsed) ? parsed : [parsed];
+    } catch {
+      existing = [];
+    }
+  }
+  const same = (item: unknown) => {
+    const other = item as Partial<BatchReport> | null;
+    return other?.runId === report.runId && other.batchIndex === report.batchIndex;
+  };
+  return [...(existing.filter((item) => !same(item)) as BatchReport[]), report];
 }
 
 class StopRun extends Error {}
@@ -400,6 +456,11 @@ async function runBatch(ctx: Ctx, batch: AgentBatchSpec, index: number): Promise
   const { config, spec, page, driver, observer, tap } = ctx;
   const projectKey = batch.projectKey ?? batch.sku;
   const report: BatchReport = {
+    runId: ctx.runId,
+    batchIndex: index + 1,
+    promptStyle: spec.promptStyle,
+    chromePids: ctx.chromePids,
+    chromeRestart: ctx.chromeRestart,
     sku: batch.sku,
     round: batch.round,
     projectKey,
@@ -411,6 +472,9 @@ async function runBatch(ctx: Ctx, batch: AgentBatchSpec, index: number): Promise
     sendClickError: null,
     firstStreamChatAfterSendMs: null,
     firstRecordAfterSendMs: null,
+    firstImageAfterSendMs: null,
+    allImagesAfterSendMs: null,
+    imagesSaved: 0,
     turnCompletedAfterSendMs: null,
     waitEndedAfterSendMs: null,
     waitEndReason: null,
@@ -438,12 +502,14 @@ async function runBatch(ctx: Ctx, batch: AgentBatchSpec, index: number): Promise
   const finish = async (): Promise<BatchReport> => {
     report.frames = tap.frames.slice(frameStart);
     report.unusual = tap.unusual;
-    await writeFileAtomic(join(outDir, REPORT_FILE), `${JSON.stringify(report, null, 2)}\n`);
+    report.imagesSaved = report.shots.filter((shot) => shot.file !== null).length;
+    const reportPath = join(outDir, REPORT_FILE);
+    await writeFileAtomic(reportPath, `${JSON.stringify(mergeReports(reportPath, report), null, 2)}\n`);
     return report;
   };
 
   try {
-    const prompt = buildAgentBatchPrompt(batch.shots, { aspectRatio: spec.aspectRatio, model: spec.model });
+    const prompt = buildAgentBatchPrompt(batch.shots, { aspectRatio: spec.aspectRatio, model: spec.model, style: spec.promptStyle });
     report.promptChars = prompt.length;
     const references = batchReferences(batch).map((relative) => {
       const form = resolveReferenceForm(relative, (candidate) => existsSync(resolveSkuPath(config.dataRoot, batch.sku, candidate)));
@@ -526,6 +592,8 @@ async function runBatch(ctx: Ctx, batch: AgentBatchSpec, index: number): Promise
     const deadline = sentAt + AGENT_WAIT_TIMEOUT_MS;
     const domSeen = new Map<string, ResultImage>();
     let turnCompletedAt: number | null = null;
+    let firstDomAt: number | null = null;
+    let allImagesAt: number | null = null;
     let endReason = "timeout_150s";
     while (Date.now() < deadline) {
       if (tap.unusual !== null) {
@@ -558,7 +626,9 @@ async function runBatch(ctx: Ctx, batch: AgentBatchSpec, index: number): Promise
       }
       const netKeys = new Set(tap.candidates.map((candidate) => candidate.mediaId));
       const collected = Math.max(netKeys.size, domSeen.size);
+      if (domSeen.size > 0) firstDomAt ??= Date.now();
       if (collected >= batch.shots.length) {
+        allImagesAt = Date.now();
         endReason = "all_images";
         break;
       }
@@ -586,6 +656,9 @@ async function runBatch(ctx: Ctx, batch: AgentBatchSpec, index: number): Promise
     report.turnCompletedAfterSendMs = turnCompletedAt === null ? null : turnCompletedAt - sentAt;
     report.firstStreamChatAfterSendMs = tap.firstStreamAtMs === null ? null : tap.firstStreamAtMs - sentAt;
     report.firstRecordAfterSendMs = tap.firstRecordAtMs === null ? null : tap.firstRecordAtMs - sentAt;
+    const firstSeen = [tap.firstRecordAtMs, firstDomAt].filter((at): at is number => at !== null);
+    report.firstImageAfterSendMs = firstSeen.length === 0 ? null : Math.min(...firstSeen) - sentAt;
+    report.allImagesAfterSendMs = allImagesAt === null ? null : allImagesAt - sentAt;
     report.streamChat = { requests: tap.streamRequests, completed: tap.streamCompleted, pending: tap.streamPending };
     report.unusualBanner.final = await page.evaluate(countPatternInBody, FLOW_PATTERNS.unusualActivity).catch(() => null);
     report.completionSentence.final = await page.evaluate(countPatternInBody, FLOW_PATTERNS.agentCompletion).catch(() => null);
@@ -698,7 +771,7 @@ async function main(argv: readonly string[]): Promise<number> {
   }
   const spec = parseAgentTrialSpec(JSON.parse(readFileSync(resolve(specPath), "utf8")));
   for (const batch of spec.batches) {
-    buildAgentBatchPrompt(batch.shots, { aspectRatio: spec.aspectRatio, model: spec.model }); // fail before Flow
+    buildAgentBatchPrompt(batch.shots, { aspectRatio: spec.aspectRatio, model: spec.model, style: spec.promptStyle }); // fail before Flow
     batchReferences(batch);
   }
   process.loadEnvFile(ENV_FILE);
@@ -734,31 +807,79 @@ async function main(argv: readonly string[]): Promise<number> {
   });
   observer = createNetworkObserver(page, { flag: driver });
   tap = new AgentNetTap(page);
-  const ctx: Ctx = { config, spec, page, driver, observer, tap, sendsUsed: 0 };
+  const ctx: Ctx = {
+    config,
+    spec,
+    page,
+    driver,
+    observer,
+    tap,
+    sendsUsed: 0,
+    runId: now(),
+    chromePids: await profileChromePids(config.chromeProfileDir),
+    chromeRestart: null,
+  };
+  log(`Prompt style: ${spec.promptStyle}. Chrome của module (cổng ${config.chromeCdpPort}): PID ${ctx.chromePids.join(", ") || "?"}.`);
+
+  /** Same steps as the runtime's restartBrowser: close + clean start; the driver forgets chips/settings (new tab). */
+  const restartChrome = async (): Promise<void> => {
+    const startedMs = Date.now();
+    const info: ChromeRestartInfo = { oldPids: ctx.chromePids, startedAt: now(), readyAt: null, ms: null, error: null };
+    ctx.chromeRestart = info;
+    log(`Đổi Project: khởi động lại Chrome của module (PID cũ ${info.oldPids.join(", ") || "?"}).`);
+    ctx.observer.dispose();
+    try {
+      await session.restart();
+      const fresh = await session.getPage();
+      observer = createNetworkObserver(fresh, { flag: driver });
+      tap = new AgentNetTap(fresh);
+      ctx.page = fresh;
+      ctx.observer = observer;
+      ctx.tap = tap;
+    } catch (error) {
+      info.error = errorText(error);
+      throw error;
+    }
+    ctx.chromePids = await profileChromePids(config.chromeProfileDir);
+    info.readyAt = now();
+    info.ms = Date.now() - startedMs;
+    log(`Chrome mới sẵn sàng sau ${(info.ms / 1000).toFixed(1)} s: PID ${ctx.chromePids.join(", ") || "?"}.`);
+  };
 
   const reports: BatchReport[] = [];
   let exit: number = ExitCode.OK;
+  let previousKey: string | null = null;
   for (const [index, batch] of spec.batches.entries()) {
     if (index > 0 && batch.restBeforeMs !== undefined) {
       const rest = jitter(batch.restBeforeMs);
       log(`Nghỉ ${(rest / 1000).toFixed(1)} s trước lô ${index + 1}.`);
       await sleep(rest);
     }
+    const projectKey = batch.projectKey ?? batch.sku;
+    ctx.chromeRestart = null;
     try {
+      if (needsBrowserRestart(previousKey, projectKey)) await restartChrome();
+      previousKey = projectKey;
       const report = await runBatch(ctx, batch, index);
       reports.push(report);
-      if (report.shots.some((shot) => shot.file === null)) exit = ExitCode.NOT_ALL_SAVED;
+      if (report.shots.some((shot) => shot.file === null)) {
+        exit = ExitCode.NOT_ALL_SAVED;
+        log(`Lô ${index + 1} không lưu đủ ảnh (${report.imagesSaved}/${report.shots.length}); dừng, không chạy lô sau.`);
+        break;
+      }
     } catch (error) {
       log(`Lô ${index + 1} dừng: ${errorText(error)}`);
       exit = error instanceof StopRun ? ExitCode.UNUSUAL : ExitCode.FAILED;
       break; // unusual activity or a pre-Send failure: never start the next batch
     }
   }
-  const tabs = page.context().pages().length;
+  const tabs = ctx.page.context().pages().length;
   log(`Tổng số lần Send: ${ctx.sendsUsed}. Số tab trong Chrome: ${tabs}.`);
   for (const report of reports) {
     const saved = report.shots.filter((shot) => shot.file !== null).length;
-    log(`${report.sku} r${report.round}: ${saved}/${report.shots.length} ảnh, kết thúc chờ ${report.waitEndReason}, ${report.waitEndedAfterSendMs} ms sau Send.`);
+    log(
+      `${report.sku} r${report.round}: ${saved}/${report.shots.length} ảnh, kết thúc chờ ${report.waitEndReason}, ${report.waitEndedAfterSendMs} ms sau Send, Chrome PID ${report.chromePids.join(", ") || "?"}.`,
+    );
   }
   return exit;
 }

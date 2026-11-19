@@ -9,8 +9,11 @@ import {
   MappedBy,
   MAX_AGENT_BATCH_CHARS,
   MAX_SHOT_LINE_CHARS,
+  MAX_SENDS_PER_RUN,
   mapImagesToShots,
   modelIdOf,
+  needsBrowserRestart,
+  PromptStyle,
   parseAgentTrialSpec,
   pastedMatches,
   similarityScore,
@@ -65,8 +68,58 @@ describe("buildAgentBatchPrompt (spec 8.2 format, older tool header)", () => {
     for (const line of prompt.split("\n").slice(1)) expect(line.length).toBeLessThanOrEqual(MAX_SHOT_LINE_CHARS);
   });
 
+  it("defaults to the JSON style when no style is given", () => {
+    expect(buildAgentBatchPrompt(shots, { ...OPTIONS, style: PromptStyle.JSON })).toBe(buildAgentBatchPrompt(shots, OPTIONS));
+  });
+
   it("derives the model id like the older tool", () => {
     expect(modelIdOf("Nano Banana 2.1")).toBe("nano-banana-2.1");
+  });
+});
+
+describe("buildAgentBatchPrompt, text style (plain numbered sentences)", () => {
+  const TEXT = { ...OPTIONS, style: PromptStyle.TEXT };
+
+  it("writes a header without JSON and one numbered [SHOT_ID] sentence per shot", () => {
+    const lines = buildAgentBatchPrompt(shots, TEXT).split("\n");
+    expect(lines).toHaveLength(4);
+    expect(lines[0]).toBe(
+      "Generate 3 separate 9:16 images (1 image per shot, 1x, nano-banana-2.1), STRICT 1:1 CLONE of ref product, one image per numbered line, keep each [SHOT_ID]:",
+    );
+    expect(lines[1]).toBe(`1. [SHOT_ID: AG01] ${shots[0]?.promptText}`);
+    expect(lines[3]).toBe(`3. [SHOT_ID: AG03] ${shots[2]?.promptText}`);
+    expect(buildAgentBatchPrompt(shots, TEXT)).not.toMatch(/JSON|\{|face|person/);
+  });
+
+  it("applies the same limits: five shots, forbidden characters, 480 per line", () => {
+    const six = Array.from({ length: 6 }, (_, index) => ({ shotId: `S${index}`, promptText: "a plain product shot" }));
+    expect(() => buildAgentBatchPrompt(six, TEXT)).toThrow(AgentTrialError);
+    expect(() => buildAgentBatchPrompt([], TEXT)).toThrow(AgentTrialError);
+    expect(() => buildAgentBatchPrompt([{ shotId: "S1", promptText: "two for 99k" }], TEXT)).toThrow(/chữ số/);
+    expect(() => buildAgentBatchPrompt([{ shotId: "S1", promptText: "b".repeat(MAX_SHOT_LINE_CHARS) }], TEXT)).toThrow(String(MAX_SHOT_LINE_CHARS));
+  });
+
+  it("keeps a five-shot batch of maximum-length lines within 480 per line and 2,800 per batch", () => {
+    const prefix = "1. [SHOT_ID: S1] ".length;
+    const text = "b".repeat(MAX_SHOT_LINE_CHARS - prefix);
+    const five = Array.from({ length: 5 }, (_, index) => ({ shotId: `S${index + 1}`, promptText: text }));
+    const prompt = buildAgentBatchPrompt(five, TEXT);
+    expect(prompt.length).toBeLessThanOrEqual(MAX_AGENT_BATCH_CHARS);
+    for (const line of prompt.split("\n").slice(1)) expect(line.length).toBe(MAX_SHOT_LINE_CHARS);
+  });
+
+  it("maps a text-style image prompt back by its [SHOT_ID]", () => {
+    const line = buildAgentBatchPrompt(shots, TEXT).split("\n")[2] ?? "";
+    expect(similarityScore(shots[1] ?? { shotId: "", promptText: "" }, line)).toBe(1000);
+  });
+});
+
+describe("needsBrowserRestart (Chrome restart on a Project-key switch)", () => {
+  it("restarts only when the key differs from the previous batch's key", () => {
+    expect(needsBrowserRestart(null, "H0358")).toBe(false);
+    expect(needsBrowserRestart("H0358", "H0358")).toBe(false);
+    expect(needsBrowserRestart("H0358", "H0359")).toBe(true);
+    expect(needsBrowserRestart("H0359", "H0358")).toBe(true);
   });
 });
 
@@ -138,13 +191,31 @@ describe("spec, references and text checks", () => {
     ],
   };
 
-  it("parses a two-batch spec with defaults and rejects a third batch or duplicate ids", () => {
+  const numbered = (count: number) =>
+    Array.from({ length: count }, (_, index) => ({
+      ...batch,
+      shots: batch.shots.map((shot) => ({ ...shot, shotId: `${shot.shotId}_${String.fromCharCode(97 + index)}` })),
+    }));
+
+  it("parses a spec with defaults (JSON prompt style) and rejects an empty batch or duplicate ids", () => {
     const spec = parseAgentTrialSpec({ batches: [batch] });
     expect(spec.aspectRatio).toBe("9:16");
     expect(spec.model).toBe("Nano Banana 2.1");
+    expect(spec.promptStyle).toBe(PromptStyle.JSON);
     expect(() => parseAgentTrialSpec({ batches: [batch, { ...batch, shots: [] }] })).toThrow(AgentTrialError);
-    expect(() => parseAgentTrialSpec({ batches: [batch, batch, batch] })).toThrow(AgentTrialError);
     expect(() => parseAgentTrialSpec({ batches: [batch, { ...batch, sku: "H0359" }] })).toThrow(/trùng/);
+  });
+
+  it("allows four batches (four Sends) per run and refuses a fifth", () => {
+    expect(MAX_SENDS_PER_RUN).toBe(4);
+    expect(parseAgentTrialSpec({ batches: numbered(4) }).batches).toHaveLength(4);
+    expect(() => parseAgentTrialSpec({ batches: numbered(5) })).toThrow(AgentTrialError);
+  });
+
+  it("accepts promptStyle json or text and rejects anything else", () => {
+    expect(parseAgentTrialSpec({ promptStyle: "text", batches: [batch] }).promptStyle).toBe(PromptStyle.TEXT);
+    expect(parseAgentTrialSpec({ promptStyle: "json", batches: [batch] }).promptStyle).toBe(PromptStyle.JSON);
+    expect(() => parseAgentTrialSpec({ promptStyle: "yaml", batches: [batch] })).toThrow(AgentTrialError);
   });
 
   it("accepts an optional Flow Project URL to reuse and rejects any other URL", () => {

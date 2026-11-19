@@ -533,3 +533,59 @@ Script thử `host_bridge/scripts/flow-agent-trial.ts`: mỗi lô 5 cảnh, 1 l�
 - Ở Agent Mode, kết quả về qua `as29s`/`bOKtO`, **không** qua `ogiZ0b`; lệnh tạo ảnh đi qua một endpoint bộ nghe chưa bắt được. Spec 5.3 và 8.4 cần sửa theo dữ liệu thật.
 - Lần hỏng lại rơi đúng **lần tạo ảnh đầu tiên của H0359 ngay sau một lô H0358**, lần này dưới dạng lỗi chung của Agent thay vì mã "unusual activity". Hồ sơ này đã có khoảng 20 lần Send trong khoảng 1 giờ 30 phút trước đó (cổng lần 3 và thử 1).
 - Kết luận: Agent Mode **giảm mạnh số lần Send** (5 ảnh một lần Send, khoảng 30–40 s), nhưng **chưa vượt qua** được lần chuyển sản phẩm dồn dập. Không đủ để thay cho cổng.
+
+## So sánh Agent JSON và Direct Canvas (2026-11-19)
+
+Nhánh thử `exp/agent-json-batch` (gộp `exp/restart-chrome-per-sku` và `exp/flow-agent-batch`). Script `host_bridge/scripts/flow-agent-trial.ts` nay khởi động lại Chrome của module (`FlowSession.restart()`) khi `projectKey` của lô khác lô trước, rồi dựng lại observer và bộ nghe trên tab mới; tối đa 4 Send mỗi lượt; dừng ở lô đầu tiên không lưu đủ ảnh; `promptStyle` `json` (mặc định) hoặc `text` (chưa chạy thật). Mỗi lô ghi vào mảng `agent_trial.json` của thư mục vòng.
+
+### Cách làm
+
+- Hồ sơ `D:\camflow-chrome-2`, cổng 9555, chính hồ sơ của lượt Direct Canvas mốc (mục "Thử khởi động lại Chrome khi đổi SKU" ở trên). Lượt Agent bắt đầu 07:18 UTC, khoảng 24 phút sau Send cuối của lượt mốc (06:53:51). Chrome của công cụ cũ (cổng 9229, PID 31972) không bị đụng tới.
+- 4 lô × 5 cảnh, mỗi lô 1 Send: H0358 `AJ01–AJ05` (vòng 9) → H0359 `AJ06–AJ10` (vòng 7) → H0358 `AJ11–AJ15` → H0359 `AJ16–AJ20`. 9:16, x1, "Nano Banana 2.1", 3 ảnh tham chiếu `Chính_01–03.jpg`, câu cảnh tiếng Anh trung tính một dòng (không người, không thương hiệu, không số). Project H0358 `d65105f1-…`, H0359 `5e8140a0-…` (truyền thẳng `projectUrl`). Nghỉ 60 s ±25% giữa hai lô; khởi động lại Chrome sau khoảng nghỉ, trước khi mở Project.
+- Lô 1 chạy trên Chrome đang mở (PID 43544, chính Chrome đã chạy job H0359 cuối của lượt mốc); không khởi động lại vì là lô đầu.
+- Bộ nghe mạng chỉ đọc (bản sao `recorder2.mts`, tự chạy lại khi Chrome đóng/mở). Dữ liệu thô ở scratchpad, không vào repo.
+
+### Diễn biến (UTC)
+
+| Lô | SKU | Chrome (PID) | Khởi động lại | Send | Ảnh đầu (sau Send) | Đủ 5 ảnh (sau Send) | Lưu | Ghép ảnh |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | H0358 | 43544 (có từ trước) | không | 07:18:33,6 | 27,3 s | 33,7 s | 5/5 | 5 `shot_id` |
+| 2 | H0359 | 40164 | 07:20:14,6 → 07:20:20,5 (5,8 s) | 07:20:42,6 | 36,3 s | 49,8 s | 5/5 | 5 `similarity` (chứa nguyên câu cảnh, điểm 500) |
+| 3 | H0358 | 36904 | 07:22:30,2 → 07:22:35,9 (5,7 s) | 07:22:59,1 | 28,0 s | 35,0 s | 5/5 | 5 `shot_id` |
+| 4 | H0359 | 50404 | 07:24:42,2 → 07:24:48,0 (5,8 s) | 07:25:10,0 | 28,2 s | 42,3 s | 5/5 | 5 `similarity` (điểm 500) |
+
+- Ảnh trên đĩa: `H0358\02_images\round_9\image_AJ01…AJ05, AJ11…AJ15.jpg`, `H0359\02_images\round_7\image_AJ06…AJ10, AJ16…AJ20.jpg`; cả 20 file có đầu JPEG, 768×1376, 89 743–241 236 byte; không có hai file trùng SHA-256.
+- Ghép ảnh: ở Project H0358, prompt của ảnh do Agent ghi lại vẫn giữ `[SHOT_ID: AJxx]`; ở Project H0359, prompt ảnh chỉ còn `{"Scene:":"…"}` (mất thẻ), nên ghép theo câu cảnh chứa nguyên văn. Đối chiếu prompt ảnh với câu cảnh dự định: 20/20 khớp đúng cảnh, 0 ghép sai, 0 FIFO, 0 ảnh thừa. Nội dung hình ảnh chưa được người xem kiểm.
+- Không có khung lỗi nào trong 228 khung batchexecute script ghi lại; 0 thân phản hồi chứa `PUBLIC_ERROR_UNUSUAL_ACTIVITY` hay câu "unusual activity" (142 thân phản hồi bộ nghe lưu; bộ nghe thấy `as29s` 44 lần, `bOKtO` 20 lần, mọi phản hồi HTTP 200); banner bất thường 0 → 0. Không có lỗi chat Agent; 0 lần bấm Confirm; mỗi lô script bấm nút mở rộng 31–73 lần.
+- Bộ nghe của script đếm 0 request `StreamChat` sau Send ở cả 4 lô: lần này không thấy endpoint chat cũ; lô kết thúc nhờ đủ 5 ảnh, không cần tín hiệu "xong lượt".
+
+### Bảng so sánh
+
+| Tiêu chí | Direct Canvas (mốc, 06:36–06:54) | Agent JSON (07:18–07:26) |
+| --- | --- | --- |
+| Send cho 20 ảnh | 20 (20 request `ogiZ0b`) | 4 (đếm của script; lệnh tạo ảnh Agent không đi qua `ogiZ0b`) |
+| Thời gian từ Send đầu tới ảnh cuối | 06:37:10,1 → 06:54:30,5 = **17 phút 20 s** | 07:18:33,6 → 07:25:58,2 (file cuối) = **7 phút 25 s** (đủ ảnh lúc 07:25:52,2) |
+| Trung bình mỗi ảnh (thời gian trên / 20) | 52,0 s | 22,2 s |
+| Thời gian một đơn vị Send | 31,9–81,0 s mỗi cảnh (trung vị 35,7 s, gồm mở Project ở cảnh đầu job) | 33,7–49,8 s mỗi lô 5 ảnh (6,7–10,0 s mỗi ảnh) |
+| Tỉ lệ thành công | 20/20 | 20/20 |
+| Ghép ảnh | 1 ảnh mỗi Send, không cần ghép | 10 `shot_id` + 10 `similarity` (containment), 0 FIFO, 0 sai |
+| Dung lượng ảnh, 768×1376 JPEG | 348 626 / 571 158 / 835 028 byte (nhỏ nhất / trung vị / lớn nhất) | 89 743 / 123 375 / 241 236 byte; trung vị nhỏ hơn khoảng 4,6 lần |
+| Dấu hiệu bất thường | 0 | 0 |
+| Khởi động lại Chrome | 3 (mỗi lần đổi SKU, khoảng 5 s) | 3 (mỗi lần đổi SKU, 5,7–5,8 s) |
+| Nghỉ giữa SKU | 60 s ±25% | 60 s ±25% (51,9–61,8 s thực tế) |
+
+Hai thời gian tổng đều gồm 3 lần nghỉ khoảng 60 s và 3 lần khởi động lại Chrome.
+
+### Những gì có thể hỏng (vận hành)
+
+- **Hỏng theo lô:** Agent hỏng là mất cả 5 ảnh của lô (thử 2 trước đó: 0/5, "Something went wrong"); Direct Canvas hỏng là mất 1 cảnh. Lượt này không có lô hỏng.
+- **Ghép sai:** Agent không giữ `[SHOT_ID]` ổn định (giữ ở Project H0358, bỏ ở Project H0359); khi mất thẻ thì phụ thuộc vào việc Agent chép nguyên câu cảnh. Câu cảnh gần giống nhau hoặc Agent viết lại câu thì phải rơi xuống ngưỡng tương đồng 0,35 hoặc FIFO, là chỗ có thể ghép sai. Direct Canvas không có bước này.
+- **Lô thiếu ảnh:** nếu chỉ về 3/5 ảnh, script hiện dừng cả lượt; không có cơ chế gửi lại riêng cảnh thiếu (cố ý: không watchdog, không gửi lại).
+- **Lỗi chat Agent:** trạng thái do khung chat quyết định (Confirm, mở rộng, lỗi chung); tín hiệu "xong lượt" qua `StreamChat` không thấy ở lượt này, chỉ dựa vào đếm ảnh và hạn 150 s.
+- **Dung lượng:** ảnh Agent nhỏ hơn khoảng 4,6 lần ở cùng kích thước điểm ảnh; lượt này chưa so chất lượng hình.
+
+### Đánh giá
+
+- Một lượt mỗi cách, cùng hồ sơ, cách nhau khoảng 24 phút; chưa lặp lại. Agent JSON có khởi động lại Chrome qua cả 3 lần đổi SKU, gồm lần H0358 → H0359 đã hỏng ở thử 2 (khi không khởi động lại).
+- Agent JSON: ít Send hơn 5 lần, tổng thời gian ngắn hơn khoảng 2,3 lần; đổi lại là hỏng theo lô, ghép ảnh phụ thuộc vào prompt Agent ghi lại, và ảnh nhỏ hơn nhiều về byte.
+- Lỗi: không có.

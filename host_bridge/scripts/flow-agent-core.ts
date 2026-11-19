@@ -30,8 +30,12 @@ export const AGENT_POLL_MS = 1_000;
 export const LOADING_GRACE_MS = 10_000;
 /** Own: at most this many Confirm/Proceed/Generate all clicks per batch (the older tool had no cap). */
 export const MAX_CONFIRM_CLICKS = 2;
-/** Hard cap for one run: Bắp Đại Ca authorized exactly two Sends. */
-export const MAX_SENDS_PER_RUN = 2;
+/** Hard cap for one run: Bắp Đại Ca authorized at most four Sends (four batches, one Send each). */
+export const MAX_SENDS_PER_RUN = 4;
+
+/** How the batch prompt writes each shot: one-key JSON per line (older tool) or a plain sentence. */
+export const PromptStyle = { JSON: "json", TEXT: "text" } as const;
+export type PromptStyleValue = (typeof PromptStyle)[keyof typeof PromptStyle];
 
 /** Agent chat stream (not batchexecute), spec 5.3. */
 export const STREAM_CHAT_PATH = "FlowCreationAgentService/StreamChat";
@@ -68,6 +72,7 @@ const batchSchema = z.strictObject({
 const agentTrialSpecSchema = z.strictObject({
   aspectRatio: z.string().min(1).default("9:16"),
   model: z.string().min(1).default("Nano Banana 2.1"),
+  promptStyle: z.enum([PromptStyle.JSON, PromptStyle.TEXT]).default(PromptStyle.JSON),
   batches: z.array(batchSchema).min(1).max(MAX_SENDS_PER_RUN),
 });
 
@@ -111,15 +116,20 @@ export function modelIdOf(model: string): string {
 export interface BatchPromptOptions {
   aspectRatio: string;
   model: string;
+  /** Defaults to JSON (the format the earlier trials used). */
+  style?: PromptStyleValue;
 }
 
 export function batchHeader(shotCount: number, options: BatchPromptOptions): string {
-  return `Generate ${shotCount} separate ${options.aspectRatio} images (1 image per shot, 1x, ${modelIdOf(options.model)}), STRICT 1:1 CLONE of ref product, VERBATIM JSON [SHOT_ID]:`;
+  const head = `Generate ${shotCount} separate ${options.aspectRatio} images (1 image per shot, 1x, ${modelIdOf(options.model)}), STRICT 1:1 CLONE of ref product`;
+  return options.style === PromptStyle.TEXT ? `${head}, one image per numbered line, keep each [SHOT_ID]:` : `${head}, VERBATIM JSON [SHOT_ID]:`;
 }
 
-export function shotLine(index: number, shot: Pick<AgentShotSpec, "shotId" | "promptText">): string {
+export function shotLine(index: number, shot: Pick<AgentShotSpec, "shotId" | "promptText">, style: PromptStyleValue = PromptStyle.JSON): string {
+  const tag = `${index + 1}. [SHOT_ID: ${shot.shotId}]`;
+  if (style === PromptStyle.TEXT) return `${tag} ${shot.promptText.trim()}`;
   const json = JSON.stringify({ "Scene:": shot.promptText.trim() });
-  return `${index + 1}. [SHOT_ID: ${shot.shotId}] Shot #${index + 1} (1x): ${json}`;
+  return `${tag} Shot #${index + 1} (1x): ${json}`;
 }
 
 /** Spec 8.2 batch prompt, refusing anything over the spec 8.3 limits instead of truncating. */
@@ -134,7 +144,7 @@ export function buildAgentBatchPrompt(shots: readonly Pick<AgentShotSpec, "shotI
     if (FORBIDDEN_PROMPT_CHARS.test(shot.promptText)) {
       throw new AgentTrialError(`Prompt của ${shot.shotId} có chữ số, dấu ngoặc vuông, @ hoặc xuống dòng; bỏ chúng đi.`);
     }
-    const line = shotLine(index, shot);
+    const line = shotLine(index, shot, options.style);
     if (line.length > MAX_SHOT_LINE_CHARS) {
       throw new AgentTrialError(`Dòng của ${shot.shotId} dài ${line.length} ký tự; tối đa ${MAX_SHOT_LINE_CHARS}.`);
     }
@@ -145,6 +155,11 @@ export function buildAgentBatchPrompt(shots: readonly Pick<AgentShotSpec, "shotI
     throw new AgentTrialError(`Kịch bản lô dài ${prompt.length} ký tự; tối đa ${MAX_AGENT_BATCH_CHARS}.`);
   }
   return prompt;
+}
+
+/** A batch on another Project key than the previous batch starts on a freshly restarted Chrome; the first batch never does. */
+export function needsBrowserRestart(previousKey: string | null, nextKey: string): boolean {
+  return previousKey !== null && previousKey !== nextKey;
 }
 
 function escapeRegExp(text: string): string {

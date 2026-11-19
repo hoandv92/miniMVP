@@ -4,6 +4,7 @@
  */
 import { z } from "zod";
 import type { FlowJobInput } from "../src/flow/job/validate.js";
+import { MAX_PROJECT_SWITCH_REST_MS } from "../src/flow/runner-types.js";
 
 /** Trial inputs chosen by Bắp Đại Ca for Task 11; a spec file may override them. */
 export const TRIAL_DEFAULTS = {
@@ -48,6 +49,8 @@ const trialSpecSchema = z.strictObject({
       imagesPerShot: z.number().int().optional(),
       model: z.string().min(1).optional(),
       sendIntervalMs: z.number().int().nonnegative().optional(),
+      /** Optional: without it host_bridge uses its default rest when the Project key changes. */
+      projectSwitchRestMs: z.number().int().min(0).max(MAX_PROJECT_SWITCH_REST_MS).optional(),
     })
     .optional(),
   shots: z.array(shotSpecSchema).min(1),
@@ -95,6 +98,7 @@ export function resolveReferenceForm(relativePath: string, exists: (relativePath
 export function buildTrialJob(spec: TrialSpec, now: Date): FlowJobInput {
   const sku = spec.sku ?? TRIAL_DEFAULTS.sku;
   const round = spec.round ?? TRIAL_DEFAULTS.round;
+  const rest = spec.defaults?.projectSwitchRestMs;
   return {
     jobId: `${sku}-r${round}-trial-${compactUtcStamp(now)}`,
     sku,
@@ -105,6 +109,7 @@ export function buildTrialJob(spec: TrialSpec, now: Date): FlowJobInput {
       imagesPerShot: spec.defaults?.imagesPerShot ?? TRIAL_DEFAULTS.imagesPerShot,
       model: spec.defaults?.model ?? TRIAL_DEFAULTS.model,
       sendIntervalMs: spec.defaults?.sendIntervalMs ?? TRIAL_DEFAULTS.sendIntervalMs,
+      ...(rest === undefined ? {} : { projectSwitchRestMs: rest }),
     },
     shots: spec.shots.map((shot) => ({ shotId: shot.shotId, promptText: shot.promptText, referenceImages: [...shot.referenceImages] })),
   };

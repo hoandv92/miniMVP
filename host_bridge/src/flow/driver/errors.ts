@@ -4,6 +4,7 @@ export enum FlowDriverErrorCode {
   EditorNotFound = "EDITOR_NOT_FOUND",
   UiControlMissing = "UI_CONTROL_MISSING",
   ReferenceUnreadable = "REFERENCE_UNREADABLE",
+  ReferenceStagingFailed = "REFERENCE_STAGING_FAILED",
   FileChooserTimeout = "FILE_CHOOSER_TIMEOUT",
   UploadTimeout = "UPLOAD_TIMEOUT",
   AssetNotFoundAfterUpload = "ASSET_NOT_FOUND_AFTER_UPLOAD",
@@ -55,6 +56,12 @@ export const driverErrors = {
       FlowDriverErrorCode.ReferenceUnreadable,
       `Không đọc được ảnh tham chiếu ${path}.`,
       "Kiểm file ảnh còn trong thư mục SKU và không bị chương trình khác khóa, rồi chạy lại cảnh. Chưa có gì được gửi sang Flow.",
+    ),
+  referenceStagingFailed: (fileName: string) =>
+    new FlowDriverError(
+      FlowDriverErrorCode.ReferenceStagingFailed,
+      `Không chép được ảnh tham chiếu ${fileName} vào thư mục tải lên của module Flow (thư mục uploads trong thư mục flow của dữ liệu).`,
+      "Kiểm ổ đĩa còn chỗ trống và thư mục dữ liệu không bị khóa hay chỉ đọc, rồi chạy lại cảnh. Chưa bấm Send.",
     ),
   fileChooserTimeout: (timeoutMs: number) =>
     new FlowDriverError(

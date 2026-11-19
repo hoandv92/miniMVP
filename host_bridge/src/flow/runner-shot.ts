@@ -51,7 +51,8 @@ export interface ShotRunnerDeps {
   pageUrl?: () => Promise<string | null>;
   cleanupFs?: Partial<CleanupFs>;
   /** Called right after a Send attempt (success or failure), for the gap between Sends. */
-  onSendAttempted: () => void;
+  /** Called with the shot's Project key whenever a Send was attempted (it may have reached Flow). */
+  onSendAttempted: (projectKey: string) => void;
 }
 
 export function reasonOf(decision: GuardDecision): PauseReason {
@@ -141,12 +142,12 @@ export class ShotRunner {
           await this.rememberProject(job.projectKey, opened);
         },
       });
-      this.deps.onSendAttempted();
+      this.deps.onSendAttempted(job.projectKey);
       usedProjectUrl = submitted.projectUrl;
       await this.rememberProject(job.projectKey, submitted.projectUrl);
       result = await collector.wait({ signal: abort.signal });
     } catch (error) {
-      this.deps.onSendAttempted();
+      this.deps.onSendAttempted(job.projectKey);
       failure = { error };
     } finally {
       offRecords();

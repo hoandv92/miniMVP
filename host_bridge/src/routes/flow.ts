@@ -68,6 +68,8 @@ const jobSchema = z.strictObject({
     model: z.string().optional(),
     /** n8n reads it from `settings.flow_send_interval_ms`. */
     sendIntervalMs: z.number().optional(),
+    /** n8n reads it from `settings.flow_project_switch_rest_ms`; the runner checks the range. */
+    projectSwitchRestMs: z.number().optional(),
   }),
   shots: z.array(shotSchema),
 });

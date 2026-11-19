@@ -10,6 +10,7 @@ import { FLOW_SELECTORS, FLOW_TEXT, flowSelector } from "./selectors.js";
 import {
   BACKSPACE_KEY,
   type DriverPage,
+  PASTE_SETTLE_MS,
   PROJECT_NAVIGATION_TIMEOUT_MS,
   PROJECT_SETTLE_MS,
   SELECT_ALL_KEY,
@@ -21,6 +22,7 @@ import {
   UPLOAD_SETTLE_MS,
   UPLOADS_SETTLED_TIMEOUT_MS,
 } from "./ui.js";
+import { createFileStager, type StageFile } from "./staging.js";
 
 /*
  * FlowPageDriver: every UI operation of Direct Canvas mode (Flow spec 7), one method each (trap B8).
@@ -73,6 +75,8 @@ export interface FlowPageDriverOptions {
   /** The single persistent Flow tab (FlowSession.getPage), fetched per operation so a reopened tab is used. */
   getPage: () => Promise<DriverPage>;
   readFile: (path: string) => Promise<Buffer>;
+  /** Copies a reference under its hashed name to the upload staging folder and returns the absolute path. */
+  stageFile: StageFile;
   sleep?: (ms: number) => Promise<void>;
   random?: () => number;
   /** Project taint list (spec 10.3); the real one arrives with the guard (Task 8). */
@@ -147,7 +151,7 @@ export class FlowPageDriver {
   constructor(private readonly options: FlowPageDriverOptions) {
     this.timing = { sleep: options.sleep ?? sleep, random: options.random ?? Math.random };
     this.isTainted = options.isTainted ?? (() => false);
-    this.chips = new ChipAttacher(uploadProgressOf(options.hooks));
+    this.chips = new ChipAttacher(options.stageFile, uploadProgressOf(options.hooks));
   }
 
   /** Runs `work` alone on the UI (one tab, spec 4/11). Failures release the lock for the next caller. */
@@ -164,6 +168,7 @@ export class FlowPageDriver {
   submitShot(shot: ShotSubmission): Promise<ShotSubmitResult> {
     return this.withUiLock(async () => {
       this.generationSubmitted = false;
+      await this.bringToFront();
       const references = await readReferences(shot.referencePaths, this.options.readFile);
       const projectUrl = await this.openProject(shot.projectUrl);
       await shot.onProjectOpened?.(projectUrl);
@@ -254,13 +259,17 @@ export class FlowPageDriver {
     throw driverErrors.uploadTimeout("ảnh tham chiếu", UPLOADS_SETTLED_TIMEOUT_MS);
   }
 
-  /** Spec 7.5: strip mention `@`s, clear old text, cursor to end, paste through a ClipboardEvent. */
+  /**
+   * Spec 7.5: strip mention `@`s, a REAL click on the editor (old tool parity: focus comes from a user-like click,
+   * not only from a script), clear old text, cursor to end, paste through a ClipboardEvent, then a ~850 ms settle.
+   */
   async pastePrompt(text: string): Promise<void> {
     const ui = await this.ui();
     const existing = await ui.page.evaluate(readEditorText, S.editor);
     if (existing === null) {
       throw driverErrors.editorNotFound();
     }
+    await ui.click(S.editor, "ô soạn prompt");
     if (existing.trim() !== "") {
       await ui.moveCursorToEnd();
       await ui.press(SELECT_ALL_KEY);
@@ -271,7 +280,7 @@ export class FlowPageDriver {
     if (!pasted) {
       throw driverErrors.editorNotFound();
     }
-    await ui.pause();
+    await ui.pause(PASTE_SETTLE_MS);
   }
 
   /** Spec 7.6 steps 1–2. `generationSubmitted` is set and `onBeforeSend` runs BEFORE the click (trap B9). */
@@ -317,6 +326,15 @@ export class FlowPageDriver {
   forgetProject(projectKey: string): void {
     this.chips.forget(projectKey);
     this.settingsMemo = null;
+  }
+
+  /**
+   * Old tool parity: the Flow tab is activated at the start of every shot. Best effort: a dead tab is reported by the
+   * next real step with its own guided error, so a failed focus alone must not fail the shot.
+   */
+  private async bringToFront(): Promise<void> {
+    const ui = await this.ui();
+    await ui.page.bringToFront().catch(() => undefined);
   }
 
   private async attachReferenceFiles(projectKey: string, references: readonly ReferenceFile[]): Promise<AttachResult> {
@@ -376,10 +394,11 @@ export class FlowPageDriver {
   }
 }
 
-/** Production wiring: the real Playwright tab from FlowSession and real file reads. */
+/** Production wiring: the real Playwright tab from FlowSession, real file reads and staging under `uploadsDir`. */
 export function createFlowPageDriver(
   getPage: () => Promise<Page>,
-  options: Omit<FlowPageDriverOptions, "getPage" | "readFile"> = {},
+  uploadsDir: string,
+  options: Omit<FlowPageDriverOptions, "getPage" | "readFile" | "stageFile"> = {},
 ): FlowPageDriver {
-  return new FlowPageDriver({ ...options, getPage, readFile: (path) => readFile(path) });
+  return new FlowPageDriver({ ...options, getPage, readFile: (path) => readFile(path), stageFile: createFileStager(uploadsDir) });
 }

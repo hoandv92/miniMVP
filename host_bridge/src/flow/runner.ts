@@ -4,7 +4,8 @@
  * Job lifecycle: validate (job-level issue ⇒ reject before touching anything; shot-level issue ⇒
  * that shot `error`) → refuse while the breaker is open (`FLOW_PAUSED`) → create / load the
  * manifest (shots left `running` by a crash ⇒ `interrupted`, never re-run) → every `pending` shot
- * in order through `ShotRunner` (runner-shot.ts), `jitter(sendIntervalMs)` between Sends.
+ * in order through `ShotRunner` (runner-shot.ts), `jitter(sendIntervalMs)` between Sends, and a longer
+ * `jitter(projectSwitchRestMs)` before the first Send on another Project key than the previous Send.
  *
  * Every failure is decided by the one ErrorGuard (trap B3). A trip pauses the job and stops: no
  * retry, no next shot, no other mode (spec 10.2, trap B1). Recovery stays in Direct Canvas.
@@ -12,7 +13,7 @@
 import { validateJob, type FlowJobInput, type JobIssue } from "./job/validate.js";
 import { type PreparedJob, ShotRunner } from "./runner-shot.js";
 import { FlowJobStore, isSafeJobId, ProjectMap, projectsFilePath } from "./runner-store.js";
-import { type CleanupFs, runnerJobIssues, runnerShotIssues, sendIntervalOf, shotErrorFromIssues } from "./runner-support.js";
+import { type CleanupFs, projectSwitchRestOf, runnerJobIssues, runnerShotIssues, sendIntervalOf, shotErrorFromIssues } from "./runner-support.js";
 import {
   type CollectorFactory,
   FlowRunnerError,
@@ -31,6 +32,7 @@ import {
   type RunnerGuard,
   type RunnerObserver,
   type RunnerTaint,
+  SEND_WAIT_SLICE_MS,
 } from "./runner-types.js";
 import { type Manifest, type ManifestStore, newManifest, type ShotError, ShotStatus, type ShotStatusValue } from "./store/manifest.js";
 import { jitter, sleep } from "./timing.js";
@@ -58,6 +60,12 @@ export interface JobRunnerOptions {
 interface ActiveJob {
   jobId: string;
   cancelRequested: boolean;
+}
+
+/** The last Send attempt of this process: when, and on which Project key. */
+interface LastSend {
+  at: number;
+  projectKey: string;
 }
 
 const INTERRUPTED_ERROR: ShotError = {
@@ -148,8 +156,8 @@ export class JobRunner {
   private readonly shots: ShotRunner;
   private active: ActiveJob | null = null;
   private readonly cancelling = new Set<string>();
-  /** When the last Send happened (any job), so the gap holds across shots, resumes and jobs. */
-  private lastSendAt: number | null = null;
+  /** The last Send (any job), so the gap and the Project-switch rest hold across shots, resumes and jobs. */
+  private lastSend: LastSend | null = null;
 
   constructor(private readonly options: JobRunnerOptions) {
     this.events = new RunnerEvents(options.onListenerError);
@@ -167,8 +175,8 @@ export class JobRunner {
       clock: this.clock,
       pageUrl: options.pageUrl,
       cleanupFs: options.cleanupFs,
-      onSendAttempted: () => {
-        this.lastSendAt = this.clock.now();
+      onSendAttempted: (projectKey) => {
+        this.lastSend = { at: this.clock.now(), projectKey };
       },
     });
   }
@@ -319,7 +327,7 @@ export class JobRunner {
         if (statusOf(manifest, shot.shotId) !== ShotStatus.PENDING) continue;
         if (active.cancelRequested) break;
         if (this.options.breaker.isOpen()) return await this.pause(job, manifest, shot.shotId, this.breakerReason(), startedAt);
-        await this.waitSendInterval(sendIntervalOf(job));
+        await this.waitBeforeSend(job, active);
         if (active.cancelRequested) break;
         if (this.options.breaker.isOpen()) return await this.pause(job, manifest, shot.shotId, this.breakerReason(), startedAt);
         const outcome = await this.shots.run(prepared, manifest, shot, index);
@@ -372,12 +380,26 @@ export class JobRunner {
     return { jobId: job.jobId, status, stats, pauseReason: null };
   }
 
-  /** Spec 10.1: `jitter(sendIntervalMs)` between two Sends, counting time already spent since the last one. */
-  private async waitSendInterval(intervalMs: number): Promise<void> {
-    if (this.lastSendAt === null) return;
-    const remaining = jitter(intervalMs, this.clock.random) - (this.clock.now() - this.lastSendAt);
-    if (remaining > 0) {
-      await this.clock.sleep(remaining);
+  /**
+   * Spec 10.1: `jitter(sendIntervalMs)` between two Sends, counting time already spent since the last one. When the
+   * previous Send used another Project key, the gap is at least `jitter(projectSwitchRestMs)` (0 disables it). The
+   * first Send of the process never waits. Slept in slices, stopping early on cancel or an open breaker (the caller
+   * checks both right after).
+   */
+  private async waitBeforeSend(job: FlowJobInput, active: ActiveJob): Promise<void> {
+    const last = this.lastSend;
+    if (last === null) return;
+    let gap = jitter(sendIntervalOf(job), this.clock.random);
+    const rest = projectSwitchRestOf(job);
+    if (last.projectKey !== job.projectKey && rest > 0) {
+      gap = Math.max(gap, jitter(rest, this.clock.random));
+    }
+    let remaining = gap - (this.clock.now() - last.at);
+    while (remaining > 0) {
+      if (active.cancelRequested || this.options.breaker.isOpen()) return;
+      const slice = Math.min(remaining, SEND_WAIT_SLICE_MS);
+      await this.clock.sleep(slice);
+      remaining -= slice;
     }
   }
 

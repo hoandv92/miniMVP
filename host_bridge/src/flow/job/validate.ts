@@ -27,7 +27,7 @@ export interface FlowJobInput {
   sku: string;
   round: number;
   projectKey: string;
-  defaults: { aspectRatio?: string; imagesPerShot?: number; model?: string; sendIntervalMs?: number };
+  defaults: { aspectRatio?: string; imagesPerShot?: number; model?: string; sendIntervalMs?: number; projectSwitchRestMs?: number };
   shots: FlowShotInput[];
 }
 

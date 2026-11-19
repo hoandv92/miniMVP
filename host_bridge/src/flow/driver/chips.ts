@@ -1,9 +1,9 @@
-import { extname } from "node:path";
 import { hashedReferenceName } from "../images/ref-names.js";
 import { extractAssetToken } from "../images/url.js";
 import { driverErrors } from "./errors.js";
 import { type AssetCardState, countPromptChips, readAssetCard, readPromptChipImages } from "./page-scripts.js";
 import { FLOW_SELECTORS, FLOW_TEXT, flowSelector } from "./selectors.js";
+import type { StageFile } from "./staging.js";
 import {
   CARD_CLICK_CHIP_GRACE_MS,
   CHIP_COUNT_TIMEOUT_MS,
@@ -39,14 +39,6 @@ const S = FLOW_SELECTORS;
 /** Own: how long an already-uploaded asset may take to show in the library before we upload it instead. */
 export const ASSET_LOOKUP_TIMEOUT_MS = 3_000;
 
-const MIME_TYPES: Readonly<Record<string, string>> = {
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".png": "image/png",
-  ".webp": "image/webp",
-};
-const FALLBACK_MIME_TYPE = "application/octet-stream";
-
 export interface ReferenceFile {
   path: string;
   /** Content-hashed file name: the name Flow shows in the Project library (trap B6). */
@@ -77,10 +69,6 @@ export interface UploadProgress {
   uploadMark(): number;
   /** `maseQ` requests numbered above `mark` whose response has been processed. */
   uploadsCompletedSince(mark: number): number;
-}
-
-export function mimeTypeFor(fileName: string): string {
-  return MIME_TYPES[extname(fileName).toLowerCase()] ?? FALLBACK_MIME_TYPE;
 }
 
 /** Reads every reference up front, so an unreadable file fails the shot before the UI is touched. */
@@ -115,8 +103,14 @@ const isReady = (card: AssetCardState): boolean => card.matches > 0 && card.uplo
 export class ChipAttacher {
   private readonly memory = new Map<string, ChipMemory>();
 
-  /** `uploads` null: no network observer, so upload completion is judged by the card alone. */
-  constructor(private readonly uploads: UploadProgress | null = null) {}
+  /**
+   * `stageFile` copies a reference under its hashed name and returns the real path handed to the file chooser.
+   * `uploads` null: no network observer, so upload completion is judged by the card alone.
+   */
+  constructor(
+    private readonly stageFile: StageFile,
+    private readonly uploads: UploadProgress | null = null,
+  ) {}
 
   forget(projectKey: string): void {
     this.memory.delete(projectKey);
@@ -255,8 +249,17 @@ export class ChipAttacher {
     }
   }
 
-  /** Upload media → file chooser (15 s) → set the file under its hashed name → wait until the upload is done. */
+  /**
+   * Stage the file under its hashed name → Upload media → file chooser (15 s) → set the staged path → wait until
+   * the upload is done. Staging comes first, so a disk problem stops the shot before any chooser opens.
+   */
   private async upload(ui: UiActions, reference: ReferenceFile): Promise<void> {
+    let stagedPath: string;
+    try {
+      stagedPath = await this.stageFile(reference.name, reference.bytes);
+    } catch {
+      throw driverErrors.referenceStagingFailed(reference.name);
+    }
     // Listen before clicking, or a fast chooser is missed. The no-op catch keeps an early timeout from
     // becoming an unhandled rejection while the click is still running; the await below still sees it.
     const chooserEvent = ui.page.waitForEvent("filechooser", { timeout: FILE_CHOOSER_TIMEOUT_MS });
@@ -270,7 +273,7 @@ export class ChipAttacher {
     }
     // Taken right before the file is set: every maseQ of this file starts after it.
     const mark = this.uploads?.uploadMark() ?? null;
-    await chooser.setFiles({ name: reference.name, mimeType: mimeTypeFor(reference.name), buffer: reference.bytes });
+    await chooser.setFiles(stagedPath);
     await this.waitAssetReady(ui, reference.name, mark);
     // The card is usable ~0.2 s after maseQ returned (spec 7.4); rest ~1 s (appendix B).
     await ui.pause(UPLOAD_SETTLE_MS);

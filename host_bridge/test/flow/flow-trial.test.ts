@@ -79,6 +79,16 @@ describe("buildTrialJob", () => {
     expect(job.defaults).toEqual({ aspectRatio: "3:4", imagesPerShot: TRIAL_DEFAULTS.imagesPerShot, model: TRIAL_DEFAULTS.model, sendIntervalMs: 8000 });
   });
 
+  it("passes defaults.projectSwitchRestMs through only when the spec sets it", () => {
+    expect(buildTrialJob(parseTrialSpec(spec()), NOW).defaults).not.toHaveProperty("projectSwitchRestMs");
+    const job = buildTrialJob(parseTrialSpec(spec({ defaults: { projectSwitchRestMs: 0 } })), NOW);
+    expect(job.defaults.projectSwitchRestMs).toBe(0);
+  });
+
+  it.each([-1, 3_600_001, 1.5])("refuses projectSwitchRestMs %j in a spec file", (value) => {
+    expect(() => parseTrialSpec(spec({ defaults: { projectSwitchRestMs: value } }))).toThrow(TrialSpecError);
+  });
+
   it("does not share reference arrays with the spec", () => {
     const parsed = parseTrialSpec(spec());
     const job = buildTrialJob(parsed, NOW);

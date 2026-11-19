@@ -23,6 +23,11 @@ export const UPLOAD_WAIT_TIMEOUT_MS = 25_000;
 export const UPLOADS_SETTLED_TIMEOUT_MS = 25_000;
 export const UPLOAD_POLL_MS = 400;
 export const UPLOAD_SETTLE_MS = 1_000;
+/**
+ * Rest after pasting the prompt, jittered ±25%. Copied from the older tool that ran without flags
+ * (`jitter(850)` right after its paste); our earlier plain action pause was about half of it.
+ */
+export const PASTE_SETTLE_MS = 850;
 /** Already on the right Project: let the UI settle instead of reloading (spec 7.1). */
 export const PROJECT_SETTLE_MS = 2_500;
 /** Own: base pause between two UI actions, jittered ±25% (spec 10.1 gives no base value). */
@@ -57,19 +62,15 @@ export interface DriverLocator {
   waitFor(options: { state: WaitState; timeout: number }): Promise<void>;
 }
 
-/** Same shape as Playwright's `FilePayload`: upload under a chosen name without touching the disk. */
-export interface UploadPayload {
-  name: string;
-  mimeType: string;
-  buffer: Buffer;
-}
-
 export interface DriverFileChooser {
-  setFiles(files: UploadPayload): Promise<void>;
+  /** An absolute path of a real file, like the older tool did (`setFiles([absolutePath])`). */
+  setFiles(files: string): Promise<void>;
 }
 
 export interface DriverPage {
   url(): string;
+  /** Activates the tab (and its window) so Flow sees a visible, focused page. */
+  bringToFront(): Promise<void>;
   goto(url: string, options: { waitUntil: "domcontentloaded"; timeout: number }): Promise<unknown>;
   waitForURL(url: (url: URL) => boolean, options: { timeout: number }): Promise<void>;
   locator(selector: string): DriverLocator;

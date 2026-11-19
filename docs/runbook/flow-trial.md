@@ -434,3 +434,26 @@ Trạng thái để lại: cầu dao `open`, `/health` = `paused`, job `H0359-r2
 | khoảng 03:00 | công cụ cũ | Công cụ cũ, H0359 chạy riêng | Ra ảnh |
 
 Ảnh H0359 không phải nguyên nhân. Giả thuyết mạnh nhất (chưa chứng minh): **chuyển sang sản phẩm hoặc Project khác ngay sau một loạt Send** làm Flow chấm điểm rủi ro cao. Lần 01:12 cho thấy hồ sơ module cũ có thể vẫn đang bị phạt sau lần 00:22.
+
+## Thử nhánh `feat/flow-behavior-parity` trên hồ sơ `D:\camflow-chrome` (2026-11-19 10:29)
+
+Nhánh thử áp 4 thay đổi theo công cụ cũ (bringToFront mỗi cảnh, bấm thật vào ô soạn trước khi dán, tải ảnh bằng đường dẫn file, nghỉ khi đổi Project). Bắp Đại Ca đặt lại `CHROME_PROFILE_DIR=D:\camflow-chrome` và mở cầu dao.
+
+- Job `H0358-r4-trial-20261119T032924`, cảnh đầu P01 trên Project `3fa1e1a7` (Project H0358 đã chạy được khoảng 25 lượt): **cầu dao mở ngay ở cảnh đầu** với `FLOW_UNUSUAL_ACTIVITY`; manifest ghi P01 `FLOW_UNEXPECTED_ERROR` (TimeoutError), 17,3 s. Project `3fa1e1a7` bị ghi sổ đen. Job H0359 không được gửi (module đang tạm dừng). Không có ảnh nào; thư mục `flow\uploads` không được tạo (ảnh tham chiếu đã có sẵn trong kho Project, không cần tải).
+- Lần này không bật bộ nghe mạng, nên **không xác định được** lỗi tới từ khung `ogiZ0b` sau Send hay từ banner trên trang.
+- Kết luận: **chưa đánh giá được 4 thay đổi**. Lượt thử bị lẫn yếu tố hồ sơ: `D:\camflow-chrome` bị chặn cả khi làm tay lúc 01:12 và nay vẫn bị chặn ngay lượt đầu, kể cả trên Project vốn chạy tốt. Nhánh thử **chưa merge**.
+
+## Thử nhánh `feat/flow-behavior-parity` trên hồ sơ mới `D:\camflow-chrome-2` (2026-11-19 10:40–10:55)
+
+Bắp Đại Ca tạo hồ sơ Chrome mới (cổng CDP 9555), tự đăng nhập, giao diện tiếng Anh. Nhánh thử: bringToFront mỗi cảnh, bấm thật vào ô soạn trước khi dán, tải ảnh bằng đường dẫn file, nghỉ 10 phút (±25%) khi đổi `projectKey`. Có bộ nghe mạng chỉ đọc.
+
+| Job | Cảnh | Kết quả | Ghi chú |
+| --- | --- | --- | --- |
+| `H0358-r4-trial-20261119T032924` (chạy tiếp) | P02–P05 | **4/4 `completed`**, JPEG 768×1376, 460–781 KB | P01 đã lỗi ở lượt trước trên hồ sơ cũ; Project H0358 mới `d65105f1` |
+| `H0359-r2-trial-20261119T034356` | P06–P10 | **5/5 `completed`**, JPEG 768×1376, 405–670 KB, 31–73 s/cảnh | Project H0359 mới `cd4d2a39` |
+
+- 9 lần Send (`ogiZ0b`), không lần nào bị chặn; cầu dao không bật.
+- **Nghỉ khi đổi Project chạy đúng:** lần Send cuối của H0358 lúc 03:43:12 UTC, lần Send đầu của H0359 lúc 03:52:51 UTC (9 phút 39 giây). Đây chính là tình huống đã làm hỏng cổng hai lần.
+- **Tải ảnh bằng đường dẫn chạy đúng:** 6 request `maseQ` (3 ảnh × 2 Project mới); thư mục `D:\camflow\flow\uploads\` có các file tên gắn hash.
+- Sự kiện nhập liệu: mọi click, pointer, phím đều `isTrusted = true`; còn 15 sự kiện `input` giả từ bước dán (dán vẫn bằng `ClipboardEvent`).
+- **Giới hạn:** lượt này đổi hai yếu tố cùng lúc (hồ sơ Chrome mới và các thay đổi code), nên chưa tách được yếu tố nào quyết định. Cổng 20 lượt chính thức **vẫn chưa đạt** cho tới khi chạy lại.

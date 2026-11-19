@@ -172,6 +172,16 @@ describe("POST /flow/jobs", () => {
     expect(runner.runs[0]?.defaults.sendIntervalMs).toBe(6500);
   });
 
+  it("accepts defaults.projectSwitchRestMs and hands it to the runner", async () => {
+    await startWithQueue();
+    const body = jobBody("A0123-r1-rest");
+    body.defaults = { ...body.defaults, projectSwitchRestMs: 600_000 };
+    const response = await post("/flow/jobs", body);
+    expect(response.status).toBe(202);
+    await vi.waitFor(() => expect(runner.runs).toHaveLength(1));
+    expect(runner.runs[0]?.defaults.projectSwitchRestMs).toBe(600_000);
+  });
+
   it("answers 409 FLOW_PAUSED with the reason while the breaker is open and enqueues nothing", async () => {
     await startWithQueue();
     await breaker.trip(QUOTA_TRIP);

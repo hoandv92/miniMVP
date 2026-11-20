@@ -20,6 +20,11 @@ const RESTOCK_FALSE = ["no", "false", "0"];
 const MONEY_PATTERN = /[$€£¥៛₫]|(?<![\p{L}\p{N}])(usd|vnd|khr|riel|dollars?|đô|đồng|đ)(?![\p{L}\p{N}])|\d\s*(k|đ)(?![\p{L}\p{N}])/iu;
 const FILE_HINT = "Mở product_info.txt của SKU (mỗi dòng một mục dạng key: value), sửa rồi gửi lại.";
 
+/** True when `text` holds a currency symbol, a currency word/abbreviation, or an amount such as "20k" / "20đ". */
+export function containsMoney(text: string): boolean {
+  return MONEY_PATTERN.test(text);
+}
+
 export interface ProductInfoOptions {
   /** Keys of sop/fanpages.json; when given, every fanpages entry must be one of them. */
   fanpageKeys?: readonly string[];
@@ -96,7 +101,7 @@ export function parseProductInfo(text: string, options: ProductInfoOptions = {})
 
   const promo = raw.get(KEY_PROMO);
   if (promo !== undefined) {
-    if (MONEY_PATTERN.test(promo)) {
+    if (containsMoney(promo)) {
       errors.push(issue("PROMO_HAS_MONEY", "Khuyến mãi đang chứa số tiền hoặc ký hiệu tiền tệ.", "Chỉ ghi phần trăm và số lượng, ví dụ promo: Giảm 30% cho 50 khách đầu tiên."));
     } else {
       fields[KEY_PROMO] = promo;

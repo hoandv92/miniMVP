@@ -65,6 +65,39 @@ describe("logic routes", () => {
     expect(res.status).toBe(400);
   });
 
+  it("validate-ai checks the brief schema and merge-brief merges the three sources", async () => {
+    const brief = {
+      name: "Túi đeo chéo",
+      category: "bag",
+      colors: ["đen"],
+      sizes: [],
+      gender: "all",
+      age_min: 18,
+      age_max: 40,
+      selling_points: ["a", "b", "c"],
+      material: "da",
+      shape: "hộp",
+      fragile_details: [],
+      reference_images: ["1.jpg", "2.jpg"],
+    };
+    const ctx = { source_files: ["1.jpg", "2.jpg"] };
+    const ok = (await (await post("/logic/validate-ai", { schema: "brief", payload: brief, ...ctx })).json()) as { ok: boolean; errors: unknown[] };
+    expect(ok).toEqual({ ok: true, errors: [] });
+    const bad = (await (await post("/logic/validate-ai", { schema: "brief", payload: { ...brief, selling_points: ["Giá 5$", "b", "c"] }, ...ctx })).json()) as { ok: boolean; errors: { code: string }[] };
+    expect(bad.ok).toBe(false);
+    expect(bad.errors[0]?.code).toBe("MONEY_IN_TEXT");
+    const unknown = (await (await post("/logic/validate-ai", { schema: "zzz", payload: {} })).json()) as { errors: { code: string }[] };
+    expect(unknown.errors[0]?.code).toBe("SCHEMA_UNKNOWN");
+
+    const merged = (await (await post("/logic/merge-brief", { product_info: { sell_price_usd: 9 }, ai_suggestion: brief, user_edits: { colors: "đen, bạc" }, ...ctx })).json()) as { brief: Record<string, { value: unknown; source: string }>; errors: unknown[] };
+    expect(merged.errors).toEqual([]);
+    expect(merged.brief.colors).toEqual({ value: ["đen", "bạc"], source: "user" });
+    expect(merged.brief.name?.source).toBe("ai");
+    expect(merged.brief.sell_price_usd).toEqual({ value: 9, source: "user" });
+    expect((await post("/logic/merge-brief", { ai_suggestion: "x" })).status).toBe(400);
+    expect((await post("/logic/validate-ai", { payload: {} })).status).toBe(400);
+  });
+
   it("answers 401 without the secret", async () => {
     const res = await post("/logic/parse-edits", { text: "a: b" }, { "content-type": "application/json" });
     expect(res.status).toBe(401);

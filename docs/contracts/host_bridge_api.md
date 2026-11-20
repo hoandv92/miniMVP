@@ -184,7 +184,7 @@ Mở cửa sổ Chrome của hồ sơ module tại `https://flow.google.com/` đ
 | Đường dẫn | Vào | Ra | Tiêu chí |
 | --- | --- | --- | --- |
 | `/logic/parse-product-info` | `{"text", "fanpage_keys"?: ["golden_home", ...]}` | `{"fields": {...}, "errors": [...]}`; bắt buộc `fanpages` (danh sách khóa, phải thuộc `fanpage_keys` nếu có truyền), `sell_price_usd` (số dương); `promo` không được chứa số tiền; `restock` yes/no; `budget_vnd` số nguyên dương; khóa lạ giữ nguyên dạng chữ; có lỗi thì `fields` rỗng, luôn trả 200 | INT-1 |
-| `/logic/merge-brief` | `{"product_info", "ai_suggestion", "user_edits"}` | brief có `source: ai|user` cho mỗi mục; `product_info` thắng `user_edits` thắng AI | INT-2 |
+| `/logic/merge-brief` | `{"product_info", "ai_suggestion", "user_edits", "source_files"?, "categories"?}` | `{"brief": {"<mục>": {"value", "source": "ai|user"}}, "errors"}`; `product_info` (nguồn `user`) thắng `user_edits` (nguồn `user`) thắng AI; `user_edits` đọc `colors: đen, bạc` thành danh sách, `gender` nhận `all/nam/nữ`, `age_*` nhận số nguyên; khóa không sửa được (`reference_images`, giá, khuyến mãi...) → `EDIT_FIELD_UNKNOWN`; kết quả gộp được kiểm như brief của AI; có lỗi thì `brief` rỗng, luôn trả 200 | INT-2 |
 | `/logic/parse-edits` | `{"text"}` (dạng `key: value` mỗi dòng) | `{"edits", "errors"}`; từ chối khóa không cho sửa (`sell_price_usd`, `promo`, `budget_vnd`, `fanpages` chỉ sửa trong file); có lỗi thì `edits` rỗng, luôn trả 200 | INT-2 |
 | `/logic/pick-scenes` | `{"category", "scenes", "recent_scene_ids", "n": 5, "explore_ratio": 0.3, "seed"}` | `{"scene_ids"}`; có `seed` để test lặp lại được | IMG-1 |
 | `/logic/parse-feedback` | `{"text", "image_count": 6}` | `{"items": [{"image_no", "note"}], "redo": [2, 4], "errors"}`; dạng "2,4: tay méo; 4: sai màu nắp"; có lỗi (kể cả số ảnh ngoài 1..image_count) thì `items` và `redo` rỗng, luôn trả 200; sai dạng thân là 400 | IMG-2 |
@@ -196,6 +196,6 @@ Mở cửa sổ Chrome của hồ sơ module tại `https://flow.google.com/` đ
 | `/logic/names` | `{"sku", "page_code", "date", "seq"}` | `{"campaign", "adset", "ad", "message_template"}` theo AD-1 | ADS-1 |
 | `/logic/check-budget` | `{"budget_vnd", "cap_vnd"}` | `{"ok", "problem_vi"}` | ADS-1 |
 | `/logic/report-rows` | `{"insights", "existing_keys", "header", "date"}` | `{"rows", "skipped"}` đúng RP-2 | RPT-1 |
-| `/logic/validate-ai` | `{"schema": "brief|script|scores|drafts|quick_replies|translation", "payload"}` | `{"ok", "errors"}` theo `docs/contracts/ai_calls.md` | INT-2, IMG-2, TXT-*, KM-1 |
+| `/logic/validate-ai` | `{"schema": "brief|script|scores|drafts|quick_replies|translation", "payload", "source_files"?, "categories"?}` | `{"ok", "errors": [{"code", "path", "message_vi", "action_vi"}]}` theo `docs/contracts/ai_calls.md`. Hiện có schema `brief` (tên ≤ 60, ngành thuộc `categories` nếu có truyền, màu ≥ 1, giới tính, tuổi 13–65 và nhỏ < lớn, 3–5 điểm bán, 2–3 `reference_images` khác nhau và có trong `source_files`, không có số tiền ở bất kỳ trường chữ nào); schema khác trả `SCHEMA_UNKNOWN` cho tới khi được thêm | INT-2, IMG-2, TXT-*, KM-1 |
 
 Thêm hàm mới vào `logic/*` thì cập nhật bảng này trong cùng commit.

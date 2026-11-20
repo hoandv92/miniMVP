@@ -9,10 +9,14 @@ import { ApiError, ErrorCode, HttpStatus, sendJson } from "../http/errors.js";
 import { parseEdits } from "../logic/edits.js";
 import { parseFeedback } from "../logic/feedback.js";
 import { parseProductInfo } from "../logic/product-info.js";
+import { validateAi } from "../logic/ai-schemas/index.js";
+import { mergeBrief } from "../logic/brief.js";
 
 export const ROUTE_LOGIC_PARSE_FEEDBACK = "/logic/parse-feedback";
 export const ROUTE_LOGIC_PARSE_EDITS = "/logic/parse-edits";
 export const ROUTE_LOGIC_PARSE_PRODUCT_INFO = "/logic/parse-product-info";
+export const ROUTE_LOGIC_MERGE_BRIEF = "/logic/merge-brief";
+export const ROUTE_LOGIC_VALIDATE_AI = "/logic/validate-ai";
 
 /** A SKU album has 6 images (IMG-1); the caller may pass another count. */
 const DEFAULT_IMAGE_COUNT = 6;
@@ -26,6 +30,18 @@ const feedbackBody = z.strictObject({
 const editsBody = z.strictObject({ text: z.string().max(MAX_TEXT_LENGTH) });
 const MAX_FANPAGE_KEYS = 50;
 const productInfoBody = z.strictObject({ text: z.string().max(MAX_TEXT_LENGTH), fanpage_keys: z.array(z.string().max(64)).max(MAX_FANPAGE_KEYS).optional() });
+const MAX_FILE_LIST = 500;
+const MAX_NAME_LENGTH = 300;
+const MAX_AI_PAYLOAD_KEYS = 100;
+const fileList = z.array(z.string().max(MAX_NAME_LENGTH)).max(MAX_FILE_LIST);
+const aiContext = { source_files: fileList.optional(), categories: z.array(z.string().max(64)).max(MAX_FANPAGE_KEYS).optional() };
+const validateAiBody = z.strictObject({ schema: z.string().max(64), payload: z.unknown(), ...aiContext });
+const mergeBriefBody = z.strictObject({
+  product_info: z.record(z.string(), z.unknown()).optional(),
+  ai_suggestion: z.record(z.string(), z.unknown()).refine((value) => Object.keys(value).length <= MAX_AI_PAYLOAD_KEYS, { message: "quá nhiều khóa" }),
+  user_edits: z.record(z.string(), z.string().max(MAX_TEXT_LENGTH)).optional(),
+  ...aiContext,
+});
 
 function bodyShapeError(error: z.ZodError): ApiError {
   const detail = error.issues.map((issue) => `${issue.path.join(".") || "thân"}: ${issue.message}`).join("; ");
@@ -63,6 +79,22 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
       throw bodyShapeError(body.error);
     }
     sendJson(res, HttpStatus.Ok, parseProductInfo(body.data.text, { fanpageKeys: body.data.fanpage_keys }));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_VALIDATE_AI) {
+    const body = validateAiBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, validateAi(body.data.schema, body.data.payload, { source_files: body.data.source_files, categories: body.data.categories }));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_MERGE_BRIEF) {
+    const body = mergeBriefBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, mergeBrief(body.data));
     return true;
   }
   return false;

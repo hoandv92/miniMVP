@@ -41,7 +41,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** tạo `D:\camflow\inbox\T0001` có ảnh và `product_info.txt`, gọi intake → thư mục chuyển sang `sku\T0001\00_source`.
 - **Planned commit:** `feat(bridge): add sku intake and atomic file writes`
 
-### [ ] Task 4: Brief merge and brief schema validation
+### [x] Task 4: Brief merge and brief schema validation
 - **Criteria:** `INT-2`
 - **Tier:** standard
 - **Check:** TDD

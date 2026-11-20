@@ -1,0 +1,154 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { mergeBrief } from "../src/logic/brief.js";
+import { validateAi } from "../src/logic/ai-schemas/index.js";
+import { validateBrief } from "../src/logic/ai-schemas/brief.js";
+
+const SOURCE_FILES = ["Chính 1.jpg", "Chi tiết/ảnh 2.png", "主图/1.webp", "clip.mp4"];
+const CATEGORIES = ["bag", "fashion", "home"];
+const CTX = { source_files: SOURCE_FILES, categories: CATEGORIES };
+
+function goodBrief(): Record<string, unknown> {
+  return {
+    name: "Túi đeo chéo da dáng hộp",
+    category: "bag",
+    colors: ["đen", "nâu"],
+    sizes: ["nhỏ"],
+    gender: "female",
+    age_min: 18,
+    age_max: 40,
+    selling_points: ["Da mềm", "Khóa đôi chắc chắn", "Dây đeo chỉnh được"],
+    material: "da PU",
+    shape: "hộp",
+    fragile_details: ["logo kim loại", "khóa đôi"],
+    reference_images: ["Chính 1.jpg", "主图/1.webp"],
+  };
+}
+
+const codes = (issues: { code: string }[]) => issues.map((issue) => issue.code);
+
+describe("validateBrief", () => {
+  it("accepts a complete brief", () => {
+    expect(validateBrief(goodBrief(), CTX)).toEqual([]);
+  });
+
+  it("reports every missing field of the real Gemini fixture (it only has name, colors, gender)", () => {
+    const envelope = JSON.parse(readFileSync(new URL("./fixtures/gemini/vision-json.json", import.meta.url), "utf8")) as { body: { candidates: { content: { parts: { text: string }[] } }[] } };
+    const payload = JSON.parse(envelope.body.candidates[0]?.content.parts[0]?.text ?? "{}");
+    const issues = validateBrief(payload, CTX);
+    expect(codes(issues)).toEqual(expect.arrayContaining(["CATEGORY_INVALID", "AGE_INVALID", "SELLING_POINTS_INVALID", "REFERENCE_IMAGES_INVALID"]));
+  });
+
+  it("rejects money anywhere in the text fields", () => {
+    for (const value of ["Giá chỉ 29$", "chỉ 5 USD", "giảm 20k", "100 đồng"]) {
+      const brief = goodBrief();
+      brief.selling_points = ["Da mềm", value, "Khóa chắc"];
+      const issues = validateBrief(brief, CTX);
+      expect(codes(issues)).toContain("MONEY_IN_TEXT");
+      expect(issues.find((issue) => issue.code === "MONEY_IN_TEXT")?.path).toBe("selling_points[1]");
+    }
+    const ok = goodBrief();
+    ok.selling_points = ["Dày 3mm", "Nặng 10kg", "Chống nước 100%"];
+    expect(validateBrief(ok, CTX)).toEqual([]);
+  });
+
+  it("checks reference_images against the files that really exist in 00_source", () => {
+    const missing = goodBrief();
+    missing.reference_images = ["Chính 1.jpg", "khong-co.jpg"];
+    expect(codes(validateBrief(missing, CTX))).toContain("REFERENCE_IMAGE_MISSING");
+    const tooFew = goodBrief();
+    tooFew.reference_images = ["Chính 1.jpg"];
+    expect(codes(validateBrief(tooFew, CTX))).toContain("REFERENCE_IMAGES_INVALID");
+    const tooMany = goodBrief();
+    tooMany.reference_images = [...SOURCE_FILES];
+    expect(codes(validateBrief(tooMany, CTX))).toContain("REFERENCE_IMAGES_INVALID");
+    const duplicate = goodBrief();
+    duplicate.reference_images = ["Chính 1.jpg", "Chính 1.jpg"];
+    expect(codes(validateBrief(duplicate, CTX))).toContain("REFERENCE_IMAGES_INVALID");
+  });
+
+  it("checks name length, gender, ages and the category list", () => {
+    expect(codes(validateBrief({ ...goodBrief(), name: "x".repeat(61) }, CTX))).toContain("NAME_INVALID");
+    expect(codes(validateBrief({ ...goodBrief(), gender: "other" }, CTX))).toContain("GENDER_INVALID");
+    expect(codes(validateBrief({ ...goodBrief(), age_min: 40, age_max: 40 }, CTX))).toContain("AGE_INVALID");
+    expect(codes(validateBrief({ ...goodBrief(), age_min: 12 }, CTX))).toContain("AGE_INVALID");
+    expect(codes(validateBrief({ ...goodBrief(), age_max: 66 }, CTX))).toContain("AGE_INVALID");
+    expect(codes(validateBrief({ ...goodBrief(), category: "toys" }, CTX))).toContain("CATEGORY_UNKNOWN");
+    expect(validateBrief({ ...goodBrief(), category: "toys" }, { source_files: SOURCE_FILES })).toEqual([]);
+    expect(codes(validateBrief({ ...goodBrief(), selling_points: ["a", "b"] }, CTX))).toContain("SELLING_POINTS_INVALID");
+    expect(codes(validateBrief({ ...goodBrief(), colors: [] }, CTX))).toContain("COLORS_INVALID");
+  });
+
+  it("rejects a payload that is not an object", () => {
+    expect(codes(validateBrief("text", CTX))).toEqual(["PAYLOAD_NOT_OBJECT"]);
+    expect(codes(validateBrief(null, CTX))).toEqual(["PAYLOAD_NOT_OBJECT"]);
+  });
+
+  it("every issue has a Vietnamese message and action", () => {
+    for (const issue of validateBrief({}, CTX)) {
+      expect(issue.message_vi).not.toBe("");
+      expect(issue.action_vi).not.toBe("");
+    }
+  });
+});
+
+describe("validateAi dispatch", () => {
+  it("validates schema brief and refuses unknown schemas", () => {
+    expect(validateAi("brief", goodBrief(), CTX)).toEqual({ ok: true, errors: [] });
+    const bad = validateAi("brief", {}, CTX);
+    expect(bad.ok).toBe(false);
+    expect(bad.errors.length).toBeGreaterThan(0);
+    const unknown = validateAi("nope", {}, CTX);
+    expect(unknown.ok).toBe(false);
+    expect(unknown.errors[0]?.code).toBe("SCHEMA_UNKNOWN");
+  });
+});
+
+describe("mergeBrief", () => {
+  const productInfo = { fanpages: ["koko"], sell_price_usd: 29, promo: "Giảm 30%", colors: "xanh" };
+
+  it("applies product_info over user_edits over the AI and records a source for every item", () => {
+    const result = mergeBrief({
+      product_info: productInfo,
+      ai_suggestion: goodBrief(),
+      user_edits: { colors: "đen, bạc", sizes: "S, M", gender: "nam", age_min: "20", name: "Túi mới" },
+      ...CTX,
+    });
+    expect(result.errors).toEqual([]);
+    expect(result.brief.colors).toEqual({ value: ["xanh"], source: "user" });
+    expect(result.brief.sizes).toEqual({ value: ["S", "M"], source: "user" });
+    expect(result.brief.gender).toEqual({ value: "male", source: "user" });
+    expect(result.brief.age_min).toEqual({ value: 20, source: "user" });
+    expect(result.brief.name).toEqual({ value: "Túi mới", source: "user" });
+    expect(result.brief.category).toEqual({ value: "bag", source: "ai" });
+    expect(result.brief.material).toEqual({ value: "da PU", source: "ai" });
+    expect(result.brief.fanpages).toEqual({ value: ["koko"], source: "user" });
+    expect(result.brief.sell_price_usd).toEqual({ value: 29, source: "user" });
+    expect(result.brief.promo).toEqual({ value: "Giảm 30%", source: "user" });
+  });
+
+  it("works with only the AI suggestion", () => {
+    const result = mergeBrief({ ai_suggestion: goodBrief(), ...CTX });
+    expect(result.errors).toEqual([]);
+    expect(Object.values(result.brief).every((item) => item.source === "ai")).toBe(true);
+  });
+
+  it("rejects unknown edit keys and values that do not fit, returning no brief", () => {
+    const unknown = mergeBrief({ ai_suggestion: goodBrief(), user_edits: { price: "5" }, ...CTX });
+    expect(codes(unknown.errors)).toContain("EDIT_FIELD_UNKNOWN");
+    expect(unknown.brief).toEqual({});
+    expect(codes(mergeBrief({ ai_suggestion: goodBrief(), user_edits: { gender: "xyz" }, ...CTX }).errors)).toContain("GENDER_INVALID");
+    expect(codes(mergeBrief({ ai_suggestion: goodBrief(), user_edits: { age_min: "abc" }, ...CTX }).errors)).toContain("AGE_INVALID");
+    expect(codes(mergeBrief({ ai_suggestion: goodBrief(), user_edits: { age_min: "50" }, ...CTX }).errors)).toContain("AGE_INVALID");
+  });
+
+  it("refuses to let reference_images be edited by text and keeps the AI choice", () => {
+    expect(codes(mergeBrief({ ai_suggestion: goodBrief(), user_edits: { reference_images: "a.jpg" }, ...CTX }).errors)).toContain("EDIT_FIELD_UNKNOWN");
+  });
+
+  it("re-validates the merged result (money in an edit is refused)", () => {
+    const result = mergeBrief({ ai_suggestion: goodBrief(), user_edits: { selling_points: "Da mềm, Giá 5$, Khóa chắc" }, ...CTX });
+    expect(codes(result.errors)).toContain("MONEY_IN_TEXT");
+    expect(result.brief).toEqual({});
+  });
+});

@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/start`, `/steps`, `/code`, `/fix`, `/tweak`, `/ship`, `/pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-11-20 08:14` (`/code`)
+- **Updated At:** `2026-11-20 08:18` (`/code`)
 - **Active Branch:** `feat/p3-intake-images`
 - **Current Phase:** `READY_TO_BUILD`
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (APPROVED — do not run `/spec`)
 - **Active Plan File:** `docs/plans/2026-11-18-p3-intake-images-plan.md`
-- **Task Progress:** `3/10`
-- **Last Commit:** `feat(bridge): add sku intake and atomic file writes (Task 3)`
+- **Task Progress:** `4/10`
+- **Last Commit:** `feat(logic): merge brief sources and validate brief schema (Task 4)`
 
 ## Next Action
 - `/code all` cho P3 (`feat/p3-intake-images`, 10 task). Task 1 xong. Task 2 đang làm (parser product info). Task 3, 4, 6, 7, 8 chạy ngay được (TDD thuần host_bridge). Task 5, 9, 10 cần SKU thật có `product_info.txt` trong `D:\camflow\inbox` (6 SKU thô đã có, chưa có `product_info.txt`).

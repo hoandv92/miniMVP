@@ -19,8 +19,9 @@ host_bridge là dịch vụ Node + TypeScript chạy **ngoài Docker**, trong ph
 ## Sức khỏe
 
 ### `GET /health`
-`200 {"ok": true, "version": "x.y.z", "flow": {"state": "idle|running|paused", "reason_vi": null}}`
+`200 {"ok": true, "version": "x.y.z", "flow": {"state": "idle|running|paused", "reason_vi": null}, "gemini": {"configured": 3, "available": 2}}`
 - Công khai (không cần secret) và luôn trả 200, kể cả khi module Flow hỏng hay Chrome chưa chạy. Gọi `/health` không bao giờ mở Chrome.
+- `gemini`: số khóa đã cấu hình trong `GEMINI_API_KEYS` (`configured`) và số khóa hiện không bị cách ly tại thời điểm hỏi (`available`); không bao giờ chứa giá trị khóa (AI-1, amend 2026-11-20).
 - `flow.state` lấy từ cầu dao và hàng đợi thật:
   - `paused`: cầu dao đang mở, **hoặc** job đầu hàng đang tạm dừng (cầu dao, lỗi nội bộ, hay host_bridge khởi động lại giữa job). `reason_vi` nêu lý do (lý do của cầu dao được ưu tiên). Cũng là `paused` khi module Flow không khởi động được (ví dụ không đọc được `taint.json`), `reason_vi` nêu lỗi.
   - `running`: hàng đợi còn job (đang chạy hoặc sắp chạy) và không tạm dừng, hoặc đang nâng 2K (`POST /flow/upscale`).
@@ -196,6 +197,11 @@ Mở cửa sổ Chrome của hồ sơ module tại `https://flow.google.com/` đ
 | `POST /telegram/get-updates` | `{"offset"}` (số nguyên ≥ 0) | `{"updates": [...]}`; 503 `TELEGRAM_UNAVAILABLE` khi thiếu `TELEGRAM_BOT_TOKEN`; 502 khi Telegram từ chối | TG-1, TG-3 |
 | `POST /telegram/delete-webhook` | `{}` | `{"ok": true}` | TG-3 |
 | `POST /telegram/send-media-group` | `{"chat_id", "sku", "files": [...] (2..10 đường dẫn tương đối trong sku/<SKU>/), "caption"? (≤ 1024 ký tự), "sku_pattern"?}` | `{"ok": true, "sku", "message_ids": [...]}`; kiểm `.jpg/.jpeg/.png/.webp`, tồn tại file, tổng ≤ 45 MB (`400 BODY_TOO_LARGE`); gửi multipart tới `sendMediaGroup` (chú thích ở ảnh đầu) | IMG-2, TG-3 |
+
+## gemini/* (relay xoay vòng khóa từ `.env`, amend 2026-11-20)
+| Đường dẫn | Vào | Ra | Tiêu chí |
+| --- | --- | --- | --- |
+| `POST /gemini/generate` | `{"model", "contents", "generationConfig"?, "sku"?}` (thân tối đa 25 MB cho inline base64 ảnh) | `200 {"candidates", "usageMetadata", "key_index", "pool": {"configured", "available"}}`; thiếu `GEMINI_API_KEYS` → `503 GEMINI_UNAVAILABLE`; tự xoay vòng qua các khóa khỏe khi gặp `429`/`503`/timeout (cách ly khóa lỗi có thời hạn); lỗi `400`/`404` dừng ngay (`400 GEMINI_BAD_REQUEST` / `404 GEMINI_MODEL_NOT_FOUND`); mọi khóa đều đang cách ly → `429 GEMINI_KEYS_EXHAUSTED` kèm `message_vi`/`action_vi`; khóa không bao giờ xuất hiện trong phản hồi, lỗi hay nhật ký | AI-1, INT-2, IMG-2 |
 
 ## logic/* (hàm thuần, có test)
 

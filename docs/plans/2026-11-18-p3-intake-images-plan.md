@@ -117,3 +117,25 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **Green implementation:** dùng `image_round`, `request_approval`, `parse-feedback`, `prepare-round`, `approve-round`.
 - **How to see:** 3 SKU thật đi qua ≥ 2 vòng góp ý, có `02_images\approved\` đủ ảnh.
 - **Planned commit:** `feat(n8n): add image generation workflow with review loop`
+
+### [ ] Task 11: Gemini multi-key rotation relay (amend 2026-11-20)
+- **Criteria:** `AI-1`, `INT-2`, `IMG-2`
+- **Tier:** standard
+- **Check:** TDD
+- **Files:** `host_bridge/src/config.ts`, `.env.example`, `host_bridge/src/gemini/client.ts`, `host_bridge/src/routes/gemini.ts`, `host_bridge/src/server.ts`, `docs/runbook/gemini.md`, tests (`config.test.ts`, `gemini-client.test.ts`, `gemini-routes.test.ts`)
+- **Config / constants:** `GEMINI_API_KEYS` (danh sách khóa `^AIza[0-9A-Za-z_-]{35}$` phân tách bằng dấu phẩy trong `.env`, khử trùng); thời gian cách ly: `429` hết ngày theo `retryDelay` của Google hoặc mặc định 6 giờ, `429` theo phút / `503` / timeout nghỉ 60 giây, `401`/`403` khóa sai bị khóa vĩnh viễn cho tới khi khởi động lại, `400`/`404` trả lỗi ngay không đổi khóa.
+- **Red / verification step:** thiếu `GEMINI_API_KEYS` → `503 GEMINI_UNAVAILABLE`; 3 khóa giả xoay vòng tuần tự; khóa 1 bị `429` hết ngày và khóa 2 bị `503` → tự chuyển sang khóa 3 trả `200` trong cùng 1 yêu cầu; tất cả khóa cạn → `429 GEMINI_KEYS_EXHAUSTED` tiếng Việt; `404` sai tên model dừng ngay ở khóa đầu; `/health` trả `gemini: { configured, available }`; không rò bất kỳ chuỗi `AIza...` nào trong phản hồi, lỗi hay nhật ký.
+- **Green implementation:** `POST /gemini/generate` nhận `{ model, contents, generationConfig, sku? }`, trả kết quả Gemini kèm `key_index` (chỉ số thứ tự `1..N`, không lộ khóa) và `usageMetadata`.
+- **How to see:** gọi `GET http://127.0.0.1:8790/health` thấy `gemini: {"configured": N, "available": N}`.
+- **Planned commit:** `feat(bridge): add multi-key gemini rotation relay`
+
+### [ ] Task 12: Switch P3 workflows to Gemini relay (amend 2026-11-20)
+- **Criteria:** `AI-1`, `INT-2`, `IMG-2`
+- **Tier:** standard
+- **Check:** Verify
+- **Files:** `n8n/workflows/sku_intake.json`, `n8n/workflows/image_round.json`, `n8n/workflows/telegram_poller.json`
+- **Config / constants:** gọi `POST http://host.docker.internal:8790/gemini/generate` với credential `host_bridge_secret`; model vẫn đọc từ `settings.gemini_model_text` / `settings.gemini_model_vision`.
+- **Red / verification step:** `sku_intake` (2 node) và `image_round` (4 node) gọi qua relay `host_bridge`, truyền `sku` để ghi request log; `/ping` trên Telegram hiển thị thêm trạng thái dàn khóa Gemini (`Khóa Gemini: N/M sẵn sàng`); `validate-workflows.mjs` đạt, cả 3 workflow được đẩy và `active: true` trên n8n.
+- **Green implementation:** cập nhật 3 workflow JSON, đẩy lên n8n và kích hoạt.
+- **How to see:** điền nhiều khóa vào `GEMINI_API_KEYS` trong `.env`, khởi động lại `camflow_host_bridge`, gõ `/ping` thấy số khóa sẵn sàng, gõ `/retry GF393` vượt qua khóa hết quota để nhận bảng đề xuất thông tin sản phẩm.
+- **Planned commit:** `feat(n8n): route gemini calls through host_bridge key pool`

@@ -1,7 +1,7 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/start`, `/steps`, `/code`, `/fix`, `/tweak`, `/ship`, `/pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-11-20 08:03` (`/steps`)
+- **Updated At:** `2026-11-20 08:08` (`/code`)
 - **Active Branch:** `feat/p3-intake-images`
 - **Current Phase:** `READY_TO_BUILD`
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (APPROVED — do not run `/spec`)
@@ -10,8 +10,9 @@
 - **Last Commit:** `docs(contracts): verify the gemini call contract and add response fixtures (Task 1)`
 
 ## Next Action
-- `/code all` cho P3 (`feat/p3-intake-images`, 10 task). Task 2, 3, 4, 6, 7, 8 ch?y ngay ???c (TDD thu?n host_bridge). Task 1 (ph?n g?i th?t), 5, 9, 10 c?n M5 t? B?p ??i Ca: kh?a Gemini API trong credential n8n, `settings.gemini_model_text` / `gemini_model_vision`. Task 5 v? 10 c?n `sop/fanpages.json` th?t (M6) v? SKU th?t trong `inbox`.
-- Open after P2: OPS-1 m?i xong m?t ph?n (l?nh `/retry`, `/pause`, `/resume`, `/resume_flow`, `/today` ? P8); `resume_failed` ch?a b?o ng??i d?ng; b?ng `approvals` ch?a c? vi?c d?n; poller ch?a l?c `from.id`; id Data Table v? `http://localhost:5678` ghi c?ng trong workflow (runbook `telegram.md`); `opc-bot-1` ?ang d?ng (B?p ??i Ca t? b?t l?i n?u c?n); bot Telegram d?ng chung token ? `.env` v? credential `telegram_bot`.
+- `/code all` cho P3 (`feat/p3-intake-images`, 10 task). Task 1 xong. Task 2 đang làm (parser product info). Task 3, 4, 6, 7, 8 chạy ngay được (TDD thuần host_bridge). Task 5, 9, 10 cần SKU thật có `product_info.txt` trong `D:\camflow\inbox` (6 SKU thô đã có, chưa có `product_info.txt`).
+- Gemini (Task 1): `gemini_model_text` và `gemini_model_vision` đều là `gemini-3.8-flash` (đã gọi thật). Khóa gói FREE nên hạn mức thấp, nên cân nhắc bật billing trước khi chạy thật nhiều SKU. `gemini-nano-banana-2.1` không dùng được cho phân tích ảnh (429, limit 0).
+- Open after P2: OPS-1 mới xong một phần (lệnh `/retry`, `/pause`, `/resume`, `/resume_flow`, `/today` ở P8); `resume_failed` chưa báo người dùng; bảng `approvals` chưa có việc dọn; poller chưa lọc `from.id`; id Data Table và `http://localhost:5678` ghi cứng trong workflow (runbook `telegram.md`); `opc-bot-1` đang dừng (Bắp Đại Ca tự bật lại nếu cần); bot Telegram dùng chung token ở `.env` và credential `telegram_bot`.
 - Open after P1: `settings.flow_model` must be filled in n8n (empty -> 422 AGENT_MODEL_MISSING); validate-ai does not block prompts naming real people; /inspect YAGNI items not done; feature branch not pushed.
 - Chrome: module profile `D:\camflow-chrome-2`, port 9555; do not touch the old tool's Chrome (port 9229).
 
@@ -26,4 +27,5 @@
 - host_bridge binds loopback only (decision 0007, enforced in `host_bridge/src/config.ts`).
 - P1 Task 8 is the project gate: 20 real Flow runs, ≥ 95% complete, else stop the whole project and report to Bắp Đại Ca.
 - Runtime data `D:\camflow` (inbox, sku created) is outside the repo; never commit it.
+- Writing files from PowerShell: never use `-Encoding ASCII` for text with Vietnamese (it turns letters into `?`); use the write_file/edit_file tools or UTF-8 without BOM.
 <!-- PreCompact Checkpoint: 2026-11-19 16:28:54 | Branch: feat/p1-flow-module | Commit: 44e2922 -->

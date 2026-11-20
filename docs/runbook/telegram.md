@@ -18,12 +18,12 @@
 3. Nhắn `/intake A0123`: "Lệnh /intake chưa hỗ trợ ở bản hiện tại."
 
 ## request_approval (Task 4)
-- `request_approval` (sub-workflow) g?i tin c? n?t, ghi `approvals`, r?i node Wait ch? g?i `resume_url`. Telegram node c?a n8n kh?ng nh?n b?n ph?m t? bi?u th?c, n?n workflow c? 9 node g?i (m?t node cho m?i s? n?t 1?9, m?i h?ng 3 n?t) ch?n b?ng node `Button count`.
-- n8n **kh?ng cho k?ch ho?t workflow** n?u sub-workflow n? g?i ch?a k?ch ho?t: workflow n?o g?i `request_approval` th? `request_approval` ph?i active. L?i g?i ti?p t?c c?a node Wait ?i qua ???ng /webhook-waiting/<execution> chung c?a n8n.
-- `resume_url` n8n sinh d?ng `http://localhost:5678/webhook-waiting/<execution>?signature=...`; poller v? watchdog gi? nguy?n ???ng d?n v? ch? k?, ch? ??t g?c l? `http://localhost:5678` (ch?y trong c?ng container n8n). URL kh?ng c? d?ng `/webhook-waiting/...` th? b? b?, kh?ng g?i.
+- `request_approval` (sub-workflow) gửi tin có nút, ghi `approvals`, rồi node Wait chờ gọi `resume_url`. Telegram node của n8n không nhận bàn phím từ biểu thức, nên workflow có 9 node gửi (một node cho mỗi số nút 1–9, mỗi hàng 3 nút) chọn bằng node `Button count`.
+- n8n **không cho kích hoạt workflow** nếu sub-workflow nó gọi chưa kích hoạt: workflow nào gọi `request_approval` thì `request_approval` phải active. Lời gọi tiếp tục của node Wait đi qua đường /webhook-waiting/<execution> chung của n8n.
+- `resume_url` n8n sinh dạng `http://localhost:5678/webhook-waiting/<execution>?signature=...`; poller và watchdog giữ nguyên đường dẫn và chữ ký, chỉ đặt gốc là `http://localhost:5678` (chạy trong cùng container n8n). URL không có dạng `/webhook-waiting/...` thì bị bỏ, không gọi.
 
-### Ki?m tay
-L?nh th? `/demo_approval` v? workflow `demo_approval` ?? g? ? Task 5. ?? ki?m tay tr?n ?i?n tho?i 2026-11-19 (b?m Ok, b?m G?p ? r?i g? ch?, b?m hai l?n ch? m?t l?n ch?y). T? nay ki?m b?ng lu?ng th?t ? P3 (INT-2 x?c nh?n th?ng tin, IMG-2 duy?t ?nh).
+### Kiểm tay
+Lệnh thử `/demo_approval` và workflow `demo_approval` đã gỡ ở Task 5. Đã kiểm tay trên điện thoại 2026-11-19 (bấm Ok, bấm Góp ý rồi gõ chữ, bấm hai lần chỉ một lần chạy). Từ nay kiểm bằng luồng thật ở P3 (INT-2 xác nhận thông tin, IMG-2 duyệt ảnh).
 
 ## approval_watchdog và error_handler (Task 5)
 - `approval_watchdog` chạy mỗi phút: lượt chờ duyệt (`waiting` hoặc `awaiting_text:*`) quá `settings.approval_remind_hours` (12) thì nhắc một lần (ghi `reminded_at`); quá `approval_expire_hours` (48) thì `state=expired`, gọi `resume_url` với `{"choice":"expired","text":""}` để execution đang chờ kết thúc (workflow nào dùng `request_approval` phải xử lý choice `expired`), nhắn Telegram và chuyển SKU sang `blocked` (ghi `status_before_block`, `last_error`). Giờ tính từ `created_at` theo settings hiện tại, nên thử nhanh bằng cách đặt tạm giá trị nhỏ (ví dụ 0.01 giờ) rồi đặt lại 12 và 48.

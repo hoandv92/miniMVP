@@ -1,9 +1,15 @@
-import { type AiIssue, type BriefContext, validateBrief } from "./brief.js";
+import { type BriefContext, validateBrief } from "./brief.js";
+import type { AiIssue } from "./common.js";
+import { type ScoresContext, validateScores } from "./scores.js";
+import { type ScriptContext, validateScript } from "./script.js";
 
-export type { AiIssue, BriefContext } from "./brief.js";
+export type { BriefContext } from "./brief.js";
+export type { AiIssue } from "./common.js";
+export type { ScoresContext } from "./scores.js";
+export type { ScriptContext } from "./script.js";
 
 /** Context a validator may need; each schema reads the parts it understands. */
-export type AiContext = BriefContext;
+export type AiContext = BriefContext & ScriptContext & ScoresContext;
 
 export interface AiValidation {
   ok: boolean;
@@ -12,6 +18,8 @@ export interface AiValidation {
 
 const VALIDATORS: Record<string, (payload: unknown, context: AiContext) => AiIssue[]> = {
   brief: validateBrief,
+  script: validateScript,
+  scores: validateScores,
 };
 
 export const KNOWN_SCHEMAS: readonly string[] = Object.keys(VALIDATORS);

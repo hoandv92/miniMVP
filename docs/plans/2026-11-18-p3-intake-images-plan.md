@@ -85,7 +85,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(bridge): add image round folders`
 
-### [ ] Task 8: Script and scores schemas
+### [x] Task 8: Script and scores schemas
 - **Criteria:** `IMG-2`
 - **Tier:** light
 - **Check:** TDD

@@ -1,12 +1,6 @@
-import { containsMoney } from "../product-info.js";
+import { type AiIssue, isPlainObject, isText, issue, moneyIssues } from "./common.js";
 
-/** A problem found in an AI output; `path` points at the offending field, e.g. `selling_points[1]`. */
-export interface AiIssue {
-  code: string;
-  path: string;
-  message_vi: string;
-  action_vi: string;
-}
+export type { AiIssue } from "./common.js";
 
 export interface BriefContext {
   /** Files of `00_source`, relative with `/`; every `reference_images` entry must be one of them. */
@@ -23,41 +17,17 @@ export const SELLING_POINTS_MIN = 3;
 export const SELLING_POINTS_MAX = 5;
 export const REFERENCE_IMAGES_MIN = 2;
 export const REFERENCE_IMAGES_MAX = 3;
-const RETRY_ACTION_VI = "Gọi lại AI một lần kèm danh sách lỗi này (xem docs/contracts/ai_calls.md).";
-
-function issue(code: string, path: string, message_vi: string, action_vi: string = RETRY_ACTION_VI): AiIssue {
-  return { code, path, message_vi, action_vi };
-}
-
-const isText = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
 
 function textList(value: unknown, min: number, max: number): value is string[] {
   return Array.isArray(value) && value.length >= min && value.length <= max && value.every(isText);
 }
 
-/** Walks every string of the payload and reports money found in it. */
-function moneyIssues(value: unknown, path: string, out: AiIssue[]): void {
-  if (typeof value === "string") {
-    if (containsMoney(value)) {
-      out.push(issue("MONEY_IN_TEXT", path, `Trường ${path} chứa số tiền hoặc ký hiệu tiền tệ.`, "Bỏ mọi con số tiền khỏi nội dung; giá chỉ do Bắp Đại Ca đặt trong product_info.txt."));
-    }
-  } else if (Array.isArray(value)) {
-    value.forEach((item, index) => {
-      moneyIssues(item, `${path}[${index}]`, out);
-    });
-  } else if (value && typeof value === "object") {
-    for (const [key, item] of Object.entries(value)) {
-      moneyIssues(item, path === "" ? key : `${path}.${key}`, out);
-    }
-  }
-}
-
 /** Checks an AI "brief" (docs/contracts/ai_calls.md, section 1). Returns every problem; an empty list means valid. */
 export function validateBrief(payload: unknown, context: BriefContext = {}): AiIssue[] {
-  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
+  if (!isPlainObject(payload)) {
     return [issue("PAYLOAD_NOT_OBJECT", "", "Kết quả AI không phải một đối tượng JSON.")];
   }
-  const brief = payload as Record<string, unknown>;
+  const brief = payload;
   const issues: AiIssue[] = [];
 
   if (!isText(brief.name) || brief.name.length > NAME_MAX_LENGTH) {

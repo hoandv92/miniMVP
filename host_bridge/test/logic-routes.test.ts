@@ -98,6 +98,39 @@ describe("logic routes", () => {
     expect((await post("/logic/validate-ai", { payload: {} })).status).toBe(400);
   });
 
+  it("validate-ai accepts script and scores contexts and rejects invalid context fields with 400", async () => {
+    const scriptPayload = {
+      scene_id: "s1",
+      story_vi: "Túi gọn nhẹ đi làm.",
+      shots: [{ shot_no: 2, purpose_vi: "Cận cảnh khóa", prompt_en: "Clean bag photo on oak desk", aspect_ratio: "3:4" }],
+    };
+    const okScript = (
+      await (
+        await post("/logic/validate-ai", {
+          schema: "script",
+          payload: scriptPayload,
+          candidate_scene_ids: ["s1", "s2"],
+          expected_shots: [2],
+          flow_mode: "agent",
+        })
+      ).json()
+    ) as { ok: boolean; errors: unknown[] };
+    expect(okScript).toEqual({ ok: true, errors: [] });
+
+    const okScores = (
+      await (
+        await post("/logic/validate-ai", {
+          schema: "scores",
+          payload: { images: [{ image_no: 1, pass: true, issues: [], confidence: 0.9 }] },
+          images_per_set: 1,
+        })
+      ).json()
+    ) as { ok: boolean; errors: unknown[] };
+    expect(okScores).toEqual({ ok: true, errors: [] });
+
+    expect((await post("/logic/validate-ai", { schema: "script", payload: scriptPayload, flow_mode: "invalid" })).status).toBe(400);
+  });
+
   it("pick-scenes returns deterministic scene_ids and 400 on malformed body", async () => {
     const scenes = [
       { scene_id: "s1", categories: '["kitchen"]', uses: 5, wins: 4, active: true, id: 1 },

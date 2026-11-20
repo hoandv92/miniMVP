@@ -35,16 +35,24 @@ const productInfoBody = z.strictObject({ text: z.string().max(MAX_TEXT_LENGTH), 
 const MAX_FILE_LIST = 500;
 const MAX_NAME_LENGTH = 300;
 const MAX_AI_PAYLOAD_KEYS = 100;
+const MAX_SCENES = 1_000;
+const FLOW_MODES = ["agent", "direct"] as const;
 const fileList = z.array(z.string().max(MAX_NAME_LENGTH)).max(MAX_FILE_LIST);
-const aiContext = { source_files: fileList.optional(), categories: z.array(z.string().max(64)).max(MAX_FANPAGE_KEYS).optional() };
+const briefContext = { source_files: fileList.optional(), categories: z.array(z.string().max(64)).max(MAX_FANPAGE_KEYS).optional() };
+const aiContext = {
+  ...briefContext,
+  candidate_scene_ids: z.array(z.string().max(120)).max(MAX_SCENES).optional(),
+  expected_shots: z.array(z.number().int().min(1).max(MAX_IMAGE_COUNT)).max(MAX_IMAGE_COUNT).optional(),
+  images_per_set: z.number().int().min(1).max(MAX_IMAGE_COUNT).optional(),
+  flow_mode: z.enum(FLOW_MODES).optional(),
+};
 const validateAiBody = z.strictObject({ schema: z.string().max(64), payload: z.unknown(), ...aiContext });
 const mergeBriefBody = z.strictObject({
   product_info: z.record(z.string(), z.unknown()).optional(),
   ai_suggestion: z.record(z.string(), z.unknown()).refine((value) => Object.keys(value).length <= MAX_AI_PAYLOAD_KEYS, { message: "quá nhiều khóa" }),
   user_edits: z.record(z.string(), z.string().max(MAX_TEXT_LENGTH)).optional(),
-  ...aiContext,
+  ...briefContext,
 });
-const MAX_SCENES = 1_000;
 const sceneRowSchema = z
   .object({
     scene_id: z.string().min(1).max(120),
@@ -107,7 +115,8 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
     if (!body.success) {
       throw bodyShapeError(body.error);
     }
-    sendJson(res, HttpStatus.Ok, validateAi(body.data.schema, body.data.payload, { source_files: body.data.source_files, categories: body.data.categories }));
+    const { schema, payload, ...context } = body.data;
+    sendJson(res, HttpStatus.Ok, validateAi(schema, payload, context));
     return true;
   }
   if (ctx.path === ROUTE_LOGIC_MERGE_BRIEF) {

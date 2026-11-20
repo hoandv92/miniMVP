@@ -182,7 +182,7 @@ Mở cửa sổ Chrome của hồ sơ module tại `https://flow.google.com/` đ
 
 | Đường dẫn | Vào | Ra | Tiêu chí |
 | --- | --- | --- | --- |
-| `/logic/parse-product-info` | `{"text"}` | `{"fields": {...}, "errors": [...]}`; bắt buộc `fanpages`, `sell_price_usd`; `promo` không được chứa số tiền | INT-1 |
+| `/logic/parse-product-info` | `{"text", "fanpage_keys"?: ["golden_home", ...]}` | `{"fields": {...}, "errors": [...]}`; bắt buộc `fanpages` (danh sách khóa, phải thuộc `fanpage_keys` nếu có truyền), `sell_price_usd` (số dương); `promo` không được chứa số tiền; `restock` yes/no; `budget_vnd` số nguyên dương; khóa lạ giữ nguyên dạng chữ; có lỗi thì `fields` rỗng, luôn trả 200 | INT-1 |
 | `/logic/merge-brief` | `{"product_info", "ai_suggestion", "user_edits"}` | brief có `source: ai|user` cho mỗi mục; `product_info` thắng `user_edits` thắng AI | INT-2 |
 | `/logic/parse-edits` | `{"text"}` (dạng `key: value` mỗi dòng) | `{"edits", "errors"}`; từ chối khóa không cho sửa (`sell_price_usd`, `promo`, `budget_vnd`, `fanpages` chỉ sửa trong file); có lỗi thì `edits` rỗng, luôn trả 200 | INT-2 |
 | `/logic/pick-scenes` | `{"category", "scenes", "recent_scene_ids", "n": 5, "explore_ratio": 0.3, "seed"}` | `{"scene_ids"}`; có `seed` để test lặp lại được | IMG-1 |

@@ -51,6 +51,20 @@ describe("logic routes", () => {
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe("BODY_INVALID");
   });
 
+  it("parse-product-info returns fields, and errors (200) for a file without a price", async () => {
+    const ok = (await (await post("/logic/parse-product-info", { text: "fanpages: koko\nsell_price_usd: 29", fanpage_keys: ["koko"] })).json()) as { fields: Record<string, unknown>; errors: unknown[] };
+    expect(ok.errors).toEqual([]);
+    expect(ok.fields).toEqual({ fanpages: ["koko"], sell_price_usd: 29 });
+    const res = await post("/logic/parse-product-info", { text: "fanpages: koko" });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { errors: { code: string }[] }).errors[0]?.code).toBe("PRICE_MISSING");
+  });
+
+  it("parse-product-info answers 400 for a wrong body shape", async () => {
+    const res = await post("/logic/parse-product-info", { text: "x", fanpage_keys: "koko" });
+    expect(res.status).toBe(400);
+  });
+
   it("answers 401 without the secret", async () => {
     const res = await post("/logic/parse-edits", { text: "a: b" }, { "content-type": "application/json" });
     expect(res.status).toBe(401);

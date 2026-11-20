@@ -96,7 +96,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(logic): validate image script and score schemas`
 
-### [ ] Task 9: image_round sub-workflow
+### [x] Task 9: image_round sub-workflow
 - **Criteria:** `IMG-2`
 - **Tier:** deep
 - **Check:** Verify

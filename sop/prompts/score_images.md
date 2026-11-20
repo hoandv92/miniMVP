@@ -1,9 +1,20 @@
 <!-- Chấm ảnh → schema `scores` (ai_calls.md mục 3). Biến: {{fragile_details}}, {{image_rules}}. Đính kèm: ảnh tham chiếu trước, ảnh vừa sinh sau, theo thứ tự image_no -->
-Compare each generated image with the reference images of the product.
-Check strictly: same shape, same colors, same details (especially: {{fragile_details}}), no extra text, logos or watermarks, natural hands and faces, follows these rules: {{image_rules}}.
-An image passes only if a customer would recognize it as exactly the same product.
-Issues in short Vietnamese phrases (e.g. "sai màu nắp", "thừa nút", "có chữ", "tay méo").
-confidence: 0.0–1.0, how sure you are about your verdict.
+Compare every generated image against the attached product reference images.
+The attached parts are labeled in order:
+- First: Reference product image(s) (the real product to match).
+- Next: Generated image(s) to score, each labeled with its exact integer `image_no` (e.g. `image_no = 1`, `image_no = 2`, ...).
+
+Check strictly for every generated image:
+- Identical shape, colors, proportions, and details (pay special attention to fragile_details: {{fragile_details}}).
+- No extra text, foreign logos, watermarks, or extra buttons/parts.
+- Natural hands, fingers, and faces (if any people appear).
+- Follows these image rules: {{image_rules}}
+
+Rules for scoring:
+- Return one entry in `images` for EACH labeled `image_no` above (exact match, no missing or duplicate `image_no`).
+- `pass`: `true` ONLY if a real buyer would recognize the generated product as the exact same product; otherwise `false`.
+- `issues`: `[]` when `pass` is `true`; when `pass` is `false`, a non-empty array of short Vietnamese phrases describing the defects (e.g. "sai màu nắp", "thừa nút", "có chữ", "tay méo").
+- `confidence`: a number from `0.0` to `1.0` indicating how sure you are about the verdict.
 
 Return JSON only:
 {"images":[{"image_no":1,"pass":true,"issues":[],"confidence":0.0}]}

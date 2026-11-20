@@ -29,8 +29,21 @@ export const FLOW_SELECTORS = {
     'button[aria-label="Start generation"]:visible',
     'button[aria-label="Send"]:visible',
   ),
-  agentModeChip: "button.agent-mode-chip",
-  agentModeActive: anyOf("button.agent-mode-chip.agent-mode-chip-checked", 'button.agent-mode-chip[aria-pressed="true"]'),
+  // Real Flow 2026-11-20 (seed 20261119-040043.030000-production): replaced `button.agent-mode-chip` with
+  // `<flow-agent-mode-switch><button class="mat-mdc-tooltip-trigger switch" aria-pressed="false" aria-label="Flow Agent">`,
+  // adding `.checked` and `aria-pressed="true"` when Agent Mode is on. `agentModeActive` stays plain CSS because
+  // page scripts pass it to `document.querySelectorAll`.
+  agentModeChip: anyOf(
+    "button.agent-mode-chip:visible",
+    'flow-agent-mode-switch button[aria-label="Flow Agent"]:visible',
+    "flow-agent-mode-switch button.switch:visible",
+  ),
+  agentModeActive: anyOf(
+    "button.agent-mode-chip.agent-mode-chip-checked",
+    'button.agent-mode-chip[aria-pressed="true"]',
+    "flow-agent-mode-switch button.switch.checked",
+    'flow-agent-mode-switch button[aria-pressed="true"]',
+  ),
   agentChatClose: 'button.header-action[aria-label="Close"]:visible',
   settingsTrigger: anyOf('button[aria-label="Settings trigger"]:visible', "button.settings-trigger-button:visible"),
   modelFamilyButton: 'button[aria-label="Select model family"]',

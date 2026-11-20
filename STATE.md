@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/start`, `/steps`, `/code`, `/fix`, `/tweak`, `/ship`, `/pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-11-20 11:58` (`/fix`)
+- **Updated At:** `2026-11-20 12:25` (`/fix`)
 - **Active Branch:** `feat/p3-intake-images`
 - **Current Phase:** `READY_TO_SHIP`
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-11-20 — do not run `/spec`)
 - **Active Plan File:** `docs/plans/2026-11-18-p3-intake-images-plan.md`
 - **Task Progress:** `12/12`
-- **Last Commit:** `fix(p3): resolve image_generation crash and inspect findings`
+- **Last Commit:** `fix(flow): match flow-agent-mode-switch in agent mode selectors`
 
 ## Next Action
 - Gõ `/ping`, `/retry GF393` (chạy thẳng vào sinh ảnh vòng 1 của `GF393`), `/retry H018` và `/intake GM300` trên Telegram để hoàn tất nghiệm thu thực tế P3 (3 SKU thật qua ≥ 2 vòng góp ý ra `02_images\approved\`), sau đó chạy `/inspect` vòng 2 hoặc `/ship`.

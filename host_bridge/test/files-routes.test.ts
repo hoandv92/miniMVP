@@ -100,6 +100,21 @@ describe("files routes", () => {
     expect(refs.status).toBe(200);
     expect(((await refs.json()) as { files: string[] }).files).toEqual(["01_analysis/reference/ref_1.jpg", "01_analysis/reference/ref_2.png"]);
     expect(existsSync(join(root, "sku", "R0001", "01_analysis", "reference", "ref_2.png"))).toBe(true);
+
+    const prep1 = await post("/files/prepare-round", { sku: "R0001", round: 1, keep: [] });
+    expect(prep1.status).toBe(200);
+    for (let i = 1; i <= 6; i++) {
+      writeFileSync(join(root, "sku", "R0001", "02_images", "round_1", `image_S${i}.jpg`), `b${i}`);
+    }
+    const prep2 = await post("/files/prepare-round", { sku: "R0001", round: 2, keep: [1, 3] });
+    expect(prep2.status).toBe(200);
+    expect(((await prep2.json()) as { files: string[] }).files).toHaveLength(2);
+
+    const app = await post("/files/approve-round", { sku: "R0001", round: 1 });
+    expect(app.status).toBe(200);
+    expect(((await app.json()) as { approved_names: string[] }).approved_names).toHaveLength(6);
+    const chk = await post("/files/check-approved", { sku: "R0001" });
+    expect(((await chk.json()) as { ready: boolean }).ready).toBe(true);
   });
 
   it("answers 401 without the secret", async () => {

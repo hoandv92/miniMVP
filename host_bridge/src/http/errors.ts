@@ -59,6 +59,9 @@ export enum ErrorCode {
   SkuFileNotFound = "SKU_FILE_NOT_FOUND",
   JsonCorrupt = "JSON_CORRUPT",
   SourceImagesInsufficient = "SOURCE_IMAGES_INSUFFICIENT",
+  RoundNotFound = "ROUND_NOT_FOUND",
+  RoundIncomplete = "ROUND_INCOMPLETE",
+  RoundInvalid = "ROUND_INVALID",
   TelegramUnavailable = "TELEGRAM_UNAVAILABLE",
 }
 
@@ -107,6 +110,9 @@ const FILES_ERROR_MAPPING: Record<FilesErrorCode, { status: HttpStatus; code: Er
   [FilesErrorCode.SkuFileNotFound]: { status: HttpStatus.NotFound, code: ErrorCode.SkuFileNotFound },
   [FilesErrorCode.JsonCorrupt]: { status: HttpStatus.InternalError, code: ErrorCode.JsonCorrupt },
   [FilesErrorCode.SourceImagesInsufficient]: { status: HttpStatus.UnprocessableEntity, code: ErrorCode.SourceImagesInsufficient },
+  [FilesErrorCode.RoundNotFound]: { status: HttpStatus.NotFound, code: ErrorCode.RoundNotFound },
+  [FilesErrorCode.RoundIncomplete]: { status: HttpStatus.UnprocessableEntity, code: ErrorCode.RoundIncomplete },
+  [FilesErrorCode.RoundInvalid]: { status: HttpStatus.UnprocessableEntity, code: ErrorCode.RoundInvalid },
 };
 
 /** Chrome problems are 503 (the dependency is not ready); a bad CDP port or profile dir is a configuration 500. */

@@ -12,6 +12,9 @@ export enum FilesErrorCode {
   SkuFileNotFound = "SKU_FILE_NOT_FOUND",
   JsonCorrupt = "JSON_CORRUPT",
   SourceImagesInsufficient = "SOURCE_IMAGES_INSUFFICIENT",
+  RoundNotFound = "ROUND_NOT_FOUND",
+  RoundIncomplete = "ROUND_INCOMPLETE",
+  RoundInvalid = "ROUND_INVALID",
 }
 
 export class FilesError extends Error {

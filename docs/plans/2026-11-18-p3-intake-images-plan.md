@@ -74,7 +74,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(logic): pick candidate scenes with explore ratio`
 
-### [ ] Task 7: Round folders
+### [x] Task 7: Round folders
 - **Criteria:** `IMG-2`
 - **Tier:** standard
 - **Check:** TDD

@@ -40,10 +40,13 @@ Vào: `{"sku": "A0123"}`
 Vào: `{"sku"}` → `{"status": "found|none|multiple", "path": "video/clip.mp4", "candidates": [...]}`. Thứ tự: `video\` (lấy file mới nhất nếu nhiều) → `00_source\` (chỉ khi đúng một file `.mp4`/`.mov`). Trả cả `bytes`.
 
 ### `POST /files/prepare-round` (IMG-2)
-Vào: `{"sku", "round": 2, "keep": [1, 3, 5, 6]}` → tạo `02_images\round_2\`, chép `image_<n>.*` của vòng trước cho các số trong `keep`. Ra danh sách file.
+Vào: `{"sku", "round": 2, "keep": [1, 3, 5, 6], "images_per_set"?: 6}` → tạo `02_images\round_2\`, chép `image_S<n>.*` (hoặc `image_<n>.*`) của vòng trước cho các số trong `keep`. Ra `200 {"sku", "round", "files": [...]}`; thiếu vòng trước → `404 ROUND_NOT_FOUND`; thiếu ảnh giữ lại → `422 ROUND_INCOMPLETE`.
 
 ### `POST /files/approve-round`
-Vào: `{"sku", "round"}` → chép bộ của vòng đó sang `02_images\approved\` (ghi đè thư mục `approved` cũ). Ra danh sách file theo thứ tự `image_1` … `image_6`.
+Vào: `{"sku", "round", "images_per_set"?: 6}` → chép nguyên tử bộ `1..images_per_set` của vòng đó sang `02_images\approved\image_1..<N>.<ext>` (ghi đè thư mục `approved` cũ qua thư mục tạm, hỏng giữa chừng giữ nguyên `approved` cũ). Ra `200 {"sku", "round", "files": [...], "approved_names": ["image_1.jpg", ...]}`.
+
+### `POST /files/check-approved` (IMG-2)
+Vào: `{"sku", "images_per_set"?: 6}` → kiểm thư mục `02_images\approved\` (đường dự phòng bỏ ảnh tay + `/retry`), trả `200 {"sku", "ready": true|false, "files": [...], "approved_names": [...]}`.
 
 ### `POST /files/write-json` và `POST /files/write-text`
 Vào: `{"sku", "path": "01_analysis/brief.json", "content": {...}}`. Chỉ cho phép đuôi `.json`, `.txt`, `.md` và chỉ trong thư mục SKU. Ghi nguyên tử: ghi file tạm rồi đổi tên.

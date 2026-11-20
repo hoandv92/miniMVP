@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { copySkuReferences, readSkuImages, readSkuJson, readSopFile } from "../files/analysis.js";
 import { intakeSku } from "../files/intake.js";
+import { approveRound, checkApprovedImages, prepareRound } from "../files/rounds.js";
 import { writeSkuJson, writeSkuText } from "../files/write.js";
 import { readJsonObject } from "../http/body.js";
 import { ApiError, ErrorCode, HttpStatus, sendJson } from "../http/errors.js";
@@ -18,6 +19,9 @@ export const ROUTE_FILES_READ_SOP = "/files/read-sop";
 export const ROUTE_FILES_READ_JSON = "/files/read-json";
 export const ROUTE_FILES_READ_IMAGES = "/files/read-images";
 export const ROUTE_FILES_COPY_REFERENCES = "/files/copy-references";
+export const ROUTE_FILES_PREPARE_ROUND = "/files/prepare-round";
+export const ROUTE_FILES_APPROVE_ROUND = "/files/approve-round";
+export const ROUTE_FILES_CHECK_APPROVED = "/files/check-approved";
 
 const DEFAULT_SOP_ROOT = fileURLToPath(new URL("../../../sop", import.meta.url));
 const MAX_SKU_LENGTH = 64;
@@ -65,6 +69,25 @@ const readImagesBody = z
 const copyReferencesBody = z.strictObject({
   sku: z.string().max(MAX_SKU_LENGTH),
   source_files: z.array(z.string().min(1).max(MAX_PATH_LENGTH)).min(1).max(MAX_REFERENCE_FILES),
+  sku_pattern: skuPattern,
+});
+const MAX_ROUND = 20;
+const prepareRoundBody = z.strictObject({
+  sku: z.string().max(MAX_SKU_LENGTH),
+  round: z.number().int().min(1).max(MAX_ROUND),
+  keep: z.array(z.number().int().min(1).max(MAX_IMAGES_PER_READ)).max(MAX_IMAGES_PER_READ).optional(),
+  images_per_set: z.number().int().min(1).max(MAX_IMAGES_PER_READ).optional(),
+  sku_pattern: skuPattern,
+});
+const approveRoundBody = z.strictObject({
+  sku: z.string().max(MAX_SKU_LENGTH),
+  round: z.number().int().min(1).max(MAX_ROUND),
+  images_per_set: z.number().int().min(1).max(MAX_IMAGES_PER_READ).optional(),
+  sku_pattern: skuPattern,
+});
+const checkApprovedBody = z.strictObject({
+  sku: z.string().max(MAX_SKU_LENGTH),
+  images_per_set: z.number().int().min(1).max(MAX_IMAGES_PER_READ).optional(),
   sku_pattern: skuPattern,
 });
 
@@ -151,6 +174,41 @@ export async function handleFilesRoute(req: IncomingMessage, res: ServerResponse
     const body = parse(copyReferencesBody, await readJsonObject(req));
     ctx.sku = body.sku;
     sendJson(res, HttpStatus.Ok, await copySkuReferences(deps.dataRoot, body.sku, body.source_files, { skuPattern: body.sku_pattern }));
+    return true;
+  }
+  if (ctx.path === ROUTE_FILES_PREPARE_ROUND) {
+    const body = parse(prepareRoundBody, await readJsonObject(req));
+    ctx.sku = body.sku;
+    sendJson(
+      res,
+      HttpStatus.Ok,
+      await prepareRound(deps.dataRoot, body.sku, {
+        round: body.round,
+        keep: body.keep,
+        imagesPerSet: body.images_per_set,
+        skuPattern: body.sku_pattern,
+      }),
+    );
+    return true;
+  }
+  if (ctx.path === ROUTE_FILES_APPROVE_ROUND) {
+    const body = parse(approveRoundBody, await readJsonObject(req));
+    ctx.sku = body.sku;
+    sendJson(
+      res,
+      HttpStatus.Ok,
+      await approveRound(deps.dataRoot, body.sku, {
+        round: body.round,
+        imagesPerSet: body.images_per_set,
+        skuPattern: body.sku_pattern,
+      }),
+    );
+    return true;
+  }
+  if (ctx.path === ROUTE_FILES_CHECK_APPROVED) {
+    const body = parse(checkApprovedBody, await readJsonObject(req));
+    ctx.sku = body.sku;
+    sendJson(res, HttpStatus.Ok, await checkApprovedImages(deps.dataRoot, body.sku, { imagesPerSet: body.images_per_set, skuPattern: body.sku_pattern }));
     return true;
   }
   return false;

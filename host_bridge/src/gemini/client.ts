@@ -4,7 +4,7 @@
  */
 
 export const GEMINI_API_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models";
-export const GEMINI_CALL_TIMEOUT_MS = 120_000;
+export const GEMINI_CALL_TIMEOUT_MS = 75_000;
 export const TRANSIENT_COOLDOWN_MS = 60_000;
 export const DEFAULT_DAILY_QUOTA_COOLDOWN_MS = 6 * 3_600_000;
 const MAX_PARSED_COOLDOWN_MS = 24 * 3_600_000;
@@ -156,7 +156,6 @@ export function createGeminiKeyPool(options: GeminiPoolOptions): GeminiApi {
       });
 
       const startCursor = nextCursor;
-      let triedAny = false;
 
       for (let offset = 0; offset < keys.length; offset += 1) {
         const idx = (startCursor + offset) % keys.length;
@@ -164,7 +163,6 @@ export function createGeminiKeyPool(options: GeminiPoolOptions): GeminiApi {
         if ((cooldownUntil[idx] ?? 0) > ts) {
           continue;
         }
-        triedAny = true;
         nextCursor = (idx + 1) % keys.length;
         const key = keys[idx] ?? "";
 
@@ -246,9 +244,6 @@ export function createGeminiKeyPool(options: GeminiPoolOptions): GeminiApi {
         cooldownUntil[idx] = now() + TRANSIENT_COOLDOWN_MS;
       }
 
-      if (!triedAny) {
-        throw exhaustedError(now());
-      }
       throw exhaustedError(now());
     },
   };

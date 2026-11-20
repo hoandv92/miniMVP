@@ -362,7 +362,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Filters commercial/money fields out of brief.json and builds inputs for prepare-round and pick-scenes.\nconst cfg = $('Validate input and config').first().json;\nconst tag = '[sku=' + cfg.sku + '] ';\nconst briefRes = $('Read brief').first().json ?? {};\nif (briefRes.error || briefRes.statusCode !== 200 || !briefRes.body?.content) {\n  const errObj = briefRes.body?.error;\n  if (errObj?.message_vi) {\n    throw new Error(tag + JSON.stringify({ code: errObj.code, message_vi: String(errObj.message_vi).replace(/\"/g, \"'\"), action_vi: String(errObj.action_vi || '').replace(/\"/g, \"'\") }));\n  }\n  throw new Error(tag + 'Không đọc được 01_analysis/brief.json: ' + (briefRes.error?.message || ('HTTP ' + (briefRes.statusCode ?? 'ERR'))));\n}\n\nconst brief = briefRes.body.content;\nconst val = (entry) => (entry && typeof entry === 'object' && 'value' in entry ? entry.value : entry);\nconst refFilesRaw = val(brief.reference_files);\nif (!Array.isArray(refFilesRaw) || refFilesRaw.length === 0) {\n  throw new Error(tag + 'Thiếu reference_files trong 01_analysis/brief.json. Hãy xác nhận lại thông tin SKU hoặc kiểm thư mục 01_analysis/reference/.');\n}\nconst referenceFiles = refFilesRaw.map((p) => String(p).replace(/\\\\/g, '/')).filter(Boolean);\nif (referenceFiles.length === 0) {\n  throw new Error(tag + 'Danh sách reference_files trong brief.json rỗng.');\n}\n\nconst ALLOWED_BRIEF_KEYS = [\n  'name',\n  'category',\n  'colors',\n  'sizes',\n  'gender',\n  'age_min',\n  'age_max',\n  'selling_points',\n  'material',\n  'shape',\n  'fragile_details',\n];\nconst sanitizedBrief = {};\nfor (const key of ALLOWED_BRIEF_KEYS) {\n  if (brief[key] !== undefined) {\n    const v = val(brief[key]);\n    if (v !== undefined) sanitizedBrief[key] = v;\n  }\n}\n\nconst category = String(sanitizedBrief.category ?? cfg.sku_row.category ?? '').trim();\nif (category === '') {\n  throw new Error(tag + 'Thiếu category trong brief.json và bảng skus.');\n}\n\nconst fragileList = Array.isArray(sanitizedBrief.fragile_details)\n  ? sanitizedBrief.fragile_details.filter(Boolean)\n  : (sanitizedBrief.fragile_details ? [String(sanitizedBrief.fragile_details)] : []);\nconst fragileDetailsText = fragileList.length > 0 ? fragileList.join(', ') : 'không có';\n\nconst parseJsonArr = (raw) => {\n  if (Array.isArray(raw)) return raw.map(String).filter(Boolean);\n  if (typeof raw !== 'string' || raw.trim() === '') return [];\n  try {\n    const parsed = JSON.parse(raw);\n    return Array.isArray(parsed) ? parsed.map(String).filter(Boolean) : [];\n  } catch {\n    return [];\n  }\n};\n\nconst allSkus = $('Load skus').all().map((i) => i.json).filter((r) => r.sku);\nconst sameCatSkus = allSkus\n  .filter((r) => r.sku !== cfg.sku && String(r.category ?? '').trim() === category)\n  .sort((a, b) => (Date.parse(String(b.created_at ?? '')) || 0) - (Date.parse(String(a.created_at ?? '')) || 0))\n  .slice(0, cfg.recent_scene_window);\n\nconst recentSceneSet = new Set();\nfor (const row of sameCatSkus) {\n  for (const sid of parseJsonArr(row.scene_ids)) recentSceneSet.add(sid);\n}\nif (cfg.round >= 2 && cfg.keep.length === 0) {\n  for (const sid of parseJsonArr(cfg.sku_row.scene_ids)) recentSceneSet.add(sid);\n}\nconst recentSceneIds = [...recentSceneSet];\n\nconst rawScenes = $('Load scenes').all().map((i) => i.json).filter((r) => r.scene_id);\nconst scenesForPick = rawScenes.map((r) => ({\n  scene_id: String(r.scene_id),\n  categories: r.categories ?? '[]',\n  uses: r.uses === null || r.uses === undefined || r.uses === '' ? 0 : Math.max(0, Number(r.uses) || 0),\n  wins: r.wins === null || r.wins === undefined || r.wins === '' ? 0 : Math.max(0, Number(r.wins) || 0),\n  active: r.active === undefined || r.active === null ? true : Boolean(r.active),\n  last_used_at: r.last_used_at ? String(r.last_used_at) : null,\n}));\nif (scenesForPick.filter((s) => s.active !== false).length === 0) {\n  throw new Error(tag + 'Bảng scenes trên n8n chưa có bối cảnh nào hoạt động (chạy import-scenes.mjs trước).');\n}\n\nconst prevScript = $input.first().json?.prev_script ?? null;\n\nreturn [{\n  json: {\n    ...cfg,\n    category,\n    reference_files: referenceFiles,\n    sanitized_brief: sanitizedBrief,\n    fragile_details_text: fragileDetailsText,\n    recent_scene_ids: recentSceneIds,\n    raw_scenes: rawScenes,\n    prev_script: prevScript,\n    prepare_round_body: {\n      sku: cfg.sku,\n      round: cfg.round,\n      keep: cfg.keep,\n      images_per_set: cfg.images_per_set,\n      sku_pattern: cfg.sku_pattern,\n    },\n    pick_scenes_body: {\n      category,\n      scenes: scenesForPick,\n      recent_scene_ids: recentSceneIds,\n      n: 5,\n      explore_ratio: cfg.explore_ratio,\n      seed: cfg.sku + '-r' + cfg.round,\n    },\n  },\n}];"
+        "jsCode": "// Filters commercial/money fields out of brief.json and builds inputs for prepare-round and pick-scenes.\nconst cfg = $('Validate input and config').first().json;\nconst tag = '[sku=' + cfg.sku + '] ';\nconst briefRes = $('Read brief').first().json ?? {};\nif (briefRes.error || briefRes.statusCode !== 200 || !briefRes.body?.content) {\n  const errObj = briefRes.body?.error;\n  if (errObj?.message_vi) {\n    throw new Error(tag + JSON.stringify({ code: errObj.code, message_vi: String(errObj.message_vi).replace(/\"/g, \"'\"), action_vi: String(errObj.action_vi || '').replace(/\"/g, \"'\") }));\n  }\n  throw new Error(tag + 'Không đọc được 01_analysis/brief.json: ' + (briefRes.error?.message || ('HTTP ' + (briefRes.statusCode ?? 'ERR'))));\n}\n\nconst brief = briefRes.body.content;\nconst val = (entry) => (entry && typeof entry === 'object' && 'value' in entry ? entry.value : entry);\nconst refFilesRaw = val(brief.reference_files);\nif (!Array.isArray(refFilesRaw) || refFilesRaw.length === 0) {\n  throw new Error(tag + 'Thiếu reference_files trong 01_analysis/brief.json. Hãy xác nhận lại thông tin SKU hoặc kiểm thư mục 01_analysis/reference/.');\n}\nconst referenceFiles = refFilesRaw.map((p) => String(p).replace(/\\\\/g, '/')).filter(Boolean);\nif (referenceFiles.length === 0) {\n  throw new Error(tag + 'Danh sách reference_files trong brief.json rỗng.');\n}\n\nconst ALLOWED_BRIEF_KEYS = [\n  'name',\n  'category',\n  'colors',\n  'sizes',\n  'gender',\n  'age_min',\n  'age_max',\n  'selling_points',\n  'material',\n  'shape',\n  'fragile_details',\n];\nconst sanitizedBrief = {};\nfor (const key of ALLOWED_BRIEF_KEYS) {\n  if (brief[key] !== undefined) {\n    const v = val(brief[key]);\n    if (v !== undefined) sanitizedBrief[key] = v;\n  }\n}\n\nconst category = String(sanitizedBrief.category ?? cfg.sku_row.category ?? '').trim();\nif (category === '') {\n  throw new Error(tag + 'Thiếu category trong brief.json và bảng skus.');\n}\n\nconst fragileList = Array.isArray(sanitizedBrief.fragile_details)\n  ? sanitizedBrief.fragile_details.filter(Boolean)\n  : (sanitizedBrief.fragile_details ? [String(sanitizedBrief.fragile_details)] : []);\nconst fragileDetailsText = fragileList.length > 0 ? fragileList.join(', ') : 'không có';\n\nconst parseJsonArr = (raw) => {\n  if (Array.isArray(raw)) return raw.map(String).filter(Boolean);\n  if (typeof raw !== 'string' || raw.trim() === '') return [];\n  try {\n    const parsed = JSON.parse(raw);\n    return Array.isArray(parsed) ? parsed.map(String).filter(Boolean) : [];\n  } catch {\n    return [];\n  }\n};\n\nconst allSkus = $('Load skus').all().map((i) => i.json).filter((r) => r.sku);\nconst sameCatSkus = allSkus\n  .filter((r) => r.sku !== cfg.sku && String(r.category ?? '').trim() === category && parseJsonArr(r.scene_ids).length > 0)\n  .sort((a, b) => (Date.parse(String(b.created_at ?? '')) || 0) - (Date.parse(String(a.created_at ?? '')) || 0))\n  .slice(0, cfg.recent_scene_window);\n\nconst recentSceneSet = new Set();\nfor (const row of sameCatSkus) {\n  for (const sid of parseJsonArr(row.scene_ids)) recentSceneSet.add(sid);\n}\nif (cfg.round >= 2 && cfg.keep.length === 0) {\n  for (const sid of parseJsonArr(cfg.sku_row.scene_ids)) recentSceneSet.add(sid);\n}\nconst recentSceneIds = [...recentSceneSet];\n\nconst rawScenes = $('Load scenes').all().map((i) => i.json).filter((r) => r.scene_id);\nconst scenesForPick = rawScenes.map((r) => ({\n  scene_id: String(r.scene_id),\n  categories: r.categories ?? '[]',\n  uses: r.uses === null || r.uses === undefined || r.uses === '' ? 0 : Math.max(0, Number(r.uses) || 0),\n  wins: r.wins === null || r.wins === undefined || r.wins === '' ? 0 : Math.max(0, Number(r.wins) || 0),\n  active: r.active === undefined || r.active === null ? true : Boolean(r.active),\n  last_used_at: r.last_used_at ? String(r.last_used_at) : null,\n}));\nif (scenesForPick.filter((s) => s.active !== false).length === 0) {\n  throw new Error(tag + 'Bảng scenes trên n8n chưa có bối cảnh nào hoạt động (chạy import-scenes.mjs trước).');\n}\n\nconst prevScript = $input.first().json?.prev_script ?? null;\n\nreturn [{\n  json: {\n    ...cfg,\n    category,\n    reference_files: referenceFiles,\n    sanitized_brief: sanitizedBrief,\n    fragile_details_text: fragileDetailsText,\n    recent_scene_ids: recentSceneIds,\n    raw_scenes: rawScenes,\n    prev_script: prevScript,\n    prepare_round_body: {\n      sku: cfg.sku,\n      round: cfg.round,\n      keep: cfg.keep,\n      images_per_set: cfg.images_per_set,\n      sku_pattern: cfg.sku_pattern,\n    },\n    pick_scenes_body: {\n      category,\n      scenes: scenesForPick,\n      recent_scene_ids: recentSceneIds,\n      n: 5,\n      explore_ratio: cfg.explore_ratio,\n      seed: cfg.sku + '-r' + cfg.round,\n    },\n  },\n}];"
       }
     },
     {
@@ -483,7 +483,7 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ sku: $json.sku, model: $json.text_model, contents: $json.gemini_body.contents, generationConfig: $json.gemini_body.generationConfig }) }}",
         "options": {
-          "timeout": 150000,
+          "timeout": 240000,
           "response": {
             "response": {
               "fullResponse": true,
@@ -644,7 +644,7 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ sku: $json.sku, model: $json.text_model, contents: $json.gemini_body.contents, generationConfig: $json.gemini_body.generationConfig }) }}",
         "options": {
-          "timeout": 150000,
+          "timeout": 240000,
           "response": {
             "response": {
               "fullResponse": true,
@@ -809,7 +809,7 @@
           "conditions": [
             {
               "id": "17761a15-55f1-4563-8f61-f88903c52a7d",
-              "leftValue": "={{ $json.scene_found }}",
+              "leftValue": "={{ $('Prepare script write').first().json.scene_found }}",
               "rightValue": "",
               "operator": {
                 "type": "boolean",
@@ -1081,7 +1081,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const ctx = $('Build round context').first().json;\nconst prep = $('Verify prepare round').first().json;\nconst flowDone = $input.first().json;\nconst tag = '[sku=' + ctx.sku + '] ';\nconst keptFiles = prep.kept_files ?? [];\nconst generatedByShot = flowDone.generated_by_shot ?? {};\n\nconst orderedRoundFiles = [];\nfor (let n = 1; n <= ctx.images_per_set; n += 1) {\n  let filePath = generatedByShot[String(n)] ?? null;\n  if (!filePath) {\n    const re = new RegExp('/image_s?' + n + '\\\\.[^/]+$', 'i');\n    filePath = keptFiles.find((f) => re.test(f)) ?? null;\n  }\n  if (!filePath) {\n    throw new Error(tag + 'Thiếu ảnh số ' + n + ' trong bộ ảnh vòng ' + ctx.round + ' sau khi Flow hoàn tất.');\n  }\n  orderedRoundFiles.push(filePath.replace(/\\\\/g, '/'));\n}\n\nconst allPaths = [...ctx.reference_files, ...orderedRoundFiles];\nreturn [{\n  json: {\n    sku: ctx.sku,\n    round: ctx.round,\n    ordered_round_files: orderedRoundFiles,\n    all_image_paths: allPaths,\n    read_images_body: {\n      sku: ctx.sku,\n      paths: allPaths,\n      max_total_bytes: 18000000,\n      sku_pattern: ctx.sku_pattern,\n    },\n  },\n}];"
+        "jsCode": "const ctx = $('Build round context').first().json;\nconst prep = $('Verify prepare round').first().json;\nconst flowDone = $('Save flow done').first().json;\nconst tag = '[sku=' + ctx.sku + '] ';\nconst keptFiles = prep.kept_files ?? [];\nconst generatedByShot = flowDone.generated_by_shot ?? {};\n\nconst orderedRoundFiles = [];\nfor (let n = 1; n <= ctx.images_per_set; n += 1) {\n  let filePath = generatedByShot[String(n)] ?? null;\n  if (!filePath) {\n    const re = new RegExp('/image_s?' + n + '\\\\.[^/]+$', 'i');\n    filePath = keptFiles.find((f) => re.test(f)) ?? null;\n  }\n  if (!filePath) {\n    throw new Error(tag + 'Thiếu ảnh số ' + n + ' trong bộ ảnh vòng ' + ctx.round + ' sau khi Flow hoàn tất.');\n  }\n  orderedRoundFiles.push(filePath.replace(/\\\\/g, '/'));\n}\n\nconst allPaths = [...ctx.reference_files, ...orderedRoundFiles];\nreturn [{\n  json: {\n    sku: ctx.sku,\n    round: ctx.round,\n    ordered_round_files: orderedRoundFiles,\n    all_image_paths: allPaths,\n    read_images_body: {\n      sku: ctx.sku,\n      paths: allPaths,\n      max_total_bytes: 18000000,\n      sku_pattern: ctx.sku_pattern,\n    },\n  },\n}];"
       }
     },
     {
@@ -1152,7 +1152,7 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ sku: $json.sku, model: $json.vision_model, contents: $json.gemini_body.contents, generationConfig: $json.gemini_body.generationConfig }) }}",
         "options": {
-          "timeout": 150000,
+          "timeout": 240000,
           "response": {
             "response": {
               "fullResponse": true,
@@ -1313,7 +1313,7 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ sku: $json.sku, model: $json.vision_model, contents: $json.gemini_body.contents, generationConfig: $json.gemini_body.generationConfig }) }}",
         "options": {
-          "timeout": 150000,
+          "timeout": 240000,
           "response": {
             "response": {
               "fullResponse": true,
@@ -1457,6 +1457,20 @@
       "parameters": {
         "mode": "runOnceForAllItems",
         "jsCode": "const ctx = $('Build round context').first().json;\nconst scriptPrep = $('Prepare script write').first().json;\nconst collected = $('Collect round images').first().json;\nconst scoresPrep = $('Prepare write scores').first().json;\nconst writeRes = $input.first().json ?? {};\nconst tag = '[sku=' + ctx.sku + '] ';\nif (writeRes.error || writeRes.statusCode !== 200) {\n  const errMsg = writeRes.body?.error?.message_vi || writeRes.error?.message || ('HTTP ' + (writeRes.statusCode ?? 'ERR'));\n  throw new Error(tag + 'Không ghi được scores.json vòng ' + ctx.round + ': ' + errMsg);\n}\nreturn [{\n  json: {\n    sku: ctx.sku,\n    round: ctx.round,\n    scene_id: scriptPrep.scene_id,\n    scene_description_vi: scriptPrep.scene_description_vi,\n    story_vi: scriptPrep.script.story_vi,\n    shots_made: ctx.shots_to_make,\n    round_files: collected.ordered_round_files,\n    scores: scoresPrep.scores,\n  },\n}];"
+      }
+    },
+    {
+      "id": "b93dc9af-469b-49ce-9bd9-511e4df8f0cc",
+      "name": "Save flow done",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8680,
+        -80
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return [{ json: $input.first().json }];"
       }
     }
   ],
@@ -1820,7 +1834,7 @@
       "main": [
         [
           {
-            "node": "If scene row exists",
+            "node": "Build Flow job",
             "type": "main",
             "index": 0
           }
@@ -1871,7 +1885,7 @@
       "main": [
         [
           {
-            "node": "Build Flow job",
+            "node": "Collect round images",
             "type": "main",
             "index": 0
           }
@@ -1948,7 +1962,7 @@
       "main": [
         [
           {
-            "node": "Collect round images",
+            "node": "Save flow done",
             "type": "main",
             "index": 0
           }
@@ -2139,6 +2153,17 @@
         [
           {
             "node": "Build round output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save flow done": {
+      "main": [
+        [
+          {
+            "node": "If scene row exists",
             "type": "main",
             "index": 0
           }

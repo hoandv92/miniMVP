@@ -171,32 +171,40 @@ export async function readSkuImages(dataRoot: string, sku: string, options: Read
     const pool = (largeEnough.length >= MIN_SOURCE_IMAGES_REQUIRED ? largeEnough : supported).sort(
       (a, b) => sourcePriorityTier(a.path) - sourcePriorityTier(b.path) || b.bytes - a.bytes,
     );
-    const images: EncodedImage[] = [];
-    const seenHashes = new Set<string>();
-    let total = 0;
-    for (const item of pool) {
-      if (images.length >= maxCount) {
-        break;
+    const collectDistinct = async (candidates: typeof pool): Promise<EncodedImage[]> => {
+      const picked: EncodedImage[] = [];
+      const seenHashes = new Set<string>();
+      let total = 0;
+      for (const item of candidates) {
+        if (picked.length >= maxCount) {
+          break;
+        }
+        if (total + item.bytes > maxTotalBytes) {
+          continue;
+        }
+        const skuPath = `${SOURCE_FOLDER}/${item.path}`;
+        const fullPath = resolveSkuPath(dataRoot, sku, skuPath, { area: DataArea.Sku, skuPattern: options.skuPattern });
+        const buf = await readFile(fullPath);
+        const hash = createHash("sha256").update(buf).digest("hex");
+        if (seenHashes.has(hash)) {
+          continue;
+        }
+        seenHashes.add(hash);
+        picked.push({
+          path: item.path,
+          sku_path: skuPath,
+          mime_type: item.mime,
+          bytes: buf.length,
+          data_base64: buf.toString("base64"),
+        });
+        total += buf.length;
       }
-      if (total + item.bytes > maxTotalBytes) {
-        continue;
-      }
-      const skuPath = `${SOURCE_FOLDER}/${item.path}`;
-      const fullPath = resolveSkuPath(dataRoot, sku, skuPath, { area: DataArea.Sku, skuPattern: options.skuPattern });
-      const buf = await readFile(fullPath);
-      const hash = createHash("sha256").update(buf).digest("hex");
-      if (seenHashes.has(hash)) {
-        continue;
-      }
-      seenHashes.add(hash);
-      images.push({
-        path: item.path,
-        sku_path: skuPath,
-        mime_type: item.mime,
-        bytes: buf.length,
-        data_base64: buf.toString("base64"),
-      });
-      total += buf.length;
+      return picked;
+    };
+    let images = await collectDistinct(pool);
+    // If one oversized image consumed nearly the entire budget leaving no room for a second image, drop the largest items and retry.
+    for (let skip = 1; images.length < MIN_SOURCE_IMAGES_REQUIRED && pool.length - skip >= MIN_SOURCE_IMAGES_REQUIRED; skip += 1) {
+      images = await collectDistinct(pool.slice(skip));
     }
     if (images.length < MIN_SOURCE_IMAGES_REQUIRED) {
       throw new FilesError(

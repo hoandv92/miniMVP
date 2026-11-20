@@ -173,3 +173,41 @@ describe("workflowFileName", () => {
     assert.throws(() => workflowFileName({ name: "a\\b" }));
   });
 });
+
+describe("P3 workflow runtime regressions", () => {
+  it("image_generation Inspect check approved executes without ReferenceError", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const wf = JSON.parse(readFileSync(fileURLToPath(new URL("../../workflows/image_generation.json", import.meta.url)), "utf8"));
+    const node = wf.nodes.find((n) => n.name === "Inspect check approved");
+    const fn = new Function("$", "$input", node.parameters.jsCode);
+    const out = fn(
+      () => ({ first: () => ({ json: { sku: "GF393" } }) }),
+      { first: () => ({ json: { statusCode: 200, body: { ready: false, approved_names: ["image_1.jpg"] } } }) },
+    );
+    assert.deepEqual(out, [{ json: { ready: false, approved_names: ["image_1.jpg"] } }]);
+  });
+
+  it("telegram_poller /ping includes Gemini key pool counts and sets mode=each on batch ExecuteWorkflow nodes", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const wf = JSON.parse(readFileSync(fileURLToPath(new URL("../../workflows/telegram_poller.json", import.meta.url)), "utf8"));
+    const replyNode = wf.nodes.find((n) => n.name === "Build reply");
+    const fn = new Function("$", "$input", replyNode.parameters.jsCode);
+    const out = fn(
+      (name) => {
+        if (name === "Route updates") return { item: { json: { command: "ping", chat_id: "123" } } };
+        if (name === "Load settings") return { all: () => [{ json: { key: "timezone", value: "Asia/Phnom_Penh" } }] };
+        return { all: () => [] };
+      },
+      { item: { json: { ok: true, version: "0.1.0", flow: { state: "idle", reason_vi: null }, gemini: { configured: 3, available: 2 } } } },
+    );
+    assert.match(out.json.text, /Khóa Gemini: 2\/3 sẵn sàng/);
+
+    for (const name of ["Start sku intake", "Start image generation (retry)"]) {
+      const execNode = wf.nodes.find((n) => n.name === name);
+      assert.equal(execNode.parameters.mode, "each", `${name} must set mode=each`);
+    }
+  });
+});
+

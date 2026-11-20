@@ -47,7 +47,7 @@ miniMVP/                      ← git repo (D:\Vibe Coding\miniMVP). Never insid
 ```
 Runtime data (`D:\camflow\inbox`, `sku`, `logs`, `flow`, `backup`) is **outside the repo** and never committed or copied in.
 
-Call direction: Telegram ⇄ n8n (polling) → `host_bridge` (`http://host.docker.internal:8790`, `X-Bridge-Secret`) → files / Chrome (Flow) / pure logic. n8n alone calls Meta, Pancake, Gemini, Google APIs through its credentials.
+Call direction: Telegram ⇄ n8n (polling) → `host_bridge` (`http://host.docker.internal:8790`, `X-Bridge-Secret`) → files / Chrome (Flow) / Gemini multi-key relay / Telegram relay / pure logic. n8n calls Meta, Pancake and Google Workspace APIs through its credentials.
 
 ## 5. Branch policy
 - One branch per phase plan, as named in each plan: `chore/p0-foundation`, `feat/p1-flow-module` … `feat/p9-notion` → `/ship` merges into `main`.

@@ -111,6 +111,18 @@ describe("readSkuImages", () => {
     expect(res.product_info_text).toBe("fanpages: koko\nsell_price_usd: 11\n");
   });
 
+  it("falls back to smaller distinct product images when one oversized image leaves room for <2 images", async () => {
+    const inbox = join(root, "inbox", "C0009");
+    mkdirSync(inbox, { recursive: true });
+    writeFileSync(join(inbox, "giant.png"), Buffer.alloc(24_000, 31));
+    writeFileSync(join(inbox, "mid1.jpg"), Buffer.alloc(10_000, 32));
+    writeFileSync(join(inbox, "mid2.jpg"), Buffer.alloc(9_000, 33));
+    await intakeSku(root, "C0009");
+
+    const res = await readSkuImages(root, "C0009", { pickSource: true, maxTotalBytes: 25_000 });
+    expect(res.images.map((i) => i.path)).toEqual(["mid1.jpg", "mid2.jpg"]);
+  });
+
   it("reads explicit SKU-relative image paths and refuses <2 source images", async () => {
     const explicit = await readSkuImages(root, "A0123", { paths: ["00_source/Chi tiết/ảnh 1.jpg"] });
     expect(explicit.images).toHaveLength(1);

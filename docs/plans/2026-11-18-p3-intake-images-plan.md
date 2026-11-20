@@ -52,7 +52,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(logic): merge brief sources and validate brief schema`
 
-### [ ] Task 5: sku_intake workflow with info confirmation
+### [x] Task 5: sku_intake workflow with info confirmation
 - **Criteria:** `INT-1`, `INT-2`
 - **Tier:** standard
 - **Check:** Verify

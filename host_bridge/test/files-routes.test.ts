@@ -20,9 +20,12 @@ describe("files routes", () => {
     root = mkdtempSync(join(tmpdir(), "camflow-files-routes-"));
     mkdirSync(join(root, "inbox", "R0001"), { recursive: true });
     mkdirSync(join(root, "sku"), { recursive: true });
-    writeFileSync(join(root, "inbox", "R0001", "a.jpg"), "x");
+    mkdirSync(join(root, "sop", "prompts"), { recursive: true });
+    writeFileSync(join(root, "sop", "prompts", "analyze_product.md"), "Prompt {{categories}}");
+    writeFileSync(join(root, "inbox", "R0001", "a.jpg"), Buffer.alloc(6_000, 1));
+    writeFileSync(join(root, "inbox", "R0001", "b.png"), Buffer.alloc(7_000, 2));
     writeFileSync(join(root, "inbox", "R0001", "product_info.txt"), "fanpages: koko\nsell_price_usd: 5\n");
-    server = createServer({ secret: SECRET, dataRoot: root, logger: silentLogger });
+    server = createServer({ secret: SECRET, dataRoot: root, sopRoot: join(root, "sop"), logger: silentLogger });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   });
@@ -39,7 +42,7 @@ describe("files routes", () => {
     expect(ok.status).toBe(200);
     const json = (await ok.json()) as { sku: string; source_files: { path: string }[]; product_info_text: string };
     expect(json.sku).toBe("R0001");
-    expect(json.source_files.map((f) => f.path)).toEqual(["a.jpg", "product_info.txt"]);
+    expect(json.source_files.map((f) => f.path)).toEqual(["a.jpg", "b.png", "product_info.txt"]);
     expect(json.product_info_text).toContain("fanpages");
     expect(existsSync(join(root, "sku", "R0001", "00_source", "a.jpg"))).toBe(true);
 
@@ -73,6 +76,30 @@ describe("files routes", () => {
     expect((await post("/files/write-text", { sku: "R0001", path: "../x.txt", content: "x" })).status).toBe(400);
     expect((await post("/files/write-text", { sku: "R0001", path: "a.txt", content: 5 })).status).toBe(400);
     expect((await post("/files/write-json", { sku: "R0009", path: "a.json", content: {} })).status).toBe(404);
+  });
+
+  it("read-sop, read-json, read-images and copy-references work end-to-end", async () => {
+    const sop = await post("/files/read-sop", { path: "prompts/analyze_product.md" });
+    expect(sop.status).toBe(200);
+    expect(((await sop.json()) as { text: string }).text).toContain("Prompt");
+    expect((await post("/files/read-sop", { path: "../x.md" })).status).toBe(400);
+    expect((await post("/files/read-sop", { path: "missing.md" })).status).toBe(404);
+
+    await post("/files/intake", { sku: "R0001" });
+    await post("/files/write-json", { sku: "R0001", path: "01_analysis/brief.json", content: { ok: 1 } });
+    const brief = await post("/files/read-json", { sku: "R0001", path: "01_analysis/brief.json" });
+    expect(brief.status).toBe(200);
+    expect(((await brief.json()) as { content: unknown }).content).toEqual({ ok: 1 });
+
+    const imgs = await post("/files/read-images", { sku: "R0001", pick_source: true });
+    expect(imgs.status).toBe(200);
+    expect(((await imgs.json()) as { images: { path: string }[] }).images.map((i) => i.path)).toEqual(["b.png", "a.jpg"]);
+    expect((await post("/files/read-images", { sku: "R0001" })).status).toBe(400);
+
+    const refs = await post("/files/copy-references", { sku: "R0001", source_files: ["a.jpg", "b.png"] });
+    expect(refs.status).toBe(200);
+    expect(((await refs.json()) as { files: string[] }).files).toEqual(["01_analysis/reference/ref_1.jpg", "01_analysis/reference/ref_2.png"]);
+    expect(existsSync(join(root, "sku", "R0001", "01_analysis", "reference", "ref_2.png"))).toBe(true);
   });
 
   it("answers 401 without the secret", async () => {

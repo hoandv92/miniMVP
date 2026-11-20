@@ -55,6 +55,10 @@ export enum ErrorCode {
   ExtensionNotAllowed = "EXTENSION_NOT_ALLOWED",
   WriteForbidden = "WRITE_FORBIDDEN",
   WriteFailed = "WRITE_FAILED",
+  SopNotFound = "SOP_NOT_FOUND",
+  SkuFileNotFound = "SKU_FILE_NOT_FOUND",
+  JsonCorrupt = "JSON_CORRUPT",
+  SourceImagesInsufficient = "SOURCE_IMAGES_INSUFFICIENT",
   TelegramUnavailable = "TELEGRAM_UNAVAILABLE",
 }
 
@@ -99,6 +103,10 @@ const FILES_ERROR_MAPPING: Record<FilesErrorCode, { status: HttpStatus; code: Er
   [FilesErrorCode.ExtensionNotAllowed]: { status: HttpStatus.BadRequest, code: ErrorCode.ExtensionNotAllowed },
   [FilesErrorCode.WriteForbidden]: { status: HttpStatus.Forbidden, code: ErrorCode.WriteForbidden },
   [FilesErrorCode.WriteFailed]: { status: HttpStatus.InternalError, code: ErrorCode.WriteFailed },
+  [FilesErrorCode.SopNotFound]: { status: HttpStatus.NotFound, code: ErrorCode.SopNotFound },
+  [FilesErrorCode.SkuFileNotFound]: { status: HttpStatus.NotFound, code: ErrorCode.SkuFileNotFound },
+  [FilesErrorCode.JsonCorrupt]: { status: HttpStatus.InternalError, code: ErrorCode.JsonCorrupt },
+  [FilesErrorCode.SourceImagesInsufficient]: { status: HttpStatus.UnprocessableEntity, code: ErrorCode.SourceImagesInsufficient },
 };
 
 /** Chrome problems are 503 (the dependency is not ready); a bad CDP port or profile dir is a configuration 500. */

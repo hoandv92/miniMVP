@@ -48,6 +48,20 @@ Vào: `{"sku", "round"}` → chép bộ của vòng đó sang `02_images\approve
 ### `POST /files/write-json` và `POST /files/write-text`
 Vào: `{"sku", "path": "01_analysis/brief.json", "content": {...}}`. Chỉ cho phép đuôi `.json`, `.txt`, `.md` và chỉ trong thư mục SKU. Ghi nguyên tử: ghi file tạm rồi đổi tên.
 
+### `POST /files/read-json`
+Vào: `{"sku", "path": "01_analysis/brief.json", "sku_pattern"?}` → `200 {"sku", "path", "content"}`. Chỉ đọc `.json` trong thư mục SKU; thiếu → `404 SKU_FILE_NOT_FOUND`; JSON hỏng → `500 JSON_CORRUPT`.
+
+### `POST /files/read-sop`
+Vào: `{"path": "prompts/analyze_product.md"}` (hoặc `"fanpages.json"`, `"scenes_seed.csv"`, `"image_rules.md"`, `"writing_rules.md"`) → `200 {"path", "text"}` (đã gỡ UTF-8 BOM). Chỉ đọc `.md`, `.json`, `.csv` bên trong thư mục `sop/` của repo (n8n trong Docker chỉ gắn `/data` nên đọc `sop/` qua đường dẫn này); thiếu → `404 SOP_NOT_FOUND`.
+
+### `POST /files/read-images` (INT-2, IMG-2)
+Vào: `{"sku", "pick_source": true, "max_count"?: 8, "max_total_bytes"?: 12000000}` hoặc `{"sku", "paths": ["02_images/round_1/image_1.jpg", ...], "max_total_bytes"?: 12000000}` → `200 {"sku", "images": [{"path", "sku_path", "mime_type", "bytes", "data_base64"}]}`.
+- `pick_source: true`: quét `00_source`, lọc `.jpg/.jpeg/.png/.webp`, ưu tiên ảnh ≥ 5 KB rồi xếp giảm dần theo dung lượng, lấy tối đa `max_count` ảnh không vượt tổng `max_total_bytes` (mặc định 12 MB thô ≈ 16 MB base64, dưới trần 20 MB của Gemini); dưới 2 ảnh → `422 SOURCE_IMAGES_INSUFFICIENT`.
+- `paths`: đọc đúng danh sách ảnh tương đối trong thư mục SKU (dùng cho `score_images`).
+
+### `POST /files/copy-references` (INT-2)
+Vào: `{"sku", "source_files": ["Chính 1.jpg", "主图/1.webp"]}` → chép nguyên tử sang `01_analysis/reference/ref_1.<ext>`, `ref_2.<ext>`… (thay thế thư mục `reference` cũ qua thư mục tạm), trả `200 {"sku", "files": ["01_analysis/reference/ref_1.jpg", ...]}`.
+
 ### `POST /files/cleanup` (LIF-1)
 Vào: `{"sku", "mode": "failed|win_rounds"}`
 - `failed`: chỉ chạy khi `05_result\verdict.txt` ghi `failed` và `verdict_at` cách hiện tại ≥ `trash_days` (n8n truyền `trash_days`). Xóa cả `sku\A0123\`. host_bridge **tự đọc** `verdict.txt` để kiểm, không tin dữ liệu n8n gửi.

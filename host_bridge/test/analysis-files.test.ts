@@ -1,0 +1,113 @@
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { copySkuReferences, readSkuImages, readSkuJson, readSopFile } from "../src/files/analysis.js";
+import { FilesError, FilesErrorCode } from "../src/files/errors.js";
+import { intakeSku } from "../src/files/intake.js";
+import { PathGuardError } from "../src/files/paths.js";
+import { writeSkuJson } from "../src/files/write.js";
+
+let root: string;
+let sopRoot: string;
+
+async function failureOf(promise: Promise<unknown>): Promise<unknown> {
+  try {
+    await promise;
+  } catch (error) {
+    return error;
+  }
+  throw new Error("expected rejection");
+}
+
+beforeEach(async () => {
+  root = mkdtempSync(join(tmpdir(), "camflow-analysis-"));
+  sopRoot = join(root, "sop");
+  mkdirSync(join(sopRoot, "prompts"), { recursive: true });
+  writeFileSync(join(sopRoot, "prompts", "analyze_product.md"), "\uFEFFHello {{categories}}");
+  writeFileSync(join(sopRoot, "fanpages.json"), '{"koko":{"page_code":"KK"}}');
+  writeFileSync(join(sopRoot, "scenes_seed.csv"), "scene_id,categories\ns1,kitchen\n");
+
+  const inbox = join(root, "inbox", "A0123");
+  mkdirSync(join(inbox, "Chi tiết"), { recursive: true });
+  mkdirSync(join(inbox, "主图"), { recursive: true });
+  writeFileSync(join(inbox, "tiny-icon.png"), Buffer.alloc(500, 1));
+  writeFileSync(join(inbox, "Chi tiết", "ảnh 1.jpg"), Buffer.alloc(8_000, 2));
+  writeFileSync(join(inbox, "主图", "2.webp"), Buffer.alloc(12_000, 3));
+  writeFileSync(join(inbox, "huge.jpg"), Buffer.alloc(30_000, 4));
+  writeFileSync(join(inbox, "clip.mp4"), Buffer.alloc(50_000, 5));
+  writeFileSync(join(inbox, "product_info.txt"), "fanpages: koko\nsell_price_usd: 11\n");
+  await intakeSku(root, "A0123");
+});
+
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+describe("readSopFile", () => {
+  it("reads markdown, json and csv inside sopRoot and strips BOM", async () => {
+    const prompt = await readSopFile(sopRoot, "prompts/analyze_product.md");
+    expect(prompt).toEqual({ path: "prompts/analyze_product.md", text: "Hello {{categories}}" });
+    expect((await readSopFile(sopRoot, "fanpages.json")).text).toContain("koko");
+    expect((await readSopFile(sopRoot, "scenes_seed.csv")).text).toContain("kitchen");
+  });
+
+  it("rejects traversal, disallowed extensions and missing files", async () => {
+    expect(await failureOf(readSopFile(sopRoot, "../secret.md"))).toBeInstanceOf(PathGuardError);
+    expect(((await failureOf(readSopFile(sopRoot, "prompts/run.exe"))) as FilesError).code).toBe(FilesErrorCode.ExtensionNotAllowed);
+    expect(((await failureOf(readSopFile(sopRoot, "prompts/missing.md"))) as FilesError).code).toBe(FilesErrorCode.SopNotFound);
+  });
+});
+
+describe("readSkuJson", () => {
+  it("reads back written JSON and rejects missing, non-json or corrupt files", async () => {
+    await writeSkuJson(root, "A0123", "01_analysis/brief.json", { name: { value: "Túi", source: "ai" } });
+    const res = await readSkuJson(root, "A0123", "01_analysis/brief.json");
+    expect(res).toEqual({ sku: "A0123", path: "01_analysis/brief.json", content: { name: { value: "Túi", source: "ai" } } });
+    expect(((await failureOf(readSkuJson(root, "A0123", "01_analysis/nope.json"))) as FilesError).code).toBe(FilesErrorCode.SkuFileNotFound);
+    expect(((await failureOf(readSkuJson(root, "A0123", "00_source/product_info.txt"))) as FilesError).code).toBe(FilesErrorCode.ExtensionNotAllowed);
+    writeFileSync(join(root, "sku", "A0123", "01_analysis", "bad.json"), "{not-json");
+    expect(((await failureOf(readSkuJson(root, "A0123", "01_analysis/bad.json"))) as FilesError).code).toBe(FilesErrorCode.JsonCorrupt);
+  });
+});
+
+describe("readSkuImages", () => {
+  it("picks largest source images >= 5KB within maxTotalBytes budget, skipping videos and tiny icons", async () => {
+    const res = await readSkuImages(root, "A0123", { pickSource: true, maxCount: 8, maxTotalBytes: 25_000 });
+    expect(res.images.map((i) => i.path)).toEqual(["主图/2.webp", "Chi tiết/ảnh 1.jpg"]);
+    expect(res.images[0]?.mime_type).toBe("image/webp");
+    expect(res.images[1]?.mime_type).toBe("image/jpeg");
+    expect(Buffer.from(res.images[0]?.data_base64 ?? "", "base64").length).toBe(12_000);
+  });
+
+  it("reads explicit SKU-relative image paths and refuses <2 source images", async () => {
+    const explicit = await readSkuImages(root, "A0123", { paths: ["00_source/Chi tiết/ảnh 1.jpg"] });
+    expect(explicit.images).toHaveLength(1);
+    expect(explicit.images[0]?.sku_path).toBe("00_source/Chi tiết/ảnh 1.jpg");
+
+    const inbox2 = join(root, "inbox", "B0001");
+    mkdirSync(inbox2, { recursive: true });
+    writeFileSync(join(inbox2, "only1.jpg"), Buffer.alloc(6_000, 1));
+    await intakeSku(root, "B0001");
+    expect(((await failureOf(readSkuImages(root, "B0001", { pickSource: true }))) as FilesError).code).toBe(FilesErrorCode.SourceImagesInsufficient);
+  });
+});
+
+describe("copySkuReferences", () => {
+  it("copies 2-3 source images to 01_analysis/reference/ref_N.<ext> atomically and replaces old references", async () => {
+    writeFileSync(join(root, "sku", "A0123", "01_analysis", "reference-stale.txt"), "ok");
+    mkdirSync(join(root, "sku", "A0123", "01_analysis", "reference"), { recursive: true });
+    writeFileSync(join(root, "sku", "A0123", "01_analysis", "reference", "old.jpg"), "stale");
+
+    const copied = await copySkuReferences(root, "A0123", ["Chi tiết/ảnh 1.jpg", "主图/2.webp"]);
+    expect(copied.files).toEqual(["01_analysis/reference/ref_1.jpg", "01_analysis/reference/ref_2.webp"]);
+    const refDir = join(root, "sku", "A0123", "01_analysis", "reference");
+    expect(readdirSync(refDir).sort()).toEqual(["ref_1.jpg", "ref_2.webp"]);
+    expect(readFileSync(join(refDir, "ref_1.jpg")).length).toBe(8_000);
+  });
+
+  it("rejects missing source files or non-image extensions without destroying existing references", async () => {
+    await copySkuReferences(root, "A0123", ["Chi tiết/ảnh 1.jpg", "主图/2.webp"]);
+    expect(((await failureOf(copySkuReferences(root, "A0123", ["missing.jpg", "主图/2.webp"]))) as FilesError).code).toBe(FilesErrorCode.SkuFileNotFound);
+    expect(((await failureOf(copySkuReferences(root, "A0123", ["clip.mp4", "主图/2.webp"]))) as FilesError).code).toBe(FilesErrorCode.ExtensionNotAllowed);
+    expect(existsSync(join(root, "sku", "A0123", "01_analysis", "reference", "ref_1.jpg"))).toBe(true);
+  });
+});

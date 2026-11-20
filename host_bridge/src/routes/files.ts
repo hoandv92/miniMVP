@@ -1,9 +1,11 @@
 /**
- * files/* routes (docs/contracts/host_bridge_api.md): intake and the atomic writers. Authentication already ran in server.ts.
- * Business decisions live in src/files/*; this file only parses and validates the body shape and maps results to HTTP.
+ * files/* routes (docs/contracts/host_bridge_api.md): intake, SOP/JSON/image readers, reference copier, and atomic writers.
+ * Authentication already ran in server.ts. Business decisions live in src/files/*; this file only parses and validates the body shape and maps results to HTTP.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import { copySkuReferences, readSkuImages, readSkuJson, readSopFile } from "../files/analysis.js";
 import { intakeSku } from "../files/intake.js";
 import { writeSkuJson, writeSkuText } from "../files/write.js";
 import { readJsonObject } from "../http/body.js";
@@ -12,11 +14,19 @@ import { ApiError, ErrorCode, HttpStatus, sendJson } from "../http/errors.js";
 export const ROUTE_FILES_INTAKE = "/files/intake";
 export const ROUTE_FILES_WRITE_JSON = "/files/write-json";
 export const ROUTE_FILES_WRITE_TEXT = "/files/write-text";
+export const ROUTE_FILES_READ_SOP = "/files/read-sop";
+export const ROUTE_FILES_READ_JSON = "/files/read-json";
+export const ROUTE_FILES_READ_IMAGES = "/files/read-images";
+export const ROUTE_FILES_COPY_REFERENCES = "/files/copy-references";
 
+const DEFAULT_SOP_ROOT = fileURLToPath(new URL("../../../sop", import.meta.url));
 const MAX_SKU_LENGTH = 64;
 const MAX_PATH_LENGTH = 400;
 const MAX_PATTERN_LENGTH = 100;
 const MAX_TEXT_CONTENT = 500_000;
+const MAX_IMAGES_PER_READ = 20;
+const MAX_INLINE_BYTES_CEILING = 20_000_000;
+const MAX_REFERENCE_FILES = 10;
 
 /** The SKU pattern comes from settings.sku_pattern; a pattern that does not compile is a bad body, not a crash. */
 const skuPattern = z
@@ -38,6 +48,25 @@ const skuPattern = z
 const intakeBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), sku_pattern: skuPattern });
 const writeJsonBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), path: z.string().max(MAX_PATH_LENGTH), content: z.unknown(), sku_pattern: skuPattern });
 const writeTextBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), path: z.string().max(MAX_PATH_LENGTH), content: z.string().max(MAX_TEXT_CONTENT), sku_pattern: skuPattern });
+const readSopBody = z.strictObject({ path: z.string().min(1).max(MAX_PATH_LENGTH) });
+const readJsonBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), path: z.string().max(MAX_PATH_LENGTH), sku_pattern: skuPattern });
+const readImagesBody = z
+  .strictObject({
+    sku: z.string().max(MAX_SKU_LENGTH),
+    pick_source: z.boolean().optional(),
+    paths: z.array(z.string().min(1).max(MAX_PATH_LENGTH)).min(1).max(MAX_IMAGES_PER_READ).optional(),
+    max_count: z.number().int().min(1).max(MAX_IMAGES_PER_READ).optional(),
+    max_total_bytes: z.number().int().min(1_000).max(MAX_INLINE_BYTES_CEILING).optional(),
+    sku_pattern: skuPattern,
+  })
+  .refine((data) => Boolean(data.pick_source) !== Boolean(data.paths), {
+    message: "chọn đúng một trong hai: pick_source=true hoặc paths=[...]",
+  });
+const copyReferencesBody = z.strictObject({
+  sku: z.string().max(MAX_SKU_LENGTH),
+  source_files: z.array(z.string().min(1).max(MAX_PATH_LENGTH)).min(1).max(MAX_REFERENCE_FILES),
+  sku_pattern: skuPattern,
+});
 
 export interface FilesRouteContext {
   method: string;
@@ -46,13 +75,18 @@ export interface FilesRouteContext {
   sku: string | null;
 }
 
+export interface FilesRouteDeps {
+  dataRoot: string;
+  sopRoot?: string;
+}
+
 function bodyShapeError(error: z.ZodError): ApiError {
   const detail = error.issues.map((issue) => `${issue.path.join(".") || "thân"}: ${issue.message}`).join("; ");
   return new ApiError(
     HttpStatus.BadRequest,
     ErrorCode.BodyInvalid,
     `Thân yêu cầu sai dạng (${detail}).`,
-    'Gửi {"sku": "A0123"} (và path, content cho write-json / write-text) theo docs/contracts/host_bridge_api.md.',
+    "Gửi thân JSON đúng dạng trong docs/contracts/host_bridge_api.md mục files/*.",
   );
 }
 
@@ -64,7 +98,7 @@ function parse<T>(schema: z.ZodType<T>, body: unknown): T {
   return result.data;
 }
 
-export async function handleFilesRoute(req: IncomingMessage, res: ServerResponse, ctx: FilesRouteContext, deps: { dataRoot: string }): Promise<boolean> {
+export async function handleFilesRoute(req: IncomingMessage, res: ServerResponse, ctx: FilesRouteContext, deps: FilesRouteDeps): Promise<boolean> {
   if (ctx.method !== "POST") {
     return false;
   }
@@ -84,6 +118,39 @@ export async function handleFilesRoute(req: IncomingMessage, res: ServerResponse
     const body = parse(writeTextBody, await readJsonObject(req));
     ctx.sku = body.sku;
     sendJson(res, HttpStatus.Ok, await writeSkuText(deps.dataRoot, body.sku, body.path, body.content, { skuPattern: body.sku_pattern }));
+    return true;
+  }
+  if (ctx.path === ROUTE_FILES_READ_SOP) {
+    const body = parse(readSopBody, await readJsonObject(req));
+    sendJson(res, HttpStatus.Ok, await readSopFile(deps.sopRoot ?? DEFAULT_SOP_ROOT, body.path));
+    return true;
+  }
+  if (ctx.path === ROUTE_FILES_READ_JSON) {
+    const body = parse(readJsonBody, await readJsonObject(req));
+    ctx.sku = body.sku;
+    sendJson(res, HttpStatus.Ok, await readSkuJson(deps.dataRoot, body.sku, body.path, { skuPattern: body.sku_pattern }));
+    return true;
+  }
+  if (ctx.path === ROUTE_FILES_READ_IMAGES) {
+    const body = parse(readImagesBody, await readJsonObject(req));
+    ctx.sku = body.sku;
+    sendJson(
+      res,
+      HttpStatus.Ok,
+      await readSkuImages(deps.dataRoot, body.sku, {
+        pickSource: body.pick_source,
+        paths: body.paths,
+        maxCount: body.max_count,
+        maxTotalBytes: body.max_total_bytes,
+        skuPattern: body.sku_pattern,
+      }),
+    );
+    return true;
+  }
+  if (ctx.path === ROUTE_FILES_COPY_REFERENCES) {
+    const body = parse(copyReferencesBody, await readJsonObject(req));
+    ctx.sku = body.sku;
+    sendJson(res, HttpStatus.Ok, await copySkuReferences(deps.dataRoot, body.sku, body.source_files, { skuPattern: body.sku_pattern }));
     return true;
   }
   return false;

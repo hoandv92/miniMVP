@@ -8,6 +8,10 @@ export enum FilesErrorCode {
   ExtensionNotAllowed = "EXTENSION_NOT_ALLOWED",
   WriteForbidden = "WRITE_FORBIDDEN",
   WriteFailed = "WRITE_FAILED",
+  SopNotFound = "SOP_NOT_FOUND",
+  SkuFileNotFound = "SKU_FILE_NOT_FOUND",
+  JsonCorrupt = "JSON_CORRUPT",
+  SourceImagesInsufficient = "SOURCE_IMAGES_INSUFFICIENT",
 }
 
 export class FilesError extends Error {

@@ -1,16 +1,16 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/start`, `/steps`, `/code`, `/fix`, `/tweak`, `/ship`, `/pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-11-20 08:18` (`/code`)
+- **Updated At:** `2026-11-20 09:00` (`/start`)
 - **Active Branch:** `feat/p3-intake-images`
 - **Current Phase:** `READY_TO_BUILD`
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (APPROVED — do not run `/spec`)
 - **Active Plan File:** `docs/plans/2026-11-18-p3-intake-images-plan.md`
-- **Task Progress:** `4/10`
-- **Last Commit:** `feat(logic): merge brief sources and validate brief schema (Task 4)`
+- **Task Progress:** `5/10`
+- **Last Commit:** `feat(n8n): add sku intake workflow with info confirmation (Task 5)`
 
 ## Next Action
-- `/code all` cho P3 (`feat/p3-intake-images`, 10 task). Task 1 xong. Task 2 đang làm (parser product info). Task 3, 4, 6, 7, 8 chạy ngay được (TDD thuần host_bridge). Task 5, 9, 10 cần SKU thật có `product_info.txt` trong `D:\camflow\inbox` (6 SKU thô đã có, chưa có `product_info.txt`).
+- `/code all` (hoặc `/code 6` nếu chưa có `product_info.txt` cho Task 5) cho P3 (`feat/p3-intake-images`, 10 task). Task 1–4 đã xong (`50e7437`). Task 5 (`sku_intake` workflow) là task kế tiếp, cần ít nhất 1 SKU thật trong `D:\camflow\inbox\<SKU>\` có `product_info.txt`; Task 6, 7, 8 (TDD thuần `host_bridge`) chạy ngay được. File `sop/fanpages.json` đang untracked (`??`) trong git.
 - Gemini (Task 1): `gemini_model_text` và `gemini_model_vision` đều là `gemini-3.8-flash` (đã gọi thật). Khóa gói FREE nên hạn mức thấp, nên cân nhắc bật billing trước khi chạy thật nhiều SKU. `gemini-nano-banana-2.1` không dùng được cho phân tích ảnh (429, limit 0).
 - Open after P2: OPS-1 mới xong một phần (lệnh `/retry`, `/pause`, `/resume`, `/resume_flow`, `/today` ở P8); `resume_failed` chưa báo người dùng; bảng `approvals` chưa có việc dọn; poller chưa lọc `from.id`; id Data Table và `http://localhost:5678` ghi cứng trong workflow (runbook `telegram.md`); `opc-bot-1` đang dừng (Bắp Đại Ca tự bật lại nếu cần); bot Telegram dùng chung token ở `.env` và credential `telegram_bot`.
 - Open after P1: `settings.flow_model` must be filled in n8n (empty -> 422 AGENT_MODEL_MISSING); validate-ai does not block prompts naming real people; /inspect YAGNI items not done; feature branch not pushed.

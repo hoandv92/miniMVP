@@ -38,9 +38,11 @@ export interface ServerOptions extends Pick<Config, "secret" | "dataRoot"> {
   flowUnavailableReason_vi?: string;
   /** Telegram relay (TG-3). Without it, /telegram/* answers TELEGRAM_UNAVAILABLE. */
   telegram?: TelegramApi;
+  /** Optional SOP folder override for tests; defaults to repo `sop/`. */
+  sopRoot?: string;
 }
 
-type RouteDeps = FlowRouteDeps & { telegram?: TelegramApi; dataRoot: string };
+type RouteDeps = FlowRouteDeps & { telegram?: TelegramApi; dataRoot: string; sopRoot?: string };
 
 /** Per-request state handlers may fill in (for example the SKU) so it lands in the request log. */
 interface RequestContext {
@@ -94,6 +96,7 @@ export function createServer(options: ServerOptions): Server {
     flowUnavailableReason_vi: options.flowUnavailableReason_vi,
     telegram: options.telegram,
     dataRoot,
+    sopRoot: options.sopRoot,
   };
 
   const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {

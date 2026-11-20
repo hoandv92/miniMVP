@@ -98,6 +98,18 @@ describe("logic routes", () => {
     expect((await post("/logic/validate-ai", { payload: {} })).status).toBe(400);
   });
 
+  it("pick-scenes returns deterministic scene_ids and 400 on malformed body", async () => {
+    const scenes = [
+      { scene_id: "s1", categories: '["kitchen"]', uses: 5, wins: 4, active: true, id: 1 },
+      { scene_id: "s2", categories: ["kitchen"], uses: 0, wins: 0, active: true },
+      { scene_id: "s3", categories: ["all"], uses: 0, wins: 0, active: true },
+    ];
+    const res = await post("/logic/pick-scenes", { category: "kitchen", scenes, recent_scene_ids: [], n: 2, explore_ratio: 0.5, seed: "abc" });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { scene_ids: string[] }).scene_ids).toEqual(["s1", "s2"]);
+    expect((await post("/logic/pick-scenes", { category: "" })).status).toBe(400);
+  });
+
   it("answers 401 without the secret", async () => {
     const res = await post("/logic/parse-edits", { text: "a: b" }, { "content-type": "application/json" });
     expect(res.status).toBe(401);

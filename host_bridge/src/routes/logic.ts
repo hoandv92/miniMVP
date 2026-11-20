@@ -11,12 +11,14 @@ import { parseFeedback } from "../logic/feedback.js";
 import { parseProductInfo } from "../logic/product-info.js";
 import { validateAi } from "../logic/ai-schemas/index.js";
 import { mergeBrief } from "../logic/brief.js";
+import { pickScenes } from "../logic/scenes.js";
 
 export const ROUTE_LOGIC_PARSE_FEEDBACK = "/logic/parse-feedback";
 export const ROUTE_LOGIC_PARSE_EDITS = "/logic/parse-edits";
 export const ROUTE_LOGIC_PARSE_PRODUCT_INFO = "/logic/parse-product-info";
 export const ROUTE_LOGIC_MERGE_BRIEF = "/logic/merge-brief";
 export const ROUTE_LOGIC_VALIDATE_AI = "/logic/validate-ai";
+export const ROUTE_LOGIC_PICK_SCENES = "/logic/pick-scenes";
 
 /** A SKU album has 6 images (IMG-1); the caller may pass another count. */
 const DEFAULT_IMAGE_COUNT = 6;
@@ -41,6 +43,25 @@ const mergeBriefBody = z.strictObject({
   ai_suggestion: z.record(z.string(), z.unknown()).refine((value) => Object.keys(value).length <= MAX_AI_PAYLOAD_KEYS, { message: "quá nhiều khóa" }),
   user_edits: z.record(z.string(), z.string().max(MAX_TEXT_LENGTH)).optional(),
   ...aiContext,
+});
+const MAX_SCENES = 1_000;
+const sceneRowSchema = z
+  .object({
+    scene_id: z.string().min(1).max(120),
+    categories: z.union([z.string().max(500), z.array(z.string().max(64)).max(30)]),
+    uses: z.number().min(0).optional(),
+    wins: z.number().min(0).optional(),
+    active: z.boolean().optional(),
+    last_used_at: z.string().nullable().optional(),
+  })
+  .passthrough();
+const pickScenesBody = z.strictObject({
+  category: z.string().min(1).max(64),
+  scenes: z.array(sceneRowSchema).max(MAX_SCENES),
+  recent_scene_ids: z.array(z.string().max(120)).max(MAX_SCENES).optional(),
+  n: z.number().int().min(1).max(50).optional(),
+  explore_ratio: z.number().min(0).max(1).optional(),
+  seed: z.union([z.string().max(200), z.number()]).optional(),
 });
 
 function bodyShapeError(error: z.ZodError): ApiError {
@@ -95,6 +116,14 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
       throw bodyShapeError(body.error);
     }
     sendJson(res, HttpStatus.Ok, mergeBrief(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_PICK_SCENES) {
+    const body = pickScenesBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, pickScenes(body.data));
     return true;
   }
   return false;

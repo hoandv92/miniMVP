@@ -63,7 +63,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** trên Telegram gõ `/intake <SKU thật>` → nhận bảng đề xuất, bấm Xác nhận → `/status` báo `images`.
 - **Planned commit:** `feat(n8n): add sku intake workflow with info confirmation`
 
-### [ ] Task 6: Scene picking and scenes seed import
+### [x] Task 6: Scene picking and scenes seed import
 - **Criteria:** `IMG-1`
 - **Tier:** standard
 - **Check:** TDD

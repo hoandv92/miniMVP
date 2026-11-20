@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/start`, `/steps`, `/code`, `/fix`, `/tweak`, `/ship`, `/pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-11-20 09:00` (`/start`)
+- **Updated At:** `2026-11-20 09:04` (`/start`)
 - **Active Branch:** `feat/p3-intake-images`
 - **Current Phase:** `READY_TO_BUILD`
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (APPROVED — do not run `/spec`)
 - **Active Plan File:** `docs/plans/2026-11-18-p3-intake-images-plan.md`
-- **Task Progress:** `5/10`
-- **Last Commit:** `feat(n8n): add sku intake workflow with info confirmation (Task 5)`
+- **Task Progress:** `6/10`
+- **Last Commit:** `feat(logic): pick candidate scenes with explore ratio (Task 6)`
 
 ## Next Action
 - `/code all` (hoặc `/code 6` nếu chưa có `product_info.txt` cho Task 5) cho P3 (`feat/p3-intake-images`, 10 task). Task 1–4 đã xong (`50e7437`). Task 5 (`sku_intake` workflow) là task kế tiếp, cần ít nhất 1 SKU thật trong `D:\camflow\inbox\<SKU>\` có `product_info.txt`; Task 6, 7, 8 (TDD thuần `host_bridge`) chạy ngay được. File `sop/fanpages.json` đang untracked (`??`) trong git.

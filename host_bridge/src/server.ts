@@ -4,10 +4,12 @@ import { performance } from "node:perf_hooks";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { type Config, ConfigError, loadConfig } from "./config.js";
 import { createFlowRuntime } from "./flow/runtime.js";
+import { createGeminiKeyPool, type GeminiApi } from "./gemini/client.js";
 import { BRIDGE_SECRET_HEADER, isAuthorized, isPublicRoute } from "./http/auth.js";
 import { HttpStatus, notFoundError, sendError, sendJson, toApiError, unauthorizedError } from "./http/errors.js";
 import { createRequestLogger, type RequestLogger } from "./http/log.js";
 import { handleFilesRoute } from "./routes/files.js";
+import { geminiHealth, handleGeminiRoute } from "./routes/gemini.js";
 import { handleLogicRoute } from "./routes/logic.js";
 import { handleTelegramRoute } from "./routes/telegram.js";
 import { createTelegramClient, type TelegramApi } from "./telegram/client.js";
@@ -38,11 +40,13 @@ export interface ServerOptions extends Pick<Config, "secret" | "dataRoot"> {
   flowUnavailableReason_vi?: string;
   /** Telegram relay (TG-3). Without it, /telegram/* answers TELEGRAM_UNAVAILABLE. */
   telegram?: TelegramApi;
+  /** Gemini multi-key rotation relay (AI-1). Without it, /gemini/* answers GEMINI_UNAVAILABLE. */
+  gemini?: GeminiApi;
   /** Optional SOP folder override for tests; defaults to repo `sop/`. */
   sopRoot?: string;
 }
 
-type RouteDeps = FlowRouteDeps & { telegram?: TelegramApi; dataRoot: string; sopRoot?: string };
+type RouteDeps = FlowRouteDeps & { telegram?: TelegramApi; gemini?: GeminiApi; dataRoot: string; sopRoot?: string };
 
 /** Per-request state handlers may fill in (for example the SKU) so it lands in the request log. */
 interface RequestContext {
@@ -53,13 +57,16 @@ interface RequestContext {
 
 async function route(req: IncomingMessage, ctx: RequestContext, res: ServerResponse, deps: RouteDeps): Promise<void> {
   if (ctx.method === "GET" && ctx.path === ROUTE_HEALTH) {
-    sendJson(res, HttpStatus.Ok, { ok: true, version: VERSION, flow: flowHealth(deps) });
+    sendJson(res, HttpStatus.Ok, { ok: true, version: VERSION, flow: flowHealth(deps), gemini: geminiHealth(deps) });
     return;
   }
   if (await handleFlowRoute(req, res, ctx, deps)) {
     return;
   }
   if (await handleTelegramRoute(req, res, ctx, deps)) {
+    return;
+  }
+  if (await handleGeminiRoute(req, res, ctx, deps)) {
     return;
   }
   if (await handleFilesRoute(req, res, ctx, deps)) {
@@ -95,6 +102,7 @@ export function createServer(options: ServerOptions): Server {
     flowUpscale: options.flowUpscale,
     flowUnavailableReason_vi: options.flowUnavailableReason_vi,
     telegram: options.telegram,
+    gemini: options.gemini,
     dataRoot,
     sopRoot: options.sopRoot,
   };
@@ -176,7 +184,8 @@ async function main(): Promise<void> {
   }
   const flow = await startFlow(config);
   const telegram = config.telegramBotToken ? createTelegramClient({ token: config.telegramBotToken }) : undefined;
-  createServer({ ...config, ...flow, telegram }).listen(config.port, config.bind, () => {
+  const gemini = config.geminiApiKeys.length > 0 ? createGeminiKeyPool({ keys: config.geminiApiKeys }) : undefined;
+  createServer({ ...config, ...flow, telegram, gemini }).listen(config.port, config.bind, () => {
     console.log(`host_bridge ${VERSION} listening on http://${config.bind}:${config.port}`);
   });
 }

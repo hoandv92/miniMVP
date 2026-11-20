@@ -51,6 +51,7 @@ describe("GET /health", () => {
       ok: true,
       version: expect.stringMatching(/^\d+\.\d+\.\d+$/),
       flow: { state: "idle", reason_vi: null },
+      gemini: { configured: 0, available: 0 },
     });
   });
 });

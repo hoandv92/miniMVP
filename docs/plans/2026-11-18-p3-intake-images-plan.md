@@ -118,7 +118,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** 3 SKU thật đi qua ≥ 2 vòng góp ý, có `02_images\approved\` đủ ảnh.
 - **Planned commit:** `feat(n8n): add image generation workflow with review loop`
 
-### [ ] Task 11: Gemini multi-key rotation relay (amend 2026-11-20)
+### [x] Task 11: Gemini multi-key rotation relay (amend 2026-11-20)
 - **Criteria:** `AI-1`, `INT-2`, `IMG-2`
 - **Tier:** standard
 - **Check:** TDD

@@ -1,34 +1,27 @@
-# Runbook: Gemini API
+# Runbook: Gemini API (Xoay vòng nhiều khóa qua host_bridge — AI-1)
 
-## Khóa và credential
-- Khóa API **chỉ** nằm trong credential n8n loại *Google Gemini(PaLM) API* tên **`gemini_api`**. Không có trong `.env`, repo hay workflow.
-- Workflow tham chiếu theo TÊN: `credentials: { googlePalmApi: { name: "gemini_api" } }`. Node HTTP Request dùng `authentication: predefinedCredentialType`, `nodeCredentialType: googlePalmApi`.
-- Đổi khóa: n8n → Credentials → `gemini_api` → sửa. Không cần sửa workflow.
+## Khóa API & Xoay vòng (`GEMINI_API_KEYS`)
+- Khóa Gemini được khai báo trong file `.env` ở thư mục gốc repo, phân tách bằng dấu phẩy:
+  ```env
+  GEMINI_API_KEYS=AIzaSyKeyProject1...,AIzaSyKeyProject2...,AIzaSyKeyProject3...
+  ```
+- **Lưu ý quan trọng về hạn mức Google Free Tier:** Google tính trần `20 lượt/ngày` của `gemini-3.8-flash` theo từng **Google Cloud Project**, không tính theo từng key trong cùng 1 project. Mỗi key trong `GEMINI_API_KEYS` phải được tạo từ **một Project riêng biệt** (hoặc tài khoản Google riêng) trong Google AI Studio.
+- Sau khi thêm/bớt khóa trong `.env`, khởi động lại Scheduled Task `camflow_host_bridge` rồi gõ `/ping` trên Telegram (hoặc xem `GET http://127.0.0.1:8790/health`) để kiểm `gemini.configured` và `gemini.available`.
+- Chuỗi khóa chỉ nằm trong `.env`, được gửi qua header `x-goog-api-key` từ `host_bridge` và **không bao giờ** xuất hiện trong phản hồi HTTP, thông báo lỗi hay nhật ký.
 
 ## Model: đổi ở đâu
-- Bảng `settings` (Data Table id `ypqrUvm6vQ2RuXtF`): `gemini_model_text`, `gemini_model_vision`. Đổi giá trị là có hiệu lực ở lần gọi sau, không sửa workflow.
-- Tên sai → HTTP 404 `NOT_FOUND` ("models/… is not found").
+- Bảng `settings` trên n8n (Data Table id `ypqrUvm6vQ2RuXtF`): `gemini_model_text`, `gemini_model_vision`. Đổi giá trị là có hiệu lực ngay ở lần gọi kế tiếp, không cần sửa workflow hay khởi động lại `host_bridge`.
+- Sai tên model → HTTP 404 `GEMINI_MODEL_NOT_FOUND` (dừng ngay ở khóa đầu tiên, không làm ảnh hưởng các khóa khác).
 
-## Đã kiểm bằng gọi thật (2026-11-20, khóa gói Free)
-| Việc | Model | Kết quả |
-| --- | --- | --- |
-| Chữ vào, JSON ra | `gemini-3.8-flash` | Chạy, JSON đúng `responseSchema` |
-| Ảnh vào, JSON ra | `gemini-3.8-flash` | Chạy, 1 ảnh 800x800 ≈ 1088 token ảnh |
-| Ảnh vào hoặc chữ vào | `gemini-nano-banana-2.1` | **Không dùng được với khóa này**: 429, `limit: 0` (không có hạn mức Free cho model này). Tài liệu mô tả đây là model SINH/SỬA ảnh, không phải model phân tích. |
-
-Lúc kiểm, `settings.gemini_model_vision` = `gemini-3.8-flash` (không phải nano-banana). Khuyến nghị giữ như vậy cho phân tích/chấm điểm ảnh. Sinh ảnh làm ở Flow, không qua Gemini API.
-
-## Lỗi thường gặp (mẫu thật: `host_bridge/test/fixtures/gemini/`)
-| HTTP | `error.status` | Nghĩa | Xử lý |
-| --- | --- | --- | --- |
-| 429 | `RESOURCE_EXHAUSTED` | Hết hạn mức (RPM/TPM/ngày) hoặc model không có hạn mức ở gói hiện tại | Đọc `message` ("Please retry in …"). Không gọi dồn. Hết ngày: chờ, hoặc bật thanh toán trong Google AI Studio, hoặc đổi model ở `settings`. Báo Telegram, SKU `blocked` |
-| 503 | `UNAVAILABLE` | Model quá tải, tạm thời | Thử lại tối đa 2 lần, giãn 10–30 s |
-| 404 | `NOT_FOUND` | Sai tên model | Sửa `settings` |
-| không có | n8n `timeout of 120000ms exceeded` | Gemini treo | Coi như 503 |
-| 400 | `INVALID_ARGUMENT` | Body sai (chưa gặp khi kiểm, theo tài liệu) | Lỗi code, không thử lại |
-| 200 | `finishReason` ≠ `STOP` hoặc `promptFeedback.blockReason` | Bị chặn an toàn / cắt (theo tài liệu, chưa gặp) | Không có `parts[0].text`; coi như sai schema |
-
-Trong 3 lần gọi chữ liên tiếp đã gặp 1 treo 120 s và 1 lỗi 503, nên workflow phải đặt timeout rõ và thử lại có giới hạn.
+## Cơ chế cách ly & tự chuyển khóa (`POST /gemini/generate`)
+| Tình huống từ Google | Xử lý của `host_bridge` |
+| --- | --- |
+| `200 OK` | Trả kết quả kèm `key_index` (`1..N`) và `pool: { configured, available }`; lượt kế tiếp xoay sang khóa tiếp theo (round-robin). |
+| `429 RESOURCE_EXHAUSTED` (hết quota ngày) | Tạm cách ly khóa đó theo đúng `Please retry in …` của Google (mặc định 6 giờ nếu không ghi) và **tự thử ngay khóa khỏe kế tiếp trong cùng 1 yêu cầu**. |
+| `429` theo phút / `503 UNAVAILABLE` / timeout mạng | Tạm nghỉ khóa đó 60 giây và **tự thử ngay khóa khỏe kế tiếp**. |
+| `401` / `403` (khóa sai hoặc bị thu hồi) | Khóa hẳn khóa đó cho tới khi sửa `.env` và khởi động lại `host_bridge`; tự thử khóa kế tiếp. |
+| `400` / `404` | Lỗi thuộc về tên model hoặc thân yêu cầu, dừng ngay và báo lỗi tiếng Việt (không thử sang khóa khác). |
+| Mọi khóa đều đang cách ly | Trả `429 GEMINI_KEYS_EXHAUSTED` tiếng Việt nêu tổng số khóa và số phút sớm nhất mở lại. |
 
 ## Nhật ký token
-`usageMetadata`: `promptTokenCount`, `candidatesTokenCount`, `thoughtsTokenCount`, `totalTokenCount`. Model 3.8 flash tốn khoảng 300 token "suy nghĩ" ngay cả cho việc nhỏ; tính vào tổng.
+`usageMetadata`: `promptTokenCount`, `candidatesTokenCount`, `thoughtsTokenCount`, `totalTokenCount`. Model `gemini-3.8-flash` tốn khoảng 300 token suy nghĩ ngay cả cho việc nhỏ; workflow ghi `key_index` và tổng token vào log thực thi n8n.

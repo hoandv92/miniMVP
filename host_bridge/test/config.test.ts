@@ -135,3 +135,35 @@ describe("loadConfig TELEGRAM_BOT_TOKEN", () => {
     expect(text).toContain("TELEGRAM_BOT_TOKEN");
   });
 });
+
+const GEMINI_KEY_1 = `AIza${"A".repeat(35)}`;
+const GEMINI_KEY_2 = `AIza${"B".repeat(35)}`;
+
+describe("loadConfig GEMINI_API_KEYS", () => {
+  it("defaults to an empty array when absent or blank", () => {
+    expect(loadConfig(baseEnv()).geminiApiKeys).toEqual([]);
+    expect(loadConfig(baseEnv({ GEMINI_API_KEYS: "" })).geminiApiKeys).toEqual([]);
+    expect(loadConfig(baseEnv({ GEMINI_API_KEYS: " ,  " })).geminiApiKeys).toEqual([]);
+  });
+
+  it("parses comma/newline-separated keys, trims whitespace and deduplicates while preserving order", () => {
+    const raw = ` ${GEMINI_KEY_1} , ${GEMINI_KEY_2},\n${GEMINI_KEY_1} `;
+    expect(loadConfig(baseEnv({ GEMINI_API_KEYS: raw })).geminiApiKeys).toEqual([GEMINI_KEY_1, GEMINI_KEY_2]);
+  });
+
+  it.each(["bad-key", "AIzaShort", `${GEMINI_KEY_1},leaky_bad_gemini_key_value`])("rejects %j without echoing any key", (bad) => {
+    let error: unknown;
+    try {
+      loadConfig(baseEnv({ GEMINI_API_KEYS: bad }));
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error).toBeInstanceOf(ConfigError);
+    const config = error as ConfigError;
+    expect(config.fields).toEqual(["GEMINI_API_KEYS"]);
+    const text = JSON.stringify([config.message, config.message_vi, config.action_vi]);
+    expect(text).not.toContain(GEMINI_KEY_1);
+    expect(text).not.toContain("leaky_bad_gemini_key_value");
+    expect(text).toContain("GEMINI_API_KEYS");
+  });
+});

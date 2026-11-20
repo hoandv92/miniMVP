@@ -6,6 +6,7 @@ import { FlowGuardError } from "../flow/guard/state-file.js";
 import { FlowPausedError, toReasonView } from "../flow/queue.js";
 import { FlowRunnerError, FlowRunnerErrorCode } from "../flow/runner-types.js";
 import { FlowUpscaleError, FlowUpscaleErrorCode } from "../flow/upscale/errors.js";
+import { GeminiError, GeminiErrorCode } from "../gemini/client.js";
 import { TelegramError, type TelegramErrorCode } from "../telegram/client.js";
 
 export enum HttpStatus {
@@ -17,6 +18,7 @@ export enum HttpStatus {
   NotFound = 404,
   Conflict = 409,
   UnprocessableEntity = 422,
+  TooManyRequests = 429,
   InternalError = 500,
   BadGateway = 502,
   ServiceUnavailable = 503,
@@ -63,6 +65,7 @@ export enum ErrorCode {
   RoundIncomplete = "ROUND_INCOMPLETE",
   RoundInvalid = "ROUND_INVALID",
   TelegramUnavailable = "TELEGRAM_UNAVAILABLE",
+  GeminiUnavailable = "GEMINI_UNAVAILABLE",
 }
 
 const JSON_CONTENT_TYPE = "application/json; charset=utf-8";
@@ -76,7 +79,7 @@ export interface ErrorBody {
 export class ApiError extends Error {
   constructor(
     readonly status: HttpStatus,
-    readonly code: ErrorCode | FlowUpscaleErrorCode | TelegramErrorCode,
+    readonly code: ErrorCode | FlowUpscaleErrorCode | TelegramErrorCode | GeminiErrorCode,
     readonly message_vi: string,
     readonly action_vi: string,
     /** Extra fields of `error` beyond code / message_vi / action_vi. */
@@ -198,6 +201,24 @@ export function telegramUnavailableError(): ApiError {
   );
 }
 
+const GEMINI_ERROR_STATUS: Record<GeminiErrorCode, HttpStatus> = {
+  [GeminiErrorCode.BadRequest]: HttpStatus.BadRequest,
+  [GeminiErrorCode.ModelNotFound]: HttpStatus.NotFound,
+  [GeminiErrorCode.KeyRejected]: HttpStatus.BadGateway,
+  [GeminiErrorCode.KeysExhausted]: HttpStatus.TooManyRequests,
+  [GeminiErrorCode.BadResponse]: HttpStatus.BadGateway,
+  [GeminiErrorCode.Upstream]: HttpStatus.BadGateway,
+};
+
+export function geminiUnavailableError(): ApiError {
+  return new ApiError(
+    HttpStatus.ServiceUnavailable,
+    ErrorCode.GeminiUnavailable,
+    "host_bridge chưa có GEMINI_API_KEYS trong .env nên không gọi được Gemini.",
+    "Điền GEMINI_API_KEYS=AIza...,AIza... (các khóa từ Google AI Studio) vào file .env rồi khởi động lại host_bridge.",
+  );
+}
+
 export function unauthorizedError(headerName: string): ApiError {
   return new ApiError(
     HttpStatus.Unauthorized,
@@ -251,6 +272,9 @@ export function toApiError(error: unknown): ApiError {
   if (error instanceof TelegramError) {
     // Telegram refused or was unreachable: the guided text is fixed and never holds the token.
     return new ApiError(HttpStatus.BadGateway, error.code, error.message_vi, error.action_vi);
+  }
+  if (error instanceof GeminiError) {
+    return new ApiError(GEMINI_ERROR_STATUS[error.code], error.code, error.message_vi, error.action_vi);
   }
   if (error instanceof FlowGuardError) {
     // Flow state files (queue / breaker / taint / job.json): the guided message names the file, never a secret.

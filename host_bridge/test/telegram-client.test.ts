@@ -169,3 +169,88 @@ describe("telegram client deleteWebhook", () => {
     expect(error.code).toBe(TelegramErrorCode.TokenRejected);
   });
 });
+
+describe("telegram client sendMediaGroup", () => {
+  it("posts multipart FormData with chat_id, media JSON and photo attachments", async () => {
+    const { fetchImpl, calls } = recording(() => jsonResponse(200, { ok: true, result: [{ message_id: 101 }, { message_id: 102 }] }));
+    const result = await clientWith(fetchImpl).sendMediaGroup({
+      chatId: "-100999",
+      caption: "A0123 · vòng 1 · bối cảnh: Bàn gỗ",
+      files: [
+        { fileName: "image_S1.jpg", mimeType: "image/jpeg", data: new Uint8Array([1, 2, 3]) },
+        { fileName: "image_S2.png", mimeType: "image/png", data: new Uint8Array([4, 5, 6, 7]) },
+      ],
+    });
+    expect(result).toEqual({ message_ids: [101, 102] });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toBe(`https://api.telegram.org/bot${TOKEN}/sendMediaGroup`);
+    expect(calls[0]?.init.method).toBe("POST");
+    expect(calls[0]?.init.signal).toBeInstanceOf(AbortSignal);
+    const body = calls[0]?.init.body;
+    expect(body).toBeInstanceOf(FormData);
+    const form = body as FormData;
+    expect(form.get("chat_id")).toBe("-100999");
+    expect(JSON.parse(String(form.get("media")))).toEqual([
+      { type: "photo", media: "attach://photo_0", caption: "A0123 · vòng 1 · bối cảnh: Bàn gỗ" },
+      { type: "photo", media: "attach://photo_1" },
+    ]);
+    const p0 = form.get("photo_0") as File;
+    const p1 = form.get("photo_1") as File;
+    expect(p0.name).toBe("image_S1.jpg");
+    expect(p0.type).toBe("image/jpeg");
+    expect(new Uint8Array(await p0.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
+    expect(p1.name).toBe("image_S2.png");
+    expect(p1.type).toBe("image/png");
+    expect(new Uint8Array(await p1.arrayBuffer())).toEqual(new Uint8Array([4, 5, 6, 7]));
+  });
+
+  it("omits caption when caption is omitted or empty", async () => {
+    const { fetchImpl, calls } = recording(() => jsonResponse(200, { ok: true, result: [{ message_id: 11 }, { message_id: 12 }] }));
+    await clientWith(fetchImpl).sendMediaGroup({
+      chatId: "555",
+      files: [
+        { fileName: "a.jpg", mimeType: "image/jpeg", data: new Uint8Array([1]) },
+        { fileName: "b.jpg", mimeType: "image/jpeg", data: new Uint8Array([2]) },
+      ],
+    });
+    const form = calls[0]?.init.body as FormData;
+    expect(JSON.parse(String(form.get("media")))).toEqual([
+      { type: "photo", media: "attach://photo_0" },
+      { type: "photo", media: "attach://photo_1" },
+    ]);
+  });
+
+  it("maps slow sendMediaGroup to TIMEOUT using mediaTimeoutMs without leaking the token", async () => {
+    const fetchImpl = ((_input: string | URL | Request, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+      })) as typeof fetch;
+    const client = createTelegramClient({ token: TOKEN, fetchImpl, timeoutMs: 5000, mediaTimeoutMs: 20 });
+    const error = await caught(
+      client.sendMediaGroup({
+        chatId: "555",
+        files: [
+          { fileName: "a.jpg", mimeType: "image/jpeg", data: new Uint8Array([1]) },
+          { fileName: "b.jpg", mimeType: "image/jpeg", data: new Uint8Array([2]) },
+        ],
+      }),
+    );
+    expect(error.code).toBe(TelegramErrorCode.Timeout);
+    expectNoToken(error);
+  });
+
+  it("maps non-array result or missing message_id to BAD_RESPONSE without leaking the token", async () => {
+    const { fetchImpl } = recording(() => jsonResponse(200, { ok: true, result: [{ wrong: true }] }));
+    const error = await caught(
+      clientWith(fetchImpl).sendMediaGroup({
+        chatId: "555",
+        files: [
+          { fileName: "a.jpg", mimeType: "image/jpeg", data: new Uint8Array([1]) },
+          { fileName: "b.jpg", mimeType: "image/jpeg", data: new Uint8Array([2]) },
+        ],
+      }),
+    );
+    expect(error.code).toBe(TelegramErrorCode.BadResponse);
+    expectNoToken(error);
+  });
+});

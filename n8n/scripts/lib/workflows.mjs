@@ -16,6 +16,7 @@ export const ErrorCode = Object.freeze({
   NameNotSnakeCase: "NAME_NOT_SNAKE_CASE",
   FileNameMismatch: "FILE_NAME_MISMATCH",
   ForbiddenNode: "FORBIDDEN_NODE",
+  CodeInvalid: "CODE_SYNTAX_INVALID",
   SecretLikeString: "SECRET_LIKE_STRING",
   EmbeddedCredential: "EMBEDDED_CREDENTIAL",
 });
@@ -93,6 +94,19 @@ export function validateWorkflowText(text, fileName) {
       errors.push(
         issue(ErrorCode.ForbiddenNode, `${fileName}: node "${node.name}" là Execute Command, bị cấm trong dự án.`, "Chuyển việc đó sang host_bridge (logic/* hoặc files/*) rồi xóa node."),
       );
+    }
+    if (node?.type === "n8n-nodes-base.code" && typeof node?.parameters?.jsCode === "string") {
+      try {
+        new Function(node.parameters.jsCode);
+      } catch (error) {
+        errors.push(
+          issue(
+            ErrorCode.CodeInvalid,
+            `${fileName}: node "${node.name}" có lỗi cú pháp JavaScript (${error.message}).`,
+            "Sửa lại jsCode trong node Code rồi kiểm tra lại.",
+          ),
+        );
+      }
     }
   }
 

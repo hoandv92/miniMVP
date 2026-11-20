@@ -107,7 +107,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** chạy thử một SKU thật: 6 ảnh nằm trong `02_images\round_1\` kèm điểm trong log n8n.
 - **Planned commit:** `feat(n8n): add image round sub-workflow`
 
-### [ ] Task 10: image_generation workflow with review loop
+### [x] Task 10: image_generation workflow with review loop
 - **Criteria:** `IMG-2`
 - **Tier:** deep
 - **Check:** Verify

@@ -195,6 +195,7 @@ Mở cửa sổ Chrome của hồ sơ module tại `https://flow.google.com/` đ
 | --- | --- | --- | --- |
 | `POST /telegram/get-updates` | `{"offset"}` (số nguyên ≥ 0) | `{"updates": [...]}`; 503 `TELEGRAM_UNAVAILABLE` khi thiếu `TELEGRAM_BOT_TOKEN`; 502 khi Telegram từ chối | TG-1, TG-3 |
 | `POST /telegram/delete-webhook` | `{}` | `{"ok": true}` | TG-3 |
+| `POST /telegram/send-media-group` | `{"chat_id", "sku", "files": [...] (2..10 đường dẫn tương đối trong sku/<SKU>/), "caption"? (≤ 1024 ký tự), "sku_pattern"?}` | `{"ok": true, "sku", "message_ids": [...]}`; kiểm `.jpg/.jpeg/.png/.webp`, tồn tại file, tổng ≤ 45 MB (`400 BODY_TOO_LARGE`); gửi multipart tới `sendMediaGroup` (chú thích ở ảnh đầu) | IMG-2, TG-3 |
 
 ## logic/* (hàm thuần, có test)
 

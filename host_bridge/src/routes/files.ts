@@ -11,6 +11,7 @@ import { approveRound, checkApprovedImages, prepareRound } from "../files/rounds
 import { writeSkuJson, writeSkuText } from "../files/write.js";
 import { readJsonObject } from "../http/body.js";
 import { ApiError, ErrorCode, HttpStatus, sendJson } from "../http/errors.js";
+import { MAX_PATH_LENGTH, MAX_SKU_LENGTH, skuPatternSchema } from "../http/schemas.js";
 
 export const ROUTE_FILES_INTAKE = "/files/intake";
 export const ROUTE_FILES_WRITE_JSON = "/files/write-json";
@@ -24,30 +25,12 @@ export const ROUTE_FILES_APPROVE_ROUND = "/files/approve-round";
 export const ROUTE_FILES_CHECK_APPROVED = "/files/check-approved";
 
 const DEFAULT_SOP_ROOT = fileURLToPath(new URL("../../../sop", import.meta.url));
-const MAX_SKU_LENGTH = 64;
-const MAX_PATH_LENGTH = 400;
-const MAX_PATTERN_LENGTH = 100;
 const MAX_TEXT_CONTENT = 500_000;
 const MAX_IMAGES_PER_READ = 20;
 const MAX_INLINE_BYTES_CEILING = 20_000_000;
 const MAX_REFERENCE_FILES = 10;
 
-/** The SKU pattern comes from settings.sku_pattern; a pattern that does not compile is a bad body, not a crash. */
-const skuPattern = z
-  .string()
-  .max(MAX_PATTERN_LENGTH)
-  .optional()
-  .transform((value, ctx) => {
-    if (value === undefined) {
-      return undefined;
-    }
-    try {
-      return new RegExp(value);
-    } catch {
-      ctx.addIssue({ code: "custom", message: "sku_pattern không phải biểu thức chính quy hợp lệ" });
-      return z.NEVER;
-    }
-  });
+const skuPattern = skuPatternSchema;
 
 const intakeBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), sku_pattern: skuPattern });
 const writeJsonBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), path: z.string().max(MAX_PATH_LENGTH), content: z.unknown(), sku_pattern: skuPattern });

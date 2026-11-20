@@ -95,6 +95,34 @@ describe("validateWorkflowText", () => {
     wf.nodes[1].credentials = { httpHeaderAuth: { id: "7", name: "host_bridge_secret" } };
     assert.deepEqual(errorsOf(wf), []);
   });
+
+  it("accepts a Code node with valid JS syntax", () => {
+    const wf = workflow();
+    wf.nodes.push({
+      id: "c2",
+      name: "Valid code",
+      type: "n8n-nodes-base.code",
+      typeVersion: 2,
+      position: [400, 0],
+      parameters: { mode: "runOnceForAllItems", jsCode: "const x = 1;\nreturn [{ json: { x } }];" },
+    });
+    assert.deepEqual(errorsOf(wf), []);
+  });
+
+  it("rejects a Code node with broken JS syntax", () => {
+    const wf = workflow();
+    wf.nodes.push({
+      id: "c3",
+      name: "Broken code",
+      type: "n8n-nodes-base.code",
+      typeVersion: 2,
+      position: [400, 0],
+      parameters: { mode: "runOnceForAllItems", jsCode: "const re = new RegExp('^[A-Z]\n}" },
+    });
+    const errors = errorsOf(wf);
+    assert.ok(errors.some((e) => e.code === "CODE_SYNTAX_INVALID"), JSON.stringify(errors));
+    assert.ok(errors.some((e) => e.message_vi.includes("Broken code")), JSON.stringify(errors));
+  });
 });
 
 describe("normalizeWorkflow", () => {

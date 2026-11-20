@@ -1,0 +1,2214 @@
+{
+  "id": "lD4q7RQhU1x60wDj",
+  "name": "image_generation",
+  "nodes": [
+    {
+      "id": "10000001-0000-4000-8000-000000000001",
+      "name": "When called",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000002",
+      "name": "Load settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ypqrUvm6vQ2RuXtF"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000003",
+      "name": "Load skus",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "3fue6piiRntYFHx5"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000004",
+      "name": "Validate input and settings",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Validates orchestrator input, SKU row and settings before running the image loop.\nconst input = $('When called').first().json ?? {};\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst skus = $('Load skus').all().map((i) => i.json).filter((r) => r.sku);\n\nconst rawSku = String(input.sku ?? '').trim().toUpperCase();\nconst skuPatternStr = String(settings.sku_pattern || '^[A-Z][A-Z0-9]{2,15}$');\nconst skuPattern = new RegExp(skuPatternStr);\nif (!skuPattern.test(rawSku)) {\n  throw new Error('SKU \"' + rawSku + '\" không khớp mẫu ' + skuPatternStr + '.');\n}\nconst tag = '[sku=' + rawSku + '] ';\n\nconst skuRow = skus.find((r) => r.sku === rawSku);\nif (!skuRow) {\n  throw new Error(tag + 'Không thấy SKU ' + rawSku + ' trong bảng skus.');\n}\n\nconst chatId = String(settings.telegram_chat_id ?? '').trim();\nif (chatId === '') {\n  throw new Error(tag + 'Thiếu settings.telegram_chat_id trong bảng settings.');\n}\n\nconst posInt = (raw, fallback, min, max, label) => {\n  if (raw === undefined || raw === null || String(raw).trim() === '') return fallback;\n  const n = Number(raw);\n  if (!Number.isInteger(n) || n < min || n > max) {\n    throw new Error(tag + 'settings.' + label + ' không hợp lệ: ' + JSON.stringify(raw));\n  }\n  return n;\n};\n\nconst imagesPerSet = posInt(settings.images_per_set, 6, 1, 20, 'images_per_set');\nconst maxImageRounds = posInt(settings.max_image_rounds, 3, 1, 20, 'max_image_rounds');\nconst quickReplyImages = posInt(settings.quick_reply_images, 6, 1, 20, 'quick_reply_images');\n\nconst rawStart = Number(input.start_round ?? 1);\nconst startRound = Number.isFinite(rawStart) && rawStart >= 1 ? Math.min(Math.floor(rawStart), maxImageRounds) : 1;\n\nreturn [{\n  json: {\n    sku: rawSku,\n    sku_pattern: skuPatternStr,\n    chat_id: chatId,\n    images_per_set: imagesPerSet,\n    max_image_rounds: maxImageRounds,\n    quick_reply_images: quickReplyImages,\n    start_round: startRound,\n    sku_row_image_round: Number(skuRow.image_round || 0),\n  },\n}];"
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000005",
+      "name": "Check approved folder",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/check-approved",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $json.sku, images_per_set: $json.images_per_set, sku_pattern: $json.sku_pattern }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000006",
+      "name": "Inspect check approved",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const cfg = $('Validate input and settings').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + cfg.sku + '] ';\nif (res.error || res.statusCode !== 200 || typeof res.body?.ready !== 'boolean') {\n  const err = res.body?.error;\n  if (err?.message_vi) {\n    throw new Error(tag + JSON.stringify(err));\n  }\n  throw new Error(tag + 'Lỗi kiểm tra thư mục 02_images/approved/: ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconst approvedNames = Array.isArray(res.body.approved_names) ? res.body.approved_names.map(String) : [];\nreturn [{ json: { ready: res.body.ready, approved_names } }];"
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000007",
+      "name": "If approved ready",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "20000001-0000-4000-8000-000000000001",
+              "leftValue": "={{ $json.ready }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000008",
+      "name": "Prepare upscale from approved",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        -240
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const cfg = $('Validate input and settings').first().json;\nconst chk = $input.first().json;\nreturn [{\n  json: {\n    sku: cfg.sku,\n    sku_pattern: cfg.sku_pattern,\n    chat_id: cfg.chat_id,\n    quick_reply_images: cfg.quick_reply_images,\n    approved_names: chk.approved_names,\n    from_check_approved: true,\n    round: cfg.sku_row_image_round,\n    busy_retries: 0,\n  },\n}];"
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000009",
+      "name": "If start round >= 2",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1560,
+        120
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "20000001-0000-4000-8000-000000000002",
+              "leftValue": "={{ $('Validate input and settings').first().json.start_round }}",
+              "rightValue": 2,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000010",
+      "name": "Read prev feedback",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1780,
+        40
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/read-json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $('Validate input and settings').first().json.sku, path: '02_images/round_' + ($('Validate input and settings').first().json.start_round - 1) + '/feedback.json', sku_pattern: $('Validate input and settings').first().json.sku_pattern }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000011",
+      "name": "No prev feedback",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1780,
+        220
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return [{ json: { statusCode: 404, body: null } }];"
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000012",
+      "name": "Init round loop state",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2000,
+        120
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Restores redo_images and feedback_text from round_{start_round - 1}/feedback.json on /retry.\nconst cfg = $('Validate input and settings').first().json;\nconst res = $input.first().json ?? {};\nlet redoImages = null;\nlet feedbackText = '';\n\nif (cfg.start_round >= 2 && res.statusCode === 200 && res.body?.content && typeof res.body.content === 'object') {\n  const fb = res.body.content;\n  if (Array.isArray(fb.redo_images) && fb.redo_images.length > 0) {\n    const cleaned = fb.redo_images\n      .map((n) => Number(n))\n      .filter((n) => Number.isInteger(n) && n >= 1 && n <= cfg.images_per_set);\n    if (cleaned.length > 0) redoImages = cleaned;\n  }\n  if (Array.isArray(fb.items) && fb.items.length > 0) {\n    feedbackText = fb.items.map((i) => 'Ảnh ' + i.image_no + ': ' + i.note).join('; ');\n  } else if (fb.choice === 'redo') {\n    feedbackText = 'Reviewer requested a full redo of all shots with a fresh scene.';\n  } else if (typeof fb.raw_text === 'string' && fb.raw_text.trim() !== '') {\n    feedbackText = fb.raw_text.trim();\n  }\n}\n\nreturn [{\n  json: {\n    sku: cfg.sku,\n    sku_pattern: cfg.sku_pattern,\n    chat_id: cfg.chat_id,\n    images_per_set: cfg.images_per_set,\n    max_image_rounds: cfg.max_image_rounds,\n    quick_reply_images: cfg.quick_reply_images,\n    round: cfg.start_round,\n    redo_images: redoImages,\n    feedback_text: feedbackText,\n  },\n}];"
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000013",
+      "name": "Round loop state",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2220,
+        120
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Outer loop entry point: holds the active round state across iterations.\nreturn [{ json: $input.first().json }];"
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000014",
+      "name": "Mark SKU images",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        2440,
+        120
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "3fue6piiRntYFHx5"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sku",
+              "condition": "eq",
+              "keyValue": "={{ $json.sku }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "images",
+            "image_round": "={{ $json.round }}",
+            "last_error": ""
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000015",
+      "name": "Prepare progress notice",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2660,
+        120
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const st = $('Round loop state').first().json;\nconst escape = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nreturn [{\n  json: {\n    chat_id: st.chat_id,\n    text: escape('🎨 SKU ' + st.sku + ' · đang sinh bộ ảnh vòng ' + st.round + '/' + st.max_image_rounds + '...'),\n  },\n}];"
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000016",
+      "name": "Send round progress",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2880,
+        120
+      ],
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "telegram_bot"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000017",
+      "name": "Prepare image_round input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3100,
+        120
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const st = $('Round loop state').first().json;\nconst payload = { sku: st.sku, round: st.round };\nif (Array.isArray(st.redo_images) && st.redo_images.length > 0) {\n  payload.redo_images = st.redo_images;\n}\nif (st.feedback_text && String(st.feedback_text).trim() !== '') {\n  payload.feedback = String(st.feedback_text).trim();\n}\nreturn [{ json: payload }];"
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000018",
+      "name": "Call image_round",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        3320,
+        120
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "lrs6TmkAOGYfRqpp"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000019",
+      "name": "Verify image_round output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3540,
+        120
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const st = $('Round loop state').first().json;\nconst rr = $input.first().json ?? {};\nconst tag = '[sku=' + st.sku + '] ';\nif (!Array.isArray(rr.round_files) || rr.round_files.length < 2) {\n  throw new Error(tag + 'image_round vòng ' + st.round + ' trả về thiếu danh sách ảnh round_files.');\n}\nconst sceneLabel = String(rr.scene_description_vi || rr.scene_id || '').trim();\nconst caption = (st.sku + ' · vòng ' + st.round + ' · bối cảnh: ' + sceneLabel).slice(0, 1024);\nreturn [{\n  json: {\n    ...st,\n    round_result: rr,\n    media_group_body: {\n      chat_id: st.chat_id,\n      sku: st.sku,\n      files: rr.round_files,\n      caption,\n      sku_pattern: st.sku_pattern,\n    },\n  },\n}];"
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000020",
+      "name": "Mark SKU images_review",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        3760,
+        120
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "3fue6piiRntYFHx5"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sku",
+              "condition": "eq",
+              "keyValue": "={{ $json.sku }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "images_review",
+            "image_round": "={{ $json.round }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000021",
+      "name": "Send album to Telegram",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3980,
+        120
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/telegram/send-media-group",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 90000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Verify image_round output').first().json.media_group_body) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000022",
+      "name": "Verify album sent",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4200,
+        120
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const v = $('Verify image_round output').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + v.sku + '] ';\nif (res.error || res.statusCode !== 200 || !res.body?.ok) {\n  const err = res.body?.error;\n  if (err && typeof err === 'object') {\n    throw new Error(tag + JSON.stringify(err));\n  }\n  throw new Error(tag + 'Không gửi được album ảnh lên Telegram (HTTP ' + (res.statusCode ?? 'ERR') + '): ' + (res.error?.message || 'lỗi không rõ'));\n}\nreturn [{\n  json: {\n    sku: v.sku,\n    sku_pattern: v.sku_pattern,\n    chat_id: v.chat_id,\n    images_per_set: v.images_per_set,\n    max_image_rounds: v.max_image_rounds,\n    quick_reply_images: v.quick_reply_images,\n    round: v.round,\n    round_result: v.round_result,\n    syntax_warning: '',\n  },\n}];"
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000023",
+      "name": "Approval loop state",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4420,
+        120
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Inner loop entry point: retries approval prompt on feedback syntax error without re-generating images.\nreturn [{ json: $input.first().json }];"
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000024",
+      "name": "Build approval prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4640,
+        120
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// request_approval HTML-escapes text itself, so pass clean plain text here.\nconst ap = $input.first().json;\nconst rr = ap.round_result ?? {};\nconst scoreList = Array.isArray(rr.scores?.images) ? rr.scores.images : [];\nconst lines = [];\n\nif (ap.syntax_warning) {\n  lines.push(String(ap.syntax_warning), '');\n}\n\nlines.push('🖼 SKU ' + ap.sku + ' · Duyệt ảnh vòng ' + ap.round + '/' + ap.max_image_rounds);\nlines.push('Bối cảnh: ' + String(rr.scene_description_vi || rr.scene_id || ''));\nif (rr.story_vi) {\n  lines.push('Câu chuyện: ' + String(rr.story_vi));\n}\nif (Array.isArray(rr.shots_made) && rr.shots_made.length > 0) {\n  lines.push('Ảnh mới sinh vòng này: ' + rr.shots_made.join(', '));\n}\nlines.push('', 'Điểm AI chấm:');\n\nfor (let n = 1; n <= ap.images_per_set; n += 1) {\n  const s = scoreList.find((item) => Number(item.image_no) === n);\n  if (!s) {\n    lines.push('Ảnh ' + n + ': CHƯA CÓ ĐIỂM');\n    continue;\n  }\n  const pct = typeof s.confidence === 'number' ? Math.round(s.confidence * 100) + '%' : '?%';\n  const verdict = s.pass ? 'ĐẠT' : 'CẦN XEM';\n  const issues = Array.isArray(s.issues) && s.issues.length > 0 ? ' — ' + s.issues.join('; ') : '';\n  lines.push('Ảnh ' + n + ': ' + verdict + ' (' + pct + ')' + issues);\n}\n\nlines.push('', 'Nếu bấm Góp ý, gõ theo mẫu: 2,4: tay méo; 4: sai màu nắp');\n\nconst text = lines.join('\\n').slice(0, 3800);\nreturn [{\n  json: {\n    sku: ap.sku,\n    stage: 'images',\n    text,\n    buttons: [\n      { label: 'Duyệt', choice: 'ok' },\n      { label: 'Góp ý', choice: 'fb' },\n      { label: 'Làm lại cả bộ', choice: 'redo' },\n    ],\n  },\n}];"
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000025",
+      "name": "Ask image approval",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        4860,
+        120
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "OVZFdOE0LEWdrbov"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000026",
+      "name": "Unpack approval answer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5080,
+        120
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const ap = $('Approval loop state').first().json;\nconst ans = $input.first().json ?? {};\nreturn [{\n  json: {\n    choice: String(ans.choice ?? ''),\n    answer_text: String(ans.text ?? ''),\n    ap,\n    now_iso: new Date().toISOString(),\n  },\n}];"
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000027",
+      "name": "Route approval choice",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        5300,
+        120
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "20000001-0000-4000-8000-000000000010",
+                    "leftValue": "={{ $json.choice }}",
+                    "rightValue": "ok",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "ok"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "20000001-0000-4000-8000-000000000011",
+                    "leftValue": "={{ $json.choice }}",
+                    "rightValue": "fb",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "fb"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "20000001-0000-4000-8000-000000000012",
+                    "leftValue": "={{ $json.choice }}",
+                    "rightValue": "redo",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "redo"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "20000001-0000-4000-8000-000000000013",
+                    "leftValue": "={{ $json.choice }}",
+                    "rightValue": "expired",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "expired"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000028",
+      "name": "Approve round",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5540,
+        -240
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/approve-round",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $json.ap.sku, round: $json.ap.round, images_per_set: $json.ap.images_per_set, sku_pattern: $json.ap.sku_pattern }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000029",
+      "name": "Verify approve round",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5760,
+        -240
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const prev = $('Unpack approval answer').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + prev.ap.sku + '] ';\nif (res.error || res.statusCode !== 200 || !Array.isArray(res.body?.approved_names) || res.body.approved_names.length === 0) {\n  const err = res.body?.error;\n  if (err && typeof err === 'object') {\n    throw new Error(tag + JSON.stringify(err));\n  }\n  throw new Error(tag + 'Không chốt được bộ ảnh duyệt vòng ' + prev.ap.round + ': ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconst escape = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nreturn [{\n  json: {\n    sku: prev.ap.sku,\n    sku_pattern: prev.ap.sku_pattern,\n    chat_id: prev.ap.chat_id,\n    quick_reply_images: prev.ap.quick_reply_images,\n    round: prev.ap.round,\n    approved_names: res.body.approved_names,\n    from_check_approved: false,\n    busy_retries: 0,\n    notice_text: escape('⏳ Đã duyệt bộ ảnh vòng ' + prev.ap.round + ' của ' + prev.ap.sku + '. Đang nâng chất lượng 2K trên Flow...'),\n  },\n}];"
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000030",
+      "name": "Send upscale starting notice",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        5980,
+        -240
+      ],
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.notice_text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "telegram_bot"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000031",
+      "name": "Prepare upscale after approve",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6200,
+        -240
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const v = $('Verify approve round').first().json;\nreturn [{\n  json: {\n    sku: v.sku,\n    sku_pattern: v.sku_pattern,\n    chat_id: v.chat_id,\n    quick_reply_images: v.quick_reply_images,\n    approved_names: v.approved_names,\n    from_check_approved: false,\n    round: v.round,\n    busy_retries: 0,\n  },\n}];"
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000032",
+      "name": "Parse feedback",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5540,
+        60
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/parse-feedback",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: $json.answer_text, image_count: $json.ap.images_per_set }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000033",
+      "name": "Check feedback syntax",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5760,
+        60
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const prev = $('Unpack approval answer').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + prev.ap.sku + '] ';\nif (res.error || res.statusCode !== 200 || !Array.isArray(res.body?.errors)) {\n  const err = res.body?.error;\n  if (err && typeof err === 'object') throw new Error(tag + JSON.stringify(err));\n  throw new Error(tag + 'Lỗi gọi /logic/parse-feedback: ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nif (res.body.errors.length > 0) {\n  const warn = res.body.errors.map((e) => '⚠️ ' + e.message_vi + ' ' + e.action_vi).join('\\n');\n  return [{ json: { syntax_ok: false, next_approval_state: { ...prev.ap, syntax_warning: warn } } }];\n}\nreturn [{\n  json: {\n    syntax_ok: true,\n    ap: prev.ap,\n    raw_text: prev.answer_text,\n    now_iso: prev.now_iso,\n    items: res.body.items ?? [],\n    redo: res.body.redo ?? [],\n  },\n}];"
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000034",
+      "name": "If feedback syntax ok",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        5980,
+        60
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "20000001-0000-4000-8000-000000000020",
+              "leftValue": "={{ $json.syntax_ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000035",
+      "name": "Keep approval on fb syntax error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6200,
+        200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return [{ json: $input.first().json.next_approval_state }];"
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000036",
+      "name": "Split feedback rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6200,
+        -20
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const data = $input.first().json;\nconst items = Array.isArray(data.items) && data.items.length > 0\n  ? data.items\n  : [{ image_no: 0, note: data.raw_text || 'Góp ý ảnh' }];\nreturn items.map((item) => ({\n  json: {\n    sku: data.ap.sku,\n    stage: 'images',\n    round: data.ap.round,\n    image_no: Number(item.image_no),\n    text: String(item.note),\n    created_at: data.now_iso,\n  },\n}));"
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000037",
+      "name": "Insert fb rows",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        6420,
+        -20
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ITVSck1WPSr3IA4m"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "sku": "={{ $json.sku }}",
+            "stage": "={{ $json.stage }}",
+            "round": "={{ $json.round }}",
+            "image_no": "={{ $json.image_no }}",
+            "text": "={{ $json.text }}",
+            "created_at": "={{ $json.created_at }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000038",
+      "name": "Collapse after fb rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6640,
+        -20
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const fb = $('Check feedback syntax').first().json;\nreturn [{\n  json: {\n    write_txt_body: {\n      sku: fb.ap.sku,\n      path: '02_images/round_' + fb.ap.round + '/feedback.txt',\n      content: fb.raw_text,\n      sku_pattern: fb.ap.sku_pattern,\n    },\n  },\n}];"
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000039",
+      "name": "Write fb feedback.txt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        6860,
+        -20
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/write-text",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.write_txt_body) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000040",
+      "name": "Verify fb text written",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7080,
+        -20
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const fb = $('Check feedback syntax').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + fb.ap.sku + '] ';\nif (res.error || res.statusCode !== 200) {\n  const err = res.body?.error;\n  if (err && typeof err === 'object') throw new Error(tag + JSON.stringify(err));\n  throw new Error(tag + 'Không ghi được feedback.txt vòng ' + fb.ap.round + ': ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nreturn [{\n  json: {\n    write_json_body: {\n      sku: fb.ap.sku,\n      path: '02_images/round_' + fb.ap.round + '/feedback.json',\n      content: {\n        round: fb.ap.round,\n        choice: 'fb',\n        raw_text: fb.raw_text,\n        redo_images: fb.redo,\n        items: fb.items,\n      },\n      sku_pattern: fb.ap.sku_pattern,\n    },\n  },\n}];"
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000041",
+      "name": "Write fb feedback.json",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        7300,
+        -20
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/write-json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.write_json_body) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000042",
+      "name": "Check rounds left (fb)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7520,
+        -20
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const fb = $('Check feedback syntax').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + fb.ap.sku + '] ';\nif (res.error || res.statusCode !== 200) {\n  const err = res.body?.error;\n  if (err && typeof err === 'object') throw new Error(tag + JSON.stringify(err));\n  throw new Error(tag + 'Không ghi được feedback.json vòng ' + fb.ap.round + ': ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconst hasMore = fb.ap.round < fb.ap.max_image_rounds;\nreturn [{\n  json: {\n    has_more: hasMore,\n    next_round_state: {\n      sku: fb.ap.sku,\n      sku_pattern: fb.ap.sku_pattern,\n      chat_id: fb.ap.chat_id,\n      images_per_set: fb.ap.images_per_set,\n      max_image_rounds: fb.ap.max_image_rounds,\n      quick_reply_images: fb.ap.quick_reply_images,\n      round: fb.ap.round + 1,\n      redo_images: fb.redo,\n      feedback_text: fb.items.map((i) => 'Ảnh ' + i.image_no + ': ' + i.note).join('; '),\n    },\n    exhausted_info: {\n      sku: fb.ap.sku,\n      chat_id: fb.ap.chat_id,\n      images_per_set: fb.ap.images_per_set,\n      max_image_rounds: fb.ap.max_image_rounds,\n    },\n  },\n}];"
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000043",
+      "name": "If rounds left (fb)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        7740,
+        -20
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "20000001-0000-4000-8000-000000000030",
+              "leftValue": "={{ $json.has_more }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000044",
+      "name": "Advance round from fb",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7960,
+        -100
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return [{ json: $input.first().json.next_round_state }];"
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000045",
+      "name": "Insert redo row",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        5540,
+        320
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ITVSck1WPSr3IA4m"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "sku": "={{ $json.ap.sku }}",
+            "stage": "images",
+            "round": "={{ $json.ap.round }}",
+            "image_no": 0,
+            "text": "Làm lại cả bộ",
+            "created_at": "={{ $json.now_iso }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000046",
+      "name": "Prepare redo feedback.json",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5760,
+        320
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const prev = $('Unpack approval answer').first().json;\nconst allNums = Array.from({ length: prev.ap.images_per_set }, (_, idx) => idx + 1);\nreturn [{\n  json: {\n    all_nums: allNums,\n    write_json_body: {\n      sku: prev.ap.sku,\n      path: '02_images/round_' + prev.ap.round + '/feedback.json',\n      content: {\n        round: prev.ap.round,\n        choice: 'redo',\n        raw_text: 'Làm lại cả bộ',\n        redo_images: allNums,\n        items: [],\n      },\n      sku_pattern: prev.ap.sku_pattern,\n    },\n  },\n}];"
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000047",
+      "name": "Write redo feedback.json",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5980,
+        320
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/write-json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.write_json_body) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000048",
+      "name": "Check rounds left (redo)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6200,
+        320
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const prev = $('Unpack approval answer').first().json;\nconst prep = $('Prepare redo feedback.json').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + prev.ap.sku + '] ';\nif (res.error || res.statusCode !== 200) {\n  const err = res.body?.error;\n  if (err && typeof err === 'object') throw new Error(tag + JSON.stringify(err));\n  throw new Error(tag + 'Không ghi được feedback.json vòng ' + prev.ap.round + ': ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconst hasMore = prev.ap.round < prev.ap.max_image_rounds;\nreturn [{\n  json: {\n    has_more: hasMore,\n    next_round_state: {\n      sku: prev.ap.sku,\n      sku_pattern: prev.ap.sku_pattern,\n      chat_id: prev.ap.chat_id,\n      images_per_set: prev.ap.images_per_set,\n      max_image_rounds: prev.ap.max_image_rounds,\n      quick_reply_images: prev.ap.quick_reply_images,\n      round: prev.ap.round + 1,\n      redo_images: prep.all_nums,\n      feedback_text: 'Reviewer requested a full redo of all shots with a fresh scene.',\n    },\n    exhausted_info: {\n      sku: prev.ap.sku,\n      chat_id: prev.ap.chat_id,\n      images_per_set: prev.ap.images_per_set,\n      max_image_rounds: prev.ap.max_image_rounds,\n    },\n  },\n}];"
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000049",
+      "name": "If rounds left (redo)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        6420,
+        320
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "20000001-0000-4000-8000-000000000040",
+              "leftValue": "={{ $json.has_more }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000050",
+      "name": "Advance round from redo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6640,
+        440
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return [{ json: $input.first().json.next_round_state }];"
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000051",
+      "name": "Stop on expired",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        5540,
+        520
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000052",
+      "name": "Build manual fallback alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8180,
+        240
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const info = $input.first().json.exhausted_info;\nconst escape = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst lastError = 'Quá ' + info.max_image_rounds + ' vòng góp ý ảnh — cần làm tay';\nconst notice = '⛔ SKU ' + info.sku + ' đã quá ' + info.max_image_rounds + ' vòng góp ý ảnh — cần làm tay.\\nHãy bỏ đủ ' + info.images_per_set + ' ảnh hoàn chỉnh vào D:\\\\camflow\\\\sku\\\\' + info.sku + '\\\\02_images\\\\approved\\\\ rồi gõ /retry ' + info.sku;\nreturn [{\n  json: {\n    sku: info.sku,\n    chat_id: info.chat_id,\n    last_error: lastError,\n    notice_text: escape(notice),\n  },\n}];"
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000053",
+      "name": "Block SKU max rounds",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        8400,
+        240
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "3fue6piiRntYFHx5"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sku",
+              "condition": "eq",
+              "keyValue": "={{ $json.sku }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "blocked",
+            "status_before_block": "images",
+            "last_error": "={{ $json.last_error }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000054",
+      "name": "Send manual fallback notice",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        8620,
+        240
+      ],
+      "parameters": {
+        "chatId": "={{ $('Build manual fallback alert').first().json.chat_id }}",
+        "text": "={{ $('Build manual fallback alert').first().json.notice_text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "telegram_bot"
+        }
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000055",
+      "name": "Upscale loop state",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6500,
+        -240
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Upscale retry entry point (waits 20s up to 20 times on 409 FLOW_BUSY).\nreturn [{ json: $input.first().json }];"
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000056",
+      "name": "Call Flow upscale",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        6720,
+        -240
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/flow/upscale",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 900000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $json.sku, files: $json.approved_names }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000057",
+      "name": "Evaluate upscale response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6940,
+        -240
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const up = $('Upscale loop state').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + up.sku + '] ';\nconst escape = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n\nif (res.statusCode === 200 && res.body?.ok) {\n  const qrCount = Math.min(up.quick_reply_images, up.approved_names.length);\n  const msg = '✅ Bộ ảnh SKU ' + up.sku + ' đã duyệt và nâng 2K xong (' + up.approved_names.length + ' ảnh trong approved/2k/, dùng ' + qrCount + ' ảnh đầu cho mẫu /' + up.sku + '). Trạng thái: content.';\n  return [{ json: { outcome: 'ok', sku: up.sku, chat_id: up.chat_id, notice_text: escape(msg) } }];\n}\n\nif (res.statusCode === 409 && res.body?.error?.code === 'FLOW_BUSY' && up.busy_retries < 20) {\n  return [{ json: { outcome: 'busy', next_upscale_state: { ...up, busy_retries: up.busy_retries + 1 } } }];\n}\n\nif (up.from_check_approved === true && res.statusCode === 422 && res.body?.error?.code === 'FLOW_UPSCALE_SOURCE_UNKNOWN') {\n  const msg = '✅ Đã nhận đủ ' + up.approved_names.length + ' ảnh làm tay trong approved/ của SKU ' + up.sku + '. Trạng thái: content.';\n  return [{ json: { outcome: 'manual_ok', sku: up.sku, chat_id: up.chat_id, notice_text: escape(msg) } }];\n}\n\nconst errBody = res.body?.error ?? {\n  code: 'FLOW_UPSCALE_HTTP_' + (res.statusCode ?? 'ERR'),\n  message_vi: res.error?.message || ('Lỗi gọi POST /flow/upscale (HTTP ' + (res.statusCode ?? 'ERR') + ')'),\n  action_vi: 'Kiểm cửa sổ Chrome Flow và nhật ký host_bridge, rồi gõ /retry ' + up.sku + '.',\n};\nthrow new Error(tag + JSON.stringify(errBody));"
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000058",
+      "name": "If upscale busy",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        7160,
+        -240
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "20000001-0000-4000-8000-000000000050",
+              "leftValue": "={{ $json.outcome }}",
+              "rightValue": "busy",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000059",
+      "name": "Wait upscale 20s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        7380,
+        -380
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 20,
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000060",
+      "name": "Carry busy retry state",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7600,
+        -380
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return [{ json: $('Evaluate upscale response').first().json.next_upscale_state }];"
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000061",
+      "name": "Mark SKU content",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        7380,
+        -160
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "3fue6piiRntYFHx5"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sku",
+              "condition": "eq",
+              "keyValue": "={{ $json.sku }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "content",
+            "last_error": ""
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "10000001-0000-4000-8000-000000000062",
+      "name": "Send content ready notice",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        7600,
+        -160
+      ],
+      "parameters": {
+        "chatId": "={{ $('Evaluate upscale response').first().json.chat_id }}",
+        "text": "={{ $('Evaluate upscale response').first().json.notice_text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "telegram_bot"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "When called": {
+      "main": [
+        [
+          {
+            "node": "Load settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load settings": {
+      "main": [
+        [
+          {
+            "node": "Load skus",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load skus": {
+      "main": [
+        [
+          {
+            "node": "Validate input and settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate input and settings": {
+      "main": [
+        [
+          {
+            "node": "Check approved folder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check approved folder": {
+      "main": [
+        [
+          {
+            "node": "Inspect check approved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inspect check approved": {
+      "main": [
+        [
+          {
+            "node": "If approved ready",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If approved ready": {
+      "main": [
+        [
+          {
+            "node": "Prepare upscale from approved",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "If start round >= 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare upscale from approved": {
+      "main": [
+        [
+          {
+            "node": "Upscale loop state",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If start round >= 2": {
+      "main": [
+        [
+          {
+            "node": "Read prev feedback",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No prev feedback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read prev feedback": {
+      "main": [
+        [
+          {
+            "node": "Init round loop state",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "No prev feedback": {
+      "main": [
+        [
+          {
+            "node": "Init round loop state",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Init round loop state": {
+      "main": [
+        [
+          {
+            "node": "Round loop state",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Round loop state": {
+      "main": [
+        [
+          {
+            "node": "Mark SKU images",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark SKU images": {
+      "main": [
+        [
+          {
+            "node": "Prepare progress notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare progress notice": {
+      "main": [
+        [
+          {
+            "node": "Send round progress",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send round progress": {
+      "main": [
+        [
+          {
+            "node": "Prepare image_round input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare image_round input": {
+      "main": [
+        [
+          {
+            "node": "Call image_round",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call image_round": {
+      "main": [
+        [
+          {
+            "node": "Verify image_round output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify image_round output": {
+      "main": [
+        [
+          {
+            "node": "Mark SKU images_review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark SKU images_review": {
+      "main": [
+        [
+          {
+            "node": "Send album to Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send album to Telegram": {
+      "main": [
+        [
+          {
+            "node": "Verify album sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify album sent": {
+      "main": [
+        [
+          {
+            "node": "Approval loop state",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approval loop state": {
+      "main": [
+        [
+          {
+            "node": "Build approval prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build approval prompt": {
+      "main": [
+        [
+          {
+            "node": "Ask image approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask image approval": {
+      "main": [
+        [
+          {
+            "node": "Unpack approval answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unpack approval answer": {
+      "main": [
+        [
+          {
+            "node": "Route approval choice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route approval choice": {
+      "main": [
+        [
+          {
+            "node": "Approve round",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Parse feedback",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Insert redo row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop on expired",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approve round": {
+      "main": [
+        [
+          {
+            "node": "Verify approve round",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify approve round": {
+      "main": [
+        [
+          {
+            "node": "Send upscale starting notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send upscale starting notice": {
+      "main": [
+        [
+          {
+            "node": "Prepare upscale after approve",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare upscale after approve": {
+      "main": [
+        [
+          {
+            "node": "Upscale loop state",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse feedback": {
+      "main": [
+        [
+          {
+            "node": "Check feedback syntax",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check feedback syntax": {
+      "main": [
+        [
+          {
+            "node": "If feedback syntax ok",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If feedback syntax ok": {
+      "main": [
+        [
+          {
+            "node": "Split feedback rows",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Keep approval on fb syntax error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep approval on fb syntax error": {
+      "main": [
+        [
+          {
+            "node": "Approval loop state",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split feedback rows": {
+      "main": [
+        [
+          {
+            "node": "Insert fb rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert fb rows": {
+      "main": [
+        [
+          {
+            "node": "Collapse after fb rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collapse after fb rows": {
+      "main": [
+        [
+          {
+            "node": "Write fb feedback.txt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write fb feedback.txt": {
+      "main": [
+        [
+          {
+            "node": "Verify fb text written",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify fb text written": {
+      "main": [
+        [
+          {
+            "node": "Write fb feedback.json",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write fb feedback.json": {
+      "main": [
+        [
+          {
+            "node": "Check rounds left (fb)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check rounds left (fb)": {
+      "main": [
+        [
+          {
+            "node": "If rounds left (fb)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If rounds left (fb)": {
+      "main": [
+        [
+          {
+            "node": "Advance round from fb",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build manual fallback alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Advance round from fb": {
+      "main": [
+        [
+          {
+            "node": "Round loop state",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert redo row": {
+      "main": [
+        [
+          {
+            "node": "Prepare redo feedback.json",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare redo feedback.json": {
+      "main": [
+        [
+          {
+            "node": "Write redo feedback.json",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write redo feedback.json": {
+      "main": [
+        [
+          {
+            "node": "Check rounds left (redo)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check rounds left (redo)": {
+      "main": [
+        [
+          {
+            "node": "If rounds left (redo)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If rounds left (redo)": {
+      "main": [
+        [
+          {
+            "node": "Advance round from redo",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build manual fallback alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Advance round from redo": {
+      "main": [
+        [
+          {
+            "node": "Round loop state",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build manual fallback alert": {
+      "main": [
+        [
+          {
+            "node": "Block SKU max rounds",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Block SKU max rounds": {
+      "main": [
+        [
+          {
+            "node": "Send manual fallback notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upscale loop state": {
+      "main": [
+        [
+          {
+            "node": "Call Flow upscale",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Flow upscale": {
+      "main": [
+        [
+          {
+            "node": "Evaluate upscale response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluate upscale response": {
+      "main": [
+        [
+          {
+            "node": "If upscale busy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If upscale busy": {
+      "main": [
+        [
+          {
+            "node": "Wait upscale 20s",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark SKU content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait upscale 20s": {
+      "main": [
+        [
+          {
+            "node": "Carry busy retry state",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Carry busy retry state": {
+      "main": [
+        [
+          {
+            "node": "Upscale loop state",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark SKU content": {
+      "main": [
+        [
+          {
+            "node": "Send content ready notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "y6By28m847mwyJwJ"
+  }
+}

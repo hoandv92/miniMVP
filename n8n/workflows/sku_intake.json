@@ -1045,6 +1045,34 @@
       }
     },
     {
+      "id": "e1a9d874-5f3b-4c22-8f60-9a1e3e4d1234",
+      "name": "Start image generation",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        9040,
+        -160
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "lD4q7RQhU1x60wDj"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "sku": "={{ $('Finalize brief data').first().json.sku }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      }
+    },
+    {
       "id": "43d9496c-bee7-41b0-b1bb-ff6ba182ea8c",
       "name": "Save info feedback",
       "type": "n8n-nodes-base.dataTable",
@@ -1687,6 +1715,17 @@
         [
           {
             "node": "Send confirmed notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send confirmed notice": {
+      "main": [
+        [
+          {
+            "node": "Start image generation",
             "type": "main",
             "index": 0
           }

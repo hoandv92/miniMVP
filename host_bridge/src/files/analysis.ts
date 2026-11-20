@@ -1,7 +1,8 @@
+import { createHash } from "node:crypto";
 import { copyFile, mkdir, readFile, rename, rm, stat } from "node:fs/promises";
 import { extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { FilesError, FilesErrorCode } from "./errors.js";
-import { listFiles, SOURCE_FOLDER } from "./intake.js";
+import { listFiles, PRODUCT_INFO_FILE, SOURCE_FOLDER } from "./intake.js";
 import { DataArea, MAX_REL_PATH_LENGTH, PathErrorCode, PathGuardError, resolveSkuPath } from "./paths.js";
 
 export const SOP_EXTENSIONS = [".md", ".json", ".csv"] as const;
@@ -11,12 +12,15 @@ export const GEMINI_IMAGE_MIME: Record<string, string> = {
   ".png": "image/png",
   ".webp": "image/webp",
 };
-export const DEFAULT_MAX_SOURCE_IMAGES = 8;
-/** 12 MB raw ≈ 16 MB base64, safely under Gemini's 20 MB inline request body limit. */
+export const DEFAULT_MAX_SOURCE_IMAGES = 5;
+/** 4.5 MB raw ≈ 6 MB base64 for source product analysis so Gemini Vision responds well under 90s. */
+export const DEFAULT_MAX_SOURCE_INLINE_BYTES = 4_500_000;
+/** 12 MB raw ≈ 16 MB base64 for explicit multi-image scoring (`paths`), safely under Gemini's 20 MB limit. */
 export const DEFAULT_MAX_INLINE_BYTES = 12_000_000;
 export const MIN_PREFERRED_IMAGE_BYTES = 5_000;
 export const MIN_SOURCE_IMAGES_REQUIRED = 2;
 const REFERENCE_DIR_REL = "01_analysis/reference";
+const AUXILIARY_SOURCE_PATH = /(?:^|\/)(?:mã\s*sku|ma\s*sku)(?:\/|_|-)|-cover\.|(?:^|\/)screenshot|\s\(\d+\)\./i;
 const BOM = "\uFEFF";
 // biome-ignore lint/suspicious/noControlCharactersInRegex: rejecting control characters is the point.
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
@@ -54,6 +58,10 @@ export interface ReadSkuImagesOptions {
 export interface ReadSkuImagesResult {
   sku: string;
   images: EncodedImage[];
+  /** All image paths relative to `00_source` when `pickSource` is true (used by `/retry` of `sku_intake`). */
+  source_files?: string[];
+  /** Decoded `00_source/product_info.txt` when `pickSource` is true (or `null` if absent). */
+  product_info_text?: string | null;
 }
 
 export interface CopyReferencesResult {
@@ -129,10 +137,14 @@ export async function readSkuJson(dataRoot: string, sku: string, rel: string, op
   }
 }
 
+function sourcePriorityTier(relPath: string): number {
+  return AUXILIARY_SOURCE_PATH.test(relPath) ? 1 : 0;
+}
+
 /** Reads up to `maxCount` images for Gemini inline_data within `maxTotalBytes`. */
 export async function readSkuImages(dataRoot: string, sku: string, options: ReadSkuImagesOptions = {}): Promise<ReadSkuImagesResult> {
   const maxCount = options.maxCount ?? DEFAULT_MAX_SOURCE_IMAGES;
-  const maxTotalBytes = options.maxTotalBytes ?? DEFAULT_MAX_INLINE_BYTES;
+  const maxTotalBytes = options.maxTotalBytes ?? (options.pickSource ? DEFAULT_MAX_SOURCE_INLINE_BYTES : DEFAULT_MAX_INLINE_BYTES);
   const skuRoot = resolveSkuPath(dataRoot, sku, "", { area: DataArea.Sku, skuPattern: options.skuPattern });
   try {
     if (!(await stat(skuRoot)).isDirectory()) {
@@ -142,7 +154,6 @@ export async function readSkuImages(dataRoot: string, sku: string, options: Read
     throw new FilesError(FilesErrorCode.SkuNotFound, `SKU ${sku} chưa có thư mục trong sku.`, `Chạy /intake ${sku} trước.`);
   }
 
-  const targets: { path: string; skuPath: string; fullPath: string; mimeType: string; bytes: number }[] = [];
   if (options.pickSource) {
     const sourceDir = join(skuRoot, SOURCE_FOLDER);
     const all = await listFiles(sourceDir);
@@ -157,10 +168,14 @@ export async function readSkuImages(dataRoot: string, sku: string, options: Read
       );
     }
     const largeEnough = supported.filter((f) => f.bytes >= MIN_PREFERRED_IMAGE_BYTES);
-    const pool = (largeEnough.length >= MIN_SOURCE_IMAGES_REQUIRED ? largeEnough : supported).sort((a, b) => b.bytes - a.bytes);
+    const pool = (largeEnough.length >= MIN_SOURCE_IMAGES_REQUIRED ? largeEnough : supported).sort(
+      (a, b) => sourcePriorityTier(a.path) - sourcePriorityTier(b.path) || b.bytes - a.bytes,
+    );
+    const images: EncodedImage[] = [];
+    const seenHashes = new Set<string>();
     let total = 0;
     for (const item of pool) {
-      if (targets.length >= maxCount) {
+      if (images.length >= maxCount) {
         break;
       }
       if (total + item.bytes > maxTotalBytes) {
@@ -168,40 +183,68 @@ export async function readSkuImages(dataRoot: string, sku: string, options: Read
       }
       const skuPath = `${SOURCE_FOLDER}/${item.path}`;
       const fullPath = resolveSkuPath(dataRoot, sku, skuPath, { area: DataArea.Sku, skuPattern: options.skuPattern });
-      targets.push({ path: item.path, skuPath, fullPath, mimeType: item.mime, bytes: item.bytes });
-      total += item.bytes;
+      const buf = await readFile(fullPath);
+      const hash = createHash("sha256").update(buf).digest("hex");
+      if (seenHashes.has(hash)) {
+        continue;
+      }
+      seenHashes.add(hash);
+      images.push({
+        path: item.path,
+        sku_path: skuPath,
+        mime_type: item.mime,
+        bytes: buf.length,
+        data_base64: buf.toString("base64"),
+      });
+      total += buf.length;
     }
-    if (targets.length < MIN_SOURCE_IMAGES_REQUIRED) {
+    if (images.length < MIN_SOURCE_IMAGES_REQUIRED) {
       throw new FilesError(
         FilesErrorCode.SourceImagesInsufficient,
-        `Các ảnh trong 00_source của ${sku} quá nặng vượt ngân sách ${maxTotalBytes} byte (chỉ chọn được ${targets.length} ảnh).`,
-        "Thêm hoặc thu nhỏ ảnh sản phẩm dưới 3 MB trong thư mục nguồn rồi chạy lại.",
+        `Các ảnh khác nhau trong 00_source của ${sku} vượt ngân sách ${maxTotalBytes} byte hoặc trùng lặp (chỉ chọn được ${images.length} ảnh).`,
+        "Thêm ít nhất 2 ảnh sản phẩm khác nhau dưới 3 MB trong thư mục nguồn rồi chạy lại.",
       );
     }
-  } else {
-    let total = 0;
-    for (const rel of options.paths ?? []) {
-      const normalized = rel.replace(/\\/g, "/");
-      const fullPath = resolveSkuPath(dataRoot, sku, normalized, { area: DataArea.Sku, skuPattern: options.skuPattern });
-      const mimeType = GEMINI_IMAGE_MIME[extname(fullPath).toLowerCase()];
-      if (!mimeType) {
-        throw new FilesError(FilesErrorCode.ExtensionNotAllowed, `File "${normalized}" không phải ảnh .jpg/.png/.webp.`, "Chỉ truyền đường dẫn ảnh .jpg, .jpeg, .png hoặc .webp.");
-      }
-      let size: number;
-      try {
-        size = (await stat(fullPath)).size;
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-          throw new FilesError(FilesErrorCode.SkuFileNotFound, `Không thấy ảnh ${normalized} trong SKU ${sku}.`, "Kiểm đường dẫn ảnh rồi thử lại.");
-        }
+    const infoPath = join(sourceDir, PRODUCT_INFO_FILE);
+    let productInfoText: string | null = null;
+    try {
+      productInfoText = stripBom(await readFile(infoPath, "utf8"));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
         throw error;
       }
-      if (total + size > maxTotalBytes) {
-        throw new FilesError(FilesErrorCode.WriteFailed, `Tổng dung lượng ảnh vượt giới hạn ${maxTotalBytes} byte.`, "Giảm số ảnh gửi một lần hoặc thu nhỏ ảnh.");
-      }
-      total += size;
-      targets.push({ path: normalized, skuPath: normalized, fullPath, mimeType, bytes: size });
     }
+    return {
+      sku,
+      images,
+      source_files: supported.map((f) => f.path),
+      product_info_text: productInfoText,
+    };
+  }
+
+  const targets: { path: string; skuPath: string; fullPath: string; mimeType: string; bytes: number }[] = [];
+  let total = 0;
+  for (const rel of options.paths ?? []) {
+    const normalized = rel.replace(/\\/g, "/");
+    const fullPath = resolveSkuPath(dataRoot, sku, normalized, { area: DataArea.Sku, skuPattern: options.skuPattern });
+    const mimeType = GEMINI_IMAGE_MIME[extname(fullPath).toLowerCase()];
+    if (!mimeType) {
+      throw new FilesError(FilesErrorCode.ExtensionNotAllowed, `File "${normalized}" không phải ảnh .jpg/.png/.webp.`, "Chỉ truyền đường dẫn ảnh .jpg, .jpeg, .png hoặc .webp.");
+    }
+    let size: number;
+    try {
+      size = (await stat(fullPath)).size;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+        throw new FilesError(FilesErrorCode.SkuFileNotFound, `Không thấy ảnh ${normalized} trong SKU ${sku}.`, "Kiểm đường dẫn ảnh rồi thử lại.");
+      }
+      throw error;
+    }
+    if (total + size > maxTotalBytes) {
+      throw new FilesError(FilesErrorCode.WriteFailed, `Tổng dung lượng ảnh vượt giới hạn ${maxTotalBytes} byte.`, "Giảm số ảnh gửi một lần hoặc thu nhỏ ảnh.");
+    }
+    total += size;
+    targets.push({ path: normalized, skuPath: normalized, fullPath, mimeType, bytes: size });
   }
 
   const images: EncodedImage[] = [];

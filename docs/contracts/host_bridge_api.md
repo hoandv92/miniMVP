@@ -58,8 +58,8 @@ Vào: `{"sku", "path": "01_analysis/brief.json", "sku_pattern"?}` → `200 {"sku
 Vào: `{"path": "prompts/analyze_product.md"}` (hoặc `"fanpages.json"`, `"scenes_seed.csv"`, `"image_rules.md"`, `"writing_rules.md"`) → `200 {"path", "text"}` (đã gỡ UTF-8 BOM). Chỉ đọc `.md`, `.json`, `.csv` bên trong thư mục `sop/` của repo (n8n trong Docker chỉ gắn `/data` nên đọc `sop/` qua đường dẫn này); thiếu → `404 SOP_NOT_FOUND`.
 
 ### `POST /files/read-images` (INT-2, IMG-2)
-Vào: `{"sku", "pick_source": true, "max_count"?: 8, "max_total_bytes"?: 12000000}` hoặc `{"sku", "paths": ["02_images/round_1/image_1.jpg", ...], "max_total_bytes"?: 12000000}` → `200 {"sku", "images": [{"path", "sku_path", "mime_type", "bytes", "data_base64"}]}`.
-- `pick_source: true`: quét `00_source`, lọc `.jpg/.jpeg/.png/.webp`, ưu tiên ảnh ≥ 5 KB rồi xếp giảm dần theo dung lượng, lấy tối đa `max_count` ảnh không vượt tổng `max_total_bytes` (mặc định 12 MB thô ≈ 16 MB base64, dưới trần 20 MB của Gemini); dưới 2 ảnh → `422 SOURCE_IMAGES_INSUFFICIENT`.
+Vào: `{"sku", "pick_source": true, "max_count"?: 5, "max_total_bytes"?: 4500000}` hoặc `{"sku", "paths": ["02_images/round_1/image_1.jpg", ...], "max_total_bytes"?: 12000000}` → `200 {"sku", "images": [{"path", "sku_path", "mime_type", "bytes", "data_base64"}], "source_files"?, "product_info_text"?}`.
+- `pick_source: true`: quét `00_source`, lọc `.jpg/.jpeg/.png/.webp`, khử trùng theo SHA-256, ưu tiên ảnh ≥ 5 KB và đẩy các file nhãn/bản sao (`Mã SKU/`, `-Cover`, `Screenshot`, `(2)`) xuống sau ảnh sản phẩm chính, lấy tối đa `max_count` (mặc định 5) ảnh không vượt tổng `max_total_bytes` (mặc định 4,5 MB thô ≈ 6 MB base64 để Gemini Vision phản hồi nhanh không quá giờ), đồng thời trả kèm `source_files` và `product_info_text` phục vụ `/retry`; dưới 2 ảnh khác nhau → `422 SOURCE_IMAGES_INSUFFICIENT`.
 - `paths`: đọc đúng danh sách ảnh tương đối trong thư mục SKU (dùng cho `score_images`).
 
 ### `POST /files/copy-references` (INT-2)

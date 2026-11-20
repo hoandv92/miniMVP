@@ -167,7 +167,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Validates input SKU, settings and SOP files before moving anything out of inbox.\nconst rawSku = String($('When called').first().json.sku ?? '').trim().toUpperCase();\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst skus = $('Load skus').all().map((i) => i.json).filter((r) => r.sku);\nconst skuPatternStr = String(settings.sku_pattern || '^[A-Z][A-Z0-9]{2,15}$');\nconst skuPattern = new RegExp(skuPatternStr);\nif (!skuPattern.test(rawSku)) {\n  throw new Error('SKU \"' + rawSku + '\" không khớp mẫu ' + skuPatternStr + '.');\n}\nif (skus.some((r) => r.sku === rawSku)) {\n  // Intentionally no [sku=...] tag so error_handler never overwrites an existing SKU's status.\n  throw new Error('SKU ' + rawSku + ' đã có trong bảng skus, không nhập lại.');\n}\nconst chatId = String(settings.telegram_chat_id ?? '').trim();\nif (chatId === '') throw new Error('[sku=' + rawSku + '] Thiếu settings.telegram_chat_id trong n8n.');\nconst visionModel = String(settings.gemini_model_vision ?? '').trim();\nif (visionModel === '') throw new Error('[sku=' + rawSku + '] Thiếu settings.gemini_model_vision trong n8n.');\n\nconst fanpagesObj = JSON.parse($('Read fanpages').first().json.text);\nconst fanpageKeys = Object.keys(fanpagesObj).filter((k) => !k.startsWith('_'));\nconst csvLines = String($('Read scenes seed').first().json.text).split(/\\r?\\n/).filter((l) => l.trim() !== '');\nconst catSet = new Set();\nfor (const line of csvLines.slice(1)) {\n  const parts = line.split(',');\n  const catCol = parts[parts.length - 2] ?? '';\n  for (const token of catCol.replace(/^\"|\"$/g, '').split(';')) {\n    const t = token.trim();\n    if (t) catSet.add(t);\n  }\n}\nconst categories = [...catSet];\nconst promptTemplate = String($('Read prompt').first().json.text);\nreturn [{ json: { sku: rawSku, sku_pattern: skuPatternStr, chat_id: chatId, vision_model: visionModel, fanpage_keys: fanpageKeys, categories, prompt_template: promptTemplate } }];"
+        "jsCode": "// Validates input SKU, retry flag, settings and SOP files before moving anything out of inbox.\nconst callInput = $('When called').first().json ?? {};\nconst rawSku = String(callInput.sku ?? '').trim().toUpperCase();\nconst isRetry = Boolean(callInput.retry);\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst skus = $('Load skus').all().map((i) => i.json).filter((r) => r.sku);\nconst skuPatternStr = String(settings.sku_pattern || '^[A-Z][A-Z0-9]{2,15}$');\nconst skuPattern = new RegExp(skuPatternStr);\nif (!skuPattern.test(rawSku)) {\n  throw new Error('SKU \"' + rawSku + '\" không khớp mẫu ' + skuPatternStr + '.');\n}\nconst existingRow = skus.find((r) => r.sku === rawSku);\nif (existingRow && !isRetry) {\n  // Intentionally no [sku=...] tag so error_handler never overwrites an existing SKU's status.\n  throw new Error('SKU ' + rawSku + ' đã có trong bảng skus, không nhập lại.');\n}\nconst chatId = String(settings.telegram_chat_id ?? '').trim();\nif (chatId === '') throw new Error('[sku=' + rawSku + '] Thiếu settings.telegram_chat_id trong n8n.');\nconst visionModel = String(settings.gemini_model_vision ?? '').trim();\nif (visionModel === '') throw new Error('[sku=' + rawSku + '] Thiếu settings.gemini_model_vision trong n8n.');\n\nconst fanpagesObj = JSON.parse($('Read fanpages').first().json.text);\nconst fanpageKeys = Object.keys(fanpagesObj).filter((k) => !k.startsWith('_'));\nconst csvLines = String($('Read scenes seed').first().json.text).split(/\\r?\\n/).filter((l) => l.trim() !== '');\nconst catSet = new Set();\nfor (const line of csvLines.slice(1)) {\n  const parts = line.split(',');\n  const catCol = parts[parts.length - 2] ?? '';\n  for (const token of catCol.replace(/^\"|\"$/g, '').split(';')) {\n    const t = token.trim();\n    if (t) catSet.add(t);\n  }\n}\nconst categories = [...catSet];\nconst promptTemplate = String($('Read prompt').first().json.text);\nreturn [{ json: { sku: rawSku, is_retry: isRetry, has_existing_row: Boolean(existingRow), reuse_existing_sku: Boolean(isRetry && existingRow), sku_pattern: skuPatternStr, chat_id: chatId, vision_model: visionModel, fanpage_keys: fanpageKeys, categories, prompt_template: promptTemplate } }];"
       }
     },
     {
@@ -217,7 +217,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const base = $('Check input and SOP').first().json;\nconst res = $input.first().json;\nif (res.statusCode !== 200 || !res.body?.sku) {\n  const detail = JSON.stringify(res.body ?? res.error ?? {});\n  throw new Error('[sku=' + base.sku + '] ' + detail);\n}\nconst sourceImagePaths = (res.body.source_files ?? []).filter((f) => f.kind === 'image').map((f) => f.path);\nreturn [{ json: { ...base, source_files: sourceImagePaths, product_info_text: res.body.product_info_text ?? null, now_iso: new Date().toISOString() } }];"
+        "jsCode": "const base = $('Check input and SOP').first().json;\nconst res = $input.first().json;\nif (res.statusCode !== 200 || !res.body?.sku) {\n  const detail = JSON.stringify(res.body ?? res.error ?? {});\n  throw new Error('[sku=' + base.sku + '] ' + detail);\n}\nconst sourceImagePaths = (res.body.source_files ?? []).filter((f) => f.kind === 'image').map((f) => f.path);\nreturn [{ json: { ...base, source_files: sourceImagePaths, product_info_text: res.body.product_info_text ?? null, preloaded_images: null, now_iso: new Date().toISOString() } }];"
       }
     },
     {
@@ -272,7 +272,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const ctx = $('Verify intake').first().json;\nif (ctx.product_info_text === null || String(ctx.product_info_text).trim() === '') {\n  throw new Error('[sku=' + ctx.sku + '] Thiếu hoặc rỗng file product_info.txt trong 00_source. Mở sku\\\\' + ctx.sku + '\\\\00_source\\\\product_info.txt điền fanpages và sell_price_usd.');\n}\nreturn [{ json: ctx }];"
+        "jsCode": "const ctx = $('Prepare info check').first().json;\nif (ctx.product_info_text === null || String(ctx.product_info_text).trim() === '') {\n  throw new Error('[sku=' + ctx.sku + '] Thiếu hoặc rỗng file product_info.txt trong 00_source. Mở sku\\\\' + ctx.sku + '\\\\00_source\\\\product_info.txt điền fanpages và sell_price_usd.');\n}\nreturn [{ json: ctx }];"
       }
     },
     {
@@ -314,7 +314,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const ctx = $('Check product info text').first().json;\nconst parsed = $input.first().json;\nif (!parsed || (parsed.errors && parsed.errors.length > 0)) {\n  const msg = (parsed?.errors ?? []).map((e) => e.message_vi + ' ' + e.action_vi).join(' | ') || 'product_info.txt không hợp lệ.';\n  throw new Error('[sku=' + ctx.sku + '] ' + msg);\n}\nconst escape = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nreturn [{ json: { ...ctx, product_info: parsed.fields, fanpages_json: JSON.stringify(parsed.fields.fanpages ?? []), ack_text: escape('⏳ Đã nhận ' + ctx.sku + ' (' + (parsed.fields.fanpages ?? []).join(', ') + ', $' + parsed.fields.sell_price_usd + ') — AI đang phân tích ảnh sản phẩm...') } }];"
+        "jsCode": "const ctx = $('Check product info text').first().json;\nconst parsed = $input.first().json;\nif (!parsed || (parsed.errors && parsed.errors.length > 0)) {\n  const msg = (parsed?.errors ?? []).map((e) => e.message_vi + ' ' + e.action_vi).join(' | ') || 'product_info.txt không hợp lệ.';\n  throw new Error('[sku=' + ctx.sku + '] ' + msg);\n}\nconst escape = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst prefix = ctx.is_retry ? '🔄 Đang phân tích lại ' : '⏳ Đã nhận ';\nreturn [{ json: { ...ctx, product_info: parsed.fields, fanpages_json: JSON.stringify(parsed.fields.fanpages ?? []), ack_text: escape(prefix + ctx.sku + ' (' + (parsed.fields.fanpages ?? []).join(', ') + ', $' + parsed.fields.sell_price_usd + ') — AI đang phân tích ảnh sản phẩm...') } }];"
       }
     },
     {
@@ -348,7 +348,8 @@
           "mappingMode": "defineBelow",
           "value": {
             "fanpages": "={{ $json.fanpages_json }}",
-            "status": "analyzing"
+            "status": "analyzing",
+            "last_error": ""
           },
           "matchingColumns": [],
           "schema": []
@@ -396,7 +397,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ sku: $('Verify product info').first().json.sku, pick_source: true, max_count: 8 }) }}",
+        "jsonBody": "={{ JSON.stringify({ sku: $('Verify product info').first().json.sku, pick_source: true }) }}",
         "options": {
           "timeout": 30000,
           "response": {
@@ -427,7 +428,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const ctx = $('Verify product info').first().json;\nconst imgRes = $input.first().json;\nif (imgRes.statusCode !== 200 || !Array.isArray(imgRes.body?.images)) {\n  throw new Error('[sku=' + ctx.sku + '] ' + JSON.stringify(imgRes.body ?? imgRes.error ?? {}));\n}\nconst images = imgRes.body.images;\nconst attachedNames = images.map((i) => i.path);\nconst prompt = ctx.prompt_template\n  .replace('{{product_info_text}}', ctx.product_info_text)\n  .replace('{{source_file_names}}', JSON.stringify(attachedNames))\n  .replace('{{categories}}', ctx.categories.join(', '));\n\nconst responseSchema = {\n  type: 'OBJECT',\n  required: ['name', 'category', 'colors', 'sizes', 'gender', 'age_min', 'age_max', 'selling_points', 'material', 'shape', 'fragile_details', 'reference_images'],\n  properties: {\n    name: { type: 'STRING' },\n    category: { type: 'STRING', enum: ctx.categories },\n    colors: { type: 'ARRAY', items: { type: 'STRING' } },\n    sizes: { type: 'ARRAY', items: { type: 'STRING' } },\n    gender: { type: 'STRING', enum: ['all', 'male', 'female'] },\n    age_min: { type: 'INTEGER' },\n    age_max: { type: 'INTEGER' },\n    selling_points: { type: 'ARRAY', items: { type: 'STRING' } },\n    material: { type: 'STRING' },\n    shape: { type: 'STRING' },\n    fragile_details: { type: 'ARRAY', items: { type: 'STRING' } },\n    reference_images: { type: 'ARRAY', items: { type: 'STRING', enum: attachedNames } },\n  },\n};\n\nconst imageParts = [];\nfor (const img of images) {\n  imageParts.push({ text: 'Image file: ' + img.path });\n  imageParts.push({ inline_data: { mime_type: img.mime_type, data: img.data_base64 } });\n}\n\nconst geminiBody = {\n  contents: [{ role: 'user', parts: [{ text: prompt }, ...imageParts] }],\n  generationConfig: { responseMimeType: 'application/json', responseSchema },\n};\n\nreturn [{ json: {\n  sku: ctx.sku,\n  chat_id: ctx.chat_id,\n  vision_model: ctx.vision_model,\n  product_info: ctx.product_info,\n  source_files: ctx.source_files,\n  categories: ctx.categories,\n  prompt_base: prompt,\n  image_parts: imageParts,\n  response_schema: responseSchema,\n  gemini_body: geminiBody,\n  started_ms: Date.now(),\n} }];"
+        "jsCode": "const ctx = $('Verify product info').first().json;\nconst imgRes = $input.first().json;\nif (imgRes.statusCode !== 200 || !Array.isArray(imgRes.body?.images)) {\n  throw new Error('[sku=' + ctx.sku + '] ' + JSON.stringify(imgRes.body ?? imgRes.error ?? {}));\n}\nconst images = imgRes.body.images;\nconst attachedNames = images.map((i) => i.path);\nconst fill = (tpl, map) => Object.entries(map).reduce((acc, [k, v]) => acc.split(k).join(v), tpl);\nconst prompt = fill(ctx.prompt_template, {\n  '{{product_info_text}}': ctx.product_info_text,\n  '{{source_file_names}}': JSON.stringify(attachedNames),\n  '{{categories}}': ctx.categories.join(', '),\n});\n\nconst responseSchema = {\n  type: 'OBJECT',\n  required: ['name', 'category', 'colors', 'sizes', 'gender', 'age_min', 'age_max', 'selling_points', 'material', 'shape', 'fragile_details', 'reference_images'],\n  properties: {\n    name: { type: 'STRING' },\n    category: { type: 'STRING', enum: ctx.categories },\n    colors: { type: 'ARRAY', items: { type: 'STRING' } },\n    sizes: { type: 'ARRAY', items: { type: 'STRING' } },\n    gender: { type: 'STRING', enum: ['all', 'male', 'female'] },\n    age_min: { type: 'INTEGER' },\n    age_max: { type: 'INTEGER' },\n    selling_points: { type: 'ARRAY', items: { type: 'STRING' } },\n    material: { type: 'STRING' },\n    shape: { type: 'STRING' },\n    fragile_details: { type: 'ARRAY', items: { type: 'STRING' } },\n    reference_images: { type: 'ARRAY', items: { type: 'STRING', enum: attachedNames } },\n  },\n};\n\nconst imageParts = [];\nfor (const img of images) {\n  imageParts.push({ text: 'Image file: ' + img.path });\n  imageParts.push({ inline_data: { mime_type: img.mime_type, data: img.data_base64 } });\n}\n\nconst geminiBody = {\n  contents: [{ role: 'user', parts: [{ text: prompt }, ...imageParts] }],\n  generationConfig: { responseMimeType: 'application/json', responseSchema },\n};\n\nreturn [{ json: {\n  sku: ctx.sku,\n  chat_id: ctx.chat_id,\n  vision_model: ctx.vision_model,\n  product_info: ctx.product_info,\n  source_files: ctx.source_files,\n  categories: ctx.categories,\n  prompt_base: prompt,\n  image_parts: imageParts,\n  response_schema: responseSchema,\n  gemini_body: geminiBody,\n  started_ms: Date.now(),\n} }];"
       }
     },
     {
@@ -448,7 +449,13 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify($json.gemini_body) }}",
         "options": {
-          "timeout": 90000
+          "timeout": 120000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
         }
       },
       "credentials": {
@@ -456,10 +463,8 @@
           "name": "gemini_api"
         }
       },
-      "retryOnFail": true,
-      "maxTries": 3,
-      "waitBetweenTries": 5000,
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "executeOnce": true
     },
     {
       "id": "b1f4f9cd-15b5-41de-8975-5703428b03e7",
@@ -472,7 +477,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const ctx = $('Build Gemini request').first().json;\nconst raw = $input.first().json;\nif (raw.error) {\n  throw new Error('[sku=' + ctx.sku + '] Gemini lỗi (lần 1): ' + String(raw.error.message ?? JSON.stringify(raw.error)).slice(0, 260));\n}\nconst text = raw?.candidates?.[0]?.content?.parts?.[0]?.text;\nif (typeof text !== 'string' || text.trim() === '') {\n  const reason = raw?.candidates?.[0]?.finishReason ?? raw?.promptFeedback?.blockReason ?? 'EMPTY';\n  throw new Error('[sku=' + ctx.sku + '] Gemini không trả JSON hợp lệ (lần 1, lý do: ' + reason + ').');\n}\nlet payload;\ntry {\n  payload = JSON.parse(text);\n} catch (err) {\n  payload = text;\n}\nconst usage = raw.usageMetadata ?? {};\nconsole.log(JSON.stringify({ sku: ctx.sku, step: 'analyze_product', try: 1, model: ctx.vision_model, duration_ms: Date.now() - ctx.started_ms, prompt_tokens: usage.promptTokenCount ?? 0, candidate_tokens: usage.candidatesTokenCount ?? 0, thought_tokens: usage.thoughtsTokenCount ?? 0, total_tokens: usage.totalTokenCount ?? 0 }));\nreturn [{ json: { sku: ctx.sku, chat_id: ctx.chat_id, vision_model: ctx.vision_model, product_info: ctx.product_info, source_files: ctx.source_files, categories: ctx.categories, ai_payload: payload } }];"
+        "jsCode": "function throwGeminiError(sku, stepLabel, tryNum, modelName, raw) {\n  const statusCode = raw?.statusCode ?? null;\n  const body = raw?.body ?? raw;\n  const errBlob = JSON.stringify({ statusCode, err: raw?.error, bodyErr: body?.error });\n  const clean = (s) => String(s ?? '').replace(/\"/g, \"'\");\n  const tag = '[sku=' + sku + '] ';\n  if (statusCode === 429 || /\\b429\\b|RESOURCE_EXHAUSTED|quota|too many requests/i.test(errBlob)) {\n    if (/free_tier|per_day|GenerateRequestsPerDay|requests per day/i.test(errBlob)) {\n      throw new Error(tag + JSON.stringify({\n        code: 'GEMINI_QUOTA_DAILY',\n        message_vi: clean('Hết hạn mức Gemini gói Free trong ngày (429, trần 20 lượt/ngày cho model ' + modelName + ') ở bước ' + stepLabel + '.'),\n        action_vi: clean('Bật Billing (Tier 1) trong Google AI Studio cho khóa gemini_api hoặc đổi model trong bảng settings, rồi gõ /retry ' + sku + '.'),\n      }));\n    }\n    throw new Error(tag + JSON.stringify({\n      code: 'GEMINI_RATE_LIMIT',\n      message_vi: clean('Chạm giới hạn tốc độ gọi Gemini theo phút (429) ở bước ' + stepLabel + '.'),\n      action_vi: clean('Đợi khoảng 1 phút rồi gõ /retry ' + sku + '.'),\n    }));\n  }\n  if (/timeout|aborted/i.test(errBlob)) {\n    throw new Error(tag + JSON.stringify({\n      code: 'GEMINI_TIMEOUT',\n      message_vi: clean('Gemini không phản hồi sau 120 giây ở bước ' + stepLabel + ' (lần ' + tryNum + ').'),\n      action_vi: clean('Đợi vài chục giây cho bớt nghẽn rồi gõ /retry ' + sku + '.'),\n    }));\n  }\n  if (statusCode === 503 || /\\b503\\b|UNAVAILABLE|overloaded/i.test(errBlob)) {\n    throw new Error(tag + JSON.stringify({\n      code: 'GEMINI_OVERLOADED',\n      message_vi: clean('Máy chủ Gemini đang quá tải tạm thời (503) ở bước ' + stepLabel + '.'),\n      action_vi: clean('Đợi 1 phút rồi gõ /retry ' + sku + '.'),\n    }));\n  }\n  const msg = body?.error?.message || raw?.error?.message || ('HTTP ' + (statusCode ?? 'ERR'));\n  throw new Error(tag + JSON.stringify({\n    code: 'GEMINI_ERROR',\n    message_vi: clean('Gemini lỗi ở bước ' + stepLabel + ' (lần ' + tryNum + '): ' + String(msg).slice(0, 180)),\n    action_vi: clean('Kiểm credential gemini_api và tên model trong bảng settings, rồi gõ /retry ' + sku + '.'),\n  }));\n}\nconst ctx = $('Build Gemini request').first().json;\nconst raw = $input.first().json ?? {};\nconst statusCode = raw.statusCode ?? null;\nconst body = raw.body ?? raw;\nif (raw.error || (statusCode !== null && statusCode !== 200) || body?.error) {\n  throwGeminiError(ctx.sku, 'analyze_product', 1, ctx.vision_model, raw);\n}\nconst parts = body?.candidates?.[0]?.content?.parts ?? [];\nconst textPart = parts.find((p) => !p.thought && typeof p.text === 'string') ?? parts[0];\nconst text = textPart?.text;\nif (typeof text !== 'string' || text.trim() === '') {\n  const reason = body?.candidates?.[0]?.finishReason ?? body?.promptFeedback?.blockReason ?? 'EMPTY';\n  throw new Error('[sku=' + ctx.sku + '] Gemini không trả JSON hợp lệ (lần 1, lý do: ' + reason + ').');\n}\nlet payload;\ntry {\n  payload = JSON.parse(text);\n} catch {\n  payload = text;\n}\nconst usage = body.usageMetadata ?? {};\nconsole.log(JSON.stringify({ sku: ctx.sku, step: 'analyze_product', try: 1, model: ctx.vision_model, duration_ms: Date.now() - ctx.started_ms, prompt_tokens: usage.promptTokenCount ?? 0, candidate_tokens: usage.candidatesTokenCount ?? 0, thought_tokens: usage.thoughtsTokenCount ?? 0, total_tokens: usage.totalTokenCount ?? 0 }));\nreturn [{ json: { sku: ctx.sku, chat_id: ctx.chat_id, vision_model: ctx.vision_model, product_info: ctx.product_info, source_files: ctx.source_files, categories: ctx.categories, ai_payload: payload } }];"
       }
     },
     {
@@ -582,7 +587,13 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify($json.gemini_body) }}",
         "options": {
-          "timeout": 90000
+          "timeout": 120000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
         }
       },
       "credentials": {
@@ -590,10 +601,8 @@
           "name": "gemini_api"
         }
       },
-      "retryOnFail": true,
-      "maxTries": 3,
-      "waitBetweenTries": 5000,
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "executeOnce": true
     },
     {
       "id": "ba421946-34da-40d8-9e81-62138d21572b",
@@ -606,7 +615,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const ctx = $('Build retry Gemini request').first().json;\nconst raw = $input.first().json;\nif (raw.error) {\n  throw new Error('[sku=' + ctx.sku + '] Gemini lỗi (lần 2): ' + String(raw.error.message ?? JSON.stringify(raw.error)).slice(0, 260));\n}\nconst text = raw?.candidates?.[0]?.content?.parts?.[0]?.text;\nif (typeof text !== 'string' || text.trim() === '') {\n  const reason = raw?.candidates?.[0]?.finishReason ?? raw?.promptFeedback?.blockReason ?? 'EMPTY';\n  throw new Error('[sku=' + ctx.sku + '] Gemini không trả JSON hợp lệ (lần 2, lý do: ' + reason + ').');\n}\nlet payload;\ntry {\n  payload = JSON.parse(text);\n} catch (err) {\n  payload = text;\n}\nconst usage = raw.usageMetadata ?? {};\nconsole.log(JSON.stringify({ sku: ctx.sku, step: 'analyze_product', try: 2, model: ctx.vision_model, duration_ms: Date.now() - ctx.started_ms, prompt_tokens: usage.promptTokenCount ?? 0, candidate_tokens: usage.candidatesTokenCount ?? 0, thought_tokens: usage.thoughtsTokenCount ?? 0, total_tokens: usage.totalTokenCount ?? 0 }));\nreturn [{ json: { sku: ctx.sku, chat_id: ctx.chat_id, vision_model: ctx.vision_model, product_info: ctx.product_info, source_files: ctx.source_files, categories: ctx.categories, ai_payload: payload } }];"
+        "jsCode": "function throwGeminiError(sku, stepLabel, tryNum, modelName, raw) {\n  const statusCode = raw?.statusCode ?? null;\n  const body = raw?.body ?? raw;\n  const errBlob = JSON.stringify({ statusCode, err: raw?.error, bodyErr: body?.error });\n  const clean = (s) => String(s ?? '').replace(/\"/g, \"'\");\n  const tag = '[sku=' + sku + '] ';\n  if (statusCode === 429 || /\\b429\\b|RESOURCE_EXHAUSTED|quota|too many requests/i.test(errBlob)) {\n    if (/free_tier|per_day|GenerateRequestsPerDay|requests per day/i.test(errBlob)) {\n      throw new Error(tag + JSON.stringify({\n        code: 'GEMINI_QUOTA_DAILY',\n        message_vi: clean('Hết hạn mức Gemini gói Free trong ngày (429, trần 20 lượt/ngày cho model ' + modelName + ') ở bước ' + stepLabel + '.'),\n        action_vi: clean('Bật Billing (Tier 1) trong Google AI Studio cho khóa gemini_api hoặc đổi model trong bảng settings, rồi gõ /retry ' + sku + '.'),\n      }));\n    }\n    throw new Error(tag + JSON.stringify({\n      code: 'GEMINI_RATE_LIMIT',\n      message_vi: clean('Chạm giới hạn tốc độ gọi Gemini theo phút (429) ở bước ' + stepLabel + '.'),\n      action_vi: clean('Đợi khoảng 1 phút rồi gõ /retry ' + sku + '.'),\n    }));\n  }\n  if (/timeout|aborted/i.test(errBlob)) {\n    throw new Error(tag + JSON.stringify({\n      code: 'GEMINI_TIMEOUT',\n      message_vi: clean('Gemini không phản hồi sau 120 giây ở bước ' + stepLabel + ' (lần ' + tryNum + ').'),\n      action_vi: clean('Đợi vài chục giây cho bớt nghẽn rồi gõ /retry ' + sku + '.'),\n    }));\n  }\n  if (statusCode === 503 || /\\b503\\b|UNAVAILABLE|overloaded/i.test(errBlob)) {\n    throw new Error(tag + JSON.stringify({\n      code: 'GEMINI_OVERLOADED',\n      message_vi: clean('Máy chủ Gemini đang quá tải tạm thời (503) ở bước ' + stepLabel + '.'),\n      action_vi: clean('Đợi 1 phút rồi gõ /retry ' + sku + '.'),\n    }));\n  }\n  const msg = body?.error?.message || raw?.error?.message || ('HTTP ' + (statusCode ?? 'ERR'));\n  throw new Error(tag + JSON.stringify({\n    code: 'GEMINI_ERROR',\n    message_vi: clean('Gemini lỗi ở bước ' + stepLabel + ' (lần ' + tryNum + '): ' + String(msg).slice(0, 180)),\n    action_vi: clean('Kiểm credential gemini_api và tên model trong bảng settings, rồi gõ /retry ' + sku + '.'),\n  }));\n}\nconst ctx = $('Build retry Gemini request').first().json;\nconst raw = $input.first().json ?? {};\nconst statusCode = raw.statusCode ?? null;\nconst body = raw.body ?? raw;\nif (raw.error || (statusCode !== null && statusCode !== 200) || body?.error) {\n  throwGeminiError(ctx.sku, 'analyze_product', 2, ctx.vision_model, raw);\n}\nconst parts = body?.candidates?.[0]?.content?.parts ?? [];\nconst textPart = parts.find((p) => !p.thought && typeof p.text === 'string') ?? parts[0];\nconst text = textPart?.text;\nif (typeof text !== 'string' || text.trim() === '') {\n  const reason = body?.candidates?.[0]?.finishReason ?? body?.promptFeedback?.blockReason ?? 'EMPTY';\n  throw new Error('[sku=' + ctx.sku + '] Gemini không trả JSON hợp lệ (lần 2, lý do: ' + reason + ').');\n}\nlet payload;\ntry {\n  payload = JSON.parse(text);\n} catch {\n  payload = text;\n}\nconst usage = body.usageMetadata ?? {};\nconsole.log(JSON.stringify({ sku: ctx.sku, step: 'analyze_product', try: 2, model: ctx.vision_model, duration_ms: Date.now() - ctx.started_ms, prompt_tokens: usage.promptTokenCount ?? 0, candidate_tokens: usage.candidatesTokenCount ?? 0, thought_tokens: usage.thoughtsTokenCount ?? 0, total_tokens: usage.totalTokenCount ?? 0 }));\nreturn [{ json: { sku: ctx.sku, chat_id: ctx.chat_id, vision_model: ctx.vision_model, product_info: ctx.product_info, source_files: ctx.source_files, categories: ctx.categories, ai_payload: payload } }];"
       }
     },
     {
@@ -1003,15 +1012,15 @@
             {
               "keyName": "sku",
               "condition": "eq",
-              "keyValue": "={{ $('Finalize brief data').first().json.sku }}"
+              "keyValue": "={{ $('Prepare final SKU payload').first().json.sku }}"
             }
           ]
         },
         "columns": {
           "mappingMode": "defineBelow",
           "value": {
-            "name": "={{ $('Finalize brief data').first().json.name }}",
-            "category": "={{ $('Finalize brief data').first().json.category }}",
+            "name": "={{ $('Prepare final SKU payload').first().json.name }}",
+            "category": "={{ $('Prepare final SKU payload').first().json.category }}",
             "status": "images",
             "last_error": ""
           },
@@ -1031,8 +1040,8 @@
         -160
       ],
       "parameters": {
-        "chatId": "={{ $('Finalize brief data').first().json.chat_id }}",
-        "text": "={{ $('Finalize brief data').first().json.done_text }}",
+        "chatId": "={{ $('Prepare final SKU payload').first().json.chat_id }}",
+        "text": "={{ $('Prepare final SKU payload').first().json.done_text }}",
         "additionalFields": {
           "appendAttribution": false,
           "parse_mode": "HTML"
@@ -1048,7 +1057,7 @@
       "id": "e1a9d874-5f3b-4c22-8f60-9a1e3e4d1234",
       "name": "Start image generation",
       "type": "n8n-nodes-base.executeWorkflow",
-      "typeVersion": 1.2,
+      "typeVersion": 1.1,
       "position": [
         9040,
         -160
@@ -1058,14 +1067,6 @@
           "__rl": true,
           "mode": "id",
           "value": "lD4q7RQhU1x60wDj"
-        },
-        "workflowInputs": {
-          "mappingMode": "defineBelow",
-          "value": {
-            "sku": "={{ $('Finalize brief data').first().json.sku }}"
-          },
-          "matchingColumns": [],
-          "schema": []
         },
         "options": {
           "waitForSubWorkflow": false
@@ -1246,6 +1247,261 @@
         380
       ],
       "parameters": {}
+    },
+    {
+      "id": "51202476-5ee0-4439-bc47-562bb299b5cd",
+      "name": "If retry existing SKU",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1430,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "d0157ee3-382c-47e8-a0a8-892697bbe199",
+              "leftValue": "={{ $json.reuse_existing_sku }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "7add8b66-bc89-4379-be96-949680b3f0b8",
+      "name": "Check existing brief",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        -260
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/read-json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $json.sku, path: '01_analysis/brief.json', sku_pattern: $json.sku_pattern }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true
+    },
+    {
+      "id": "1398307f-8007-47c9-baf7-1ead5bcedfe0",
+      "name": "Inspect existing brief",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        -260
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const base = $('Check input and SOP').first().json;\nconst res = $input.first().json ?? {};\nconst hasBrief = res.statusCode === 200 && Boolean(res.body?.content);\nconst brief = res.body?.content ?? {};\nconst escape = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst nameVal = String(brief.name?.value ?? base.sku);\nconst catVal = String(brief.category?.value ?? '');\nreturn [{ json: {\n  ...base,\n  has_brief: hasBrief,\n  name: nameVal,\n  category: catVal,\n  done_text: escape('🔄 Đã có sẵn brief.json của SKU ' + base.sku + ' · ' + nameVal + '. Chuyển thẳng sang bước sinh ảnh.'),\n} }];"
+      }
+    },
+    {
+      "id": "9db59547-9168-46ba-9351-70bc712784ed",
+      "name": "If brief already exists",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1980,
+        -260
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "9e661959-3afd-47b1-ba78-d3765d66c404",
+              "leftValue": "={{ $json.has_brief }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "af4ce0ed-fa3d-4a64-ad89-533d7c212057",
+      "name": "Read source for retry",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        -100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/read-images",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $('Check input and SOP').first().json.sku, pick_source: true }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true
+    },
+    {
+      "id": "4193d94f-c3a4-41d6-bc11-767d97fc23e3",
+      "name": "Verify retry source",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2090,
+        -100
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const base = $('Check input and SOP').first().json;\nconst res = $input.first().json ?? {};\nif (res.statusCode !== 200 || !Array.isArray(res.body?.images)) {\n  const detail = JSON.stringify(res.body ?? res.error ?? {});\n  throw new Error('[sku=' + base.sku + '] ' + detail);\n}\nreturn [{ json: {\n  ...base,\n  source_files: res.body.source_files ?? res.body.images.map((i) => i.path),\n  product_info_text: res.body.product_info_text ?? null,\n  preloaded_images: res.body.images,\n  now_iso: new Date().toISOString(),\n} }];"
+      }
+    },
+    {
+      "id": "c8add983-3df0-4ca8-8329-191af37d3571",
+      "name": "Prepare info check",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2100,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Joins fresh intake (after Insert SKU row) and retry intake (after Verify retry source).\nconst input = $input.first().json ?? {};\nif (input.source_files && Array.isArray(input.source_files)) {\n  return [{ json: input }];\n}\nreturn [{ json: $('Verify intake').first().json }];"
+      }
+    },
+    {
+      "id": "187d5440-484f-4098-9352-798af62057a3",
+      "name": "If images preloaded",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3190,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "b6c47e18-baac-4efb-ad11-0fdc5ecb4bed",
+              "leftValue": "={{ Array.isArray($('Verify product info').first().json.preloaded_images) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "3134e8b7-4f30-4718-9aad-eda37c814360",
+      "name": "Use preloaded images",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3300,
+        -120
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const ctx = $('Verify product info').first().json;\nreturn [{ json: { statusCode: 200, body: { sku: ctx.sku, images: ctx.preloaded_images } } }];"
+      }
+    },
+    {
+      "id": "5c3f9a4a-240c-43df-9155-02920f7a63f3",
+      "name": "Prepare final SKU payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8490,
+        -160
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const input = $input.first().json ?? {};\nif (input.has_brief === true) {\n  return [{ json: { sku: input.sku, chat_id: input.chat_id, name: input.name, category: input.category, done_text: input.done_text } }];\n}\nreturn [{ json: $('Finalize brief data').first().json }];"
+      }
+    },
+    {
+      "id": "71a6c5e5-d62b-4fa6-9811-77316399e6c1",
+      "name": "Prepare image gen input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8930,
+        -160
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return [{ json: { sku: $('Prepare final SKU payload').first().json.sku } }];"
+      }
     }
   ],
   "connections": {
@@ -1319,7 +1575,7 @@
       "main": [
         [
           {
-            "node": "Intake folder",
+            "node": "If retry existing SKU",
             "type": "main",
             "index": 0
           }
@@ -1352,7 +1608,7 @@
       "main": [
         [
           {
-            "node": "Check product info text",
+            "node": "Prepare info check",
             "type": "main",
             "index": 0
           }
@@ -1407,7 +1663,7 @@
       "main": [
         [
           {
-            "node": "Read source images",
+            "node": "If images preloaded",
             "type": "main",
             "index": 0
           }
@@ -1703,7 +1959,7 @@
       "main": [
         [
           {
-            "node": "Mark SKU images",
+            "node": "Prepare final SKU payload",
             "type": "main",
             "index": 0
           }
@@ -1725,7 +1981,7 @@
       "main": [
         [
           {
-            "node": "Start image generation",
+            "node": "Prepare image gen input",
             "type": "main",
             "index": 0
           }
@@ -1810,6 +2066,148 @@
         [
           {
             "node": "Format proposal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If retry existing SKU": {
+      "main": [
+        [
+          {
+            "node": "Check existing brief",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Intake folder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check existing brief": {
+      "main": [
+        [
+          {
+            "node": "Inspect existing brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inspect existing brief": {
+      "main": [
+        [
+          {
+            "node": "If brief already exists",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If brief already exists": {
+      "main": [
+        [
+          {
+            "node": "Prepare final SKU payload",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read source for retry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read source for retry": {
+      "main": [
+        [
+          {
+            "node": "Verify retry source",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify retry source": {
+      "main": [
+        [
+          {
+            "node": "Prepare info check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare info check": {
+      "main": [
+        [
+          {
+            "node": "Check product info text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If images preloaded": {
+      "main": [
+        [
+          {
+            "node": "Use preloaded images",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read source images",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Use preloaded images": {
+      "main": [
+        [
+          {
+            "node": "Build Gemini request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare final SKU payload": {
+      "main": [
+        [
+          {
+            "node": "Mark SKU images",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare image gen input": {
+      "main": [
+        [
+          {
+            "node": "Start image generation",
             "type": "main",
             "index": 0
           }

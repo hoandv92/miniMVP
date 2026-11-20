@@ -73,9 +73,42 @@ describe("readSkuImages", () => {
   it("picks largest source images >= 5KB within maxTotalBytes budget, skipping videos and tiny icons", async () => {
     const res = await readSkuImages(root, "A0123", { pickSource: true, maxCount: 8, maxTotalBytes: 25_000 });
     expect(res.images.map((i) => i.path)).toEqual(["主图/2.webp", "Chi tiết/ảnh 1.jpg"]);
+    expect(res.source_files).toEqual(["Chi tiết/ảnh 1.jpg", "huge.jpg", "tiny-icon.png", "主图/2.webp"]);
+    expect(res.product_info_text).toBe("fanpages: koko\nsell_price_usd: 11\n");
     expect(res.images[0]?.mime_type).toBe("image/webp");
     expect(res.images[1]?.mime_type).toBe("image/jpeg");
     expect(Buffer.from(res.images[0]?.data_base64 ?? "", "base64").length).toBe(12_000);
+  });
+
+  it("deduplicates identical source files, deprioritizes SKU-label/cover/copy files, and caps default pick at 5 images", async () => {
+    const inbox = join(root, "inbox", "H018");
+    mkdirSync(join(inbox, "Chính"), { recursive: true });
+    mkdirSync(join(inbox, "Chi tiết"), { recursive: true });
+    mkdirSync(join(inbox, "Mã SKU"), { recursive: true });
+    const sharedPhoto = Buffer.alloc(40_000, 11);
+    writeFileSync(join(inbox, "Chính", "Chính_06.jpg"), sharedPhoto);
+    // Byte-identical copy inside Mã SKU folder (reproduces real H018 layout):
+    writeFileSync(join(inbox, "Mã SKU", "Mã SKU_01.jpg"), sharedPhoto);
+    writeFileSync(join(inbox, "Mã SKU", "Mã SKU_02.jpg"), Buffer.alloc(50_000, 12));
+    writeFileSync(join(inbox, "H018_01-Cover.jpg"), Buffer.alloc(48_000, 13));
+    writeFileSync(join(inbox, "Screenshot 2026-10-03.png"), Buffer.alloc(47_000, 14));
+    writeFileSync(join(inbox, "1 (2).png"), Buffer.alloc(46_000, 15));
+    for (let idx = 1; idx <= 5; idx += 1) {
+      writeFileSync(join(inbox, "Chi tiết", `ct_${idx}.jpg`), Buffer.alloc(20_000 + idx * 1_000, 20 + idx));
+    }
+    writeFileSync(join(inbox, "product_info.txt"), "\uFEFFfanpages: koko\nsell_price_usd: 11\n");
+    await intakeSku(root, "H018");
+
+    const res = await readSkuImages(root, "H018", { pickSource: true });
+    expect(res.images).toHaveLength(5);
+    const chosen = res.images.map((i) => i.path);
+    expect(chosen[0]).toBe("Chính/Chính_06.jpg");
+    expect(chosen).not.toContain("Mã SKU/Mã SKU_01.jpg");
+    expect(chosen).not.toContain("Mã SKU/Mã SKU_02.jpg");
+    expect(chosen).not.toContain("H018_01-Cover.jpg");
+    expect(chosen).not.toContain("Screenshot 2026-10-03.png");
+    expect(chosen).not.toContain("1 (2).png");
+    expect(res.product_info_text).toBe("fanpages: koko\nsell_price_usd: 11\n");
   });
 
   it("reads explicit SKU-relative image paths and refuses <2 source images", async () => {

@@ -1,0 +1,16 @@
+{
+  "_note": "No response within the 120000 ms node timeout (n8n NodeApiError, no HTTP status).",
+  "model": "gemini-3.8-flash",
+  "httpStatus": null,
+  "body": null,
+  "n8nError": {
+    "message": "The connection was aborted, perhaps the server is offline",
+    "timestamp": 1795136402392,
+    "name": "NodeApiError",
+    "context": {},
+    "cause": {
+      "name": "AxiosError",
+      "message": "timeout of 120000ms exceeded"
+    }
+  }
+}

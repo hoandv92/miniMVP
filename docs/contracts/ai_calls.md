@@ -8,6 +8,14 @@ Quy tắc chung:
 - Sai schema: gọi lại **một lần**, kèm danh sách lỗi. Vẫn sai thì `blocked` và báo Telegram.
 - Mỗi lần gọi ghi một dòng vào nhật ký n8n: SKU, bước, model, số token nếu API trả về, thời gian, kết quả kiểm.
 
+## 0. Cách gọi từ n8n (đã kiểm bằng gọi thật 2026-11-20, xem `docs/runbook/gemini.md`)
+- Node **HTTP Request** (v4.2) `POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`, `authentication: predefinedCredentialType` + `googlePalmApi`, credential tên `gemini_api`. Dùng HTTP thay node Gemini có sẵn để điều khiển `responseSchema`, timeout và đọc được thân lỗi (`neverError` + `fullResponse`).
+- Body: `{"contents":[{"role":"user","parts":[{"text":"…"},{"inline_data":{"mime_type":"image/webp","data":"<base64>"}}]}],"generationConfig":{"responseMimeType":"application/json","responseSchema":{…}}}`. Kiểu trong `responseSchema` viết HOA (`OBJECT`, `STRING`, `ARRAY`); `enum` chạy được.
+- Ảnh: gửi `inline_data` base64 (đã kiểm với 1 ảnh webp 800x800 ≈ 1088 token ảnh). Với tối đa 8 ảnh, thu nhỏ trước (cạnh dài ≤ 1024 px) để tổng request nhỏ; ảnh lớn hoặc nhiều thì dùng Files API (tài liệu: giới hạn tổng request inline khoảng 20 MB). Chưa kiểm 8 ảnh một lần.
+- Kết quả: JSON là **chuỗi** ở `candidates[0].content.parts[0].text` → `JSON.parse` rồi `/logic/validate-ai`. Bỏ qua `thoughtSignature`. Token ở `usageMetadata` (`promptTokenCount`, `candidatesTokenCount`, `thoughtsTokenCount`, `totalTokenCount`; `thoughtsTokenCount` ≈ 300 ngay cả việc nhỏ).
+- Lỗi (mẫu thật trong `host_bridge/test/fixtures/gemini/`): 404 `NOT_FOUND` sai model; 429 `RESOURCE_EXHAUSTED` hết hạn mức; 503 `UNAVAILABLE` quá tải; không phản hồi 120 s (n8n timeout). Khi kiểm, 3 lần gọi chữ liên tiếp gặp 1 treo + 1 lỗi 503, nên mỗi lần gọi phải có timeout (≤ 120 s) và thử lại tối đa 2 lần với 429 (nếu `retry in` ngắn) / 503 / timeout, sau đó `blocked`. Việc thử lại vì lỗi mạng khác với "gọi lại một lần vì sai schema" ở trên.
+- Model: `gemini-3.8-flash` đã kiểm cho cả chữ→JSON và ảnh→JSON. `gemini-nano-banana-2.1` là model sinh/sửa ảnh, **không dùng cho phân tích**, và khóa hiện tại (gói Free) bị 429 `limit: 0` với nó. `settings.gemini_model_vision` phải là model hiểu ảnh (hiện `gemini-3.8-flash`).
+
 ## 1. `analyze_product` → schema `brief` (INT-2)
 - Prompt: `sop/prompts/analyze_product.md`. Đầu vào: tối đa 8 ảnh gốc (ưu tiên ảnh lớn), nội dung `product_info.txt`.
 - Ra:

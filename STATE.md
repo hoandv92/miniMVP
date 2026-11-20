@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/start`, `/steps`, `/code`, `/fix`, `/tweak`, `/ship`, `/pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-11-20 07:28` (`/steps`)
+- **Updated At:** `2026-11-20 08:03` (`/steps`)
 - **Active Branch:** `feat/p3-intake-images`
 - **Current Phase:** `READY_TO_BUILD`
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (APPROVED — do not run `/spec`)
 - **Active Plan File:** `docs/plans/2026-11-18-p3-intake-images-plan.md`
-- **Task Progress:** `0/10`
-- **Last Commit:** `3978cb0 chore(release): merge feat/p2-telegram`
+- **Task Progress:** `1/10`
+- **Last Commit:** `docs(contracts): verify the gemini call contract and add response fixtures (Task 1)`
 
 ## Next Action
 - `/code all` cho P3 (`feat/p3-intake-images`, 10 task). Task 2, 3, 4, 6, 7, 8 ch?y ngay ???c (TDD thu?n host_bridge). Task 1 (ph?n g?i th?t), 5, 9, 10 c?n M5 t? B?p ??i Ca: kh?a Gemini API trong credential n8n, `settings.gemini_model_text` / `gemini_model_vision`. Task 5 v? 10 c?n `sop/fanpages.json` th?t (M6) v? SKU th?t trong `inbox`.

@@ -15,7 +15,7 @@ const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
 const HTTP_TOO_MANY_REQUESTS = 429;
-const KEY_SHAPE_SCRUB = /AIza[0-9A-Za-z_-]{16,}/g;
+const KEY_SHAPE_SCRUB = /(?:AIza[0-9A-Za-z_-]{16,}|AQ\.[0-9A-Za-z._-]{16,})/g;
 const DAILY_QUOTA_HINT = /free_tier_requests|per_day|PerDay|requests per day/i;
 const RETRY_IN_PATTERN = /retry in\s+(?:(\d+)h)?(?:(\d+)m)?(?:(\d+(?:\.\d+)?)s)?/i;
 

@@ -146,9 +146,10 @@ describe("loadConfig GEMINI_API_KEYS", () => {
     expect(loadConfig(baseEnv({ GEMINI_API_KEYS: " ,  " })).geminiApiKeys).toEqual([]);
   });
 
-  it("parses comma/newline-separated keys, trims whitespace and deduplicates while preserving order", () => {
-    const raw = ` ${GEMINI_KEY_1} , ${GEMINI_KEY_2},\n${GEMINI_KEY_1} `;
-    expect(loadConfig(baseEnv({ GEMINI_API_KEYS: raw })).geminiApiKeys).toEqual([GEMINI_KEY_1, GEMINI_KEY_2]);
+  it("parses comma/newline-separated keys (both AIza and AQ. formats), trims whitespace and deduplicates", () => {
+    const aqKey = `AQ.${"Z".repeat(50)}`;
+    const raw = ` ${GEMINI_KEY_1} , ${GEMINI_KEY_2},\n${GEMINI_KEY_1},${aqKey} `;
+    expect(loadConfig(baseEnv({ GEMINI_API_KEYS: raw })).geminiApiKeys).toEqual([GEMINI_KEY_1, GEMINI_KEY_2, aqKey]);
   });
 
   it.each(["bad-key", "AIzaShort", `${GEMINI_KEY_1},leaky_bad_gemini_key_value`])("rejects %j without echoing any key", (bad) => {

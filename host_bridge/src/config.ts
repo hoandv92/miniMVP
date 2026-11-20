@@ -53,7 +53,7 @@ function isLoopbackAddress(address: string): boolean {
 }
 
 const TELEGRAM_TOKEN_PATTERN = /^\d+:[A-Za-z0-9_-]{30,}$/;
-const GEMINI_API_KEY_PATTERN = /^AIza[0-9A-Za-z_-]{35}$/;
+const GEMINI_API_KEY_PATTERN = /^(?:AIza[0-9A-Za-z_-]{30,60}|AQ\.[0-9A-Za-z._-]{30,120})$/;
 
 const geminiKeysSchema = z
   .string()
@@ -63,8 +63,8 @@ const geminiKeysSchema = z
       return [] as string[];
     }
     const tokens = raw
-      .split(/[,\r\n]+/)
-      .map((part) => part.trim())
+      .split(/[,;\s]+/)
+      .map((part) => part.replace(/^["']+|["']+$/g, "").trim())
       .filter((part) => part !== "");
     if (tokens.length === 0) {
       return [] as string[];
@@ -75,7 +75,7 @@ const geminiKeysSchema = z
       if (!GEMINI_API_KEY_PATTERN.test(token)) {
         ctx.addIssue({
           code: "custom",
-          message: `khóa thứ ${idx + 1} sai định dạng khóa Google AI Studio (AIza + 35 ký tự)`,
+          message: `khóa thứ ${idx + 1} (dài ${token.length} ký tự) sai định dạng khóa Gemini API (AIza... hoặc AQ....)`,
         });
         return z.NEVER;
       }

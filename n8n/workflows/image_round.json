@@ -476,14 +476,14 @@
       ],
       "parameters": {
         "method": "POST",
-        "url": "=https://generativelanguage.googleapis.com/v1beta/models/{{ $json.text_model }}:generateContent",
-        "authentication": "predefinedCredentialType",
-        "nodeCredentialType": "googlePalmApi",
+        "url": "http://host.docker.internal:8790/gemini/generate",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify($json.gemini_body) }}",
+        "jsonBody": "={{ JSON.stringify({ sku: $json.sku, model: $json.text_model, contents: $json.gemini_body.contents, generationConfig: $json.gemini_body.generationConfig }) }}",
         "options": {
-          "timeout": 120000,
+          "timeout": 150000,
           "response": {
             "response": {
               "fullResponse": true,
@@ -493,8 +493,9 @@
         }
       },
       "credentials": {
-        "googlePalmApi": {
-          "name": "gemini_api"
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
         }
       },
       "onError": "continueRegularOutput",
@@ -511,7 +512,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "function throwGeminiError(sku, stepLabel, tryNum, modelName, raw) {\n  const statusCode = raw?.statusCode ?? null;\n  const body = raw?.body ?? raw;\n  const errBlob = JSON.stringify({ statusCode, err: raw?.error, bodyErr: body?.error });\n  const clean = (s) => String(s ?? '').replace(/\"/g, \"'\");\n  const tag = '[sku=' + sku + '] ';\n  if (statusCode === 429 || /\\b429\\b|RESOURCE_EXHAUSTED|quota|too many requests/i.test(errBlob)) {\n    if (/free_tier|per_day|GenerateRequestsPerDay|requests per day/i.test(errBlob)) {\n      throw new Error(tag + JSON.stringify({\n        code: 'GEMINI_QUOTA_DAILY',\n        message_vi: clean('Hết hạn mức Gemini gói Free trong ngày (429, trần 20 lượt/ngày cho model ' + modelName + ') ở bước ' + stepLabel + '.'),\n        action_vi: clean('Bật Billing (Tier 1) trong Google AI Studio cho khóa gemini_api hoặc đổi model trong bảng settings, rồi gõ /retry ' + sku + '.'),\n      }));\n    }\n    throw new Error(tag + JSON.stringify({\n      code: 'GEMINI_RATE_LIMIT',\n      message_vi: clean('Chạm giới hạn tốc độ gọi Gemini theo phút (429) ở bước ' + stepLabel + '.'),\n      action_vi: clean('Đợi khoảng 1 phút rồi gõ /retry ' + sku + '.'),\n    }));\n  }\n  if (/timeout|aborted/i.test(errBlob)) {\n    throw new Error(tag + JSON.stringify({\n      code: 'GEMINI_TIMEOUT',\n      message_vi: clean('Gemini không phản hồi sau 120 giây ở bước ' + stepLabel + ' (lần ' + tryNum + ').'),\n      action_vi: clean('Đợi vài chục giây cho bớt nghẽn rồi gõ /retry ' + sku + '.'),\n    }));\n  }\n  if (statusCode === 503 || /\\b503\\b|UNAVAILABLE|overloaded/i.test(errBlob)) {\n    throw new Error(tag + JSON.stringify({\n      code: 'GEMINI_OVERLOADED',\n      message_vi: clean('Máy chủ Gemini đang quá tải tạm thời (503) ở bước ' + stepLabel + '.'),\n      action_vi: clean('Đợi 1 phút rồi gõ /retry ' + sku + '.'),\n    }));\n  }\n  const msg = body?.error?.message || raw?.error?.message || ('HTTP ' + (statusCode ?? 'ERR'));\n  throw new Error(tag + JSON.stringify({\n    code: 'GEMINI_ERROR',\n    message_vi: clean('Gemini lỗi ở bước ' + stepLabel + ' (lần ' + tryNum + '): ' + String(msg).slice(0, 180)),\n    action_vi: clean('Kiểm credential gemini_api và tên model trong bảng settings, rồi gõ /retry ' + sku + '.'),\n  }));\n}\nconst ctx = $('Build script Gemini request').first().json;\nconst raw = $input.first().json ?? {};\nconst statusCode = raw.statusCode ?? null;\nconst body = raw.body ?? raw;\nif (raw.error || (statusCode !== null && statusCode !== 200) || body?.error) {\n  throwGeminiError(ctx.sku, 'image_script', 1, ctx.text_model, raw);\n}\nconst parts = body?.candidates?.[0]?.content?.parts ?? [];\nconst textPart = parts.find((p) => !p.thought && typeof p.text === 'string') ?? parts[0];\nconst text = textPart?.text;\nconst finishReason = body?.candidates?.[0]?.finishReason ?? body?.promptFeedback?.blockReason ?? 'UNKNOWN';\nlet payload = null;\nif (typeof text === 'string' && text.trim() !== '') {\n  try {\n    payload = JSON.parse(text);\n  } catch {\n    payload = text;\n  }\n}\nconst usage = body.usageMetadata ?? {};\nconsole.log(JSON.stringify({\n  sku: ctx.sku,\n  step: 'image_script',\n  try: 1,\n  model: ctx.text_model,\n  duration_ms: Date.now() - ctx.started_ms,\n  prompt_tokens: usage.promptTokenCount ?? 0,\n  candidate_tokens: usage.candidatesTokenCount ?? 0,\n  thought_tokens: usage.thoughtsTokenCount ?? 0,\n  total_tokens: usage.totalTokenCount ?? 0,\n  finish_reason: finishReason,\n}));\nreturn [{\n  json: {\n    sku: ctx.sku,\n    text_model: ctx.text_model,\n    flow_mode: ctx.flow_mode,\n    images_per_set: ctx.images_per_set,\n    shots_to_make: ctx.shots_to_make,\n    candidate_scene_ids: ctx.candidate_scene_ids,\n    ai_payload: payload,\n    finish_reason: finishReason,\n  },\n}];"
+        "jsCode": "function throwRelayGeminiError(sku, stepLabel, tryNum, raw) {\n  const statusCode = raw?.statusCode ?? null;\n  const body = raw?.body ?? raw;\n  const apiErr = body?.error;\n  const clean = (s) => String(s ?? '').replace(/\"/g, \"'\");\n  const tag = '[sku=' + sku + '] ';\n  if (apiErr && typeof apiErr === 'object' && apiErr.message_vi) {\n    throw new Error(tag + JSON.stringify({\n      code: String(apiErr.code || 'GEMINI_ERROR'),\n      message_vi: clean(apiErr.message_vi),\n      action_vi: clean(apiErr.action_vi || ('Gõ /retry ' + sku + ' sau khi kiểm tra.')),\n    }));\n  }\n  const msg = raw?.error?.message || ('HTTP ' + (statusCode ?? 'ERR'));\n  throw new Error(tag + JSON.stringify({\n    code: 'GEMINI_RELAY_FAILED',\n    message_vi: clean('Lỗi gọi relay Gemini ở bước ' + stepLabel + ' (lần ' + tryNum + '): ' + String(msg).slice(0, 180)),\n    action_vi: clean('Kiểm host_bridge đang chạy và GEMINI_API_KEYS trong .env, rồi gõ /retry ' + sku + '.'),\n  }));\n}\nconst ctx = $('Build script Gemini request').first().json;\nconst raw = $input.first().json ?? {};\nconst statusCode = raw.statusCode ?? null;\nconst body = raw.body ?? raw;\nif (raw.error || statusCode !== 200 || body?.error) {\n  throwRelayGeminiError(ctx.sku, 'image_script', 1, raw);\n}\nconst parts = body?.candidates?.[0]?.content?.parts ?? [];\nconst textPart = parts.find((p) => !p.thought && typeof p.text === 'string') ?? parts[0];\nconst text = textPart?.text;\nconst finishReason = body?.candidates?.[0]?.finishReason ?? body?.promptFeedback?.blockReason ?? 'UNKNOWN';\nlet payload = null;\nif (typeof text === 'string' && text.trim() !== '') {\n  try {\n    payload = JSON.parse(text);\n  } catch {\n    payload = text;\n  }\n}\nconst usage = body.usageMetadata ?? {};\nconsole.log(JSON.stringify({\n  sku: ctx.sku,\n  step: 'image_script',\n  try: 1,\n  model: ctx.text_model,\n  key_index: body.key_index ?? null,\n  pool: body.pool ?? null,\n  duration_ms: Date.now() - ctx.started_ms,\n  prompt_tokens: usage.promptTokenCount ?? 0,\n  candidate_tokens: usage.candidatesTokenCount ?? 0,\n  thought_tokens: usage.thoughtsTokenCount ?? 0,\n  total_tokens: usage.totalTokenCount ?? 0,\n  finish_reason: finishReason,\n}));\nreturn [{\n  json: {\n    sku: ctx.sku,\n    text_model: ctx.text_model,\n    flow_mode: ctx.flow_mode,\n    images_per_set: ctx.images_per_set,\n    shots_to_make: ctx.shots_to_make,\n    candidate_scene_ids: ctx.candidate_scene_ids,\n    ai_payload: payload,\n    finish_reason: finishReason,\n  },\n}];"
       }
     },
     {
@@ -636,14 +637,14 @@
       ],
       "parameters": {
         "method": "POST",
-        "url": "=https://generativelanguage.googleapis.com/v1beta/models/{{ $json.text_model }}:generateContent",
-        "authentication": "predefinedCredentialType",
-        "nodeCredentialType": "googlePalmApi",
+        "url": "http://host.docker.internal:8790/gemini/generate",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify($json.gemini_body) }}",
+        "jsonBody": "={{ JSON.stringify({ sku: $json.sku, model: $json.text_model, contents: $json.gemini_body.contents, generationConfig: $json.gemini_body.generationConfig }) }}",
         "options": {
-          "timeout": 120000,
+          "timeout": 150000,
           "response": {
             "response": {
               "fullResponse": true,
@@ -653,8 +654,9 @@
         }
       },
       "credentials": {
-        "googlePalmApi": {
-          "name": "gemini_api"
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
         }
       },
       "onError": "continueRegularOutput",
@@ -671,7 +673,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "function throwGeminiError(sku, stepLabel, tryNum, modelName, raw) {\n  const statusCode = raw?.statusCode ?? null;\n  const body = raw?.body ?? raw;\n  const errBlob = JSON.stringify({ statusCode, err: raw?.error, bodyErr: body?.error });\n  const clean = (s) => String(s ?? '').replace(/\"/g, \"'\");\n  const tag = '[sku=' + sku + '] ';\n  if (statusCode === 429 || /\\b429\\b|RESOURCE_EXHAUSTED|quota|too many requests/i.test(errBlob)) {\n    if (/free_tier|per_day|GenerateRequestsPerDay|requests per day/i.test(errBlob)) {\n      throw new Error(tag + JSON.stringify({\n        code: 'GEMINI_QUOTA_DAILY',\n        message_vi: clean('Hết hạn mức Gemini gói Free trong ngày (429, trần 20 lượt/ngày cho model ' + modelName + ') ở bước ' + stepLabel + '.'),\n        action_vi: clean('Bật Billing (Tier 1) trong Google AI Studio cho khóa gemini_api hoặc đổi model trong bảng settings, rồi gõ /retry ' + sku + '.'),\n      }));\n    }\n    throw new Error(tag + JSON.stringify({\n      code: 'GEMINI_RATE_LIMIT',\n      message_vi: clean('Chạm giới hạn tốc độ gọi Gemini theo phút (429) ở bước ' + stepLabel + '.'),\n      action_vi: clean('Đợi khoảng 1 phút rồi gõ /retry ' + sku + '.'),\n    }));\n  }\n  if (/timeout|aborted/i.test(errBlob)) {\n    throw new Error(tag + JSON.stringify({\n      code: 'GEMINI_TIMEOUT',\n      message_vi: clean('Gemini không phản hồi sau 120 giây ở bước ' + stepLabel + ' (lần ' + tryNum + ').'),\n      action_vi: clean('Đợi vài chục giây cho bớt nghẽn rồi gõ /retry ' + sku + '.'),\n    }));\n  }\n  if (statusCode === 503 || /\\b503\\b|UNAVAILABLE|overloaded/i.test(errBlob)) {\n    throw new Error(tag + JSON.stringify({\n      code: 'GEMINI_OVERLOADED',\n      message_vi: clean('Máy chủ Gemini đang quá tải tạm thời (503) ở bước ' + stepLabel + '.'),\n      action_vi: clean('Đợi 1 phút rồi gõ /retry ' + sku + '.'),\n    }));\n  }\n  const msg = body?.error?.message || raw?.error?.message || ('HTTP ' + (statusCode ?? 'ERR'));\n  throw new Error(tag + JSON.stringify({\n    code: 'GEMINI_ERROR',\n    message_vi: clean('Gemini lỗi ở bước ' + stepLabel + ' (lần ' + tryNum + '): ' + String(msg).slice(0, 180)),\n    action_vi: clean('Kiểm credential gemini_api và tên model trong bảng settings, rồi gõ /retry ' + sku + '.'),\n  }));\n}\nconst ctx = $('Build retry Gemini script').first().json;\nconst raw = $input.first().json ?? {};\nconst statusCode = raw.statusCode ?? null;\nconst body = raw.body ?? raw;\nif (raw.error || (statusCode !== null && statusCode !== 200) || body?.error) {\n  throwGeminiError(ctx.sku, 'image_script', 2, ctx.text_model, raw);\n}\nconst parts = body?.candidates?.[0]?.content?.parts ?? [];\nconst textPart = parts.find((p) => !p.thought && typeof p.text === 'string') ?? parts[0];\nconst text = textPart?.text;\nconst finishReason = body?.candidates?.[0]?.finishReason ?? body?.promptFeedback?.blockReason ?? 'UNKNOWN';\nlet payload = null;\nif (typeof text === 'string' && text.trim() !== '') {\n  try {\n    payload = JSON.parse(text);\n  } catch {\n    payload = text;\n  }\n}\nconst usage = body.usageMetadata ?? {};\nconsole.log(JSON.stringify({\n  sku: ctx.sku,\n  step: 'image_script',\n  try: 2,\n  model: ctx.text_model,\n  duration_ms: Date.now() - ctx.started_ms,\n  prompt_tokens: usage.promptTokenCount ?? 0,\n  candidate_tokens: usage.candidatesTokenCount ?? 0,\n  thought_tokens: usage.thoughtsTokenCount ?? 0,\n  total_tokens: usage.totalTokenCount ?? 0,\n  finish_reason: finishReason,\n}));\nreturn [{\n  json: {\n    sku: ctx.sku,\n    text_model: ctx.text_model,\n    flow_mode: ctx.flow_mode,\n    images_per_set: ctx.images_per_set,\n    shots_to_make: ctx.shots_to_make,\n    candidate_scene_ids: ctx.candidate_scene_ids,\n    ai_payload: payload,\n    finish_reason: finishReason,\n  },\n}];"
+        "jsCode": "function throwRelayGeminiError(sku, stepLabel, tryNum, raw) {\n  const statusCode = raw?.statusCode ?? null;\n  const body = raw?.body ?? raw;\n  const apiErr = body?.error;\n  const clean = (s) => String(s ?? '').replace(/\"/g, \"'\");\n  const tag = '[sku=' + sku + '] ';\n  if (apiErr && typeof apiErr === 'object' && apiErr.message_vi) {\n    throw new Error(tag + JSON.stringify({\n      code: String(apiErr.code || 'GEMINI_ERROR'),\n      message_vi: clean(apiErr.message_vi),\n      action_vi: clean(apiErr.action_vi || ('Gõ /retry ' + sku + ' sau khi kiểm tra.')),\n    }));\n  }\n  const msg = raw?.error?.message || ('HTTP ' + (statusCode ?? 'ERR'));\n  throw new Error(tag + JSON.stringify({\n    code: 'GEMINI_RELAY_FAILED',\n    message_vi: clean('Lỗi gọi relay Gemini ở bước ' + stepLabel + ' (lần ' + tryNum + '): ' + String(msg).slice(0, 180)),\n    action_vi: clean('Kiểm host_bridge đang chạy và GEMINI_API_KEYS trong .env, rồi gõ /retry ' + sku + '.'),\n  }));\n}\nconst ctx = $('Build retry Gemini script').first().json;\nconst raw = $input.first().json ?? {};\nconst statusCode = raw.statusCode ?? null;\nconst body = raw.body ?? raw;\nif (raw.error || statusCode !== 200 || body?.error) {\n  throwRelayGeminiError(ctx.sku, 'image_script', 2, raw);\n}\nconst parts = body?.candidates?.[0]?.content?.parts ?? [];\nconst textPart = parts.find((p) => !p.thought && typeof p.text === 'string') ?? parts[0];\nconst text = textPart?.text;\nconst finishReason = body?.candidates?.[0]?.finishReason ?? body?.promptFeedback?.blockReason ?? 'UNKNOWN';\nlet payload = null;\nif (typeof text === 'string' && text.trim() !== '') {\n  try {\n    payload = JSON.parse(text);\n  } catch {\n    payload = text;\n  }\n}\nconst usage = body.usageMetadata ?? {};\nconsole.log(JSON.stringify({\n  sku: ctx.sku,\n  step: 'image_script',\n  try: 2,\n  model: ctx.text_model,\n  key_index: body.key_index ?? null,\n  pool: body.pool ?? null,\n  duration_ms: Date.now() - ctx.started_ms,\n  prompt_tokens: usage.promptTokenCount ?? 0,\n  candidate_tokens: usage.candidatesTokenCount ?? 0,\n  thought_tokens: usage.thoughtsTokenCount ?? 0,\n  total_tokens: usage.totalTokenCount ?? 0,\n  finish_reason: finishReason,\n}));\nreturn [{\n  json: {\n    sku: ctx.sku,\n    text_model: ctx.text_model,\n    flow_mode: ctx.flow_mode,\n    images_per_set: ctx.images_per_set,\n    shots_to_make: ctx.shots_to_make,\n    candidate_scene_ids: ctx.candidate_scene_ids,\n    ai_payload: payload,\n    finish_reason: finishReason,\n  },\n}];"
       }
     },
     {
@@ -1143,14 +1145,14 @@
       ],
       "parameters": {
         "method": "POST",
-        "url": "=https://generativelanguage.googleapis.com/v1beta/models/{{ $json.vision_model }}:generateContent",
-        "authentication": "predefinedCredentialType",
-        "nodeCredentialType": "googlePalmApi",
+        "url": "http://host.docker.internal:8790/gemini/generate",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify($json.gemini_body) }}",
+        "jsonBody": "={{ JSON.stringify({ sku: $json.sku, model: $json.vision_model, contents: $json.gemini_body.contents, generationConfig: $json.gemini_body.generationConfig }) }}",
         "options": {
-          "timeout": 120000,
+          "timeout": 150000,
           "response": {
             "response": {
               "fullResponse": true,
@@ -1160,8 +1162,9 @@
         }
       },
       "credentials": {
-        "googlePalmApi": {
-          "name": "gemini_api"
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
         }
       },
       "onError": "continueRegularOutput",
@@ -1178,7 +1181,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "function throwGeminiError(sku, stepLabel, tryNum, modelName, raw) {\n  const statusCode = raw?.statusCode ?? null;\n  const body = raw?.body ?? raw;\n  const errBlob = JSON.stringify({ statusCode, err: raw?.error, bodyErr: body?.error });\n  const clean = (s) => String(s ?? '').replace(/\"/g, \"'\");\n  const tag = '[sku=' + sku + '] ';\n  if (statusCode === 429 || /\\b429\\b|RESOURCE_EXHAUSTED|quota|too many requests/i.test(errBlob)) {\n    if (/free_tier|per_day|GenerateRequestsPerDay|requests per day/i.test(errBlob)) {\n      throw new Error(tag + JSON.stringify({\n        code: 'GEMINI_QUOTA_DAILY',\n        message_vi: clean('Hết hạn mức Gemini gói Free trong ngày (429, trần 20 lượt/ngày cho model ' + modelName + ') ở bước ' + stepLabel + '.'),\n        action_vi: clean('Bật Billing (Tier 1) trong Google AI Studio cho khóa gemini_api hoặc đổi model trong bảng settings, rồi gõ /retry ' + sku + '.'),\n      }));\n    }\n    throw new Error(tag + JSON.stringify({\n      code: 'GEMINI_RATE_LIMIT',\n      message_vi: clean('Chạm giới hạn tốc độ gọi Gemini theo phút (429) ở bước ' + stepLabel + '.'),\n      action_vi: clean('Đợi khoảng 1 phút rồi gõ /retry ' + sku + '.'),\n    }));\n  }\n  if (/timeout|aborted/i.test(errBlob)) {\n    throw new Error(tag + JSON.stringify({\n      code: 'GEMINI_TIMEOUT',\n      message_vi: clean('Gemini không phản hồi sau 120 giây ở bước ' + stepLabel + ' (lần ' + tryNum + ').'),\n      action_vi: clean('Đợi vài chục giây cho bớt nghẽn rồi gõ /retry ' + sku + '.'),\n    }));\n  }\n  if (statusCode === 503 || /\\b503\\b|UNAVAILABLE|overloaded/i.test(errBlob)) {\n    throw new Error(tag + JSON.stringify({\n      code: 'GEMINI_OVERLOADED',\n      message_vi: clean('Máy chủ Gemini đang quá tải tạm thời (503) ở bước ' + stepLabel + '.'),\n      action_vi: clean('Đợi 1 phút rồi gõ /retry ' + sku + '.'),\n    }));\n  }\n  const msg = body?.error?.message || raw?.error?.message || ('HTTP ' + (statusCode ?? 'ERR'));\n  throw new Error(tag + JSON.stringify({\n    code: 'GEMINI_ERROR',\n    message_vi: clean('Gemini lỗi ở bước ' + stepLabel + ' (lần ' + tryNum + '): ' + String(msg).slice(0, 180)),\n    action_vi: clean('Kiểm credential gemini_api và tên model trong bảng settings, rồi gõ /retry ' + sku + '.'),\n  }));\n}\nconst ctx = $('Build score Gemini request').first().json;\nconst raw = $input.first().json ?? {};\nconst statusCode = raw.statusCode ?? null;\nconst body = raw.body ?? raw;\nif (raw.error || (statusCode !== null && statusCode !== 200) || body?.error) {\n  throwGeminiError(ctx.sku, 'score_images', 1, ctx.vision_model, raw);\n}\nconst parts = body?.candidates?.[0]?.content?.parts ?? [];\nconst textPart = parts.find((p) => !p.thought && typeof p.text === 'string') ?? parts[0];\nconst text = textPart?.text;\nconst finishReason = body?.candidates?.[0]?.finishReason ?? body?.promptFeedback?.blockReason ?? 'UNKNOWN';\nlet payload = null;\nif (typeof text === 'string' && text.trim() !== '') {\n  try {\n    payload = JSON.parse(text);\n  } catch {\n    payload = text;\n  }\n}\nconst usage = body.usageMetadata ?? {};\nconsole.log(JSON.stringify({\n  sku: ctx.sku,\n  step: 'score_images',\n  try: 1,\n  model: ctx.vision_model,\n  duration_ms: Date.now() - ctx.started_ms,\n  prompt_tokens: usage.promptTokenCount ?? 0,\n  candidate_tokens: usage.candidatesTokenCount ?? 0,\n  thought_tokens: usage.thoughtsTokenCount ?? 0,\n  total_tokens: usage.totalTokenCount ?? 0,\n  finish_reason: finishReason,\n}));\nreturn [{\n  json: {\n    sku: ctx.sku,\n    vision_model: ctx.vision_model,\n    images_per_set: ctx.images_per_set,\n    ai_payload: payload,\n    finish_reason: finishReason,\n  },\n}];"
+        "jsCode": "function throwRelayGeminiError(sku, stepLabel, tryNum, raw) {\n  const statusCode = raw?.statusCode ?? null;\n  const body = raw?.body ?? raw;\n  const apiErr = body?.error;\n  const clean = (s) => String(s ?? '').replace(/\"/g, \"'\");\n  const tag = '[sku=' + sku + '] ';\n  if (apiErr && typeof apiErr === 'object' && apiErr.message_vi) {\n    throw new Error(tag + JSON.stringify({\n      code: String(apiErr.code || 'GEMINI_ERROR'),\n      message_vi: clean(apiErr.message_vi),\n      action_vi: clean(apiErr.action_vi || ('Gõ /retry ' + sku + ' sau khi kiểm tra.')),\n    }));\n  }\n  const msg = raw?.error?.message || ('HTTP ' + (statusCode ?? 'ERR'));\n  throw new Error(tag + JSON.stringify({\n    code: 'GEMINI_RELAY_FAILED',\n    message_vi: clean('Lỗi gọi relay Gemini ở bước ' + stepLabel + ' (lần ' + tryNum + '): ' + String(msg).slice(0, 180)),\n    action_vi: clean('Kiểm host_bridge đang chạy và GEMINI_API_KEYS trong .env, rồi gõ /retry ' + sku + '.'),\n  }));\n}\nconst ctx = $('Build score Gemini request').first().json;\nconst raw = $input.first().json ?? {};\nconst statusCode = raw.statusCode ?? null;\nconst body = raw.body ?? raw;\nif (raw.error || statusCode !== 200 || body?.error) {\n  throwRelayGeminiError(ctx.sku, 'score_images', 1, raw);\n}\nconst parts = body?.candidates?.[0]?.content?.parts ?? [];\nconst textPart = parts.find((p) => !p.thought && typeof p.text === 'string') ?? parts[0];\nconst text = textPart?.text;\nconst finishReason = body?.candidates?.[0]?.finishReason ?? body?.promptFeedback?.blockReason ?? 'UNKNOWN';\nlet payload = null;\nif (typeof text === 'string' && text.trim() !== '') {\n  try {\n    payload = JSON.parse(text);\n  } catch {\n    payload = text;\n  }\n}\nconst usage = body.usageMetadata ?? {};\nconsole.log(JSON.stringify({\n  sku: ctx.sku,\n  step: 'score_images',\n  try: 1,\n  model: ctx.vision_model,\n  key_index: body.key_index ?? null,\n  pool: body.pool ?? null,\n  duration_ms: Date.now() - ctx.started_ms,\n  prompt_tokens: usage.promptTokenCount ?? 0,\n  candidate_tokens: usage.candidatesTokenCount ?? 0,\n  thought_tokens: usage.thoughtsTokenCount ?? 0,\n  total_tokens: usage.totalTokenCount ?? 0,\n  finish_reason: finishReason,\n}));\nreturn [{\n  json: {\n    sku: ctx.sku,\n    vision_model: ctx.vision_model,\n    flow_mode: ctx.flow_mode,\n    images_per_set: ctx.images_per_set,\n    shots_to_make: ctx.shots_to_make,\n    candidate_scene_ids: ctx.candidate_scene_ids,\n    ai_payload: payload,\n    finish_reason: finishReason,\n  },\n}];"
       }
     },
     {
@@ -1303,14 +1306,14 @@
       ],
       "parameters": {
         "method": "POST",
-        "url": "=https://generativelanguage.googleapis.com/v1beta/models/{{ $json.vision_model }}:generateContent",
-        "authentication": "predefinedCredentialType",
-        "nodeCredentialType": "googlePalmApi",
+        "url": "http://host.docker.internal:8790/gemini/generate",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify($json.gemini_body) }}",
+        "jsonBody": "={{ JSON.stringify({ sku: $json.sku, model: $json.vision_model, contents: $json.gemini_body.contents, generationConfig: $json.gemini_body.generationConfig }) }}",
         "options": {
-          "timeout": 120000,
+          "timeout": 150000,
           "response": {
             "response": {
               "fullResponse": true,
@@ -1320,8 +1323,9 @@
         }
       },
       "credentials": {
-        "googlePalmApi": {
-          "name": "gemini_api"
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
         }
       },
       "onError": "continueRegularOutput",
@@ -1338,7 +1342,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "function throwGeminiError(sku, stepLabel, tryNum, modelName, raw) {\n  const statusCode = raw?.statusCode ?? null;\n  const body = raw?.body ?? raw;\n  const errBlob = JSON.stringify({ statusCode, err: raw?.error, bodyErr: body?.error });\n  const clean = (s) => String(s ?? '').replace(/\"/g, \"'\");\n  const tag = '[sku=' + sku + '] ';\n  if (statusCode === 429 || /\\b429\\b|RESOURCE_EXHAUSTED|quota|too many requests/i.test(errBlob)) {\n    if (/free_tier|per_day|GenerateRequestsPerDay|requests per day/i.test(errBlob)) {\n      throw new Error(tag + JSON.stringify({\n        code: 'GEMINI_QUOTA_DAILY',\n        message_vi: clean('Hết hạn mức Gemini gói Free trong ngày (429, trần 20 lượt/ngày cho model ' + modelName + ') ở bước ' + stepLabel + '.'),\n        action_vi: clean('Bật Billing (Tier 1) trong Google AI Studio cho khóa gemini_api hoặc đổi model trong bảng settings, rồi gõ /retry ' + sku + '.'),\n      }));\n    }\n    throw new Error(tag + JSON.stringify({\n      code: 'GEMINI_RATE_LIMIT',\n      message_vi: clean('Chạm giới hạn tốc độ gọi Gemini theo phút (429) ở bước ' + stepLabel + '.'),\n      action_vi: clean('Đợi khoảng 1 phút rồi gõ /retry ' + sku + '.'),\n    }));\n  }\n  if (/timeout|aborted/i.test(errBlob)) {\n    throw new Error(tag + JSON.stringify({\n      code: 'GEMINI_TIMEOUT',\n      message_vi: clean('Gemini không phản hồi sau 120 giây ở bước ' + stepLabel + ' (lần ' + tryNum + ').'),\n      action_vi: clean('Đợi vài chục giây cho bớt nghẽn rồi gõ /retry ' + sku + '.'),\n    }));\n  }\n  if (statusCode === 503 || /\\b503\\b|UNAVAILABLE|overloaded/i.test(errBlob)) {\n    throw new Error(tag + JSON.stringify({\n      code: 'GEMINI_OVERLOADED',\n      message_vi: clean('Máy chủ Gemini đang quá tải tạm thời (503) ở bước ' + stepLabel + '.'),\n      action_vi: clean('Đợi 1 phút rồi gõ /retry ' + sku + '.'),\n    }));\n  }\n  const msg = body?.error?.message || raw?.error?.message || ('HTTP ' + (statusCode ?? 'ERR'));\n  throw new Error(tag + JSON.stringify({\n    code: 'GEMINI_ERROR',\n    message_vi: clean('Gemini lỗi ở bước ' + stepLabel + ' (lần ' + tryNum + '): ' + String(msg).slice(0, 180)),\n    action_vi: clean('Kiểm credential gemini_api và tên model trong bảng settings, rồi gõ /retry ' + sku + '.'),\n  }));\n}\nconst ctx = $('Build retry Gemini scores').first().json;\nconst raw = $input.first().json ?? {};\nconst statusCode = raw.statusCode ?? null;\nconst body = raw.body ?? raw;\nif (raw.error || (statusCode !== null && statusCode !== 200) || body?.error) {\n  throwGeminiError(ctx.sku, 'score_images', 2, ctx.vision_model, raw);\n}\nconst parts = body?.candidates?.[0]?.content?.parts ?? [];\nconst textPart = parts.find((p) => !p.thought && typeof p.text === 'string') ?? parts[0];\nconst text = textPart?.text;\nconst finishReason = body?.candidates?.[0]?.finishReason ?? body?.promptFeedback?.blockReason ?? 'UNKNOWN';\nlet payload = null;\nif (typeof text === 'string' && text.trim() !== '') {\n  try {\n    payload = JSON.parse(text);\n  } catch {\n    payload = text;\n  }\n}\nconst usage = body.usageMetadata ?? {};\nconsole.log(JSON.stringify({\n  sku: ctx.sku,\n  step: 'score_images',\n  try: 2,\n  model: ctx.vision_model,\n  duration_ms: Date.now() - ctx.started_ms,\n  prompt_tokens: usage.promptTokenCount ?? 0,\n  candidate_tokens: usage.candidatesTokenCount ?? 0,\n  thought_tokens: usage.thoughtsTokenCount ?? 0,\n  total_tokens: usage.totalTokenCount ?? 0,\n  finish_reason: finishReason,\n}));\nreturn [{\n  json: {\n    sku: ctx.sku,\n    vision_model: ctx.vision_model,\n    images_per_set: ctx.images_per_set,\n    ai_payload: payload,\n    finish_reason: finishReason,\n  },\n}];"
+        "jsCode": "function throwRelayGeminiError(sku, stepLabel, tryNum, raw) {\n  const statusCode = raw?.statusCode ?? null;\n  const body = raw?.body ?? raw;\n  const apiErr = body?.error;\n  const clean = (s) => String(s ?? '').replace(/\"/g, \"'\");\n  const tag = '[sku=' + sku + '] ';\n  if (apiErr && typeof apiErr === 'object' && apiErr.message_vi) {\n    throw new Error(tag + JSON.stringify({\n      code: String(apiErr.code || 'GEMINI_ERROR'),\n      message_vi: clean(apiErr.message_vi),\n      action_vi: clean(apiErr.action_vi || ('Gõ /retry ' + sku + ' sau khi kiểm tra.')),\n    }));\n  }\n  const msg = raw?.error?.message || ('HTTP ' + (statusCode ?? 'ERR'));\n  throw new Error(tag + JSON.stringify({\n    code: 'GEMINI_RELAY_FAILED',\n    message_vi: clean('Lỗi gọi relay Gemini ở bước ' + stepLabel + ' (lần ' + tryNum + '): ' + String(msg).slice(0, 180)),\n    action_vi: clean('Kiểm host_bridge đang chạy và GEMINI_API_KEYS trong .env, rồi gõ /retry ' + sku + '.'),\n  }));\n}\nconst ctx = $('Build retry Gemini scores').first().json;\nconst raw = $input.first().json ?? {};\nconst statusCode = raw.statusCode ?? null;\nconst body = raw.body ?? raw;\nif (raw.error || statusCode !== 200 || body?.error) {\n  throwRelayGeminiError(ctx.sku, 'score_images', 2, raw);\n}\nconst parts = body?.candidates?.[0]?.content?.parts ?? [];\nconst textPart = parts.find((p) => !p.thought && typeof p.text === 'string') ?? parts[0];\nconst text = textPart?.text;\nconst finishReason = body?.candidates?.[0]?.finishReason ?? body?.promptFeedback?.blockReason ?? 'UNKNOWN';\nlet payload = null;\nif (typeof text === 'string' && text.trim() !== '') {\n  try {\n    payload = JSON.parse(text);\n  } catch {\n    payload = text;\n  }\n}\nconst usage = body.usageMetadata ?? {};\nconsole.log(JSON.stringify({\n  sku: ctx.sku,\n  step: 'score_images',\n  try: 2,\n  model: ctx.vision_model,\n  key_index: body.key_index ?? null,\n  pool: body.pool ?? null,\n  duration_ms: Date.now() - ctx.started_ms,\n  prompt_tokens: usage.promptTokenCount ?? 0,\n  candidate_tokens: usage.candidatesTokenCount ?? 0,\n  thought_tokens: usage.thoughtsTokenCount ?? 0,\n  total_tokens: usage.totalTokenCount ?? 0,\n  finish_reason: finishReason,\n}));\nreturn [{\n  json: {\n    sku: ctx.sku,\n    vision_model: ctx.vision_model,\n    flow_mode: ctx.flow_mode,\n    images_per_set: ctx.images_per_set,\n    shots_to_make: ctx.shots_to_make,\n    candidate_scene_ids: ctx.candidate_scene_ids,\n    ai_payload: payload,\n    finish_reason: finishReason,\n  },\n}];"
       }
     },
     {

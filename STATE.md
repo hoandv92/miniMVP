@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/start`, `/steps`, `/code`, `/fix`, `/tweak`, `/ship`, `/pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-11-20 10:51` (`/amend`)
+- **Updated At:** `2026-11-20 10:58` (`/amend`)
 - **Active Branch:** `feat/p3-intake-images`
-- **Current Phase:** `IN_PROGRESS`
+- **Current Phase:** `READY_TO_SHIP`
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-11-20 — do not run `/spec`)
 - **Active Plan File:** `docs/plans/2026-11-18-p3-intake-images-plan.md`
-- **Task Progress:** `11/12`
-- **Last Commit:** `feat(bridge): add multi-key gemini rotation relay (Task 11)`
+- **Task Progress:** `12/12`
+- **Last Commit:** `feat(n8n): route gemini calls through host_bridge key pool (Task 12)`
 
 ## Next Action
 - `/code all` để thực thi Task 11 (relay xoay vòng `GEMINI_API_KEYS` trong `host_bridge`) và Task 12 (chuyển `sku_intake`, `image_round`, `/ping` sang dùng relay). Sau đó Bắp Đại Ca điền `GEMINI_API_KEYS=key1,key2,...` (các key từ các Google Cloud Project khác nhau) vào `.env`, khởi động lại `camflow_host_bridge` rồi chạy `/retry GF393`, `/retry H018` để nghiệm thu P3.

@@ -129,7 +129,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** gọi `GET http://127.0.0.1:8790/health` thấy `gemini: {"configured": N, "available": N}`.
 - **Planned commit:** `feat(bridge): add multi-key gemini rotation relay`
 
-### [ ] Task 12: Switch P3 workflows to Gemini relay (amend 2026-11-20)
+### [x] Task 12: Switch P3 workflows to Gemini relay (amend 2026-11-20)
 - **Criteria:** `AI-1`, `INT-2`, `IMG-2`
 - **Tier:** standard
 - **Check:** Verify

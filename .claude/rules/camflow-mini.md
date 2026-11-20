@@ -19,7 +19,7 @@
 - `meta_dry_run` và `pancake_dry_run` chỉ Bắp Đại Ca được đổi sang `false`.
 
 ## Secret và dữ liệu
-- Không đọc, in, ghi log hay commit secret. Token Meta, Pancake, Telegram, Gemini, Google chỉ nằm trong credential của n8n. `.env` do Bắp Đại Ca điền; script đọc `.env` bên trong, agent không đọc trực tiếp.
+- Không đọc, in, ghi log hay commit secret. Token Meta, Pancake, Gemini, Google chỉ nằm trong credential của n8n. Token Telegram nằm trong credential `telegram_bot` VÀ `TELEGRAM_BOT_TOKEN` trong `.env` (relay Telegram, amend 2026-11-19). `.env` do Bắp Đại Ca điền; script đọc `.env` bên trong, agent không đọc trực tiếp.
 - Thư mục dữ liệu `D:\camflow` (inbox, sku, logs, flow, backup) nằm ngoài repo, không commit, không sao chép vào repo. Test dùng thư mục tạm.
 - Không đưa ảnh sản phẩm thật, dữ liệu khách hay gói mạng chưa che thông tin vào `test/fixtures/`.
 - Không ghi số tài khoản ngân hàng hay thông tin thanh toán vào bất kỳ file nào.

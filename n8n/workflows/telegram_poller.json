@@ -1,0 +1,992 @@
+{
+  "id": "tMloMKq7MXAUJQ5X",
+  "name": "telegram_poller",
+  "nodes": [
+    {
+      "id": "5f86190b-ddaf-fe63-4153-c40721b41544",
+      "name": "Every 10 seconds",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "seconds",
+              "secondsInterval": 10
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "0840e933-11ae-8767-ae48-c695c48a7744",
+      "name": "Load settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ypqrUvm6vQ2RuXtF"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "fd1c80a6-d039-56b4-a48d-b9b203d50014",
+      "name": "Load skus",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "3fue6piiRntYFHx5"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "d6dfdbf6-ded9-c3c9-2f10-a3da4c0fe2c0",
+      "name": "Load approvals",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "fgKZBRokJTUgb23H"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "6935f7e5-878d-867c-ef79-7f4f814b063e",
+      "name": "Get updates",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/telegram/get-updates",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ offset: Number($('Load settings').all().find((i) => i.json.key === 'telegram_offset').json.value) }) }}",
+        "options": {
+          "timeout": 7000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "3f1e3737-8af2-243a-da38-abc748ac0717",
+      "name": "Route updates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Shapes the Telegram updates into one item each. Hard business rules live in host_bridge, not here.\nconst KNOWN = ['intake','video','status','today','win','fail','relaunch','addpage','retry','pause','resume','resume_flow','login_flow'];\nconst CALLBACK_PATTERN = /^a:([a-z0-9]{1,16}):([a-z0-9]{1,16})$/;\nconst STATE_WAITING = 'waiting';\nconst STATE_AWAITING_TEXT = 'awaiting_text';\nconst STATE_ANSWERED = 'answered';\nconst STATE_EXPIRED = 'expired';\nconst N8N_LOCAL_ORIGIN = 'http://localhost:5678';\nconst NEEDS_TEXT = {\n  edit: 'Gõ nội dung cần sửa, ví dụ:\\ncolors: đen, bạc',\n  fb: 'Gõ góp ý theo từng ảnh, ví dụ:\\n2,4: tay méo; 4: sai màu nắp',\n};\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst allowedChat = String(settings.telegram_chat_id ?? '').trim();\n// Working copy of the approvals so that two updates in one batch cannot both resume the same approval.\nconst live = new Map($('Load approvals').all().map((i) => i.json).filter((row) => row.approval_id).map((row) => [row.approval_id, { ...row }]));\n// Only the origin is rewritten; path and signature query stay as n8n produced them.\nconst localResumeUrl = (url) => {\n  const parsed = /^https?:\\/\\/[^\\/?#]+(\\/webhook-waiting\\/[^\\s#]+)$/.exec(String(url));\n  return parsed ? N8N_LOCAL_ORIGIN + parsed[1] : null;\n};const updates = $input.first()?.json?.updates ?? [];\nif (updates.length === 0) return [];\nconst nextOffset = Math.max(...updates.map((u) => u.update_id)) + 1;\nconst out = [];\nfor (const update of updates) {\n  const message = update.message;\n  const query = update.callback_query;\n  const chatId = String(message?.chat?.id ?? query?.message?.chat?.id ?? '');\n  const base = { update_id: update.update_id, next_offset: nextOffset };\n  if (allowedChat === '' || chatId !== allowedChat) {\n    console.warn('telegram_poller: update ' + update.update_id + ' from a chat that is not telegram_chat_id was ignored');\n    out.push({ json: { ...base, kind: 'noop' } });\n    continue;\n  }\n  if (query) {\n    const match = CALLBACK_PATTERN.exec(String(query.data ?? ''));\n    const row = match ? live.get(match[1]) : undefined;\n    const stale = (answerText) => out.push({ json: { ...base, kind: 'callback', action: 'stale', callback_query_id: query.id, answer_text: answerText } });\n    if (!match) { stale('Nút không hợp lệ'); continue; }\n    if (!row) { stale('Không tìm thấy lượt duyệt'); continue; }\n    if (row.state === STATE_EXPIRED) { stale('Đã hết hạn'); continue; }\n    if (row.state !== STATE_WAITING) { stale('Đã xử lý'); continue; }\n    const resumeUrl = localResumeUrl(row.resume_url);\n    if (resumeUrl === null) { console.warn('telegram_poller: approval ' + row.approval_id + ' has an unusable resume_url'); stale('Lỗi địa chỉ tiếp tục, báo MeoHuHong'); continue; }\n    const choice = match[2];\n    const buttons = (query.message?.reply_markup?.inline_keyboard ?? []).flat();\n    const label = buttons.find((b) => b.callback_data === query.data)?.text ?? choice;\n    const question = NEEDS_TEXT[choice];\n    row.state = question ? STATE_AWAITING_TEXT + ':' + choice : STATE_ANSWERED;\n    out.push({ json: { ...base, kind: 'callback', action: question ? 'ask' : 'resume', callback_query_id: query.id, answer_text: question ? 'Đang chờ nội dung' : 'Đã nhận', approval_id: row.approval_id, choice, resume_url: resumeUrl, chat_id: allowedChat, message_id: query.message?.message_id, edited_text: escape(query.message?.text ?? '') + '\\n\\n<i>Đã chọn: ' + escape(label) + '</i>', question: escape(question ?? ''), new_state: row.state } });\n    continue;\n  }\n  const text = (message?.text ?? '').trim();\n  const match = /^\\/([a-zA-Z_]+)(?:@\\w+)?(?:\\s+([\\s\\S]*))?$/.exec(text);\n  if (!match) {\n    const awaiting = [...live.values()]\n      .filter((r) => String(r.state).startsWith(STATE_AWAITING_TEXT + ':'))\n      .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];\n    const resumeUrl = awaiting ? localResumeUrl(awaiting.resume_url) : null;\n    if (text !== '' && awaiting && resumeUrl !== null) {\n      const choiceOfAwaiting = String(awaiting.state).slice(STATE_AWAITING_TEXT.length + 1);\n      awaiting.state = STATE_ANSWERED;\n      out.push({ json: { ...base, kind: 'text_answer', approval_id: awaiting.approval_id, choice: choiceOfAwaiting, resume_url: resumeUrl, text } });\n      continue;\n    }\n    out.push({ json: { ...base, kind: 'noop' } });\n    continue;\n  }\n  const command = match[1].toLowerCase();\n  const arg = (match[2] ?? '').trim();\n  const supported = command === 'ping' || command === 'status';\n  out.push({ json: { ...base, kind: 'reply', chat_id: allowedChat, command, arg, supported, known: KNOWN.includes(command) } });\n}\nreturn out;"
+      }
+    },
+    {
+      "id": "1d05d6e1-312e-9927-dded-89ad4ac0b7f5",
+      "name": "Route kind",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1320,
+        0
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "6a847b6d-604a-f8de-26d6-ff234f38b69f",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "reply",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "reply"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "09f2d0ac-738c-fec8-e94f-af8975faf132",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "callback",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "callback"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "f876c090-c859-985f-b18b-933a740192f4",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "text_answer",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "text_answer"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      }
+    },
+    {
+      "id": "a3954373-bd59-ab28-7063-2c283ea25299",
+      "name": "Host bridge health",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1560,
+        -400
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "http://host.docker.internal:8790/health",
+        "options": {
+          "timeout": 8000
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "22fb431f-307d-c84d-a65d-a151beb0104f",
+      "name": "Build reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1780,
+        -400
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const route = $('Route updates').item.json;\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst skus = $('Load skus').all().map((i) => i.json).filter((row) => row.sku);\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nlet text;\nif (route.command === 'ping') {\n  const health = $input.item.json;\n  const timeZone = settings.timezone || 'UTC';\n  const now = new Date().toLocaleString('vi-VN', { timeZone });\n  let bridge = 'host_bridge: KHÔNG TRẢ LỜI (kiểm host_bridge)';\n  if (health && health.ok === true) {\n    const flow = health.flow ?? {};\n    bridge = 'host_bridge: OK v' + health.version + '\\nCầu dao Flow: ' + (flow.state ?? 'không rõ') + (flow.reason_vi ? ' (' + flow.reason_vi + ')' : '');\n  }\n  text = 'pong\\nGiờ máy: ' + now + ' (' + timeZone + ')\\n' + bridge;\n} else if (route.command === 'status') {\n  const sku = route.arg.toUpperCase();\n  const pattern = new RegExp(settings.sku_pattern || '^[A-Z][A-Z0-9]{2,15}$');\n  if (!pattern.test(sku)) {\n    text = 'Dùng: /status A0123 (mã SKU đúng dạng, ví dụ A0123).';\n  } else {\n    const row = skus.find((r) => r.sku === sku);\n    text = row\n      ? sku + (row.name ? ' · ' + row.name : '') + '\\nTrạng thái: ' + (row.status || 'không rõ') + '\\nVòng ảnh: ' + (row.image_round ?? 0) + '\\nLỗi gần nhất: ' + (row.last_error || 'không')\n      : 'Không thấy SKU ' + sku + '.';\n  }\n} else if (route.known) {\n  text = 'Lệnh /' + route.command + ' chưa hỗ trợ ở bản hiện tại.';\n} else {\n  text = 'Lệnh không hợp lệ. Dùng /ping hoặc /status A0123.';\n}\nreturn { json: { chat_id: route.chat_id, text: escape(text) } };"
+      }
+    },
+    {
+      "id": "662f371e-f2b6-8e76-380e-0d3f7d6320c8",
+      "name": "Send reply",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2000,
+        -400
+      ],
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "telegram_bot"
+        }
+      }
+    },
+    {
+      "id": "56fe6b63-7ff5-3522-8f7e-9fddfb567b14",
+      "name": "Answer callback",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1560,
+        0
+      ],
+      "parameters": {
+        "resource": "callback",
+        "operation": "answerQuery",
+        "queryId": "={{ $json.callback_query_id }}",
+        "additionalFields": {
+          "text": "={{ $json.answer_text }}"
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "telegram_bot"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "f1e1a1e5-3b29-5a37-158a-96c2d4006f89",
+      "name": "Callback action",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1780,
+        0
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "3edc321c-38d8-74f7-2ed7-d99aab764424",
+                    "leftValue": "={{ $('Route updates').item.json.action }}",
+                    "rightValue": "stale",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "stale"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "35dfe195-82da-475c-62d9-de126cc85f66",
+                    "leftValue": "={{ $('Route updates').item.json.action }}",
+                    "rightValue": "resume",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "resume"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e808f58d-17ed-2efb-f442-8ccd32f2353b",
+                    "leftValue": "={{ $('Route updates').item.json.action }}",
+                    "rightValue": "ask",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "ask"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      }
+    },
+    {
+      "id": "73dc1880-0e4f-dc27-864f-b0936c44c98e",
+      "name": "Remove keyboard (resume)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2000,
+        0
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "editMessageText",
+        "chatId": "={{ $('Route updates').item.json.chat_id }}",
+        "messageId": "={{ $('Route updates').item.json.message_id }}",
+        "text": "={{ $('Route updates').item.json.edited_text }}",
+        "replyMarkup": "none",
+        "additionalFields": {
+          "parse_mode": "HTML"
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "telegram_bot"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "a41bfcd3-7c88-f8a1-18dc-ed68e38dfece",
+      "name": "Resume approval",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2220,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Route updates').item.json.resume_url }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ choice: $('Route updates').item.json.choice, text: '' }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "ecc74ade-101e-c253-c059-882e49fda82c",
+      "name": "Mark answered (button)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        2440,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "fgKZBRokJTUgb23H"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "approval_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Route updates').item.json.approval_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "state": "={{ $json.error ? 'resume_failed' : 'answered' }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "e647558e-fe82-423a-6588-be32d78efe0a",
+      "name": "Remove keyboard (ask)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2000,
+        200
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "editMessageText",
+        "chatId": "={{ $('Route updates').item.json.chat_id }}",
+        "messageId": "={{ $('Route updates').item.json.message_id }}",
+        "text": "={{ $('Route updates').item.json.edited_text }}",
+        "replyMarkup": "none",
+        "additionalFields": {
+          "parse_mode": "HTML"
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "telegram_bot"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "08a38d87-377c-28c4-785f-274ccbee0e43",
+      "name": "Ask for text",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2220,
+        200
+      ],
+      "parameters": {
+        "chatId": "={{ $('Route updates').item.json.chat_id }}",
+        "text": "={{ $('Route updates').item.json.question }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "telegram_bot"
+        }
+      }
+    },
+    {
+      "id": "d712fbb2-a4fe-a0a0-ee06-20e57f0ddca6",
+      "name": "Mark awaiting text",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        2440,
+        200
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "fgKZBRokJTUgb23H"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "approval_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Route updates').item.json.approval_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "state": "={{ $('Route updates').item.json.new_state }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "aeb76dd0-0fd5-8736-b008-ef3b41713426",
+      "name": "Resume approval (text)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1560,
+        400
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Route updates').item.json.resume_url }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ choice: $('Route updates').item.json.choice, text: $('Route updates').item.json.text }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "d3569e75-3b46-a706-58cc-9376b63c8591",
+      "name": "Mark answered (text)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        1780,
+        400
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "fgKZBRokJTUgb23H"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "approval_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Route updates').item.json.approval_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "state": "={{ $json.error ? 'resume_failed' : 'answered' }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "924a6e23-d5a3-3425-d5b2-983c5838c4e5",
+      "name": "All processed",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        2700,
+        0
+      ],
+      "parameters": {
+        "mode": "append",
+        "numberInputs": 6
+      }
+    },
+    {
+      "id": "60a79822-0d07-451e-a44c-f665ad30109e",
+      "name": "Next offset",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2920,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const next = $('Route updates').first().json.next_offset;\nreturn [{ json: { value: String(next) } }];"
+      }
+    },
+    {
+      "id": "c254df57-061e-ea3c-e88f-0a2d84f7ccb5",
+      "name": "Save offset",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        3140,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ypqrUvm6vQ2RuXtF"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "key",
+              "condition": "eq",
+              "keyValue": "telegram_offset"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "value": "={{ $json.value }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Load settings": {
+      "main": [
+        [
+          {
+            "node": "Load skus",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load skus": {
+      "main": [
+        [
+          {
+            "node": "Load approvals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load approvals": {
+      "main": [
+        [
+          {
+            "node": "Get updates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get updates": {
+      "main": [
+        [
+          {
+            "node": "Route updates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route updates": {
+      "main": [
+        [
+          {
+            "node": "Route kind",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route kind": {
+      "main": [
+        [
+          {
+            "node": "Host bridge health",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Answer callback",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Resume approval (text)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "All processed",
+            "type": "main",
+            "index": 5
+          }
+        ]
+      ]
+    },
+    "Host bridge health": {
+      "main": [
+        [
+          {
+            "node": "Build reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build reply": {
+      "main": [
+        [
+          {
+            "node": "Send reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send reply": {
+      "main": [
+        [
+          {
+            "node": "All processed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Answer callback": {
+      "main": [
+        [
+          {
+            "node": "Callback action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Callback action": {
+      "main": [
+        [
+          {
+            "node": "All processed",
+            "type": "main",
+            "index": 1
+          }
+        ],
+        [
+          {
+            "node": "Remove keyboard (resume)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Remove keyboard (ask)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remove keyboard (resume)": {
+      "main": [
+        [
+          {
+            "node": "Resume approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resume approval": {
+      "main": [
+        [
+          {
+            "node": "Mark answered (button)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark answered (button)": {
+      "main": [
+        [
+          {
+            "node": "All processed",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Remove keyboard (ask)": {
+      "main": [
+        [
+          {
+            "node": "Ask for text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask for text": {
+      "main": [
+        [
+          {
+            "node": "Mark awaiting text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark awaiting text": {
+      "main": [
+        [
+          {
+            "node": "All processed",
+            "type": "main",
+            "index": 3
+          }
+        ]
+      ]
+    },
+    "Resume approval (text)": {
+      "main": [
+        [
+          {
+            "node": "Mark answered (text)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark answered (text)": {
+      "main": [
+        [
+          {
+            "node": "All processed",
+            "type": "main",
+            "index": 4
+          }
+        ]
+      ]
+    },
+    "All processed": {
+      "main": [
+        [
+          {
+            "node": "Next offset",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Next offset": {
+      "main": [
+        [
+          {
+            "node": "Save offset",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every 10 seconds": {
+      "main": [
+        [
+          {
+            "node": "Load settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "executionTimeout": 9,
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all",
+    "errorWorkflow": "y6By28m847mwyJwJ"
+  }
+}

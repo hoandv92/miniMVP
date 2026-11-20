@@ -107,3 +107,31 @@ describe("loadConfig", () => {
     }
   });
 });
+
+const TELEGRAM_TOKEN = "123456789:AAEhBP0av28jKz7QxYtLmNoPqRsTuVwXyZ_-1";
+
+describe("loadConfig TELEGRAM_BOT_TOKEN", () => {
+  it("is undefined when absent or empty", () => {
+    expect(loadConfig(baseEnv()).telegramBotToken).toBeUndefined();
+    expect(loadConfig(baseEnv({ TELEGRAM_BOT_TOKEN: "" })).telegramBotToken).toBeUndefined();
+  });
+
+  it("accepts a well-formed token", () => {
+    expect(loadConfig(baseEnv({ TELEGRAM_BOT_TOKEN: TELEGRAM_TOKEN })).telegramBotToken).toBe(TELEGRAM_TOKEN);
+  });
+
+  it.each(["not-a-token", "123456789:short", "abc:AAEhBP0av28jKz7QxYtLmNoPqRsTuVwXyZ_-1", `${TELEGRAM_TOKEN} `])("rejects %j without echoing the value", (bad) => {
+    let error: unknown;
+    try {
+      loadConfig(baseEnv({ TELEGRAM_BOT_TOKEN: bad }));
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error).toBeInstanceOf(ConfigError);
+    const config = error as ConfigError;
+    expect(config.fields).toEqual(["TELEGRAM_BOT_TOKEN"]);
+    const text = JSON.stringify([config.message, config.message_vi, config.action_vi]);
+    expect(text).not.toContain(bad.trim());
+    expect(text).toContain("TELEGRAM_BOT_TOKEN");
+  });
+});

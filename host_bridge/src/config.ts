@@ -19,6 +19,8 @@ export interface Config {
   chromeCdpPort: number;
   n8nBaseUrl: string;
   n8nApiKey: string | undefined;
+  /** Telegram relay (TG-3); undefined makes /telegram/* answer 503. */
+  telegramBotToken: string | undefined;
 }
 
 /** Thrown when the environment is invalid. Never carries secret values. */
@@ -48,6 +50,8 @@ function isLoopbackAddress(address: string): boolean {
   return (isIPv4(address) && address.startsWith(IPV4_LOOPBACK_PREFIX)) || (isIPv6(address) && address === IPV6_LOOPBACK);
 }
 
+const TELEGRAM_TOKEN_PATTERN = /^\d+:[A-Za-z0-9_-]{30,}$/;
+
 const port = (fallback: number) =>
   z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(MAX_PORT).default(fallback));
 
@@ -72,6 +76,10 @@ const envSchema = z.object({
   CHROME_CDP_PORT: port(DEFAULT_CHROME_CDP_PORT),
   N8N_BASE_URL: z.preprocess(emptyToUndefined, z.url().default(DEFAULT_N8N_BASE_URL)),
   N8N_API_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
+  TELEGRAM_BOT_TOKEN: z.preprocess(
+    emptyToUndefined,
+    z.string().regex(TELEGRAM_TOKEN_PATTERN, { message: "sai dạng token của BotFather (<số>:<chuỗi ≥ 30 ký tự>)" }).optional(),
+  ),
 });
 
 /** Validates the environment and returns a typed config, or throws ConfigError. */
@@ -93,5 +101,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     chromeCdpPort: e.CHROME_CDP_PORT,
     n8nBaseUrl: e.N8N_BASE_URL,
     n8nApiKey: e.N8N_API_KEY,
+    telegramBotToken: e.TELEGRAM_BOT_TOKEN,
   };
 }

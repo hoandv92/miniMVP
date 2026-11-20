@@ -1,0 +1,290 @@
+{
+  "id": "y6By28m847mwyJwJ",
+  "name": "error_handler",
+  "nodes": [
+    {
+      "id": "31e97099-ffbc-4cbf-8c70-1190948e316e",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "ac89f4b1-2488-4c63-bb07-17aa9f11dba4",
+      "name": "Load settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ypqrUvm6vQ2RuXtF"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "927e8714-5487-41a5-bb51-53e1c5503c21",
+      "name": "Load skus",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "3fue6piiRntYFHx5"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "e4821426-e42f-4c86-bd94-1759edc5af43",
+      "name": "Build alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Shapes the failure into a Telegram alert. Convention: a workflow that handles a SKU throws errors that carry [sku=A0123].\nconst THROTTLE_MS = 10 * 60 * 1000;\nconst MESSAGE_LIMIT = 300;\nconst BLOCKING_SKIP = ['blocked', 'win', 'fail', 'cleaned'];\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst skus = $('Load skus').all().map((i) => i.json).filter((row) => row.sku);\nconst input = $('Error Trigger').first().json;\nconst error = input.execution?.error ?? {};\nconst raw = String(error.message ?? 'lỗi không rõ') + ' ' + String(error.description ?? '');\nconst workflowName = input.workflow?.name ?? 'workflow không rõ';\nconst step = input.execution?.lastNodeExecuted ?? error.node?.name ?? 'bước không rõ';\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst skuMatch = /\\[sku=([A-Z0-9]{3,16})\\]/.exec(raw);\nconst sku = skuMatch ? skuMatch[1] : null;\nconst field = (name) => { const m = new RegExp(name + '\\\\\\\\*\"\\\\s*:\\\\s*\\\\\\\\*\"(.+?)\\\\\\\\*\"\\\\s*[,}]').exec(raw); return m ? m[1] : null; };\nconst messageVi = field('message_vi') ?? raw.replace(/\\[sku=[A-Z0-9]+\\]/, '').trim().slice(0, MESSAGE_LIMIT);\nconst actionVi = field('action_vi');\nconst staticData = $getWorkflowStaticData('global');\nstaticData.sent = staticData.sent ?? {};\nconst now = Date.now();\nfor (const [key, at] of Object.entries(staticData.sent)) { if (now - at > THROTTLE_MS) delete staticData.sent[key]; }\nconst key = workflowName + '|' + step + '|' + messageVi.slice(0, 120);\nconst notify = !(staticData.sent[key] && now - staticData.sent[key] < THROTTLE_MS);\nif (notify) staticData.sent[key] = now;\nconst row = sku ? skus.find((r) => r.sku === sku) : undefined;\nconst block = Boolean(row) && !BLOCKING_SKIP.includes(row.status);\nlet text = '⛔ ' + (sku ?? 'không rõ SKU') + ' · ' + workflowName + ' · ' + step + '\\n' + messageVi;\nif (actionVi) text += '\\n' + actionVi;\nif (sku) text += '\\nGõ /retry ' + sku + ' sau khi sửa.';\nreturn [{ json: { notify, block, chat_id: String(settings.telegram_chat_id ?? '').trim(), text: escape(text), sku, status_before_block: row?.status ?? '', last_error: messageVi.slice(0, MESSAGE_LIMIT) } }];"
+      }
+    },
+    {
+      "id": "590e81b2-3bc1-4f5f-bf5b-5be7cde6d6ea",
+      "name": "Should notify",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        -120
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "117b45e6-a666-4abf-838d-4d85039e491e",
+              "leftValue": "={{ $json.notify }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "956023ec-7b40-4cf0-b195-a0814ea85cf8",
+      "name": "Send alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1100,
+        -120
+      ],
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "telegram_bot"
+        }
+      }
+    },
+    {
+      "id": "fadba3b8-5c37-4d2f-bb80-00788b2674fb",
+      "name": "Should block",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        120
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "6d4bfdae-f153-4d1e-aa2d-7d4328cc2d7c",
+              "leftValue": "={{ $json.block }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "809faa09-37d4-4767-88c4-22cf43574031",
+      "name": "Block SKU",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        120
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "3fue6piiRntYFHx5"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sku",
+              "condition": "eq",
+              "keyValue": "={{ $json.sku }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "blocked",
+            "status_before_block": "={{ $json.status_before_block }}",
+            "last_error": "={{ $json.last_error }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Load settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load settings": {
+      "main": [
+        [
+          {
+            "node": "Load skus",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load skus": {
+      "main": [
+        [
+          {
+            "node": "Build alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build alert": {
+      "main": [
+        [
+          {
+            "node": "Should notify",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Should block",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Should notify": {
+      "main": [
+        [
+          {
+            "node": "Send alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Should block": {
+      "main": [
+        [
+          {
+            "node": "Block SKU",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

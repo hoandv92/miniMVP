@@ -15,8 +15,8 @@
 - **Gate:** `python .hooks/kit.py check` (quick) · `python .hooks/kit.py check --full` — configured in P0 Task 3 (quick = `npm --prefix host_bridge run check`; full adds `node n8n/scripts/validate-workflows.mjs` and `node --test "n8n/scripts/test/*.test.mjs"`, P0 Task 9).
 
 ## 3. Configuration contract
-- **Secrets & infrastructure:** `.env` (filled by Bắp Đại Ca) → validated loader `host_bridge/src/config.ts`; never read `.env` anywhere else. Keys: `HOST_BRIDGE_SECRET`, `HOST_BRIDGE_PORT`, `HOST_BRIDGE_BIND`, `CAMFLOW_DATA_ROOT`, `CHROME_PROFILE_DIR`, `CHROME_CDP_PORT`, `N8N_BASE_URL`, `N8N_API_KEY`. n8n scripts read `.env` internally.
-- **Third-party tokens:** Meta, Pancake, Telegram, Gemini, Google — **only** in the n8n credential store, never in `.env`, repo or logs.
+- **Secrets & infrastructure:** `.env` (filled by Bắp Đại Ca) → validated loader `host_bridge/src/config.ts`; never read `.env` anywhere else. Keys: `TELEGRAM_BOT_TOKEN` (optional, Telegram relay), `HOST_BRIDGE_SECRET`, `HOST_BRIDGE_PORT`, `HOST_BRIDGE_BIND`, `CAMFLOW_DATA_ROOT`, `CHROME_PROFILE_DIR`, `CHROME_CDP_PORT`, `N8N_BASE_URL`, `N8N_API_KEY`. n8n scripts read `.env` internally.
+- **Third-party tokens:** Meta, Pancake, Gemini, Google — **only** in the n8n credential store, never in `.env`, repo or logs. Telegram is the one exception: the bot token lives in the n8n credential `telegram_bot` (sending) **and** in `.env` as `TELEGRAM_BOT_TOKEN` (host_bridge relay for `getUpdates`/`deleteWebhook`; the token sits in the Telegram URL and n8n cannot read it from a credential; amend 2026-11-19).
 - **Tunable business parameters:** n8n Data Table `settings` + `sop/fanpages.json` — not in `.env`. Prices, promos, budgets, stock, deadlines come only from `product_info.txt`, `settings` or `fanpages.json`; AI never sets numbers.
 - **Constants / enums:** SKU status, outbound action types, Flow error types — `docs/contracts/data_tables.md`; code copies live in `host_bridge/src/` next to their users.
 
@@ -30,6 +30,7 @@ miniMVP/                      ← git repo (D:\Vibe Coding\miniMVP). Never insid
 │   ├── src/files/            ← intake, video, rounds, cleanup, write; path guard inside CAMFLOW_DATA_ROOT
 │   ├── src/logic/            ← pure functions = all hard rules (schedule, naming, budget, number check, Khmer check, scenes, report rows, dedupe)
 │   ├── src/flow/             ← Google Flow module, Direct Canvas only (flow-automation-spec.md)
+│   ├── src/telegram/         ← Telegram relay: getUpdates / deleteWebhook, token from env (TG-3)
 │   │   └── driver/selectors.ts ← EVERY Flow selector lives here
 │   └── test/                 ← unit tests; test/fixtures/batchexecute/
 ├── n8n/                      ← (P0)

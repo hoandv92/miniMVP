@@ -1,5 +1,6 @@
 import type { ServerResponse } from "node:http";
 import { PathErrorCode, PathGuardError } from "../files/paths.js";
+import { FilesError, FilesErrorCode } from "../files/errors.js";
 import { FlowBrowserError, FlowBrowserErrorCode } from "../flow/browser/errors.js";
 import { FlowGuardError } from "../flow/guard/state-file.js";
 import { FlowPausedError, toReasonView } from "../flow/queue.js";
@@ -12,6 +13,7 @@ export enum HttpStatus {
   Accepted = 202,
   BadRequest = 400,
   Unauthorized = 401,
+  Forbidden = 403,
   NotFound = 404,
   Conflict = 409,
   UnprocessableEntity = 422,
@@ -45,6 +47,14 @@ export enum ErrorCode {
   FlowJobStateCorrupt = "FLOW_JOB_STATE_CORRUPT",
   FlowJobStateWriteFailed = "FLOW_JOB_STATE_WRITE_FAILED",
   FlowStateError = "FLOW_STATE_ERROR",
+  InboxNotFound = "INBOX_NOT_FOUND",
+  SkuExists = "SKU_EXISTS",
+  SkuNotFound = "SKU_NOT_FOUND",
+  IntakeFailed = "INTAKE_FAILED",
+  IntakeCopyMismatch = "INTAKE_COPY_MISMATCH",
+  ExtensionNotAllowed = "EXTENSION_NOT_ALLOWED",
+  WriteForbidden = "WRITE_FORBIDDEN",
+  WriteFailed = "WRITE_FAILED",
   TelegramUnavailable = "TELEGRAM_UNAVAILABLE",
 }
 
@@ -77,6 +87,18 @@ export class ApiError extends Error {
 const PATH_ERROR_MAPPING: Record<PathErrorCode, { status: HttpStatus; code: ErrorCode }> = {
   [PathErrorCode.PathInvalid]: { status: HttpStatus.BadRequest, code: ErrorCode.PathInvalid },
   [PathErrorCode.SkuInvalid]: { status: HttpStatus.UnprocessableEntity, code: ErrorCode.SkuInvalid },
+};
+
+/** files/* refusals (docs/contracts/host_bridge_api.md). */
+const FILES_ERROR_MAPPING: Record<FilesErrorCode, { status: HttpStatus; code: ErrorCode }> = {
+  [FilesErrorCode.InboxNotFound]: { status: HttpStatus.NotFound, code: ErrorCode.InboxNotFound },
+  [FilesErrorCode.SkuExists]: { status: HttpStatus.Conflict, code: ErrorCode.SkuExists },
+  [FilesErrorCode.SkuNotFound]: { status: HttpStatus.NotFound, code: ErrorCode.SkuNotFound },
+  [FilesErrorCode.IntakeFailed]: { status: HttpStatus.InternalError, code: ErrorCode.IntakeFailed },
+  [FilesErrorCode.CopyMismatch]: { status: HttpStatus.InternalError, code: ErrorCode.IntakeCopyMismatch },
+  [FilesErrorCode.ExtensionNotAllowed]: { status: HttpStatus.BadRequest, code: ErrorCode.ExtensionNotAllowed },
+  [FilesErrorCode.WriteForbidden]: { status: HttpStatus.Forbidden, code: ErrorCode.WriteForbidden },
+  [FilesErrorCode.WriteFailed]: { status: HttpStatus.InternalError, code: ErrorCode.WriteFailed },
 };
 
 /** Chrome problems are 503 (the dependency is not ready); a bad CDP port or profile dir is a configuration 500. */
@@ -196,6 +218,10 @@ export function toApiError(error: unknown): ApiError {
   }
   if (error instanceof PathGuardError) {
     const { status, code } = PATH_ERROR_MAPPING[error.code];
+    return new ApiError(status, code, error.message_vi, error.action_vi);
+  }
+  if (error instanceof FilesError) {
+    const { status, code } = FILES_ERROR_MAPPING[error.code];
     return new ApiError(status, code, error.message_vi, error.action_vi);
   }
   if (error instanceof FlowBrowserError) {

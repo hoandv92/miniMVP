@@ -30,7 +30,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(logic): parse and validate product info files`
 
-### [ ] Task 3: Intake file operations
+### [x] Task 3: Intake file operations
 - **Criteria:** `INT-1`
 - **Tier:** standard
 - **Check:** TDD

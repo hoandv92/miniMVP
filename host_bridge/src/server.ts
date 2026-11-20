@@ -7,6 +7,7 @@ import { createFlowRuntime } from "./flow/runtime.js";
 import { BRIDGE_SECRET_HEADER, isAuthorized, isPublicRoute } from "./http/auth.js";
 import { HttpStatus, notFoundError, sendError, sendJson, toApiError, unauthorizedError } from "./http/errors.js";
 import { createRequestLogger, type RequestLogger } from "./http/log.js";
+import { handleFilesRoute } from "./routes/files.js";
 import { handleLogicRoute } from "./routes/logic.js";
 import { handleTelegramRoute } from "./routes/telegram.js";
 import { createTelegramClient, type TelegramApi } from "./telegram/client.js";
@@ -39,7 +40,7 @@ export interface ServerOptions extends Pick<Config, "secret" | "dataRoot"> {
   telegram?: TelegramApi;
 }
 
-type RouteDeps = FlowRouteDeps & { telegram?: TelegramApi };
+type RouteDeps = FlowRouteDeps & { telegram?: TelegramApi; dataRoot: string };
 
 /** Per-request state handlers may fill in (for example the SKU) so it lands in the request log. */
 interface RequestContext {
@@ -57,6 +58,9 @@ async function route(req: IncomingMessage, ctx: RequestContext, res: ServerRespo
     return;
   }
   if (await handleTelegramRoute(req, res, ctx, deps)) {
+    return;
+  }
+  if (await handleFilesRoute(req, res, ctx, deps)) {
     return;
   }
   if (await handleLogicRoute(req, res, ctx)) {
@@ -89,6 +93,7 @@ export function createServer(options: ServerOptions): Server {
     flowUpscale: options.flowUpscale,
     flowUnavailableReason_vi: options.flowUnavailableReason_vi,
     telegram: options.telegram,
+    dataRoot,
   };
 
   const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {

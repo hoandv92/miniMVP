@@ -33,7 +33,8 @@ Vào: `{"sku": "A0123"}`
 - Có `inbox\A0123\`, chưa có `sku\A0123\` → chuyển cả thư mục thành `sku\A0123\00_source\`, tạo các thư mục `01_analysis` … `05_result` và `video\`.
 - Ra `200`: `{"sku", "source_files": [{"path", "kind": "image|video|other", "bytes"}], "product_info_text": "<nội dung file hoặc null>"}`.
 - Lỗi: `INBOX_NOT_FOUND` (404), `SKU_EXISTS` (409, kể cả khi chỉ còn dòng dữ liệu: n8n kiểm Data Tables trước, host_bridge kiểm thư mục), `SKU_INVALID` (422).
-- Chuyển nguyên tử theo cách của Windows: đổi tên trong cùng ổ đĩa. Khác ổ thì chép xong, kiểm đủ file rồi mới xóa nguồn.
+- Chuyển nguyên tử theo cách của Windows: đổi tên trong cùng ổ đĩa. Khác ổ thì chép xong, kiểm đủ file và dung lượng rồi mới xóa nguồn (thiếu thì giữ nguyên nguồn, xóa bản chép dở, trả `INTAKE_COPY_MISMATCH` 500). Chuyển cả cây thư mục con, tên không phải ASCII. Lỗi khác (`INTAKE_FAILED` 500) thì thư mục inbox còn nguyên và không để lại thư mục `sku\A0123` dở dang. Vào có thể kèm `sku_pattern` (từ `settings.sku_pattern`).
+- Thư mục `00_source` là dữ liệu gốc: `write-json`/`write-text` trả `WRITE_FORBIDDEN` (403) nếu ghi vào đó.
 
 ### `POST /files/find-video` (VID-1)
 Vào: `{"sku"}` → `{"status": "found|none|multiple", "path": "video/clip.mp4", "candidates": [...]}`. Thứ tự: `video\` (lấy file mới nhất nếu nhiều) → `00_source\` (chỉ khi đúng một file `.mp4`/`.mov`). Trả cả `bytes`.

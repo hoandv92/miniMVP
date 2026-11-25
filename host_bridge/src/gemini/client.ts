@@ -5,6 +5,8 @@
 
 export const GEMINI_API_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models";
 export const GEMINI_CALL_TIMEOUT_MS = 75_000;
+/** Whole request budget across keys; below n8n's 240 s node timeout so the relay never burns keys after n8n gave up. */
+export const GEMINI_TOTAL_TIMEOUT_MS = 200_000;
 export const TRANSIENT_COOLDOWN_MS = 60_000;
 export const DEFAULT_DAILY_QUOTA_COOLDOWN_MS = 6 * 3_600_000;
 const MAX_PARSED_COOLDOWN_MS = 24 * 3_600_000;
@@ -73,6 +75,8 @@ export interface GeminiPoolOptions {
   keys: readonly string[];
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
+  /** Budget for one `generate` across all keys; default `GEMINI_TOTAL_TIMEOUT_MS`. */
+  totalTimeoutMs?: number;
   baseUrl?: string;
   now?: () => number;
 }
@@ -120,6 +124,7 @@ export function createGeminiKeyPool(options: GeminiPoolOptions): GeminiApi {
   }
   const fetchImpl = options.fetchImpl ?? fetch;
   const timeoutMs = options.timeoutMs ?? GEMINI_CALL_TIMEOUT_MS;
+  const totalTimeoutMs = options.totalTimeoutMs ?? GEMINI_TOTAL_TIMEOUT_MS;
   const baseUrl = (options.baseUrl ?? GEMINI_API_BASE_URL).replace(/\/+$/, "");
   const now = options.now ?? (() => Date.now());
 
@@ -165,10 +170,18 @@ export function createGeminiKeyPool(options: GeminiPoolOptions): GeminiApi {
       });
 
       const startCursor = nextCursor;
+      const startedAt = now();
 
       for (let offset = 0; offset < keys.length; offset += 1) {
         const idx = (startCursor + offset) % keys.length;
         const ts = now();
+        if (ts - startedAt >= totalTimeoutMs) {
+          throw new GeminiError(
+            GeminiErrorCode.Upstream,
+            `Gemini không trả lời trong ${Math.round(totalTimeoutMs / 1000)} giây qua các khóa đã thử.`,
+            "Đợi một lúc rồi gõ /retry; nếu lặp lại thì đổi sang model khác trong settings.gemini_model_text / gemini_model_vision.",
+          );
+        }
         if ((cooldownUntil[idx] ?? 0) > ts) {
           continue;
         }

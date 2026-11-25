@@ -210,7 +210,7 @@ export async function readSkuImages(dataRoot: string, sku: string, options: Read
       throw new FilesError(
         FilesErrorCode.SourceImagesInsufficient,
         `Các ảnh khác nhau trong 00_source của ${sku} vượt ngân sách ${maxTotalBytes} byte hoặc trùng lặp (chỉ chọn được ${images.length} ảnh).`,
-        "Thêm ít nhất 2 ảnh sản phẩm khác nhau dưới 3 MB trong thư mục nguồn rồi chạy lại.",
+        `Thêm ít nhất ${MIN_SOURCE_IMAGES_REQUIRED} ảnh sản phẩm khác nhau, tổng dưới ${Math.floor(maxTotalBytes / 1_000_000)} MB, trong thư mục nguồn rồi chạy lại.`,
       );
     }
     const infoPath = join(sourceDir, PRODUCT_INFO_FILE);
@@ -327,6 +327,12 @@ export async function copySkuReferences(
     }
   } catch (error) {
     await rm(staging, { recursive: true, force: true });
+    // The old reference folder was moved aside before the swap: put it back so a failure never loses it.
+    if (await stat(backup).then(() => true, () => false)) {
+      if (!(await stat(refDir).then(() => true, () => false))) {
+        await rename(backup, refDir).catch(() => undefined);
+      }
+    }
     throw new FilesError(FilesErrorCode.WriteFailed, `Không chép được ảnh tham chiếu cho ${sku} (${(error as NodeJS.ErrnoException).code ?? "lỗi"}).`, "Kiểm ổ đĩa và quyền ghi rồi chạy lại.");
   }
   return { sku, files: outFiles };

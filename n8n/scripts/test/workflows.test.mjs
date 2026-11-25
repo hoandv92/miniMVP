@@ -285,3 +285,50 @@ describe("image_generation approval prompt wording", () => {
     assert.match(text, /viết thường/);
   });
 });
+
+describe("error_handler alerts a SKU that is about to be blocked", () => {
+  async function alertTwice(status) {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const wf = JSON.parse(readFileSync(fileURLToPath(new URL("../../workflows/error_handler.json", import.meta.url)), "utf8"));
+    const node = wf.nodes.find((n) => n.name === "Build alert");
+    const store = {};
+    const realNow = Date.now;
+    const results = [];
+    try {
+      let t = 5_000_000;
+      for (let i = 0; i < 2; i += 1) {
+        Date.now = () => t;
+        const fn = new Function("$", "$getWorkflowStaticData", node.parameters.jsCode);
+        const out = fn(
+          (name) => {
+            if (name === "Error Trigger") {
+              return { first: () => ({ json: { workflow: { name: "image_generation" }, execution: { lastNodeExecuted: "Call image_round", error: { message: "[sku=GF393] boom" } } } }) };
+            }
+            if (name === "Load settings") return { all: () => [{ json: { key: "telegram_chat_id", value: "1" } }] };
+            return { all: () => [{ json: { sku: "GF393", status } }] };
+          },
+          () => store,
+        );
+        results.push(out[0].json);
+        t += 60_000;
+      }
+    } finally {
+      Date.now = realNow;
+    }
+    return results;
+  }
+
+  it("a retry that fails again on a SKU that is not blocked yet still sends the alert", async () => {
+    const [first, second] = await alertTwice("images_review");
+    assert.equal(first.notify, true);
+    assert.equal(second.notify, true);
+    assert.equal(second.block, true);
+  });
+
+  it("a SKU that is already blocked is throttled like any repeat", async () => {
+    const [first, second] = await alertTwice("blocked");
+    assert.equal(first.notify, true);
+    assert.equal(second.notify, false);
+  });
+});

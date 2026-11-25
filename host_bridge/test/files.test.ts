@@ -156,6 +156,9 @@ describe("writeSku*", () => {
     expect(((await failureOf(writeSkuText(root, "W0001", "03_content/run.exe", "x"))) as FilesError).code).toBe(FilesErrorCode.ExtensionNotAllowed);
     expect(((await failureOf(writeSkuText(root, "W0001", "00_source/product_info.txt", "x"))) as FilesError).code).toBe(FilesErrorCode.WriteForbidden);
     expect(((await failureOf(writeSkuText(root, "W0001", "00_source\\sub\\a.txt", "x"))) as FilesError).code).toBe(FilesErrorCode.WriteForbidden);
+    // Windows treats folder names case-insensitively, so other spellings reach the same source folder.
+    expect(((await failureOf(writeSkuText(root, "W0001", "00_SOURCE/product_info.txt", "x"))) as FilesError).code).toBe(FilesErrorCode.WriteForbidden);
+    expect(await failureOf(writeSkuText(root, "W0001", "01_analysis/../00_Source/a.txt", "x"))).toBeInstanceOf(PathGuardError); // "..": refused by the path guard
     expect(await failureOf(writeSkuText(root, "W0001", "../other/a.txt", "x"))).toBeInstanceOf(PathGuardError);
     expect(await failureOf(writeSkuText(root, "bad", "a.txt", "x"))).toBeInstanceOf(PathGuardError);
     expect(((await failureOf(writeSkuText(root, "N0001", "a.txt", "x"))) as FilesError).code).toBe(FilesErrorCode.SkuNotFound);

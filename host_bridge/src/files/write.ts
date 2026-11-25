@@ -1,5 +1,5 @@
 import { mkdir, readdir, rename, stat, writeFile } from "node:fs/promises";
-import { dirname, extname, join } from "node:path";
+import { dirname, extname, isAbsolute, join, relative } from "node:path";
 import { FilesError, FilesErrorCode } from "./errors.js";
 import { DataArea, resolveSkuPath } from "./paths.js";
 import { SOURCE_FOLDER } from "./intake.js";
@@ -27,6 +27,12 @@ async function isDirectory(path: string): Promise<boolean> {
   }
 }
 
+/** True when `target` is the source folder or below it. Compared on the resolved path and case-insensitively (Windows). */
+function isInsideSource(skuDir: string, target: string): boolean {
+  const rel = relative(join(skuDir, SOURCE_FOLDER).toLowerCase(), target.toLowerCase());
+  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+}
+
 /** Writes `text` into the SKU folder atomically: a temp file next to the target, then a rename over it. */
 export async function writeSkuText(dataRoot: string, sku: string, rel: string, text: string, options: WriteOptions = {}): Promise<WriteResult> {
   const target = resolveSkuPath(dataRoot, sku, rel, { area: DataArea.Sku, skuPattern: options.skuPattern });
@@ -36,7 +42,7 @@ export async function writeSkuText(dataRoot: string, sku: string, rel: string, t
     throw new FilesError(FilesErrorCode.ExtensionNotAllowed, `Đuôi file "${extension}" không được ghi qua host_bridge.`, `Chỉ ghi file ${WRITABLE_EXTENSIONS.join(", ")} trong thư mục SKU.`);
   }
   const normalized = rel.replace(/\\/g, "/");
-  if (normalized === SOURCE_FOLDER || normalized.startsWith(`${SOURCE_FOLDER}/`)) {
+  if (isInsideSource(skuDir, target)) {
     throw new FilesError(FilesErrorCode.WriteForbidden, `Thư mục ${SOURCE_FOLDER} là dữ liệu gốc, host_bridge không ghi vào đó.`, "Ghi kết quả vào 01_analysis, 02_images, 03_content hoặc thư mục con khác của SKU.");
   }
   if (!(await isDirectory(skuDir))) {

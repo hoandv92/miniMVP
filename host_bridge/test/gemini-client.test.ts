@@ -28,6 +28,24 @@ const SAMPLE_REQ = {
 };
 
 describe("createGeminiKeyPool", () => {
+  it("stops trying further keys once the total time budget is used (n8n gives up at 240 s)", async () => {
+    let nowMs = 1_000_000;
+    const attempts: string[] = [];
+    const keys = Array.from({ length: 5 }, (_, i) => `AIza${String(i + 1).repeat(35)}`);
+    const pool = createGeminiKeyPool({
+      keys,
+      now: () => nowMs,
+      totalTimeoutMs: 200_000,
+      fetchImpl: async (_, init) => {
+        attempts.push(new Headers(init?.headers).get("x-goog-api-key") ?? "");
+        nowMs += 70_000; // each slow key costs 70 s, then answers 503
+        return jsonResponse(503, { error: { code: 503, status: "UNAVAILABLE", message: "overloaded" } });
+      },
+    });
+    await expect(pool.generate(SAMPLE_REQ)).rejects.toMatchObject({ code: GeminiErrorCode.Upstream });
+    expect(attempts).toHaveLength(3); // 70 + 70 + 70 = 210 s >= 200 s: no 4th key
+  });
+
   it("keeps a per-day quota key out for the daily cooldown even when Google quotes a short retry delay", async () => {
     let nowMs = 1_000_000;
     const pool = createGeminiKeyPool({

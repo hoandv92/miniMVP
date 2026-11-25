@@ -38,3 +38,8 @@ Ngày đọc: ____  Người đọc: ____
 | 8 | | | `quick_reply_1_km` + `quick_reply_2_km` | | | |
 | 9 | | | `quick_reply_1_km` + `quick_reply_2_km` | | | |
 | 10 | | | `quick_reply_1_km` + `quick_reply_2_km` | | | |
+
+## Kiểm chạy thật (2026-11-25, chưa phải kết quả đọc của người Campuchia)
+- SKU `GF393` (fanpage `steelman`, chưa có cam kết): `/retry GF393` → 3 bài qua kiểm → Bắp Đại Ca chọn bài → 2 mẫu trả lời → dịch Khmer → `checks.json` `ok: true` (giá `$11`) → trạng thái `waiting_video`. Các file nằm ở `03_content\`.
+- Quan sát cho người đọc: bản Khmer của bài, mẫu giới thiệu, mẫu giá đã tạo; tin giá chỉ có giá và câu xin số điện thoại, địa chỉ. Chưa ai đọc, bảng ở trên vẫn trống.
+

@@ -221,7 +221,7 @@ Một SKU đi qua 6 điểm Bắp Đại Ca chạm tay: gõ `/intake`, xác nh�
 
 **Khi một SKU lên nhiều fanpage:**
 
-- Duyệt một lần: một bộ ảnh, một bài tiếng Việt, một bản dịch Khmer, cùng một video. Code điền tên shop và nội dung cam kết riêng cho từng fanpage.
+- Duyệt một lần: một bộ ảnh, một bài tiếng Việt, một bản dịch Khmer, cùng một video. Code điền nội dung cam kết (nếu fanpage có) riêng cho từng fanpage; không có tên shop.
 - Mỗi fanpage có ô giờ riêng trong hàng chờ chung, nên 2 fanpage chiếm 2 ô cách nhau 15 phút.
 - Mỗi fanpage có bài đăng, camp `SKU | PAGE | Mess`, nhóm quảng cáo, quảng cáo, mẫu tin nhắn và mẫu Pancake /A0123 riêng.
 - Câu mở đầu chỉ được kiểm trùng với bài của từng fanpage. Cùng một bài lên hai fanpage là được phép.
@@ -282,7 +282,7 @@ Mỗi luật có một chỗ thực thi cụ thể. Luật nào chỉ nằm tron
 | TXT-4, TXT-6 | Giá chỉ lấy từ `product_info.txt`. AI viết với chỗ trống, code điền số. Đoạn khuyến mãi giữ nguyên mọi con số | Node Code điền số và so con số với `product_info.txt` |
 | TXT-1 | Bài đăng không nêu giá hay số tiền | Node Code: không có ký hiệu tiền tệ, không có số ngoài đoạn khuyến mãi |
 | TXT-8 (gọn) | Câu mở đầu không trùng các bài đã đăng của fanpage trong 60 ngày | Node Code so với `post_history`; trùng thì tự viết lại một lần |
-| KM-2 | Bản Khmer không còn chữ Việt, không còn chỗ trống, tên shop đúng fanpage | Node Code; không đạt thì `blocked`, không tự đăng |
+| KM-2 | Bản Khmer không còn chữ Việt có dấu, không còn chỗ trống, không số lạ ngoài giá và số của `promo`, bài kết thúc bằng `(SKU)` | `/logic/check-khmer` trong host_bridge; không đạt thì `blocked`, không tự đăng |
 | PB-2 | "Đăng ngày hôm sau" từ 0:05 giờ Campuchia, cách 15 phút, đúng mốc; "Đăng ngay" lấy ô trống sớm nhất | Node Code tính giờ từ `schedule_slots`; AI không truyền giờ |
 | PB-5 | Mẫu Pancake /SKU: phím tắt đã có thì dừng và báo, không ghi đè; gắn thẻ TEST; mỗi SKU một lần. Mini-MVP không tạo mẫu /fbSKU. Cam kết lấy nguyên văn từ chính sách fanpage, AI không tự viết cam kết | Workflow `launch_runner` hỏi Pancake trước khi tạo |
 | PB-6 | Trước mỗi hành động ra ngoài, ghi một dòng có khóa chống trùng. Đứt giữa chừng thì đối chiếu với bên ngoài trước khi thử lại | `outbound_actions`; với camp thì tìm camp theo tên trên Meta trước khi tạo |
@@ -361,7 +361,7 @@ Làm theo thứ tự dưới đây. Xong mỗi bước là Bắp Đại Ca thấ
 
 - [ ] `MINI-1` Một ngày đưa 10 SKU từ thư mục tới camp đang chạy, chỉ thao tác qua Telegram.
 - [ ] `MINI-2` Không đăng trùng, không tạo trùng camp, kể cả khi ngắt mạng giữa chừng rồi chạy lại.
-- [ ] `MINI-3` Ở 30 bài và mẫu bản Khmer: giá, SKU, tên shop khớp dữ liệu nhập; không có số nào do AI tự thêm.
+- [ ] `MINI-3` Ở 30 bài và mẫu bản Khmer: giá, SKU khớp dữ liệu nhập; không có số nào do AI tự thêm.
 - [ ] `MINI-4` Bước lỗi dừng đúng chỗ, báo Telegram, `/retry` không lặp bước đã xong.
 - [ ] `MINI-5` Báo cáo 7 ngày liền đúng mẫu, không trùng dòng, không ghi vào 2 cột nhân viên nhập.
 - [ ] `MINI-6` Dựng lại được n8n trên máy khác từ bản sao lưu trên Google Drive.

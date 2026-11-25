@@ -82,7 +82,7 @@ export function decideFlowPoll(input: FlowPollInput): FlowPollResult {
     for (const shotNo of input.shots_to_make) {
       const shotId = `${SHOT_PREFIX}${shotNo}`;
       const entry = (shots as ManifestShot[]).find((shot) => shot.shotId === shotId);
-      if (!entry || entry.status !== "completed" || !Array.isArray(entry.files) || entry.files.length === 0) {
+      if (entry?.status !== "completed" || !Array.isArray(entry.files) || entry.files.length === 0) {
         const reason = entry?.error?.message_vi || `trạng thái ${entry?.status ?? "thiếu"}`;
         const code = entry?.error?.code ? `[${entry.error.code}] ` : "";
         failed.push(`${shotId}: ${code}${reason}`);

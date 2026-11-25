@@ -58,7 +58,7 @@ Quy tắc chung:
 - Prompt: `sop/prompts/write_drafts.md` + `sop/writing_rules.md`. Đầu vào: brief, 3 kiểu bài được chọn theo luật TXT-2 (code chọn), câu mở đầu của các bài fanpage này đăng trong 60 ngày, góp ý vòng trước.
 - Ra: `{"drafts": [{"type": "feature|pain_solution|offer_message|scarcity|restock", "text_vi": "...", "opening_line": "câu đầu"}]}`. Đúng 3 bài, 3 kiểu khác nhau, đúng 3 kiểu `/logic/pick-post-types` đã chọn (truyền `allowed_types` cho `/logic/validate-ai`); `opening_line` là dòng đầu hoặc câu đầu của `text_vi`.
 - Kiểm thêm sau schema: `/logic/check-post` từng bài, `/logic/check-opening` từng câu mở đầu. Bài trượt thì viết lại riêng bài đó một lần.
-- Bài không có tên shop, không có chỗ trống nào; AI không viết mã SKU (`check-post` chặn `SKU_IN_DRAFT`). Bài được chọn: code gọi `/logic/append-sku` để bài kết thúc bằng `(SKU)`, ví dụ `(GF393)` (amend 2026-11-25).
+- Bài không có tên shop, không có chỗ trống nào; AI không viết mã SKU (`check-post` chặn `SKU_IN_DRAFT`). Bài tiếng Việt được chọn lưu vào `post_vi.txt` **không có** `(SKU)`; bài đăng là bản Khmer, nên code gắn `(SKU)` (ví dụ `(GF393)`) vào bản Khmer sau khi dịch và điền, bằng `/logic/append-sku` (mục 6, amend 2026-11-25).
 
 ## 5. `write_quick_reply` → schema `quick_replies` (TXT-2)
 - Prompt: `sop/prompts/write_quick_reply.md`. Đầu vào: bài đã chọn, brief, có hay không `promo`.

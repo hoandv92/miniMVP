@@ -135,7 +135,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **Tier:** standard
 - **Check:** TDD
 - **Files:** `host_bridge/src/logic/post-check.ts`, `host_bridge/src/logic/content-flow.ts`, `host_bridge/src/routes/logic.ts`, `host_bridge/test/logic-post-check.test.ts`, `host_bridge/test/logic-content-flow.test.ts`, `docs/contracts/host_bridge_api.md` (đầu vào mới của `/logic/check-post`), `docs/contracts/ai_calls.md` mục 4
-- **Config / constants:** `POST_MIN_CHARS` 150, `POST_MAX_CHARS` 280 (bản tiếng Việt, không tính `(SKU)`); `POST_MIN_LINES` 4, `POST_MAX_LINES` 6 (dòng có chữ); `POST_MIN_EMOJI` 3, `POST_MAX_EMOJI` 5, emoji chỉ ở đầu dòng, không trùng; `POST_MAX_SENTENCE_WORDS` 18; `PAGE_FORMULA_LINES` 4 cho bài thứ nhất; danh sách từ sáo rỗng (`chất lượng cao`, `hoàn hảo`, `hoàn mỹ`, `đẳng cấp`, `thượng lưu`, `đỉnh cao`, `siêu phẩm`, `tốt nhất`, `số 1`, `rẻ nhất`, `rẻ vô địch`); cụm kiểm hàng bị cấm trong bài (`kiểm hàng`, `kiểm tra hàng`, `đồng kiểm`); link (`http`, `www.`, tên miền) và lời xin bình luận số điện thoại (`bình luận`, `comment`, `cmt` cạnh `sđt`/`số điện thoại`) bị cấm.
+- **Config / constants:** `POST_MIN_CHARS` 150, `POST_MAX_CHARS` 280 (bản tiếng Việt, không tính `(SKU)`); `POST_MIN_LINES` 4, `POST_MAX_LINES` 6 (dòng có chữ); `POST_MIN_EMOJI` 3, `POST_MAX_EMOJI` 5, emoji chỉ ở đầu dòng, không trùng; `POST_MAX_SENTENCE_WORDS` 18; `PAGE_FORMULA_LINES` 4 cho bài thứ nhất; danh sách từ sáo rỗng (`chất lượng cao`, `hoàn hảo`, `hoàn mỹ`, `đẳng cấp`, `thượng lưu`, `đỉnh cao`, `siêu phẩm`, `tốt nhất thị trường` (không chặn "tốt nhất" đứng riêng), `số 1`, `rẻ nhất`, `rẻ vô địch`); cụm kiểm hàng bị cấm trong bài (`kiểm hàng`, `kiểm tra hàng`, `đồng kiểm`); link (`http`, `www.`, tên miền) và lời xin bình luận số điện thoại (`bình luận`, `comment`, `cmt` cạnh `sđt`/`số điện thoại`) bị cấm.
 - **Red / verification step:** bài 112 chữ một đoạn như GF393 → `POST_TOO_LONG` + `TOO_FEW_LINES`; bài 3 dòng, 7 dòng → chặn; 2 emoji, 6 emoji, emoji giữa dòng, emoji trùng → chặn; câu 19 chữ → chặn; "chất lượng cao", "siêu phẩm" → chặn; "kiểm tra hàng trước khi nhận" trong bài → chặn; link, "cmt sđt" → chặn; số `350` khi brief có `material: da 350g` do người ghi → được, khi trường đó do AI đề xuất → chặn; số của giá hay ngân sách → vẫn chặn; bài thứ nhất 5 dòng → `PAGE_FORMULA_LINES`; bài đạt chuẩn ở tài liệu tham chiếu (bỏ dòng cam kết) → qua.
 - **Green implementation:** `checkPost(text, { promo, allowed_numbers, layout })`; `content-flow` lấy số được phép từ các trường brief có `source: "user"` (trừ `sell_price_usd`, `budget_vnd`) và đánh dấu bài thứ nhất `page_formula`.
 - **How to see:** không nhìn thấy được.
@@ -195,4 +195,15 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **Green implementation:** bộ lọc brief riêng cho bước viết; viết lại `writing_rules.md` phần bài đăng và `write_drafts.md`; `translate_khmer.md` dịch kiểu viết lại.
 - **How to see:** Telegram nhận 3 bài đọc tự nhiên, mỗi bài một cảm xúc; so với bài GF393 lúc 23:02 bớt chữ kỹ thuật.
 - **Planned commit:** `feat(sop): write posts in an emotional voice`
+
+### [ ] Task 18: Emotional voice for the /SKU quick replies and inspect follow-ups
+- **Criteria:** `TXT-2`, `TXT-1`, `KM-1` (amend 2026-11-26, giọng văn cảm xúc cho mẫu `/SKU`; sửa sau `/inspect`)
+- **Tier:** standard
+- **Check:** TDD (số trong prompt, đại từ, emoji, SĐT, tin quá tải), Verify (prompt, hợp đồng, chạy thật)
+- **Files:** `sop/prompts/write_quick_reply.md`, `sop/writing_rules.md`, `host_bridge/src/logic/content-flow.ts`, `host_bridge/src/logic/post-check.ts`, `host_bridge/src/gemini/client.ts`, tests, `docs/contracts/host_bridge_api.md`, `docs/contracts/ai_calls.md`
+- **Config / constants:** ngoại lệ đại từ thêm `bạn đồng hành`, `một mình`, `phong cách anh`, `tiếng anh`; `{{allowed_numbers}}` chỉ còn dãy số.
+- **Red / verification step:** `allowed_numbers` của prompt là "350; 2; 120" chứ không phải câu; "✔" và "✔️" là lặp; "Để lại SĐT dưới bài" bị chặn; tin quá tải đếm 2 khóa khi một khóa bị từ chối; test route gửi đủ trường mới; chạy thật `/retry GF393` → tin giới thiệu `/SKU` ấm áp, qua `validate-ai`, bản Khmer qua kiểm.
+- **Green implementation:** prompt mẫu `/SKU` mới (commit 892fb6f) và các sửa sau `/inspect`.
+- **How to see:** Telegram, sau khi chọn bài: `03_content\quick_reply_1_vi.txt` nói cảm giác thay vì thông số, vẫn có câu kiểm hàng.
+- **Planned commit:** `fix(logic): apply the inspect follow-ups of the content standard`
 

@@ -1,0 +1,87 @@
+import { describe, expect, it } from "vitest";
+import { FULL_REDO_FEEDBACK, nextRound, resolveImageSettings, restoreRound } from "../src/logic/image-rounds.js";
+
+describe("resolveImageSettings", () => {
+  it("fills the defaults when the settings are empty", () => {
+    expect(resolveImageSettings({})).toEqual({ ok: true, settings: { images_per_set: 6, max_image_rounds: 3, quick_reply_images: 6, start_round: 1 } });
+    expect(resolveImageSettings({ images_per_set: "", max_image_rounds: null })).toMatchObject({ ok: true, settings: { images_per_set: 6, max_image_rounds: 3 } });
+  });
+
+  it("reads numbers and numeric strings from the settings table", () => {
+    expect(resolveImageSettings({ images_per_set: "4", max_image_rounds: 2, quick_reply_images: "3", start_round: 2 })).toEqual({
+      ok: true,
+      settings: { images_per_set: 4, max_image_rounds: 2, quick_reply_images: 3, start_round: 2 },
+    });
+  });
+
+  it("refuses a setting that is not a whole number inside 1..20, naming it", () => {
+    for (const bad of [0, 21, 2.5, "abc", -1]) {
+      const result = resolveImageSettings({ max_image_rounds: bad });
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe("SETTING_INVALID");
+        expect(result.error.message_vi).toContain("max_image_rounds");
+      }
+    }
+    expect(resolveImageSettings({ images_per_set: 99 })).toMatchObject({ ok: false });
+    expect(resolveImageSettings({ quick_reply_images: 0 })).toMatchObject({ ok: false });
+  });
+
+  it("start_round is at least 1 and never above max_image_rounds", () => {
+    expect(resolveImageSettings({ max_image_rounds: 3, start_round: 9 })).toMatchObject({ settings: { start_round: 3 } });
+    expect(resolveImageSettings({ start_round: 0 })).toMatchObject({ settings: { start_round: 1 } });
+    expect(resolveImageSettings({ start_round: "x" })).toMatchObject({ settings: { start_round: 1 } });
+    expect(resolveImageSettings({ start_round: 2.9 })).toMatchObject({ settings: { start_round: 2 } });
+  });
+});
+
+describe("nextRound", () => {
+  const items = [
+    { image_no: 2, note: "tay méo" },
+    { image_no: 4, note: "sai màu nắp" },
+  ];
+
+  it("a feedback round redoes the named images and carries the notes", () => {
+    expect(nextRound({ round: 1, max_image_rounds: 3, images_per_set: 6, redo: [2, 4], items })).toEqual({
+      has_more: true,
+      next: { round: 2, redo_images: [2, 4], feedback_text: "Ảnh 2: tay méo; Ảnh 4: sai màu nắp" },
+    });
+  });
+
+  it("a full redo redoes every image with the fixed instruction", () => {
+    expect(nextRound({ round: 2, max_image_rounds: 3, images_per_set: 4, full_redo: true })).toEqual({
+      has_more: true,
+      next: { round: 3, redo_images: [1, 2, 3, 4], feedback_text: FULL_REDO_FEEDBACK },
+    });
+  });
+
+  it("the last round has no next round", () => {
+    expect(nextRound({ round: 3, max_image_rounds: 3, images_per_set: 6, full_redo: true }).has_more).toBe(false);
+    expect(nextRound({ round: 4, max_image_rounds: 3, images_per_set: 6, redo: [1], items: [{ image_no: 1, note: "x" }] }).has_more).toBe(false);
+  });
+});
+
+describe("restoreRound", () => {
+  it("round 1 or a missing file restores nothing", () => {
+    expect(restoreRound({ start_round: 1, images_per_set: 6, feedback: { redo_images: [2] } })).toEqual({ redo_images: null, feedback_text: "" });
+    expect(restoreRound({ start_round: 2, images_per_set: 6, feedback: null })).toEqual({ redo_images: null, feedback_text: "" });
+  });
+
+  it("restores the redo list (cleaned to the set) and the notes from the previous feedback file", () => {
+    expect(
+      restoreRound({
+        start_round: 2,
+        images_per_set: 6,
+        feedback: { redo_images: [2, "4", 9, 0, 2.5], items: [{ image_no: 2, note: "tay méo" }] },
+      }),
+    ).toEqual({ redo_images: [2, 4], feedback_text: "Ảnh 2: tay méo" });
+  });
+
+  it("falls back to the full-redo instruction, then to the raw text", () => {
+    expect(restoreRound({ start_round: 3, images_per_set: 6, feedback: { choice: "redo", redo_images: [1, 2, 3, 4, 5, 6] } })).toEqual({
+      redo_images: [1, 2, 3, 4, 5, 6],
+      feedback_text: FULL_REDO_FEEDBACK,
+    });
+    expect(restoreRound({ start_round: 2, images_per_set: 6, feedback: { raw_text: "  nền rối  " } })).toEqual({ redo_images: null, feedback_text: "nền rối" });
+  });
+});

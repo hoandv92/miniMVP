@@ -19,7 +19,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** gõ `/ping`, `/retry` với SKU không blocked và `/intake` sai cú pháp trên Telegram, nhận đúng các câu trả lời như trước.
 - **Planned commit:** `refactor(logic): move telegram command routing out of the n8n code node`
 
-### [ ] Task 2: Image round counting and next-step decision
+### [x] Task 2: Image round counting and next-step decision
 - **Criteria:** `LOGIC-1`, `IMG-2`
 - **Tier:** standard
 - **Check:** TDD

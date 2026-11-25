@@ -36,6 +36,18 @@ describe("logic routes", () => {
     expect(noAuth.status).toBe(401);
   });
 
+  it("image-settings, next-round and restore-round answer with the round rules", async () => {
+    const settings = await post("/logic/image-settings", { max_image_rounds: "2", start_round: 5 });
+    expect(await settings.json()).toEqual({ ok: true, settings: { images_per_set: 6, max_image_rounds: 2, quick_reply_images: 6, start_round: 2 } });
+    const bad = await post("/logic/image-settings", { images_per_set: 99 });
+    expect(((await bad.json()) as { ok: boolean }).ok).toBe(false);
+    const next = await post("/logic/next-round", { round: 1, max_image_rounds: 3, images_per_set: 6, redo: [2], items: [{ image_no: 2, note: "mờ" }] });
+    expect(await next.json()).toEqual({ has_more: true, next: { round: 2, redo_images: [2], feedback_text: "Ảnh 2: mờ" } });
+    const restore = await post("/logic/restore-round", { start_round: 2, images_per_set: 6, feedback: { redo_images: [3] } });
+    expect(await restore.json()).toEqual({ redo_images: [3], feedback_text: "" });
+    expect((await post("/logic/next-round", { round: 0 })).status).toBe(400);
+  });
+
   it("parse-feedback returns items and redo, image_count defaults to 6", async () => {
     const res = await post("/logic/parse-feedback", { text: "2,4: tay méo; 4: sai màu nắp" });
     expect(res.status).toBe(200);

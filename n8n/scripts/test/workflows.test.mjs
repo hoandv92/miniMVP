@@ -379,3 +379,56 @@ describe("telegram_poller command routing through host_bridge (LOGIC-1)", () => 
     assert.equal(failed.json.known, false);
   });
 });
+
+describe("image_generation round rules come from host_bridge (LOGIC-1)", () => {
+  async function node(name) {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const wf = JSON.parse(readFileSync(fileURLToPath(new URL("../../workflows/image_generation.json", import.meta.url)), "utf8"));
+    return { wf, node: wf.nodes.find((n) => n.name === name) };
+  }
+
+  it("no round counting or settings limits are left in the Code nodes", async () => {
+    for (const name of ["Check rounds left (fb)", "Check rounds left (redo)", "Init round loop state", "Validate input and settings"]) {
+      const { node: n } = await node(name);
+      assert.doesNotMatch(n.parameters.jsCode, /\.round \+ 1|round < |posInt|Math\.min\(Math\.floor|full redo of all shots/, name);
+    }
+  });
+
+  it("Check rounds left (fb) takes the next round from the /logic/next-round answer and the write result from the write node", async () => {
+    const { wf, node: n } = await node("Check rounds left (fb)");
+    assert.ok(wf.nodes.some((x) => x.name === "Next round (fb)"));
+    const ap = { sku: "GF393", round: 1, sku_pattern: "p", chat_id: "1", images_per_set: 6, max_image_rounds: 3, quick_reply_images: 6 };
+    const out = new Function("$", "$input", n.parameters.jsCode)(
+      (name) => ({ first: () => ({ json: name === "Write fb feedback.json" ? { statusCode: 200 } : { ap, items: [{ image_no: 3, note: "x" }], redo: [3] } }) }),
+      { first: () => ({ json: { statusCode: 200, body: { has_more: true, next: { round: 2, redo_images: [3], feedback_text: "Ảnh 3: x" } } } }) },
+    );
+    assert.equal(out[0].json.has_more, true);
+    assert.deepEqual(out[0].json.next_round_state, { sku: "GF393", sku_pattern: "p", chat_id: "1", images_per_set: 6, max_image_rounds: 3, quick_reply_images: 6, round: 2, redo_images: [3], feedback_text: "Ảnh 3: x" });
+  });
+
+  it("a failed /logic/next-round call stops with the SKU tag instead of guessing", async () => {
+    const { node: n } = await node("Check rounds left (redo)");
+    const ap = { sku: "GF393", round: 3, sku_pattern: "p", chat_id: "1", images_per_set: 6, max_image_rounds: 3, quick_reply_images: 6 };
+    const run = () =>
+      new Function("$", "$input", n.parameters.jsCode)(
+        (name) => ({ first: () => ({ json: name === "Write redo feedback.json" ? { statusCode: 200 } : { ap, all_nums: [1, 2, 3, 4, 5, 6] } }) }),
+        { first: () => ({ json: { statusCode: 502, body: null } }) },
+      );
+    assert.throws(run, /\[sku=GF393\].*\/logic\/next-round/);
+  });
+
+  it("Validate input and settings stops on an invalid setting with the host_bridge message", async () => {
+    const { node: n } = await node("Validate input and settings");
+    const run = () =>
+      new Function("$", "$input", n.parameters.jsCode)(
+        (name) => {
+          if (name === "When called") return { first: () => ({ json: { sku: "gf393" } }) };
+          if (name === "Load settings") return { all: () => [{ json: { key: "telegram_chat_id", value: "1" } }] };
+          return { all: () => [{ json: { sku: "GF393", image_round: 1 } }] };
+        },
+        { first: () => ({ json: { statusCode: 200, body: { ok: false, error: { message_vi: 'settings.max_image_rounds không hợp lệ: "x".', action_vi: "Sửa lại." } } } }) },
+      );
+    assert.throws(run, /\[sku=GF393\] settings\.max_image_rounds không hợp lệ/);
+  });
+});

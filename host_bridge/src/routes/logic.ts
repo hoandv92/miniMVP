@@ -12,6 +12,7 @@ import { parseProductInfo } from "../logic/product-info.js";
 import { validateAi } from "../logic/ai-schemas/index.js";
 import { mergeBrief } from "../logic/brief.js";
 import { routeCommand } from "../logic/commands.js";
+import { nextRound, resolveImageSettings, restoreRound } from "../logic/image-rounds.js";
 import { pickScenes } from "../logic/scenes.js";
 
 export const ROUTE_LOGIC_PARSE_FEEDBACK = "/logic/parse-feedback";
@@ -21,6 +22,9 @@ export const ROUTE_LOGIC_MERGE_BRIEF = "/logic/merge-brief";
 export const ROUTE_LOGIC_VALIDATE_AI = "/logic/validate-ai";
 export const ROUTE_LOGIC_PICK_SCENES = "/logic/pick-scenes";
 export const ROUTE_LOGIC_ROUTE_COMMAND = "/logic/route-command";
+export const ROUTE_LOGIC_IMAGE_SETTINGS = "/logic/image-settings";
+export const ROUTE_LOGIC_NEXT_ROUND = "/logic/next-round";
+export const ROUTE_LOGIC_RESTORE_ROUND = "/logic/restore-round";
 
 /** A SKU album has 6 images (IMG-1); the caller may pass another count. */
 const DEFAULT_IMAGE_COUNT = 6;
@@ -94,6 +98,28 @@ const routeCommandBody = z.strictObject({
   sku_row: z.object({}).passthrough().nullable().optional(),
 });
 
+const imageSettingsBody = z.strictObject({
+  images_per_set: z.unknown().optional(),
+  max_image_rounds: z.unknown().optional(),
+  quick_reply_images: z.unknown().optional(),
+  start_round: z.unknown().optional(),
+});
+const feedbackLine = z.strictObject({ image_no: z.number().int().min(1).max(MAX_IMAGE_COUNT), note: z.string().max(MAX_TEXT_LENGTH) });
+const MAX_ROUNDS = 20;
+const nextRoundBody = z.strictObject({
+  round: z.number().int().min(1).max(MAX_ROUNDS + 1),
+  max_image_rounds: z.number().int().min(1).max(MAX_ROUNDS),
+  images_per_set: z.number().int().min(1).max(MAX_IMAGE_COUNT),
+  full_redo: z.boolean().optional(),
+  redo: z.array(z.number().int().min(1).max(MAX_IMAGE_COUNT)).max(MAX_IMAGE_COUNT).optional(),
+  items: z.array(feedbackLine).max(MAX_FILE_LIST).optional(),
+});
+const restoreRoundBody = z.strictObject({
+  start_round: z.number().int().min(1).max(MAX_ROUNDS),
+  images_per_set: z.number().int().min(1).max(MAX_IMAGE_COUNT),
+  feedback: z.record(z.string(), z.unknown()).nullable(),
+});
+
 function bodyShapeError(error: z.ZodError): ApiError {
   const detail = error.issues.map((issue) => `${issue.path.join(".") || "thân"}: ${issue.message}`).join("; ");
   return new ApiError(
@@ -163,6 +189,30 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
       throw bodyShapeError(body.error);
     }
     sendJson(res, HttpStatus.Ok, { item: routeCommand(body.data) });
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_IMAGE_SETTINGS) {
+    const body = imageSettingsBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, resolveImageSettings(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_NEXT_ROUND) {
+    const body = nextRoundBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, nextRound(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_RESTORE_ROUND) {
+    const body = restoreRoundBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, restoreRound(body.data));
     return true;
   }
   return false;

@@ -20,3 +20,26 @@ describe("selectors cover both Ingredients layouts", () => {
     expect(parts).toContain('.cdk-overlay-container input[placeholder="Search"]');
   });
 });
+
+// Real Flow, 2026-11-20 (seed 20261119-040043.030000-production): replaced `button.agent-mode-chip` with
+// `<flow-agent-mode-switch><button class="mat-mdc-tooltip-trigger switch" aria-pressed="false" aria-label="Flow Agent">`,
+// flipping to `class="... switch checked" aria-pressed="true"` when Agent Mode is on.
+describe("selectors cover both Agent Mode toggle layouts", () => {
+  it("Agent Mode toggle control: legacy chip and flow-agent-mode-switch button", () => {
+    const parts = alternatives(FLOW_SELECTORS.agentModeChip);
+    expect(parts).toContain("button.agent-mode-chip:visible");
+    expect(parts).toContain('flow-agent-mode-switch button[aria-label="Flow Agent"]:visible');
+    expect(parts).toContain("flow-agent-mode-switch button.switch:visible");
+  });
+
+  it("Agent Mode active state: legacy chip and flow-agent-mode-switch checked/aria-pressed in plain CSS", () => {
+    const parts = alternatives(FLOW_SELECTORS.agentModeActive);
+    expect(parts).toContain("button.agent-mode-chip.agent-mode-chip-checked");
+    expect(parts).toContain('button.agent-mode-chip[aria-pressed="true"]');
+    expect(parts).toContain("flow-agent-mode-switch button.switch.checked");
+    expect(parts).toContain('flow-agent-mode-switch button[aria-pressed="true"]');
+    for (const part of parts) {
+      expect(part).not.toMatch(/:visible|:has-text|:text-is/);
+    }
+  });
+});

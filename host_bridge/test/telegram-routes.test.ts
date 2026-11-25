@@ -1,9 +1,12 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterEach, describe, expect, it } from "vitest";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { RequestLogger } from "../src/http/log.js";
 import { createServer } from "../src/server.js";
-import { TelegramError, TelegramErrorCode, type TelegramApi } from "../src/telegram/client.js";
+import { type SendMediaGroupInput, type SendMediaGroupResult, TelegramError, TelegramErrorCode, type TelegramApi } from "../src/telegram/client.js";
 
 const SECRET = "q".repeat(40);
 const AUTH = { "X-Bridge-Secret": SECRET, "content-type": "application/json" };
@@ -12,6 +15,7 @@ const silentLogger: RequestLogger = { write: async () => undefined };
 class FakeTelegram implements TelegramApi {
   offsets: number[] = [];
   deleted = 0;
+  mediaGroups: SendMediaGroupInput[] = [];
   failure: TelegramError | undefined;
   updates: unknown[] = [{ update_id: 5, message: { text: "/ping" } }];
 
@@ -25,17 +29,33 @@ class FakeTelegram implements TelegramApi {
     if (this.failure) throw this.failure;
     this.deleted += 1;
   }
+
+  async sendMediaGroup(input: SendMediaGroupInput): Promise<SendMediaGroupResult> {
+    this.mediaGroups.push(input);
+    if (this.failure) throw this.failure;
+    return { message_ids: input.files.map((_, idx) => 200 + idx) };
+  }
 }
 
 let server: Server;
+let dataRoot: string;
+
+beforeEach(() => {
+  dataRoot = mkdtempSync(join(tmpdir(), "camflow-tg-routes-"));
+});
 
 async function start(telegram?: TelegramApi): Promise<string> {
-  server = createServer({ secret: SECRET, dataRoot: "unused", logger: silentLogger, telegram });
+  server = createServer({ secret: SECRET, dataRoot, logger: silentLogger, telegram });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
 
-afterEach(() => new Promise<void>((resolve) => server.close(() => resolve())));
+afterEach(async () => {
+  if (server) {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+  rmSync(dataRoot, { recursive: true, force: true });
+});
 
 const post = (base: string, path: string, body: unknown, headers: Record<string, string> = AUTH) =>
   fetch(`${base}${path}`, { method: "POST", headers, body: JSON.stringify(body) });
@@ -107,5 +127,145 @@ describe("telegram routes", () => {
     const res = await post(base, "/telegram/delete-webhook", {});
     expect(res.status).toBe(502);
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe("TELEGRAM_TOKEN_REJECTED");
+  });
+});
+
+describe("telegram send-media-group route", () => {
+  function seedRoundImages(sku = "A0123"): void {
+    const roundDir = join(dataRoot, "sku", sku, "02_images", "round_1");
+    mkdirSync(roundDir, { recursive: true });
+    writeFileSync(join(roundDir, "image_S1.jpg"), Buffer.from("jpg-1"));
+    writeFileSync(join(roundDir, "image_S2.png"), Buffer.from("png-2"));
+    writeFileSync(join(roundDir, "image_S3.webp"), Buffer.from("webp-3"));
+    writeFileSync(join(roundDir, "notes.txt"), "not an image");
+  }
+
+  it("reads SKU images, relays sendMediaGroup with caption, logs sku and returns message_ids", async () => {
+    seedRoundImages("A0123");
+    const logs: { sku: string | null; path: string; status: number }[] = [];
+    const fake = new FakeTelegram();
+    server = createServer({
+      secret: SECRET,
+      dataRoot,
+      logger: {
+        write: async (entry) => {
+          logs.push({ sku: entry.sku, path: entry.path, status: entry.status });
+        },
+      },
+      telegram: fake,
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+    const res = await post(base, "/telegram/send-media-group", {
+      chat_id: "-100123",
+      sku: "A0123",
+      files: ["02_images/round_1/image_S1.jpg", "02_images/round_1/image_S2.png", "02_images/round_1/image_S3.webp"],
+      caption: "A0123 · vòng 1 · bối cảnh: Bàn gỗ",
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, sku: "A0123", message_ids: [200, 201, 202] });
+    expect(fake.mediaGroups).toHaveLength(1);
+    expect(fake.mediaGroups[0]?.chatId).toBe("-100123");
+    expect(fake.mediaGroups[0]?.caption).toBe("A0123 · vòng 1 · bối cảnh: Bàn gỗ");
+    expect(fake.mediaGroups[0]?.files.map((f) => ({ fileName: f.fileName, mimeType: f.mimeType, bytes: f.data.length }))).toEqual([
+      { fileName: "image_S1.jpg", mimeType: "image/jpeg", bytes: 5 },
+      { fileName: "image_S2.png", mimeType: "image/png", bytes: 5 },
+      { fileName: "image_S3.webp", mimeType: "image/webp", bytes: 6 },
+    ]);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(logs[0]).toEqual({ sku: "A0123", path: "/telegram/send-media-group", status: 200 });
+  });
+
+  it("rejects malformed bodies (file count <2 or >10, long caption, empty chat_id, extra key) with 400", async () => {
+    seedRoundImages("A0123");
+    const base = await start(new FakeTelegram());
+    const badBodies = [
+      { chat_id: "-100123", sku: "A0123", files: ["02_images/round_1/image_S1.jpg"] },
+      { chat_id: "-100123", sku: "A0123", files: Array.from({ length: 11 }, () => "02_images/round_1/image_S1.jpg") },
+      { chat_id: "", sku: "A0123", files: ["02_images/round_1/image_S1.jpg", "02_images/round_1/image_S2.png"] },
+      { chat_id: "-100123", sku: "A0123", files: ["02_images/round_1/image_S1.jpg", "02_images/round_1/image_S2.png"], caption: "x".repeat(1025) },
+      { chat_id: "-100123", sku: "A0123", files: ["02_images/round_1/image_S1.jpg", "02_images/round_1/image_S2.png"], extra: 1 },
+      { chat_id: "-100123", sku: "A0123", files: ["02_images/round_1/image_S1.jpg", "02_images/round_1/image_S2.png"], sku_pattern: "(" },
+    ];
+    for (const body of badBodies) {
+      const res = await post(base, "/telegram/send-media-group", body);
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as { error: { code: string } }).error.code).toBe("BODY_INVALID");
+    }
+  });
+
+  it("enforces SKU pattern, path guard, image extension, file existence and total size limit", async () => {
+    seedRoundImages("A0123");
+    const base = await start(new FakeTelegram());
+
+    const badSku = await post(base, "/telegram/send-media-group", {
+      chat_id: "-100123",
+      sku: "bad",
+      files: ["02_images/round_1/image_S1.jpg", "02_images/round_1/image_S2.png"],
+    });
+    expect(badSku.status).toBe(422);
+    expect(((await badSku.json()) as { error: { code: string } }).error.code).toBe("SKU_INVALID");
+
+    const badPath = await post(base, "/telegram/send-media-group", {
+      chat_id: "-100123",
+      sku: "A0123",
+      files: ["02_images/round_1/image_S1.jpg", "../secret.jpg"],
+    });
+    expect(badPath.status).toBe(400);
+    expect(((await badPath.json()) as { error: { code: string } }).error.code).toBe("PATH_INVALID");
+
+    const badExt = await post(base, "/telegram/send-media-group", {
+      chat_id: "-100123",
+      sku: "A0123",
+      files: ["02_images/round_1/image_S1.jpg", "02_images/round_1/notes.txt"],
+    });
+    expect(badExt.status).toBe(400);
+    expect(((await badExt.json()) as { error: { code: string } }).error.code).toBe("EXTENSION_NOT_ALLOWED");
+
+    const missing = await post(base, "/telegram/send-media-group", {
+      chat_id: "-100123",
+      sku: "A0123",
+      files: ["02_images/round_1/image_S1.jpg", "02_images/round_1/missing.jpg"],
+    });
+    expect(missing.status).toBe(404);
+    expect(((await missing.json()) as { error: { code: string } }).error.code).toBe("SKU_FILE_NOT_FOUND");
+
+    // Exceeding 45 MB total is rejected before reading all buffers into Telegram.
+    const bigDir = join(dataRoot, "sku", "B0001", "02_images", "round_1");
+    mkdirSync(bigDir, { recursive: true });
+    writeFileSync(join(bigDir, "big_1.jpg"), Buffer.alloc(23 * 1024 * 1024));
+    writeFileSync(join(bigDir, "big_2.jpg"), Buffer.alloc(23 * 1024 * 1024));
+    const tooLarge = await post(base, "/telegram/send-media-group", {
+      chat_id: "-100123",
+      sku: "B0001",
+      files: ["02_images/round_1/big_1.jpg", "02_images/round_1/big_2.jpg"],
+    });
+    expect(tooLarge.status).toBe(400);
+    expect(((await tooLarge.json()) as { error: { code: string } }).error.code).toBe("BODY_TOO_LARGE");
+  });
+
+  it("returns 503 when telegram client is missing and 502 when Telegram refuses", async () => {
+    seedRoundImages("A0123");
+    const noTgBase = await start(undefined);
+    const unavailable = await post(noTgBase, "/telegram/send-media-group", {
+      chat_id: "-100123",
+      sku: "A0123",
+      files: ["02_images/round_1/image_S1.jpg", "02_images/round_1/image_S2.png"],
+    });
+    expect(unavailable.status).toBe(503);
+    expect(((await unavailable.json()) as { error: { code: string } }).error.code).toBe("TELEGRAM_UNAVAILABLE");
+
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    const fake = new FakeTelegram();
+    fake.failure = new TelegramError(TelegramErrorCode.Rejected, "Telegram từ chối.", "Kiểm chat_id.");
+    const tgBase = await start(fake);
+    const refused = await post(tgBase, "/telegram/send-media-group", {
+      chat_id: "-100123",
+      sku: "A0123",
+      files: ["02_images/round_1/image_S1.jpg", "02_images/round_1/image_S2.png"],
+    });
+    expect(refused.status).toBe(502);
+    expect(((await refused.json()) as { error: { code: string } }).error.code).toBe("TELEGRAM_REJECTED");
   });
 });

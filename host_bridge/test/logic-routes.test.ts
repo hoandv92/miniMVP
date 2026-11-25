@@ -51,6 +51,98 @@ describe("logic routes", () => {
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe("BODY_INVALID");
   });
 
+  it("parse-product-info returns fields, and errors (200) for a file without a price", async () => {
+    const ok = (await (await post("/logic/parse-product-info", { text: "fanpages: koko\nsell_price_usd: 29", fanpage_keys: ["koko"] })).json()) as { fields: Record<string, unknown>; errors: unknown[] };
+    expect(ok.errors).toEqual([]);
+    expect(ok.fields).toEqual({ fanpages: ["koko"], sell_price_usd: 29 });
+    const res = await post("/logic/parse-product-info", { text: "fanpages: koko" });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { errors: { code: string }[] }).errors[0]?.code).toBe("PRICE_MISSING");
+  });
+
+  it("parse-product-info answers 400 for a wrong body shape", async () => {
+    const res = await post("/logic/parse-product-info", { text: "x", fanpage_keys: "koko" });
+    expect(res.status).toBe(400);
+  });
+
+  it("validate-ai checks the brief schema and merge-brief merges the three sources", async () => {
+    const brief = {
+      name: "Túi đeo chéo",
+      category: "bag",
+      colors: ["đen"],
+      sizes: [],
+      gender: "all",
+      age_min: 18,
+      age_max: 40,
+      selling_points: ["a", "b", "c"],
+      material: "da",
+      shape: "hộp",
+      fragile_details: [],
+      reference_images: ["1.jpg", "2.jpg"],
+    };
+    const ctx = { source_files: ["1.jpg", "2.jpg"] };
+    const ok = (await (await post("/logic/validate-ai", { schema: "brief", payload: brief, ...ctx })).json()) as { ok: boolean; errors: unknown[] };
+    expect(ok).toEqual({ ok: true, errors: [] });
+    const bad = (await (await post("/logic/validate-ai", { schema: "brief", payload: { ...brief, selling_points: ["Giá 5$", "b", "c"] }, ...ctx })).json()) as { ok: boolean; errors: { code: string }[] };
+    expect(bad.ok).toBe(false);
+    expect(bad.errors[0]?.code).toBe("MONEY_IN_TEXT");
+    const unknown = (await (await post("/logic/validate-ai", { schema: "zzz", payload: {} })).json()) as { errors: { code: string }[] };
+    expect(unknown.errors[0]?.code).toBe("SCHEMA_UNKNOWN");
+
+    const merged = (await (await post("/logic/merge-brief", { product_info: { sell_price_usd: 9 }, ai_suggestion: brief, user_edits: { colors: "đen, bạc" }, ...ctx })).json()) as { brief: Record<string, { value: unknown; source: string }>; errors: unknown[] };
+    expect(merged.errors).toEqual([]);
+    expect(merged.brief.colors).toEqual({ value: ["đen", "bạc"], source: "user" });
+    expect(merged.brief.name?.source).toBe("ai");
+    expect(merged.brief.sell_price_usd).toEqual({ value: 9, source: "user" });
+    expect((await post("/logic/merge-brief", { ai_suggestion: "x" })).status).toBe(400);
+    expect((await post("/logic/validate-ai", { payload: {} })).status).toBe(400);
+  });
+
+  it("validate-ai accepts script and scores contexts and rejects invalid context fields with 400", async () => {
+    const scriptPayload = {
+      scene_id: "s1",
+      story_vi: "Túi gọn nhẹ đi làm.",
+      shots: [{ shot_no: 2, purpose_vi: "Cận cảnh khóa", prompt_en: "Clean bag photo on oak desk", aspect_ratio: "3:4" }],
+    };
+    const okScript = (
+      await (
+        await post("/logic/validate-ai", {
+          schema: "script",
+          payload: scriptPayload,
+          candidate_scene_ids: ["s1", "s2"],
+          expected_shots: [2],
+          flow_mode: "agent",
+        })
+      ).json()
+    ) as { ok: boolean; errors: unknown[] };
+    expect(okScript).toEqual({ ok: true, errors: [] });
+
+    const okScores = (
+      await (
+        await post("/logic/validate-ai", {
+          schema: "scores",
+          payload: { images: [{ image_no: 1, pass: true, issues: [], confidence: 0.9 }] },
+          images_per_set: 1,
+        })
+      ).json()
+    ) as { ok: boolean; errors: unknown[] };
+    expect(okScores).toEqual({ ok: true, errors: [] });
+
+    expect((await post("/logic/validate-ai", { schema: "script", payload: scriptPayload, flow_mode: "invalid" })).status).toBe(400);
+  });
+
+  it("pick-scenes returns deterministic scene_ids and 400 on malformed body", async () => {
+    const scenes = [
+      { scene_id: "s1", categories: '["kitchen"]', uses: 5, wins: 4, active: true, id: 1 },
+      { scene_id: "s2", categories: ["kitchen"], uses: 0, wins: 0, active: true },
+      { scene_id: "s3", categories: ["all"], uses: 0, wins: 0, active: true },
+    ];
+    const res = await post("/logic/pick-scenes", { category: "kitchen", scenes, recent_scene_ids: [], n: 2, explore_ratio: 0.5, seed: "abc" });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { scene_ids: string[] }).scene_ids).toEqual(["s1", "s2"]);
+    expect((await post("/logic/pick-scenes", { category: "" })).status).toBe(400);
+  });
+
   it("answers 401 without the secret", async () => {
     const res = await post("/logic/parse-edits", { text: "a: b" }, { "content-type": "application/json" });
     expect(res.status).toBe(401);

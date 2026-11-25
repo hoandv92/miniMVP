@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { mkdir, readdir, readFile, rm } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { isFlowProjectUrl } from "../browser/tabs.js";
 import { FlowBrowserError } from "../browser/errors.js";
@@ -41,6 +41,8 @@ export const MAX_LEAVE_ESCAPES = 3;
 const MEDIA_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const BASE_NAME_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 const DOWNLOAD_TEMP_SUFFIX = ".download.tmp";
+const REJECTED_DIR_SUFFIX = "_rejected";
+const REJECTED_HEAD_BYTES = 8;
 const TEMP_RANDOM_BYTES = 4;
 const EXTENSION_BY_FORMAT: Record<ImageFormatValue, string> = { jpeg: "jpg", png: "png", webp: "webp" };
 const KNOWN_EXTENSIONS: readonly string[] = ["jpg", "jpeg", "png", "webp"];
@@ -261,7 +263,7 @@ export class FlowUpscaleDriver {
       }
       const size = readImageSize(bytes);
       if (size === null) {
-        throw upscaleErrors.resultUnreadable();
+        throw upscaleErrors.resultUnreadable(await this.keepRejected(bytes, request));
       }
       if (Math.max(size.width, size.height) < TWO_K_MIN_LONG_SIDE_PX) {
         throw upscaleErrors.tooSmall(size.width, size.height, TWO_K_MIN_LONG_SIDE_PX);
@@ -278,6 +280,23 @@ export class FlowUpscaleDriver {
     } finally {
       await rm(temp, { force: true }).catch(() => undefined);
     }
+  }
+
+  /**
+   * Keeps a download that is not a readable image in `<targetDir>_rejected\` (never inside the 2K folder) and returns
+   * "size, first bytes" for the error. Best effort: the failure still reports when the copy cannot be written.
+   */
+  private async keepRejected(bytes: Buffer, request: UpscaleImageRequest): Promise<string> {
+    const head = bytes.subarray(0, REJECTED_HEAD_BYTES).toString("hex");
+    const summary = `${bytes.byteLength} byte, đầu file ${head}`;
+    try {
+      const dir = `${request.targetDir}${REJECTED_DIR_SUFFIX}`;
+      await mkdir(dir, { recursive: true });
+      await writeFile(join(dir, `${request.baseName}.${Date.now()}.bin`), bytes);
+    } catch {
+      return `${summary}; không giữ lại được file`;
+    }
+    return summary;
   }
 
   /** `image_1.jpg` from an earlier 2K run must not sit next to the new `image_1.png`. */

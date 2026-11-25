@@ -9,6 +9,7 @@ export const TELEGRAM_ALLOWED_UPDATES = ["message", "callback_query"] as const;
 /** The poller runs every 10 seconds and never long-polls: timeout=0 returns at once. */
 export const TELEGRAM_POLL_TIMEOUT_SECONDS = 0;
 export const TELEGRAM_CALL_TIMEOUT_MS = 15_000;
+export const TELEGRAM_MEDIA_CALL_TIMEOUT_MS = 60_000;
 
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_CONFLICT = 409;
@@ -16,9 +17,26 @@ const HTTP_OK = 200;
 /** Telegram's 409 text when a webhook is set: "can't use getUpdates method while webhook is active". */
 const WEBHOOK_HINT = /webhook/i;
 
+export interface SendMediaGroupFile {
+  fileName: string;
+  mimeType: string;
+  data: Uint8Array;
+}
+
+export interface SendMediaGroupInput {
+  chatId: string;
+  files: readonly SendMediaGroupFile[];
+  caption?: string;
+}
+
+export interface SendMediaGroupResult {
+  message_ids: number[];
+}
+
 export interface TelegramApi {
   getUpdates(offset: number): Promise<unknown[]>;
   deleteWebhook(): Promise<void>;
+  sendMediaGroup(input: SendMediaGroupInput): Promise<SendMediaGroupResult>;
 }
 
 export enum TelegramErrorCode {
@@ -79,6 +97,7 @@ export interface TelegramClientOptions {
   token: string;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
+  mediaTimeoutMs?: number;
   baseUrl?: string;
 }
 
@@ -114,21 +133,21 @@ export function createTelegramClient(options: TelegramClientOptions): TelegramAp
   const { token } = options;
   const fetchImpl = options.fetchImpl ?? fetch;
   const timeoutMs = options.timeoutMs ?? TELEGRAM_CALL_TIMEOUT_MS;
+  const mediaTimeoutMs = options.mediaTimeoutMs ?? TELEGRAM_MEDIA_CALL_TIMEOUT_MS;
   const baseUrl = options.baseUrl ?? TELEGRAM_API_BASE_URL;
 
-  async function call(method: string, payload: Record<string, unknown>): Promise<unknown> {
+  async function post(method: string, init: { headers?: Record<string, string>; body: string | FormData }, callTimeoutMs: number): Promise<unknown> {
     let response: Response;
     try {
       response = await fetchImpl(`${baseUrl}/bot${token}/${method}`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(timeoutMs),
+        ...init,
+        signal: AbortSignal.timeout(callTimeoutMs),
       });
     } catch (error) {
       // The caught error may quote the URL (and so the token): it is dropped, not wrapped.
       if (isTimeout(error)) {
-        throw new TelegramError(TelegramErrorCode.Timeout, `Telegram không trả lời trong ${timeoutMs} ms.`, RETRY_ACTION_VI);
+        throw new TelegramError(TelegramErrorCode.Timeout, `Telegram không trả lời trong ${callTimeoutMs} ms.`, RETRY_ACTION_VI);
       }
       throw new TelegramError(TelegramErrorCode.Network, "Không nối được tới Telegram từ máy chạy host_bridge.", "Kiểm mạng của máy rồi chạy lại.");
     }
@@ -148,6 +167,10 @@ export function createTelegramClient(options: TelegramClientOptions): TelegramAp
     return parsed.result;
   }
 
+  function call(method: string, payload: Record<string, unknown>): Promise<unknown> {
+    return post(method, { headers: { "content-type": "application/json" }, body: JSON.stringify(payload) }, timeoutMs);
+  }
+
   return {
     async getUpdates(offset) {
       const result = await call("getUpdates", { offset, timeout: TELEGRAM_POLL_TIMEOUT_SECONDS, allowed_updates: [...TELEGRAM_ALLOWED_UPDATES] });
@@ -158,6 +181,28 @@ export function createTelegramClient(options: TelegramClientOptions): TelegramAp
     },
     async deleteWebhook() {
       await call("deleteWebhook", {});
+    },
+    async sendMediaGroup(input) {
+      const form = new FormData();
+      const media = input.files.map((_, idx) => ({
+        type: "photo",
+        media: `attach://photo_${idx}`,
+        ...(idx === 0 && input.caption ? { caption: input.caption } : {}),
+      }));
+      form.append("chat_id", input.chatId);
+      form.append("media", JSON.stringify(media));
+      for (let idx = 0; idx < input.files.length; idx += 1) {
+        const file = input.files[idx];
+        if (!file) continue;
+        // Copy into a plain Uint8Array backed by ArrayBuffer so BlobPart typing stays strict-safe.
+        const blob = new Blob([Uint8Array.from(file.data)], { type: file.mimeType });
+        form.append(`photo_${idx}`, blob, file.fileName);
+      }
+      const result = await post("sendMediaGroup", { body: form }, mediaTimeoutMs);
+      if (!Array.isArray(result) || result.some((item) => typeof (item as { message_id?: unknown })?.message_id !== "number")) {
+        throw new TelegramError(TelegramErrorCode.BadResponse, "Telegram trả về danh sách tin nhắn album sai dạng.", RETRY_ACTION_VI);
+      }
+      return { message_ids: result.map((item) => (item as { message_id: number }).message_id) };
     },
   };
 }

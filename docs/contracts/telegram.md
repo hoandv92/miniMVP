@@ -2,12 +2,13 @@
 
 Bot dùng **polling** (`getUpdates`), không bật webhook: máy không mở ra Internet. Bot có webhook thì `getUpdates` không chạy, nên P2 phải gọi `deleteWebhook` một lần và ghi chú vào runbook.
 
-## Relay getUpdates trong host_bridge (TG-3)
-Telegram đặt token trong đường dẫn URL (`/bot<TOKEN>/...`). Node HTTP Request của n8n không đọc được token từ credential Telegram (credential không có `authenticate`, biểu thức không có `$credentials`), nên n8n **không** tự gọi `getUpdates`/`deleteWebhook`. Hai việc này đi qua host_bridge, đọc `TELEGRAM_BOT_TOKEN` trong `.env`:
+## Relay Telegram trong host_bridge (TG-3, IMG-2)
+Telegram đặt token trong đường dẫn URL (`/bot<TOKEN>/...`). Node HTTP Request của n8n không đọc được token từ credential Telegram (credential không có `authenticate`, biểu thức không có `$credentials`), nên n8n **không** tự gọi `getUpdates`/`deleteWebhook`. Ngoài ra, node `n8n-nodes-base.telegram` (v1.2) **không hỗ trợ `binaryData` cho `sendMediaGroup`** (chỉ nhận URL công khai hoặc `file_id`, trong khi máy cục bộ không mở ra Internet). Vì vậy các lệnh này đi qua host_bridge, đọc `TELEGRAM_BOT_TOKEN` trong `.env`:
 - `POST /telegram/get-updates` `{"offset"}` → `{"updates": [...]}`; host_bridge tự thêm `timeout=0` và `allowed_updates=["message","callback_query"]`.
 - `POST /telegram/delete-webhook` → `{"ok": true}`; gọi một lần (ghi runbook).
+- `POST /telegram/send-media-group` `{"chat_id", "sku", "files": [...], "caption"?, "sku_pattern"?}` → `{"ok": true, "sku", "message_ids": [...]}`; đọc 2–10 ảnh từ `sku\<SKU>\` qua `resolveSkuPath`, gửi multipart tới Telegram `sendMediaGroup` (chú thích gắn vào ảnh đầu).
 - Thiếu token: 503 `TELEGRAM_UNAVAILABLE`. Telegram từ chối: 502 kèm `message_vi`/`action_vi` riêng cho từng loại: 409 do còn webhook (`TELEGRAM_WEBHOOK_SET`, gọi delete-webhook), 409 do có lệnh `getUpdates` khác chạy cùng token (`TELEGRAM_POLL_CONFLICT`, tìm tiến trình tranh chấp, không gọi delete-webhook), 401 sai token. Token không bao giờ có trong phản hồi, lỗi hay nhật ký.
-- Gửi tin, nút bấm, `answerCallbackQuery`, `editMessageReplyMarkup`, `sendMediaGroup` vẫn do node Telegram của n8n làm với credential `telegram_bot`.
+- Gửi tin, nút bấm, `answerCallbackQuery`, `editMessageText` vẫn do node Telegram của n8n làm với credential `telegram_bot`.
 
 ## telegram_poller (TG-1)
 - Kích hoạt: Schedule mỗi 10 giây. n8n không có công tắc "không chạy chồng", nên `executionTimeout` 9 giây giữ một lượt không kéo sang lượt sau (lượt quá chậm bị cắt, offset chưa lưu, lượt sau xử lý lại; có thể lặp một tin trả lời, không mất tin). Workflow không lưu execution thành công (`saveDataSuccessExecution: none`), vẫn lưu lỗi.
@@ -45,7 +46,7 @@ Lệnh sai cú pháp: trả lời mẫu đúng, không làm gì.
 
 ## Mẫu tin (tiếng Việt, ngắn)
 - **Xác nhận thông tin (INT-2):** bảng các mục AI đề xuất, mỗi mục một dòng `key: value`. Nút: `Xác nhận`, `Sửa`. Ví dụ khi sửa: `colors: đen, bạc`.
-- **Duyệt ảnh (IMG-2):** album 6 ảnh (`sendMediaGroup`), chú thích ảnh đầu "A0123 · vòng 2 · bối cảnh: …". Tin sau có điểm AI chấm và lý do của từng ảnh. Nút: `Duyệt`, `Góp ý`, `Làm lại cả bộ`. Ví dụ góp ý: `2,4: tay méo; 4: sai màu nắp`.
+- **Duyệt ảnh (IMG-2):** album 6 ảnh (gửi qua `POST /telegram/send-media-group` của `host_bridge`), chú thích ảnh đầu "A0123 · vòng 2 · bối cảnh: …". Tin sau có điểm AI chấm và lý do của từng ảnh. Nút: `Duyệt`, `Góp ý`, `Làm lại cả bộ`. Ví dụ góp ý: `2,4: tay méo; 4: sai màu nắp`.
 - **Chọn bài (TXT-1):** 3 tin, mỗi tin một bài tiếng Việt có ghi kiểu bài. Tin cuối có nút `Bài 1`, `Bài 2`, `Bài 3`, `Viết lại`.
 - **Chọn giờ (SCH-1):** tóm tắt (tên, fanpage, video, giá trong mẫu) + giờ dự kiến của cả hai lựa chọn. Nút: `Đăng ngay`, `Đăng ngày hôm sau`.
 - **Báo lên sóng:** từng fanpage: giờ đăng, mã bài, tên camp, ngân sách. Có cảnh báo nếu đang `meta_dry_run`.

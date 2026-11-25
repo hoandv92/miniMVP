@@ -8,9 +8,17 @@ import { readJsonObject } from "../http/body.js";
 import { ApiError, ErrorCode, HttpStatus, sendJson } from "../http/errors.js";
 import { parseEdits } from "../logic/edits.js";
 import { parseFeedback } from "../logic/feedback.js";
+import { parseProductInfo } from "../logic/product-info.js";
+import { validateAi } from "../logic/ai-schemas/index.js";
+import { mergeBrief } from "../logic/brief.js";
+import { pickScenes } from "../logic/scenes.js";
 
 export const ROUTE_LOGIC_PARSE_FEEDBACK = "/logic/parse-feedback";
 export const ROUTE_LOGIC_PARSE_EDITS = "/logic/parse-edits";
+export const ROUTE_LOGIC_PARSE_PRODUCT_INFO = "/logic/parse-product-info";
+export const ROUTE_LOGIC_MERGE_BRIEF = "/logic/merge-brief";
+export const ROUTE_LOGIC_VALIDATE_AI = "/logic/validate-ai";
+export const ROUTE_LOGIC_PICK_SCENES = "/logic/pick-scenes";
 
 /** A SKU album has 6 images (IMG-1); the caller may pass another count. */
 const DEFAULT_IMAGE_COUNT = 6;
@@ -22,6 +30,47 @@ const feedbackBody = z.strictObject({
   image_count: z.number().int().min(1).max(MAX_IMAGE_COUNT).default(DEFAULT_IMAGE_COUNT),
 });
 const editsBody = z.strictObject({ text: z.string().max(MAX_TEXT_LENGTH) });
+const MAX_FANPAGE_KEYS = 50;
+const productInfoBody = z.strictObject({ text: z.string().max(MAX_TEXT_LENGTH), fanpage_keys: z.array(z.string().max(64)).max(MAX_FANPAGE_KEYS).optional() });
+const MAX_FILE_LIST = 500;
+const MAX_NAME_LENGTH = 300;
+const MAX_AI_PAYLOAD_KEYS = 100;
+const MAX_SCENES = 1_000;
+const FLOW_MODES = ["agent", "direct"] as const;
+const fileList = z.array(z.string().max(MAX_NAME_LENGTH)).max(MAX_FILE_LIST);
+const briefContext = { source_files: fileList.optional(), categories: z.array(z.string().max(64)).max(MAX_FANPAGE_KEYS).optional() };
+const aiContext = {
+  ...briefContext,
+  candidate_scene_ids: z.array(z.string().max(120)).max(MAX_SCENES).optional(),
+  expected_shots: z.array(z.number().int().min(1).max(MAX_IMAGE_COUNT)).max(MAX_IMAGE_COUNT).optional(),
+  images_per_set: z.number().int().min(1).max(MAX_IMAGE_COUNT).optional(),
+  flow_mode: z.enum(FLOW_MODES).optional(),
+};
+const validateAiBody = z.strictObject({ schema: z.string().max(64), payload: z.unknown(), ...aiContext });
+const mergeBriefBody = z.strictObject({
+  product_info: z.record(z.string(), z.unknown()).optional(),
+  ai_suggestion: z.record(z.string(), z.unknown()).refine((value) => Object.keys(value).length <= MAX_AI_PAYLOAD_KEYS, { message: "quá nhiều khóa" }),
+  user_edits: z.record(z.string(), z.string().max(MAX_TEXT_LENGTH)).optional(),
+  ...briefContext,
+});
+const sceneRowSchema = z
+  .object({
+    scene_id: z.string().min(1).max(120),
+    categories: z.union([z.string().max(500), z.array(z.string().max(64)).max(30)]),
+    uses: z.number().min(0).optional(),
+    wins: z.number().min(0).optional(),
+    active: z.boolean().optional(),
+    last_used_at: z.string().nullable().optional(),
+  })
+  .passthrough();
+const pickScenesBody = z.strictObject({
+  category: z.string().min(1).max(64),
+  scenes: z.array(sceneRowSchema).max(MAX_SCENES),
+  recent_scene_ids: z.array(z.string().max(120)).max(MAX_SCENES).optional(),
+  n: z.number().int().min(1).max(50).optional(),
+  explore_ratio: z.number().min(0).max(1).optional(),
+  seed: z.union([z.string().max(200), z.number()]).optional(),
+});
 
 function bodyShapeError(error: z.ZodError): ApiError {
   const detail = error.issues.map((issue) => `${issue.path.join(".") || "thân"}: ${issue.message}`).join("; ");
@@ -51,6 +100,39 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
       throw bodyShapeError(body.error);
     }
     sendJson(res, HttpStatus.Ok, parseEdits(body.data.text));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_PARSE_PRODUCT_INFO) {
+    const body = productInfoBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, parseProductInfo(body.data.text, { fanpageKeys: body.data.fanpage_keys }));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_VALIDATE_AI) {
+    const body = validateAiBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    const { schema, payload, ...context } = body.data;
+    sendJson(res, HttpStatus.Ok, validateAi(schema, payload, context));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_MERGE_BRIEF) {
+    const body = mergeBriefBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, mergeBrief(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_PICK_SCENES) {
+    const body = pickScenesBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, pickScenes(body.data));
     return true;
   }
   return false;

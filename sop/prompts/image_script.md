@@ -3,14 +3,23 @@ You write prompts for an image generator that must keep the product IDENTICAL to
 
 Product brief: {{brief_json}}
 Image rules (must follow): {{image_rules}}
-Choose exactly one scene from these candidates: {{candidate_scenes}}
+Candidate scenes (choose exactly one scene_id verbatim): {{candidate_scenes}}
 Recently used scenes (avoid the same look): {{recent_scenes}}
 Feedback from the reviewer on the previous round (fix these): {{feedback}}
-Shots to write (shot numbers): {{shots_to_make}}
+Shots to write (exact shot_no integers required): {{shots_to_make}}
 
-For each shot write one English prompt, max 480 characters, one line, no "@" character, no text or numbers to be drawn in the image.
-Start every prompt with: "Exact same product as the reference images, same shape, colors and details," then describe the scene, camera angle, lighting and people (if any).
-Keep the same scene and story across the set so the images feel like one shoot.
+Strict rules for the output JSON:
+1. "scene_id": copy exactly ONE "scene_id" from Candidate scenes above. Never invent a new scene_id.
+2. "story_vi": 1–2 concise Vietnamese sentences describing who uses the product, when, and what problem it solves. NEVER mention any price, discount, or currency amount/symbol.
+3. "shots": return one object for EACH integer in Shots to write above — exact match, no missing, extra, or duplicate shot_no.
+4. For each shot:
+   - "shot_no": the integer from Shots to write.
+   - "purpose_vi": short Vietnamese phrase describing the shot purpose (e.g. "ảnh chính toàn cảnh", "ảnh đang dùng", "ảnh cận chi tiết"). NEVER include any money amount or currency symbol.
+   - "aspect_ratio": always "3:4".
+   - "prompt_en": one single-line English prompt, MAX 400 characters (the wrapper adds up to 80 chars and the total line must stay <= 480 chars).
+     * MUST start with: "Exact same product as the reference images, same shape, colors and details," then describe the chosen scene, camera angle, lighting, preserved product details (especially fragile_details), and people (if any).
+     * FORBIDDEN in prompt_en: NO digits 0-9 anywhere (spell out counts in English words like "one", "two", "three"; never copy "3:4", "4/6", sizes, ages, or numbers from the rules/brief), NO square brackets "[" or "]", NO "@" character, NO newlines, NO money/currency symbols, and NO text/watermarks to be drawn in the image.
+5. Keep the same chosen scene and story across all shots in the set so the photos feel like one cohesive shoot. If Feedback specifies a previous scene_id for partial redo, keep that scene_id and fix only the requested issues.
 
 Return JSON only:
 {"scene_id":"","story_vi":"","shots":[{"shot_no":1,"purpose_vi":"","prompt_en":"","aspect_ratio":"3:4"}]}

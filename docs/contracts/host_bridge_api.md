@@ -19,8 +19,9 @@ host_bridge là dịch vụ Node + TypeScript chạy **ngoài Docker**, trong ph
 ## Sức khỏe
 
 ### `GET /health`
-`200 {"ok": true, "version": "x.y.z", "flow": {"state": "idle|running|paused", "reason_vi": null}}`
+`200 {"ok": true, "version": "x.y.z", "flow": {"state": "idle|running|paused", "reason_vi": null}, "gemini": {"configured": 3, "available": 2}}`
 - Công khai (không cần secret) và luôn trả 200, kể cả khi module Flow hỏng hay Chrome chưa chạy. Gọi `/health` không bao giờ mở Chrome.
+- `gemini`: số khóa đã cấu hình trong `GEMINI_API_KEYS` (`configured`) và số khóa hiện không bị cách ly tại thời điểm hỏi (`available`); không bao giờ chứa giá trị khóa (AI-1, amend 2026-11-20).
 - `flow.state` lấy từ cầu dao và hàng đợi thật:
   - `paused`: cầu dao đang mở, **hoặc** job đầu hàng đang tạm dừng (cầu dao, lỗi nội bộ, hay host_bridge khởi động lại giữa job). `reason_vi` nêu lý do (lý do của cầu dao được ưu tiên). Cũng là `paused` khi module Flow không khởi động được (ví dụ không đọc được `taint.json`), `reason_vi` nêu lỗi.
   - `running`: hàng đợi còn job (đang chạy hoặc sắp chạy) và không tạm dừng, hoặc đang nâng 2K (`POST /flow/upscale`).
@@ -33,19 +34,37 @@ Vào: `{"sku": "A0123"}`
 - Có `inbox\A0123\`, chưa có `sku\A0123\` → chuyển cả thư mục thành `sku\A0123\00_source\`, tạo các thư mục `01_analysis` … `05_result` và `video\`.
 - Ra `200`: `{"sku", "source_files": [{"path", "kind": "image|video|other", "bytes"}], "product_info_text": "<nội dung file hoặc null>"}`.
 - Lỗi: `INBOX_NOT_FOUND` (404), `SKU_EXISTS` (409, kể cả khi chỉ còn dòng dữ liệu: n8n kiểm Data Tables trước, host_bridge kiểm thư mục), `SKU_INVALID` (422).
-- Chuyển nguyên tử theo cách của Windows: đổi tên trong cùng ổ đĩa. Khác ổ thì chép xong, kiểm đủ file rồi mới xóa nguồn.
+- Chuyển nguyên tử theo cách của Windows: đổi tên trong cùng ổ đĩa. Khác ổ thì chép xong, kiểm đủ file và dung lượng rồi mới xóa nguồn (thiếu thì giữ nguyên nguồn, xóa bản chép dở, trả `INTAKE_COPY_MISMATCH` 500). Chuyển cả cây thư mục con, tên không phải ASCII. Lỗi khác (`INTAKE_FAILED` 500) thì thư mục inbox còn nguyên và không để lại thư mục `sku\A0123` dở dang. Vào có thể kèm `sku_pattern` (từ `settings.sku_pattern`).
+- Thư mục `00_source` là dữ liệu gốc: `write-json`/`write-text` trả `WRITE_FORBIDDEN` (403) nếu ghi vào đó.
 
 ### `POST /files/find-video` (VID-1)
 Vào: `{"sku"}` → `{"status": "found|none|multiple", "path": "video/clip.mp4", "candidates": [...]}`. Thứ tự: `video\` (lấy file mới nhất nếu nhiều) → `00_source\` (chỉ khi đúng một file `.mp4`/`.mov`). Trả cả `bytes`.
 
 ### `POST /files/prepare-round` (IMG-2)
-Vào: `{"sku", "round": 2, "keep": [1, 3, 5, 6]}` → tạo `02_images\round_2\`, chép `image_<n>.*` của vòng trước cho các số trong `keep`. Ra danh sách file.
+Vào: `{"sku", "round": 2, "keep": [1, 3, 5, 6], "images_per_set"?: 6}` → tạo `02_images\round_2\`, chép `image_S<n>.*` (hoặc `image_<n>.*`) của vòng trước cho các số trong `keep`. Ra `200 {"sku", "round", "files": [...]}`; thiếu vòng trước → `404 ROUND_NOT_FOUND`; thiếu ảnh giữ lại → `422 ROUND_INCOMPLETE`.
 
 ### `POST /files/approve-round`
-Vào: `{"sku", "round"}` → chép bộ của vòng đó sang `02_images\approved\` (ghi đè thư mục `approved` cũ). Ra danh sách file theo thứ tự `image_1` … `image_6`.
+Vào: `{"sku", "round", "images_per_set"?: 6}` → chép nguyên tử bộ `1..images_per_set` của vòng đó sang `02_images\approved\image_1..<N>.<ext>` (ghi đè thư mục `approved` cũ qua thư mục tạm, hỏng giữa chừng giữ nguyên `approved` cũ). Ra `200 {"sku", "round", "files": [...], "approved_names": ["image_1.jpg", ...]}`.
+
+### `POST /files/check-approved` (IMG-2)
+Vào: `{"sku", "images_per_set"?: 6}` → kiểm thư mục `02_images\approved\` (đường dự phòng bỏ ảnh tay + `/retry`), trả `200 {"sku", "ready": true|false, "files": [...], "approved_names": [...]}`.
 
 ### `POST /files/write-json` và `POST /files/write-text`
 Vào: `{"sku", "path": "01_analysis/brief.json", "content": {...}}`. Chỉ cho phép đuôi `.json`, `.txt`, `.md` và chỉ trong thư mục SKU. Ghi nguyên tử: ghi file tạm rồi đổi tên.
+
+### `POST /files/read-json`
+Vào: `{"sku", "path": "01_analysis/brief.json", "sku_pattern"?}` → `200 {"sku", "path", "content"}`. Chỉ đọc `.json` trong thư mục SKU; thiếu → `404 SKU_FILE_NOT_FOUND`; JSON hỏng → `500 JSON_CORRUPT`.
+
+### `POST /files/read-sop`
+Vào: `{"path": "prompts/analyze_product.md"}` (hoặc `"fanpages.json"`, `"scenes_seed.csv"`, `"image_rules.md"`, `"writing_rules.md"`) → `200 {"path", "text"}` (đã gỡ UTF-8 BOM). Chỉ đọc `.md`, `.json`, `.csv` bên trong thư mục `sop/` của repo (n8n trong Docker chỉ gắn `/data` nên đọc `sop/` qua đường dẫn này); thiếu → `404 SOP_NOT_FOUND`.
+
+### `POST /files/read-images` (INT-2, IMG-2)
+Vào: `{"sku", "pick_source": true, "max_count"?: 5, "max_total_bytes"?: 4500000}` hoặc `{"sku", "paths": ["02_images/round_1/image_1.jpg", ...], "max_total_bytes"?: 12000000}` → `200 {"sku", "images": [{"path", "sku_path", "mime_type", "bytes", "data_base64"}], "source_files"?, "product_info_text"?}`.
+- `pick_source: true`: quét `00_source`, lọc `.jpg/.jpeg/.png/.webp`, khử trùng theo SHA-256, ưu tiên ảnh ≥ 5 KB và đẩy các file nhãn/bản sao (`Mã SKU/`, `-Cover`, `Screenshot`, `(2)`) xuống sau ảnh sản phẩm chính, lấy tối đa `max_count` (mặc định 5) ảnh không vượt tổng `max_total_bytes` (mặc định 4,5 MB thô ≈ 6 MB base64 để Gemini Vision phản hồi nhanh không quá giờ), đồng thời trả kèm `source_files` và `product_info_text` phục vụ `/retry`; dưới 2 ảnh khác nhau → `422 SOURCE_IMAGES_INSUFFICIENT`.
+- `paths`: đọc đúng danh sách ảnh tương đối trong thư mục SKU (dùng cho `score_images`).
+
+### `POST /files/copy-references` (INT-2)
+Vào: `{"sku", "source_files": ["Chính 1.jpg", "主图/1.webp"]}` → chép nguyên tử sang `01_analysis/reference/ref_1.<ext>`, `ref_2.<ext>`… (thay thế thư mục `reference` cũ qua thư mục tạm), trả `200 {"sku", "files": ["01_analysis/reference/ref_1.jpg", ...]}`.
 
 ### `POST /files/cleanup` (LIF-1)
 Vào: `{"sku", "mode": "failed|win_rounds"}`
@@ -177,16 +196,22 @@ Mở cửa sổ Chrome của hồ sơ module tại `https://flow.google.com/` đ
 | --- | --- | --- | --- |
 | `POST /telegram/get-updates` | `{"offset"}` (số nguyên ≥ 0) | `{"updates": [...]}`; 503 `TELEGRAM_UNAVAILABLE` khi thiếu `TELEGRAM_BOT_TOKEN`; 502 khi Telegram từ chối | TG-1, TG-3 |
 | `POST /telegram/delete-webhook` | `{}` | `{"ok": true}` | TG-3 |
+| `POST /telegram/send-media-group` | `{"chat_id", "sku", "files": [...] (2..10 đường dẫn tương đối trong sku/<SKU>/), "caption"? (≤ 1024 ký tự), "sku_pattern"?}` | `{"ok": true, "sku", "message_ids": [...]}`; kiểm `.jpg/.jpeg/.png/.webp`, tồn tại file, tổng ≤ 45 MB (`400 BODY_TOO_LARGE`); gửi multipart tới `sendMediaGroup` (chú thích ở ảnh đầu) | IMG-2, TG-3 |
+
+## gemini/* (relay xoay vòng khóa từ `.env`, amend 2026-11-20)
+| Đường dẫn | Vào | Ra | Tiêu chí |
+| --- | --- | --- | --- |
+| `POST /gemini/generate` | `{"model", "contents", "generationConfig"?, "sku"?}` (thân tối đa 25 MB cho inline base64 ảnh) | `200 {"candidates", "usageMetadata", "key_index", "pool": {"configured", "available"}}`; thiếu `GEMINI_API_KEYS` → `503 GEMINI_UNAVAILABLE`; tự xoay vòng qua các khóa khỏe khi gặp `429`/`503`/timeout (cách ly khóa lỗi có thời hạn); lỗi `400`/`404` dừng ngay (`400 GEMINI_BAD_REQUEST` / `404 GEMINI_MODEL_NOT_FOUND`); mọi khóa đều đang cách ly → `429 GEMINI_KEYS_EXHAUSTED` kèm `message_vi`/`action_vi`; khóa không bao giờ xuất hiện trong phản hồi, lỗi hay nhật ký | AI-1, INT-2, IMG-2 |
 
 ## logic/* (hàm thuần, có test)
 
 | Đường dẫn | Vào | Ra | Tiêu chí |
 | --- | --- | --- | --- |
-| `/logic/parse-product-info` | `{"text"}` | `{"fields": {...}, "errors": [...]}`; bắt buộc `fanpages`, `sell_price_usd`; `promo` không được chứa số tiền | INT-1 |
-| `/logic/merge-brief` | `{"product_info", "ai_suggestion", "user_edits"}` | brief có `source: ai|user` cho mỗi mục; `product_info` thắng `user_edits` thắng AI | INT-2 |
+| `/logic/parse-product-info` | `{"text", "fanpage_keys"?: ["golden_home", ...]}` | `{"fields": {...}, "errors": [...]}`; bắt buộc `fanpages` (danh sách khóa, phải thuộc `fanpage_keys` nếu có truyền), `sell_price_usd` (số dương); `promo` không được chứa số tiền; `restock` yes/no; `budget_vnd` số nguyên dương; khóa lạ giữ nguyên dạng chữ; có lỗi thì `fields` rỗng, luôn trả 200 | INT-1 |
+| `/logic/merge-brief` | `{"product_info", "ai_suggestion", "user_edits", "source_files"?, "categories"?}` | `{"brief": {"<mục>": {"value", "source": "ai|user"}}, "errors"}`; `product_info` (nguồn `user`) thắng `user_edits` (nguồn `user`) thắng AI; `user_edits` đọc `colors: đen, bạc` thành danh sách, `gender` nhận `all/nam/nữ`, `age_*` nhận số nguyên; khóa không sửa được (`reference_images`, giá, khuyến mãi...) → `EDIT_FIELD_UNKNOWN`; kết quả gộp được kiểm như brief của AI; có lỗi thì `brief` rỗng, luôn trả 200 | INT-2 |
 | `/logic/parse-edits` | `{"text"}` (dạng `key: value` mỗi dòng) | `{"edits", "errors"}`; từ chối khóa không cho sửa (`sell_price_usd`, `promo`, `budget_vnd`, `fanpages` chỉ sửa trong file); có lỗi thì `edits` rỗng, luôn trả 200 | INT-2 |
 | `/logic/pick-scenes` | `{"category", "scenes", "recent_scene_ids", "n": 5, "explore_ratio": 0.3, "seed"}` | `{"scene_ids"}`; có `seed` để test lặp lại được | IMG-1 |
-| `/logic/parse-feedback` | `{"text", "image_count": 6}` | `{"items": [{"image_no", "note"}], "redo": [2, 4], "errors"}`; dạng "2,4: tay méo; 4: sai màu nắp"; có lỗi (kể cả số ảnh ngoài 1..image_count) thì `items` và `redo` rỗng, luôn trả 200; sai dạng thân là 400 | IMG-2 |
+| `/logic/parse-feedback` | `{"text", "image_count": 6}` | `{"items": [{"image_no", "note"}], "redo": [2, 4], "errors"}`; dạng "2,4: tay méo; 4: sai màu nắp"; câu thường không có dấu hai chấm cũng nhận (amend 2026-11-25): số ảnh viết sau chữ "ảnh"/"hình" (ví dụ "Ảnh 3, 5, 6 còn người phía sau") thì chỉ làm lại các ảnh đó, không nêu số ảnh thì làm lại cả bộ, nội dung câu là lời chê; có lỗi (kể cả số ảnh ngoài 1..image_count) thì `items` và `redo` rỗng, luôn trả 200; sai dạng thân là 400 | IMG-2 |
 | `/logic/check-post` | `{"text_vi", "promo"}` | `{"ok", "problems"}`: không ký hiệu tiền tệ, không số ngoài đoạn khuyến mãi | TXT-1 |
 | `/logic/check-opening` | `{"opening_line", "history": [{"fanpage", "opening_line", "posted_at"}], "fanpage", "now", "days": 60}` | `{"duplicate": bool, "match"}`; so sau khi chuẩn hóa khoảng trắng, dấu câu, hoa thường | TXT-1 |
 | `/logic/fill-templates` | `{"texts": {...}, "values": {"PRICE", "PROMO", "POLICY", "SHOP"}}` | `{"filled", "unfilled_placeholders"}`; giá định dạng `$29` | TXT-2 |
@@ -195,6 +220,6 @@ Mở cửa sổ Chrome của hồ sơ module tại `https://flow.google.com/` đ
 | `/logic/names` | `{"sku", "page_code", "date", "seq"}` | `{"campaign", "adset", "ad", "message_template"}` theo AD-1 | ADS-1 |
 | `/logic/check-budget` | `{"budget_vnd", "cap_vnd"}` | `{"ok", "problem_vi"}` | ADS-1 |
 | `/logic/report-rows` | `{"insights", "existing_keys", "header", "date"}` | `{"rows", "skipped"}` đúng RP-2 | RPT-1 |
-| `/logic/validate-ai` | `{"schema": "brief|script|scores|drafts|quick_replies|translation", "payload"}` | `{"ok", "errors"}` theo `docs/contracts/ai_calls.md` | INT-2, IMG-2, TXT-*, KM-1 |
+| `/logic/validate-ai` | `{"schema": "brief|script|scores|drafts|quick_replies|translation", "payload", "source_files"?, "categories"?, "candidate_scene_ids"?, "expected_shots"?, "images_per_set"?, "flow_mode"?: "agent|direct"}` | `{"ok", "errors": [{"code", "path", "message_vi", "action_vi"}]}` theo `docs/contracts/ai_calls.md`. Hiện có `brief` (tên ≤ 60, ngành thuộc `categories`, màu ≥ 1, giới tính, tuổi 13–65 và nhỏ < lớn, 3–5 điểm bán, 2–3 `reference_images` thuộc `source_files`, không có tiền), `script` (`scene_id` thuộc `candidate_scene_ids`, đúng các `shot_no` theo `expected_shots` hoặc `1..images_per_set`, `aspect_ratio` hợp lệ, `prompt_en` 1 dòng không `@`, chế độ `agent` cấm số/`[`/`]` và dòng bọc JSON ≤ 480 ký tự, không có tiền), `scores` (đúng `image_no`, `pass` boolean, `issues` danh sách chữ, `confidence` trong `0..1`); schema khác trả `SCHEMA_UNKNOWN` cho tới khi được thêm | INT-2, IMG-2, TXT-*, KM-1 |
 
 Thêm hàm mới vào `logic/*` thì cập nhật bảng này trong cùng commit.

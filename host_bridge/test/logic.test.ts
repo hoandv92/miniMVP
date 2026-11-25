@@ -30,8 +30,26 @@ describe("parseFeedback", () => {
     expect(result.redo).toEqual([]);
   });
 
-  it("rejects a segment without a colon, with a note, or with a non-number", () => {
-    expect(parseFeedback("tay méo", 6).errors[0]?.code).toBe("SEGMENT_FORMAT");
+  it("reads plain sentences: image numbers named after 'Ảnh' get the whole sentence as the note", () => {
+    const result = parseFeedback("Ảnh 3, 5, 6 vẫn có người phía sau", 6);
+    expect(result.errors).toEqual([]);
+    expect(result.redo).toEqual([3, 5, 6]);
+    expect(result.items.map((item) => item.note)).toEqual(Array(3).fill("Ảnh 3, 5, 6 vẫn có người phía sau"));
+    expect(parseFeedback("ảnh 2 và 4 bị mờ", 6).redo).toEqual([2, 4]);
+  });
+
+  it("a plain sentence with no image number applies to every image", () => {
+    const result = parseFeedback("nền còn rối mắt", 6);
+    expect(result.errors).toEqual([]);
+    expect(result.redo).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(result.items).toHaveLength(6);
+  });
+
+  it("a plain sentence naming an image outside 1..image_count is refused", () => {
+    expect(parseFeedback("ảnh 9 bị mờ", 6).errors[0]?.code).toBe("IMAGE_NO_OUT_OF_RANGE");
+  });
+
+  it("rejects a segment with an empty note or with a non-number", () => {
     expect(parseFeedback("2:", 6).errors[0]?.code).toBe("NOTE_EMPTY");
     expect(parseFeedback("hai: sai", 6).errors[0]?.code).toBe("IMAGE_NO_INVALID");
     expect(parseFeedback("0: sai", 6).errors[0]?.code).toBe("IMAGE_NO_OUT_OF_RANGE");

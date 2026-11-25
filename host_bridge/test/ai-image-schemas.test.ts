@@ -1,0 +1,161 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { validateAi } from "../src/logic/ai-schemas/index.js";
+import { validateScores } from "../src/logic/ai-schemas/scores.js";
+import { validateScript } from "../src/logic/ai-schemas/script.js";
+
+const CANDIDATES = ["cafe_morning", "home_desk", "outdoor_park", "studio_minimal", "night_street"];
+const SCRIPT_CTX = { candidate_scene_ids: CANDIDATES };
+
+function makeShot(shotNo: number, overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    shot_no: shotNo,
+    purpose_vi: `Góc chụp số ${shotNo} làm rõ dáng sản phẩm`,
+    prompt_en: "Clean lifestyle photo of the matte black bag on a wooden cafe table, soft morning window light, shallow depth of field",
+    aspect_ratio: "3:4",
+    ...overrides,
+  };
+}
+
+function goodScript(shotNumbers: readonly number[] = [1, 2, 3, 4, 5, 6]): Record<string, unknown> {
+  return {
+    scene_id: "cafe_morning",
+    story_vi: "Nhân viên văn phòng mang túi đi làm buổi sáng, gọn nhẹ và lịch sự.",
+    shots: shotNumbers.map((n) => makeShot(n)),
+  };
+}
+
+function makeScore(imageNo: number, overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    image_no: imageNo,
+    pass: true,
+    issues: [],
+    confidence: 0.92,
+    ...overrides,
+  };
+}
+
+function goodScores(imageNumbers: readonly number[] = [1, 2, 3, 4, 5, 6]): Record<string, unknown> {
+  return {
+    images: imageNumbers.map((n) => makeScore(n)),
+  };
+}
+
+const codes = (issues: { code: string }[]) => issues.map((issue) => issue.code);
+
+describe("validateScript", () => {
+  it("accepts a valid 6-shot script and a partial redo script", () => {
+    expect(validateScript(goodScript(), SCRIPT_CTX)).toEqual([]);
+    expect(validateScript(goodScript([2, 4]), { ...SCRIPT_CTX, expected_shots: [2, 4] })).toEqual([]);
+  });
+
+  it("rejects prompts whose wrapped Agent JSON line exceeds 480 chars", () => {
+    const rawTooLong = goodScript([1]);
+    rawTooLong.shots = [makeShot(1, { prompt_en: "a".repeat(481) })];
+    expect(codes(validateScript(rawTooLong, { ...SCRIPT_CTX, expected_shots: [1] }))).toContain("PROMPT_TOO_LONG");
+
+    // 450 chars raw is under 480, but wrapped as `1. [SHOT_ID: S1] Shot #1 (1x): {"Scene:":"..."}` exceeds 480.
+    const wrappedTooLong = goodScript([1]);
+    wrappedTooLong.shots = [makeShot(1, { prompt_en: "a".repeat(450) })];
+    expect(codes(validateScript(wrappedTooLong, { ...SCRIPT_CTX, expected_shots: [1] }))).toContain("PROMPT_TOO_LONG");
+
+    // Same 450-char prompt is accepted in direct mode.
+    expect(validateScript(wrappedTooLong, { ...SCRIPT_CTX, expected_shots: [1], flow_mode: "direct" })).toEqual([]);
+  });
+
+  it("rejects multiline prompts, @ mentions, and agent forbidden chars (digits or brackets)", () => {
+    const multiline = goodScript([1]);
+    multiline.shots = [makeShot(1, { prompt_en: "First line\nSecond line" })];
+    expect(codes(validateScript(multiline, { ...SCRIPT_CTX, expected_shots: [1] }))).toContain("PROMPT_MULTILINE");
+
+    const withAt = goodScript([1]);
+    withAt.shots = [makeShot(1, { prompt_en: "Product held by @model in bright studio" })];
+    expect(codes(validateScript(withAt, { ...SCRIPT_CTX, expected_shots: [1] }))).toContain("PROMPT_FORBIDDEN_AT");
+
+    for (const badPrompt of ["Close up with 2 straps visible", "Bag [front view] on marble desk"]) {
+      const withAgentChars = goodScript([1]);
+      withAgentChars.shots = [makeShot(1, { prompt_en: badPrompt })];
+      expect(codes(validateScript(withAgentChars, { ...SCRIPT_CTX, expected_shots: [1] }))).toContain("PROMPT_AGENT_FORBIDDEN_CHARS");
+      expect(validateScript(withAgentChars, { ...SCRIPT_CTX, expected_shots: [1], flow_mode: "direct" })).toEqual([]);
+    }
+  });
+
+  it("checks scene_id against candidate_scene_ids, shot numbers, aspect_ratio, and money in Vietnamese text", () => {
+    const badScene = goodScript();
+    badScene.scene_id = "beach_sunset";
+    expect(codes(validateScript(badScene, SCRIPT_CTX))).toContain("SCENE_ID_NOT_CANDIDATE");
+
+    const missingShot = goodScript([1, 2, 3, 4, 5]);
+    expect(codes(validateScript(missingShot, SCRIPT_CTX))).toContain("SHOTS_MISMATCH");
+
+    const duplicateShot = goodScript([1, 2, 3, 4, 5, 5]);
+    expect(codes(validateScript(duplicateShot, SCRIPT_CTX))).toContain("SHOTS_MISMATCH");
+
+    const wrongRedoShot = goodScript([2, 3]);
+    expect(codes(validateScript(wrongRedoShot, { ...SCRIPT_CTX, expected_shots: [2, 4] }))).toContain("SHOTS_MISMATCH");
+
+    const badRatio = goodScript([1]);
+    badRatio.shots = [makeShot(1, { aspect_ratio: "2:3" })];
+    expect(codes(validateScript(badRatio, { ...SCRIPT_CTX, expected_shots: [1] }))).toContain("ASPECT_RATIO_INVALID");
+
+    const moneyStory = goodScript([1]);
+    moneyStory.story_vi = "Túi đẹp giá chỉ 29$ cho dân văn phòng.";
+    const storyIssues = validateScript(moneyStory, { ...SCRIPT_CTX, expected_shots: [1] });
+    expect(codes(storyIssues)).toContain("MONEY_IN_TEXT");
+    expect(storyIssues.find((issue) => issue.code === "MONEY_IN_TEXT")?.path).toBe("story_vi");
+
+    const moneyPurpose = goodScript([1]);
+    moneyPurpose.shots = [makeShot(1, { purpose_vi: "Ảnh ưu đãi 50k" })];
+    const purposeIssues = validateScript(moneyPurpose, { ...SCRIPT_CTX, expected_shots: [1] });
+    expect(codes(purposeIssues)).toContain("MONEY_IN_TEXT");
+    expect(purposeIssues.find((issue) => issue.code === "MONEY_IN_TEXT")?.path).toBe("shots[0].purpose_vi");
+  });
+
+  it("reports missing fields when validating the real Gemini text-json fixture as script", () => {
+    const envelope = JSON.parse(readFileSync(new URL("./fixtures/gemini/text-json.json", import.meta.url), "utf8")) as {
+      body: { candidates: { content: { parts: { text: string }[] } }[] };
+    };
+    const payload = JSON.parse(envelope.body.candidates[0]?.content.parts[0]?.text ?? "{}");
+    const result = validateAi("script", payload, SCRIPT_CTX);
+    expect(result.ok).toBe(false);
+    expect(codes(result.errors)).toEqual(expect.arrayContaining(["SCENE_ID_INVALID", "STORY_INVALID", "SHOTS_MISMATCH"]));
+  });
+
+  it("gives every issue non-empty Vietnamese message_vi and action_vi", () => {
+    for (const issue of validateScript({}, SCRIPT_CTX)) {
+      expect(issue.message_vi).not.toBe("");
+      expect(issue.action_vi).not.toBe("");
+    }
+  });
+});
+
+describe("validateScores", () => {
+  it("accepts valid scores for 6 images and for expected_shots", () => {
+    expect(validateScores(goodScores())).toEqual([]);
+    expect(validateScores(goodScores([2, 4]), { expected_shots: [2, 4] })).toEqual([]);
+  });
+
+  it("rejects missing or duplicate image_no, bad confidence, non-boolean pass, and invalid issues", () => {
+    expect(codes(validateScores(goodScores([1, 2, 3, 4, 5])))).toContain("IMAGES_MISMATCH");
+    expect(codes(validateScores(goodScores([1, 2, 3, 4, 5, 5])))).toContain("IMAGES_MISMATCH");
+
+    for (const badConfidence of [-0.1, 1.1, Number.NaN, "0.5"]) {
+      const bad = goodScores([1]);
+      bad.images = [makeScore(1, { confidence: badConfidence })];
+      expect(codes(validateScores(bad, { expected_shots: [1] }))).toContain("CONFIDENCE_OUT_OF_RANGE");
+    }
+
+    const badPass = goodScores([1]);
+    badPass.images = [makeScore(1, { pass: "yes" })];
+    expect(codes(validateScores(badPass, { expected_shots: [1] }))).toContain("PASS_INVALID");
+
+    const badIssues = goodScores([1]);
+    badIssues.images = [makeScore(1, { issues: ["sai màu", 123] })];
+    expect(codes(validateScores(badIssues, { expected_shots: [1] }))).toContain("ISSUES_INVALID");
+  });
+
+  it("dispatches script and scores through validateAi", () => {
+    expect(validateAi("script", goodScript(), SCRIPT_CTX)).toEqual({ ok: true, errors: [] });
+    expect(validateAi("scores", goodScores())).toEqual({ ok: true, errors: [] });
+  });
+});

@@ -1,10 +1,12 @@
 import type { ServerResponse } from "node:http";
 import { PathErrorCode, PathGuardError } from "../files/paths.js";
+import { FilesError, FilesErrorCode } from "../files/errors.js";
 import { FlowBrowserError, FlowBrowserErrorCode } from "../flow/browser/errors.js";
 import { FlowGuardError } from "../flow/guard/state-file.js";
 import { FlowPausedError, toReasonView } from "../flow/queue.js";
 import { FlowRunnerError, FlowRunnerErrorCode } from "../flow/runner-types.js";
 import { FlowUpscaleError, FlowUpscaleErrorCode } from "../flow/upscale/errors.js";
+import { GeminiError, GeminiErrorCode } from "../gemini/client.js";
 import { TelegramError, type TelegramErrorCode } from "../telegram/client.js";
 
 export enum HttpStatus {
@@ -12,9 +14,11 @@ export enum HttpStatus {
   Accepted = 202,
   BadRequest = 400,
   Unauthorized = 401,
+  Forbidden = 403,
   NotFound = 404,
   Conflict = 409,
   UnprocessableEntity = 422,
+  TooManyRequests = 429,
   InternalError = 500,
   BadGateway = 502,
   ServiceUnavailable = 503,
@@ -45,7 +49,23 @@ export enum ErrorCode {
   FlowJobStateCorrupt = "FLOW_JOB_STATE_CORRUPT",
   FlowJobStateWriteFailed = "FLOW_JOB_STATE_WRITE_FAILED",
   FlowStateError = "FLOW_STATE_ERROR",
+  InboxNotFound = "INBOX_NOT_FOUND",
+  SkuExists = "SKU_EXISTS",
+  SkuNotFound = "SKU_NOT_FOUND",
+  IntakeFailed = "INTAKE_FAILED",
+  IntakeCopyMismatch = "INTAKE_COPY_MISMATCH",
+  ExtensionNotAllowed = "EXTENSION_NOT_ALLOWED",
+  WriteForbidden = "WRITE_FORBIDDEN",
+  WriteFailed = "WRITE_FAILED",
+  SopNotFound = "SOP_NOT_FOUND",
+  SkuFileNotFound = "SKU_FILE_NOT_FOUND",
+  JsonCorrupt = "JSON_CORRUPT",
+  SourceImagesInsufficient = "SOURCE_IMAGES_INSUFFICIENT",
+  RoundNotFound = "ROUND_NOT_FOUND",
+  RoundIncomplete = "ROUND_INCOMPLETE",
+  RoundInvalid = "ROUND_INVALID",
   TelegramUnavailable = "TELEGRAM_UNAVAILABLE",
+  GeminiUnavailable = "GEMINI_UNAVAILABLE",
 }
 
 const JSON_CONTENT_TYPE = "application/json; charset=utf-8";
@@ -59,7 +79,7 @@ export interface ErrorBody {
 export class ApiError extends Error {
   constructor(
     readonly status: HttpStatus,
-    readonly code: ErrorCode | FlowUpscaleErrorCode | TelegramErrorCode,
+    readonly code: ErrorCode | FlowUpscaleErrorCode | TelegramErrorCode | GeminiErrorCode,
     readonly message_vi: string,
     readonly action_vi: string,
     /** Extra fields of `error` beyond code / message_vi / action_vi. */
@@ -77,6 +97,25 @@ export class ApiError extends Error {
 const PATH_ERROR_MAPPING: Record<PathErrorCode, { status: HttpStatus; code: ErrorCode }> = {
   [PathErrorCode.PathInvalid]: { status: HttpStatus.BadRequest, code: ErrorCode.PathInvalid },
   [PathErrorCode.SkuInvalid]: { status: HttpStatus.UnprocessableEntity, code: ErrorCode.SkuInvalid },
+};
+
+/** files/* refusals (docs/contracts/host_bridge_api.md). */
+const FILES_ERROR_MAPPING: Record<FilesErrorCode, { status: HttpStatus; code: ErrorCode }> = {
+  [FilesErrorCode.InboxNotFound]: { status: HttpStatus.NotFound, code: ErrorCode.InboxNotFound },
+  [FilesErrorCode.SkuExists]: { status: HttpStatus.Conflict, code: ErrorCode.SkuExists },
+  [FilesErrorCode.SkuNotFound]: { status: HttpStatus.NotFound, code: ErrorCode.SkuNotFound },
+  [FilesErrorCode.IntakeFailed]: { status: HttpStatus.InternalError, code: ErrorCode.IntakeFailed },
+  [FilesErrorCode.CopyMismatch]: { status: HttpStatus.InternalError, code: ErrorCode.IntakeCopyMismatch },
+  [FilesErrorCode.ExtensionNotAllowed]: { status: HttpStatus.BadRequest, code: ErrorCode.ExtensionNotAllowed },
+  [FilesErrorCode.WriteForbidden]: { status: HttpStatus.Forbidden, code: ErrorCode.WriteForbidden },
+  [FilesErrorCode.WriteFailed]: { status: HttpStatus.InternalError, code: ErrorCode.WriteFailed },
+  [FilesErrorCode.SopNotFound]: { status: HttpStatus.NotFound, code: ErrorCode.SopNotFound },
+  [FilesErrorCode.SkuFileNotFound]: { status: HttpStatus.NotFound, code: ErrorCode.SkuFileNotFound },
+  [FilesErrorCode.JsonCorrupt]: { status: HttpStatus.InternalError, code: ErrorCode.JsonCorrupt },
+  [FilesErrorCode.SourceImagesInsufficient]: { status: HttpStatus.UnprocessableEntity, code: ErrorCode.SourceImagesInsufficient },
+  [FilesErrorCode.RoundNotFound]: { status: HttpStatus.NotFound, code: ErrorCode.RoundNotFound },
+  [FilesErrorCode.RoundIncomplete]: { status: HttpStatus.UnprocessableEntity, code: ErrorCode.RoundIncomplete },
+  [FilesErrorCode.RoundInvalid]: { status: HttpStatus.UnprocessableEntity, code: ErrorCode.RoundInvalid },
 };
 
 /** Chrome problems are 503 (the dependency is not ready); a bad CDP port or profile dir is a configuration 500. */
@@ -162,6 +201,24 @@ export function telegramUnavailableError(): ApiError {
   );
 }
 
+const GEMINI_ERROR_STATUS: Record<GeminiErrorCode, HttpStatus> = {
+  [GeminiErrorCode.BadRequest]: HttpStatus.BadRequest,
+  [GeminiErrorCode.ModelNotFound]: HttpStatus.NotFound,
+  [GeminiErrorCode.KeyRejected]: HttpStatus.BadGateway,
+  [GeminiErrorCode.KeysExhausted]: HttpStatus.TooManyRequests,
+  [GeminiErrorCode.BadResponse]: HttpStatus.BadGateway,
+  [GeminiErrorCode.Upstream]: HttpStatus.BadGateway,
+};
+
+export function geminiUnavailableError(): ApiError {
+  return new ApiError(
+    HttpStatus.ServiceUnavailable,
+    ErrorCode.GeminiUnavailable,
+    "host_bridge chưa có GEMINI_API_KEYS trong .env nên không gọi được Gemini.",
+    "Điền GEMINI_API_KEYS=AIza...,AIza... (các khóa từ Google AI Studio) vào file .env rồi khởi động lại host_bridge.",
+  );
+}
+
 export function unauthorizedError(headerName: string): ApiError {
   return new ApiError(
     HttpStatus.Unauthorized,
@@ -198,6 +255,10 @@ export function toApiError(error: unknown): ApiError {
     const { status, code } = PATH_ERROR_MAPPING[error.code];
     return new ApiError(status, code, error.message_vi, error.action_vi);
   }
+  if (error instanceof FilesError) {
+    const { status, code } = FILES_ERROR_MAPPING[error.code];
+    return new ApiError(status, code, error.message_vi, error.action_vi);
+  }
   if (error instanceof FlowBrowserError) {
     const { status, code } = FLOW_BROWSER_ERROR_MAPPING[error.code];
     return new ApiError(status, code, error.message_vi, error.action_vi);
@@ -211,6 +272,9 @@ export function toApiError(error: unknown): ApiError {
   if (error instanceof TelegramError) {
     // Telegram refused or was unreachable: the guided text is fixed and never holds the token.
     return new ApiError(HttpStatus.BadGateway, error.code, error.message_vi, error.action_vi);
+  }
+  if (error instanceof GeminiError) {
+    return new ApiError(GEMINI_ERROR_STATUS[error.code], error.code, error.message_vi, error.action_vi);
   }
   if (error instanceof FlowGuardError) {
     // Flow state files (queue / breaker / taint / job.json): the guided message names the file, never a secret.

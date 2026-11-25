@@ -95,6 +95,34 @@ describe("validateWorkflowText", () => {
     wf.nodes[1].credentials = { httpHeaderAuth: { id: "7", name: "host_bridge_secret" } };
     assert.deepEqual(errorsOf(wf), []);
   });
+
+  it("accepts a Code node with valid JS syntax", () => {
+    const wf = workflow();
+    wf.nodes.push({
+      id: "c2",
+      name: "Valid code",
+      type: "n8n-nodes-base.code",
+      typeVersion: 2,
+      position: [400, 0],
+      parameters: { mode: "runOnceForAllItems", jsCode: "const x = 1;\nreturn [{ json: { x } }];" },
+    });
+    assert.deepEqual(errorsOf(wf), []);
+  });
+
+  it("rejects a Code node with broken JS syntax", () => {
+    const wf = workflow();
+    wf.nodes.push({
+      id: "c3",
+      name: "Broken code",
+      type: "n8n-nodes-base.code",
+      typeVersion: 2,
+      position: [400, 0],
+      parameters: { mode: "runOnceForAllItems", jsCode: "const re = new RegExp('^[A-Z]\n}" },
+    });
+    const errors = errorsOf(wf);
+    assert.ok(errors.some((e) => e.code === "CODE_SYNTAX_INVALID"), JSON.stringify(errors));
+    assert.ok(errors.some((e) => e.message_vi.includes("Broken code")), JSON.stringify(errors));
+  });
 });
 
 describe("normalizeWorkflow", () => {
@@ -143,5 +171,164 @@ describe("workflowFileName", () => {
   it("refuses names that could escape the folder", () => {
     assert.throws(() => workflowFileName({ name: "../evil" }));
     assert.throws(() => workflowFileName({ name: "a\\b" }));
+  });
+});
+
+describe("P3 workflow runtime regressions", () => {
+  it("image_generation Inspect check approved executes without ReferenceError", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const wf = JSON.parse(readFileSync(fileURLToPath(new URL("../../workflows/image_generation.json", import.meta.url)), "utf8"));
+    const node = wf.nodes.find((n) => n.name === "Inspect check approved");
+    const fn = new Function("$", "$input", node.parameters.jsCode);
+    const out = fn(
+      () => ({ first: () => ({ json: { sku: "GF393" } }) }),
+      { first: () => ({ json: { statusCode: 200, body: { ready: false, approved_names: ["image_1.jpg"] } } }) },
+    );
+    assert.deepEqual(out, [{ json: { ready: false, approved_names: ["image_1.jpg"] } }]);
+  });
+
+  it("telegram_poller /ping includes Gemini key pool counts and sets mode=each on batch ExecuteWorkflow nodes", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const wf = JSON.parse(readFileSync(fileURLToPath(new URL("../../workflows/telegram_poller.json", import.meta.url)), "utf8"));
+    const replyNode = wf.nodes.find((n) => n.name === "Build reply");
+    const fn = new Function("$", "$input", replyNode.parameters.jsCode);
+    const out = fn(
+      (name) => {
+        if (name === "Route updates") return { item: { json: { command: "ping", chat_id: "123" } } };
+        if (name === "Load settings") return { all: () => [{ json: { key: "timezone", value: "Asia/Phnom_Penh" } }] };
+        return { all: () => [] };
+      },
+      { item: { json: { ok: true, version: "0.1.0", flow: { state: "idle", reason_vi: null }, gemini: { configured: 3, available: 2 } } } },
+    );
+    assert.match(out.json.text, /Khóa Gemini: 2\/3 sẵn sàng/);
+
+    for (const name of ["Start sku intake", "Start image generation (retry)"]) {
+      const execNode = wf.nodes.find((n) => n.name === name);
+      assert.equal(execNode.parameters.mode, "each", `${name} must set mode=each`);
+    }
+  });
+});
+
+describe("error_handler alert throttle (poller spam)", () => {
+  async function runAlert(messages, startMs, stepMs) {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const wf = JSON.parse(readFileSync(fileURLToPath(new URL("../../workflows/error_handler.json", import.meta.url)), "utf8"));
+    const node = wf.nodes.find((n) => n.name === "Build alert");
+    const store = {};
+    const realNow = Date.now;
+    const notified = [];
+    try {
+      let t = startMs;
+      for (const message of messages) {
+        Date.now = () => t;
+        const fn = new Function("$", "$getWorkflowStaticData", node.parameters.jsCode);
+        const out = fn(
+          (name) => {
+            if (name === "Error Trigger") {
+              return { first: () => ({ json: { workflow: { name: "telegram_poller" }, execution: { lastNodeExecuted: "Get updates", error: { message } } } }) };
+            }
+            if (name === "Load settings") return { all: () => [{ json: { key: "telegram_chat_id", value: "1" } }] };
+            return { all: () => [] };
+          },
+          () => store,
+        );
+        notified.push(out[0].json.notify);
+        t += stepMs;
+      }
+    } finally {
+      Date.now = realNow;
+    }
+    return notified;
+  }
+
+  it("the same failing step with different wording alerts once inside the window", async () => {
+    const out = await runAlert(["The connection was aborted, perhaps the server is offline", "Telegram từ chối yêu cầu (mã 502).", "The connection was aborted again"], 1_000_000, 10_000);
+    assert.deepEqual(out, [true, false, false]);
+  });
+
+  it("an infrastructure step of the poller alerts at most once per hour", async () => {
+    const out = await runAlert(["The connection was aborted", "The connection was aborted"], 1_000_000, 30 * 60_000);
+    assert.deepEqual(out, [true, false]);
+    const later = await runAlert(["The connection was aborted", "The connection was aborted"], 1_000_000, 61 * 60_000);
+    assert.deepEqual(later, [true, true]);
+  });
+});
+
+describe("image_generation approval prompt wording", () => {
+  it("says what the percentage means and accepts plain-sentence feedback", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const wf = JSON.parse(readFileSync(fileURLToPath(new URL("../../workflows/image_generation.json", import.meta.url)), "utf8"));
+    const node = wf.nodes.find((n) => n.name === "Build approval prompt");
+    const fn = new Function("$", "$input", node.parameters.jsCode);
+    const out = fn(
+      () => ({}),
+      {
+        first: () => ({
+          json: {
+            sku: "GF393",
+            round: 1,
+            max_image_rounds: 3,
+            images_per_set: 2,
+            round_result: { scene_id: "s1", scores: { images: [{ image_no: 1, pass: true, issues: [], confidence: 0.75 }, { image_no: 2, pass: false, issues: ["thừa nút"], confidence: 0.6 }] } },
+          },
+        }),
+      },
+    );
+    const { text } = out[0].json;
+    assert.match(text, /Ảnh 1: ĐẠT · AI tự tin 75%/);
+    assert.match(text, /Ảnh 2: CẦN XEM · AI tự tin 60% — thừa nút/);
+    assert.match(text, /không phải % giống sản phẩm/);
+    assert.match(text, /viết thường/);
+  });
+});
+
+describe("error_handler alerts a SKU that is about to be blocked", () => {
+  async function alertTwice(status) {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const wf = JSON.parse(readFileSync(fileURLToPath(new URL("../../workflows/error_handler.json", import.meta.url)), "utf8"));
+    const node = wf.nodes.find((n) => n.name === "Build alert");
+    const store = {};
+    const realNow = Date.now;
+    const results = [];
+    try {
+      let t = 5_000_000;
+      for (let i = 0; i < 2; i += 1) {
+        Date.now = () => t;
+        const fn = new Function("$", "$getWorkflowStaticData", node.parameters.jsCode);
+        const out = fn(
+          (name) => {
+            if (name === "Error Trigger") {
+              return { first: () => ({ json: { workflow: { name: "image_generation" }, execution: { lastNodeExecuted: "Call image_round", error: { message: "[sku=GF393] boom" } } } }) };
+            }
+            if (name === "Load settings") return { all: () => [{ json: { key: "telegram_chat_id", value: "1" } }] };
+            return { all: () => [{ json: { sku: "GF393", status } }] };
+          },
+          () => store,
+        );
+        results.push(out[0].json);
+        t += 60_000;
+      }
+    } finally {
+      Date.now = realNow;
+    }
+    return results;
+  }
+
+  it("a retry that fails again on a SKU that is not blocked yet still sends the alert", async () => {
+    const [first, second] = await alertTwice("images_review");
+    assert.equal(first.notify, true);
+    assert.equal(second.notify, true);
+    assert.equal(second.block, true);
+  });
+
+  it("a SKU that is already blocked is throttled like any repeat", async () => {
+    const [first, second] = await alertTwice("blocked");
+    assert.equal(first.notify, true);
+    assert.equal(second.notify, false);
   });
 });

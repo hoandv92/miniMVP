@@ -16,6 +16,7 @@ export const ErrorCode = Object.freeze({
   NameNotSnakeCase: "NAME_NOT_SNAKE_CASE",
   FileNameMismatch: "FILE_NAME_MISMATCH",
   ForbiddenNode: "FORBIDDEN_NODE",
+  CodeInvalid: "CODE_SYNTAX_INVALID",
   SecretLikeString: "SECRET_LIKE_STRING",
   EmbeddedCredential: "EMBEDDED_CREDENTIAL",
 });
@@ -25,7 +26,7 @@ const SECRET_PATTERNS = [
   { kind: "Meta access token", pattern: /\bEAA[A-Za-z0-9]{20,}/ },
   { kind: "Bearer token", pattern: /\bBearer\s+[A-Za-z0-9._~+/=-]{16,}/ },
   { kind: "Telegram bot token", pattern: /\b\d{8,10}:[A-Za-z0-9_-]{35}\b/ },
-  { kind: "Google API key", pattern: /\bAIza[0-9A-Za-z_-]{35}/ },
+  { kind: "Google API key", pattern: /\b(?:AIza[0-9A-Za-z_-]{30,60}|AQ\.[0-9A-Za-z._-]{30,120})\b/ },
   { kind: "API key sk-…", pattern: /\bsk-[A-Za-z0-9_-]{20,}/ },
   { kind: "JWT", pattern: /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/ },
 ];
@@ -93,6 +94,19 @@ export function validateWorkflowText(text, fileName) {
       errors.push(
         issue(ErrorCode.ForbiddenNode, `${fileName}: node "${node.name}" là Execute Command, bị cấm trong dự án.`, "Chuyển việc đó sang host_bridge (logic/* hoặc files/*) rồi xóa node."),
       );
+    }
+    if (node?.type === "n8n-nodes-base.code" && typeof node?.parameters?.jsCode === "string") {
+      try {
+        new Function(node.parameters.jsCode);
+      } catch (error) {
+        errors.push(
+          issue(
+            ErrorCode.CodeInvalid,
+            `${fileName}: node "${node.name}" có lỗi cú pháp JavaScript (${error.message}).`,
+            "Sửa lại jsCode trong node Code rồi kiểm tra lại.",
+          ),
+        );
+      }
     }
   }
 

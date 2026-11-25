@@ -21,6 +21,8 @@ export interface Config {
   n8nApiKey: string | undefined;
   /** Telegram relay (TG-3); undefined makes /telegram/* answer 503. */
   telegramBotToken: string | undefined;
+  /** Gemini multi-key rotation relay (AI-1); empty array makes /gemini/* answer 503. */
+  geminiApiKeys: readonly string[];
 }
 
 /** Thrown when the environment is invalid. Never carries secret values. */
@@ -51,6 +53,38 @@ function isLoopbackAddress(address: string): boolean {
 }
 
 const TELEGRAM_TOKEN_PATTERN = /^\d+:[A-Za-z0-9_-]{30,}$/;
+const GEMINI_API_KEY_PATTERN = /^(?:AIza[0-9A-Za-z_-]{30,60}|AQ\.[0-9A-Za-z._-]{30,120})$/;
+
+const geminiKeysSchema = z
+  .string()
+  .optional()
+  .transform((raw, ctx) => {
+    if (raw === undefined || raw.trim() === "") {
+      return [] as string[];
+    }
+    const tokens = raw
+      .split(/[,;\s]+/)
+      .map((part) => part.replace(/^["']+|["']+$/g, "").trim())
+      .filter((part) => part !== "");
+    if (tokens.length === 0) {
+      return [] as string[];
+    }
+    const deduped: string[] = [];
+    for (let idx = 0; idx < tokens.length; idx += 1) {
+      const token = tokens[idx] ?? "";
+      if (!GEMINI_API_KEY_PATTERN.test(token)) {
+        ctx.addIssue({
+          code: "custom",
+          message: `khóa thứ ${idx + 1} (dài ${token.length} ký tự) sai định dạng khóa Gemini API (AIza... hoặc AQ....)`,
+        });
+        return z.NEVER;
+      }
+      if (!deduped.includes(token)) {
+        deduped.push(token);
+      }
+    }
+    return deduped;
+  });
 
 const port = (fallback: number) =>
   z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(MAX_PORT).default(fallback));
@@ -80,6 +114,7 @@ const envSchema = z.object({
     emptyToUndefined,
     z.string().regex(TELEGRAM_TOKEN_PATTERN, { message: "sai dạng token của BotFather (<số>:<chuỗi ≥ 30 ký tự>)" }).optional(),
   ),
+  GEMINI_API_KEYS: geminiKeysSchema,
 });
 
 /** Validates the environment and returns a typed config, or throws ConfigError. */
@@ -102,5 +137,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     n8nBaseUrl: e.N8N_BASE_URL,
     n8nApiKey: e.N8N_API_KEY,
     telegramBotToken: e.TELEGRAM_BOT_TOKEN,
+    geminiApiKeys: e.GEMINI_API_KEYS,
   };
 }

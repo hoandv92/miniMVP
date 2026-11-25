@@ -39,7 +39,7 @@ Nguồn: spec cam-flow TXT-1 … TXT-8, tiêu chuẩn nội dung và giọng vă
 
 ## Mẫu trả lời nhanh /SKU
 - Tin 1 (giới thiệu): chào khách bằng `#{FULL_NAME}`, giới thiệu sản phẩm và 2–3 điểm bán, **có một câu cho khách được kiểm hàng trước khi thanh toán** (dùng cụm "kiểm hàng" hoặc "kiểm tra hàng"), 40–80 chữ.
-- Xưng "em", gọi khách "anh/chị".
+- Xưng "em", gọi khách "anh/chị". Giọng ấm áp, tự nhiên như đang trò chuyện, cùng cảm xúc với bài đăng khách vừa xem; điểm bán nói theo cảm giác và kết quả khách nhận được, không liệt kê thông số khô (amend 2026-11-25, giọng văn cảm xúc).
 - Thứ tự gửi cho khách: ảnh, rồi tin 1, rồi tin 2.
 - Tin 2 (giá, CTA): `{PROMO}` nếu có (chỉ là lời kích cầu, không đổi giá), rồi `{PRICE}` (một giá duy nhất; viết "giá chỉ {PRICE}", không viết "chỉ còn" hay "tiết kiệm" vì không có giá gốc), rồi câu chốt:
   - nhiều màu: hỏi màu;

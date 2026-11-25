@@ -50,3 +50,9 @@ Ngày đọc: ____  Người đọc: ____
 - Mẫu `/SKU`: tin giới thiệu có câu kiểm hàng, tin giá "giá chỉ" kèm `$11`, không có "chỉ còn" hay "tiết kiệm".
 - Lỗi thấy khi đọc (phép kiểm chưa bắt): 4 trên 5 dòng của bài Khmer kết thúc bằng dấu "。" thay vì dấu Khmer "។". Xử lý ở Task 16.
 - Bắp Đại Ca nhận xét: câu đầu phải là câu hook về điểm nổi bật của sản phẩm, không bối cảnh, không đại từ nhân xưng (amend câu hook, Task 16).
+
+## Chạy thật sau luật hook và sửa prompt (2026-11-25 23:02, giờ máy)
+- Trước đó 4 lần `/retry` lỗi: prompt viết bài bị chèn đôi brief và luật (14.340 ký tự), Google trả 503 khi bận; relay báo sai thành hết hạn mức. Sửa ở `91689f6` (báo đúng 503) và `6fd2625` (prompt còn 8.639 ký tự).
+- `GF393`: 3 bài qua kiểm ngay, hook không đại từ, 3 góc khác nhau (thiết kế, chất liệu, khóa), 199–230 ký tự, 4 dòng. Bắp Đại Ca chọn bài 1 → mẫu `/SKU` → dịch Khmer → `checks.json` `ok: true` → `waiting_video`.
+- Bản Khmer: 4 dòng như bản Việt, cả 4 dòng dùng "។", không còn "。".
+- Cần người đọc để ý: AI tự thêm "ngăn chứa" (bài 2, không chọn) không có trong brief; tin giới thiệu có "đang rất hot" (Khmer: "កំពុងតែលក់ដាច់ខ្លាំង", đang bán rất chạy) là lời kích cầu chung, không có số.

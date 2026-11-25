@@ -8,6 +8,14 @@ const SECRET = "q".repeat(40);
 const AUTH = { "X-Bridge-Secret": SECRET, "content-type": "application/json" };
 const silentLogger: RequestLogger = { write: async () => undefined };
 
+/** A 4-line post of the short format (150-280 characters, 4 distinct line-start emoji): the page structure. */
+const SHORT_POST = [
+  "🎒 Túi đeo chéo gọn nhẹ cho buổi sáng đi làm vội.",
+  "✨ Da mềm, đường may chắc, đeo cả ngày không mỏi vai.",
+  "🔥 Màu đen dễ phối với áo sơ mi hay quần jean cuối tuần.",
+  "💬 Nhắn tin ngay để chọn màu hợp với bạn nhé!",
+].join("\n");
+
 describe("logic routes", () => {
   let server: Server;
   let base: string;
@@ -220,11 +228,10 @@ describe("logic routes", () => {
   });
 
   it("check-post answers the problems of a draft and 400 on a bad body", async () => {
-    const words = Array.from({ length: 70 }, () => "chữ").join(" ");
-    const ok = await post("/logic/check-post", { text_vi: `${words} còn 50 suất`, promo: "Chỉ còn 50 suất" });
+    const ok = await post("/logic/check-post", { text_vi: SHORT_POST.replace("nhé!", "nhé! Chỉ còn 50 suất."), promo: "Chỉ còn 50 suất" });
     expect(ok.status).toBe(200);
     expect(await ok.json()).toEqual({ ok: true, errors: [] });
-    const bad = (await (await post("/logic/check-post", { text_vi: `${words} giá $29`, promo: null })).json()) as { ok: boolean; errors: { code: string }[] };
+    const bad = (await (await post("/logic/check-post", { text_vi: SHORT_POST.replace("nhé!", "nhé! Giá $29."), promo: null })).json()) as { ok: boolean; errors: { code: string }[] };
     expect(bad.ok).toBe(false);
     expect(bad.errors.map((error) => error.code)).toEqual(expect.arrayContaining(["MONEY_IN_POST", "NUMBER_NOT_IN_PROMO"]));
     expect((await post("/logic/check-post", { text: "x" })).status).toBe(400);
@@ -386,12 +393,12 @@ describe("logic routes", () => {
   });
 
   it("check-drafts answers per-draft checks and the rewrite request", async () => {
-    const words = Array.from({ length: 70 }, () => "chữ").join(" ");
+    const draftText = (opening: string, extra = "") => `🎒 ${opening}\n${SHORT_POST.split("\n").slice(1).join("\n")}${extra}`;
     const drafts = {
       drafts: [
-        { type: "feature", text_vi: `Mở một. ${words}`, opening_line: "Mở một." },
-        { type: "pain_solution", text_vi: `Mở hai. ${words} $29`, opening_line: "Mở hai." },
-        { type: "offer_message", text_vi: `Mở ba. ${words}`, opening_line: "Mở ba." },
+        { type: "feature", text_vi: draftText("Mở một."), opening_line: "Mở một." },
+        { type: "pain_solution", text_vi: draftText("Mở hai.", " Giá $29."), opening_line: "Mở hai." },
+        { type: "offer_message", text_vi: draftText("Mở ba."), opening_line: "Mở ba." },
       ],
     };
     const body = { drafts, allowed_types: ["feature", "pain_solution", "offer_message"], promo: null, fanpages: ["golden_home"], history: [], days: 60 };
@@ -399,7 +406,7 @@ describe("logic routes", () => {
     expect(res.ok).toBe(false);
     expect(res.checks.map((check) => check.ok)).toEqual([true, false, true]);
     expect(res.rewrite.types).toEqual(["pain_solution"]);
-    const fixed = { drafts: [{ type: "pain_solution", text_vi: `Mở hai. ${words}`, opening_line: "Mở hai." }] };
+    const fixed = { drafts: [{ type: "pain_solution", text_vi: draftText("Mở hai."), opening_line: "Mở hai." }] };
     const merged = (await (await post("/logic/check-drafts", { ...body, rewritten: fixed })).json()) as { ok: boolean };
     expect(merged.ok).toBe(true);
     expect((await post("/logic/check-drafts", { ...body, fanpages: [] })).status).toBe(400);

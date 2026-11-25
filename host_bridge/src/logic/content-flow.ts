@@ -7,9 +7,9 @@ import type { AiIssue } from "./ai-schemas/common.js";
 import { DEFAULT_SKU_PATTERN_SOURCE } from "./inputs.js";
 import type { LogicIssue } from "./issue.js";
 import { OPENING_HISTORY_DAYS, type OpeningHistoryItem, checkOpening, insideWindow, normaliseOpening, sameFanpage } from "./opening.js";
-import { checkPost } from "./post-check.js";
+import { PostLayout, checkPost } from "./post-check.js";
 import { POST_TYPE_LABELS_VI, type PostType, isRestock } from "./post-types.js";
-import { briefForAi, itemValue } from "./round-context.js";
+import { ALLOWED_BRIEF_KEYS, briefForAi, itemValue } from "./round-context.js";
 
 export const DEFAULT_MAX_CONTENT_ROUNDS = 3;
 const MIN_SETTING = 1;
@@ -398,6 +398,27 @@ export interface RewriteRequest {
   errors: { path: string; code: string; message_vi: string }[];
 }
 
+/** Brief fields whose numbers are not product facts (an age range): never allowed in a post even when a person wrote them. */
+const NUMBER_FREE_BRIEF_KEYS: readonly string[] = ["age_min", "age_max"];
+
+/**
+ * Texts of the brief fields a person wrote (source `user`, TXT-1 amend 2026-11-25): their numbers may appear in a post. Fields the AI
+ * suggested never count, and price, budget and promo are not part of the AI brief fields.
+ */
+export function userBriefTexts(brief: Row | null | undefined): string[] {
+  if (brief === null || brief === undefined) return [];
+  const out: string[] = [];
+  for (const key of ALLOWED_BRIEF_KEYS) {
+    if (NUMBER_FREE_BRIEF_KEYS.includes(key)) continue;
+    const entry = brief[key];
+    if (entry === null || typeof entry !== "object" || (entry as Row).source !== "user") continue;
+    const value = itemValue(entry);
+    if (Array.isArray(value)) out.push(...value.map(String));
+    else if (typeof value === "string" || typeof value === "number") out.push(String(value));
+  }
+  return out;
+}
+
 export interface CheckDraftsInput {
   /** The AI reply `{"drafts": [...]}` of this round. */
   drafts: unknown;
@@ -405,6 +426,8 @@ export interface CheckDraftsInput {
   rewritten?: unknown;
   allowed_types: readonly string[];
   promo?: string | null;
+  /** Parsed `01_analysis/brief.json`; the numbers of the fields a person wrote may appear in a post. */
+  brief?: Row | null;
   fanpages: readonly string[];
   history: readonly HistoryRow[];
   days?: number;
@@ -429,7 +452,9 @@ function draftsOf(payload: unknown): unknown[] | null {
 }
 
 function checkOne(draft: Draft, index: number, input: CheckDraftsInput, history: OpeningHistoryItem[]): DraftCheck {
-  const errors: LogicIssue[] = [...checkPost(draft.text_vi, { promo: input.promo }).errors];
+  // The first post of a round follows the page structure (4 lines); the other two are free within the shared format.
+  const layout = index === 0 ? PostLayout.PageFormula : PostLayout.Free;
+  const errors: LogicIssue[] = [...checkPost(draft.text_vi, { promo: input.promo, allowed_numbers: userBriefTexts(input.brief), layout }).errors];
   // The schema already refused an empty opening, so each fanpage can only add its own OPENING_DUPLICATE.
   for (const fanpage of input.fanpages) {
     errors.push(...checkOpening(draft.opening_line, history, { fanpage, now: input.now, days: input.days ?? OPENING_HISTORY_DAYS }).errors);

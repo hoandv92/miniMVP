@@ -19,7 +19,7 @@ import { decideFlowPoll } from "../logic/flow-poll.js";
 import { checkIntakeInput, checkRoundInput } from "../logic/inputs.js";
 import { buildRoundContext, matchRoundFiles } from "../logic/round-context.js";
 import { pickScenes } from "../logic/scenes.js";
-import { checkPost } from "../logic/post-check.js";
+import { PostLayout, checkPost } from "../logic/post-check.js";
 import { OPENING_HISTORY_DAYS, checkOpening } from "../logic/opening.js";
 import { POST_TYPES, pickPostTypes } from "../logic/post-types.js";
 import { appendSku, fillTemplates } from "../logic/templates.js";
@@ -240,7 +240,12 @@ const MAX_FANPAGE_KEY_LENGTH = 64;
 const MAX_OPENING_HISTORY = 5_000;
 const MAX_OPENING_DAYS = 3_650;
 const isoDateTime = z.string().max(64).refine((value) => !Number.isNaN(Date.parse(value)), { message: "không phải ngày giờ ISO" });
-const checkPostBody = z.strictObject({ text_vi: z.string().max(MAX_TEXT_LENGTH), promo: z.string().max(MAX_TEXT_LENGTH).nullable().optional() });
+const checkPostBody = z.strictObject({
+  text_vi: z.string().max(MAX_TEXT_LENGTH),
+  promo: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
+  allowed_numbers: z.array(z.string().max(MAX_TEXT_LENGTH)).max(MAX_ROWS).optional(),
+  layout: z.enum([PostLayout.Free, PostLayout.PageFormula]).optional(),
+});
 const checkOpeningBody = z.strictObject({
   opening_line: z.string().max(MAX_TEXT_LENGTH),
   fanpage: z.string().min(1).max(MAX_FANPAGE_KEY_LENGTH),
@@ -327,6 +332,7 @@ const checkDraftsBody = z.strictObject({
   rewritten: z.unknown().optional(),
   allowed_types: postTypeList,
   promo: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
+  brief: rowObject.nullable().optional(),
   fanpages: contentFanpages,
   history: postHistoryRows,
   days: openingDays,
@@ -531,7 +537,7 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
     if (!body.success) {
       throw bodyShapeError(body.error);
     }
-    sendJson(res, HttpStatus.Ok, checkPost(body.data.text_vi, { promo: body.data.promo }));
+    sendJson(res, HttpStatus.Ok, checkPost(body.data.text_vi, { promo: body.data.promo, allowed_numbers: body.data.allowed_numbers, layout: body.data.layout }));
     return true;
   }
   if (ctx.path === ROUTE_LOGIC_CHECK_OPENING) {

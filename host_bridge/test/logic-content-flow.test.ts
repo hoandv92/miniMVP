@@ -10,21 +10,21 @@ import {
   nextContentRound,
   recentOpenings,
   resolveContentSettings,
+  userBriefTexts,
 } from "../src/logic/content-flow.js";
 
 const NOW = "2026-11-25T12:00:00.000Z";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const daysAgo = (days: number) => new Date(Date.parse(NOW) - days * DAY_MS).toISOString();
 
-/** About 70 plain Vietnamese words: passes checkPost (60-150 words, no digit, no money, no emoji). */
-const BODY =
-  "Chiếc túi đeo chéo này gọn nhẹ, vừa đủ cho điện thoại, ví và chìa khóa khi đi làm mỗi sáng. " +
-  "Chất da mềm, đường may chắc chắn, khóa kéo trơn tru nên dùng lâu vẫn đẹp như mới. " +
-  "Màu đen dễ phối với áo sơ mi, váy công sở hay quần jean cuối tuần. " +
-  "Dây đeo chỉnh được độ dài, đeo cả ngày không mỏi vai. " +
-  "Nhắn tin ngay hôm nay để được tư vấn màu hợp với bạn nhé.";
+/** Three body lines of the short format; a draft adds its opening as the first line (4 lines, 4 distinct emoji, 150-280 characters). */
+const BODY = [
+  "✨ Da mềm, đường may chắc, đeo cả ngày không mỏi vai.",
+  "🔥 Màu đen dễ phối với áo sơ mi hay quần jean.",
+  "💬 Nhắn tin ngay để chọn màu hợp với bạn nhé!",
+].join("\n");
 
-const draft = (type: string, opening: string, rest = BODY) => ({ type, text_vi: `${opening} ${rest}`, opening_line: opening });
+const draft = (type: string, opening: string, rest = BODY) => ({ type, text_vi: `🎒 ${opening}\n${rest}`, opening_line: opening });
 
 const FANPAGES_JSON = JSON.stringify({
   _note: "x",
@@ -366,5 +366,39 @@ describe("checkDrafts", () => {
     expect(result.checks).toEqual([]);
     const wrongType = checkDrafts({ ...base, allowed_types: ["feature", "pain_solution", "restock"], drafts: { drafts: good } });
     expect(wrongType.schema_errors.map((error) => error.code)).toContain("DRAFT_TYPE_NOT_ALLOWED");
+  });
+  it("the first draft follows the page structure (4 lines), the others may use up to 6", () => {
+    const five = `${BODY}
+🌿 Khóa kéo trơn tru, dùng lâu vẫn đẹp.`;
+    const first = checkDrafts({ ...base, drafts: { drafts: [draft("feature", "Túi nhỏ mà chứa được cả thế giới.", five), good[1], good[2]] } });
+    expect(first.checks[0]?.errors.map((error) => error.code)).toEqual(["PAGE_FORMULA_LINES"]);
+    expect(first.rewrite.types).toEqual(["feature"]);
+    const later = checkDrafts({ ...base, drafts: { drafts: [good[0], draft("pain_solution", "Vai mỏi vì túi to?", five), good[2]] } });
+    expect(later.ok).toBe(true);
+  });
+
+  it("numbers of brief fields a person wrote are allowed, those the AI suggested are not", () => {
+    const extra = `${BODY} Nhẹ chỉ 350g.`;
+    const withNumber = [draft("feature", "Túi nhỏ mà chứa được cả thế giới.", extra), good[1], good[2]];
+    const user = { material: { value: "da bò 350g", source: "user" } };
+    const ai = { material: { value: "da bò 350g", source: "ai" } };
+    expect(checkDrafts({ ...base, brief: user, drafts: { drafts: withNumber } }).ok).toBe(true);
+    expect(checkDrafts({ ...base, brief: ai, drafts: { drafts: withNumber } }).ok).toBe(false);
+    expect(checkDrafts({ ...base, drafts: { drafts: withNumber } }).ok).toBe(false);
+  });
+});
+
+describe("userBriefTexts", () => {
+  it("returns only user-written fields that may carry product facts", () => {
+    const brief = {
+      name: { value: "Túi 3 ngăn", source: "user" },
+      colors: { value: ["đen", "nâu 2"], source: "user" },
+      material: { value: "da", source: "ai" },
+      age_min: { value: 18, source: "user" },
+      sell_price_usd: { value: 29, source: "user" },
+      promo: { value: "Giảm 30%", source: "user" },
+    };
+    expect(userBriefTexts(brief)).toEqual(["Túi 3 ngăn", "đen", "nâu 2"]);
+    expect(userBriefTexts(null)).toEqual([]);
   });
 });

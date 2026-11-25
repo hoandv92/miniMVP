@@ -130,7 +130,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **Ghi chú (lúc làm):** `khmer_translation` luôn đặt `waiting_video` sau khi qua kiểm; workflow không tìm video. Chuyển `waiting_video` → `ready` khi SKU có video là việc của P5 (`VID-1`, `video_watch` và `/video`). Nhiều fanpage ghi `03_content\<fanpage>\...`, một `checks.json` chung (`ai_calls.md` mục 6). Mục nhân viên Campuchia đọc 5 bài + 5 mẫu (`docs/runbook/khmer-review.md`) còn mở, chưa có kết quả.
 - **Planned commit:** `feat(n8n): add khmer translation workflow with checks`
 
-### [ ] Task 12: Short post format gates (content standard)
+### [x] Task 12: Short post format gates (content standard)
 - **Criteria:** `TXT-1` (amend 2026-11-25, tiêu chuẩn nội dung)
 - **Tier:** standard
 - **Check:** TDD

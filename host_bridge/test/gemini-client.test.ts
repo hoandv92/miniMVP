@@ -27,6 +27,28 @@ const SAMPLE_REQ = {
 };
 
 describe("createGeminiKeyPool", () => {
+  it("keeps a daily-quota key out for the daily cooldown even when Google quotes a short retry delay", async () => {
+    let nowMs = 1_000_000;
+    const pool = createGeminiKeyPool({
+      keys: [KEY_1, KEY_2],
+      now: () => nowMs,
+      fetchImpl: async (_, init) => {
+        const key = new Headers(init?.headers).get("x-goog-api-key") ?? "";
+        if (key === KEY_1) {
+          return jsonResponse(429, {
+            error: { code: 429, status: "RESOURCE_EXHAUSTED", message: "Quota exceeded for metric: generate_content_free_tier_requests, limit: 20. Please retry in 18s." },
+          });
+        }
+        return jsonResponse(200, { candidates: [], usageMetadata: {} });
+      },
+    });
+    await pool.generate(SAMPLE_REQ);
+    nowMs += 5 * 60_000;
+    expect(pool.status()).toEqual({ configured: 2, available: 1 });
+    nowMs += 6 * 3_600_000;
+    expect(pool.status()).toEqual({ configured: 2, available: 2 });
+  });
+
   it("rotates round-robin across healthy keys and sends key via x-goog-api-key header, never in URL", async () => {
     const seenKeys: string[] = [];
     const seenUrls: string[] = [];

@@ -8,6 +8,8 @@ export const GEMINI_CALL_TIMEOUT_MS = 75_000;
 export const TRANSIENT_COOLDOWN_MS = 60_000;
 export const DEFAULT_DAILY_QUOTA_COOLDOWN_MS = 6 * 3_600_000;
 const MAX_PARSED_COOLDOWN_MS = 24 * 3_600_000;
+/** A quoted delay below this is not trusted for a daily quota. */
+const MIN_DAILY_QUOTA_COOLDOWN_MS = 5 * 60_000;
 
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
@@ -235,7 +237,12 @@ export function createGeminiKeyPool(options: GeminiPoolOptions): GeminiApi {
         }
         if (response.status === HTTP_TOO_MANY_REQUESTS) {
           const parsedDelay = parseRetryDelayMs(rawErrText);
-          const delayMs = parsedDelay ?? (DAILY_QUOTA_HINT.test(rawErrText) ? DEFAULT_DAILY_QUOTA_COOLDOWN_MS : TRANSIENT_COOLDOWN_MS);
+          const dailyQuota = DAILY_QUOTA_HINT.test(rawErrText);
+          // A daily quota with a short quoted delay would send the key back into the call within seconds.
+          const delayMs =
+            dailyQuota && (parsedDelay === undefined || parsedDelay < MIN_DAILY_QUOTA_COOLDOWN_MS)
+              ? DEFAULT_DAILY_QUOTA_COOLDOWN_MS
+              : (parsedDelay ?? TRANSIENT_COOLDOWN_MS);
           cooldownUntil[idx] = now() + delayMs;
           continue;
         }

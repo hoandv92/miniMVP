@@ -182,6 +182,10 @@ export async function approveRound(dataRoot: string, sku: string, options: Appro
     }
   } catch (error) {
     await rm(staging, { recursive: true, force: true });
+    // The old approved folder was moved aside before the swap: put it back so a failure never leaves approved\ missing.
+    if ((await isDirectory(backup)) && !(await isDirectory(approvedDir))) {
+      await rename(backup, approvedDir).catch(() => undefined);
+    }
     throw new FilesError(FilesErrorCode.WriteFailed, `Không chép được bộ ảnh duyệt cho ${sku} (${(error as NodeJS.ErrnoException).code ?? "lỗi"}).`, "Kiểm ổ đĩa và quyền ghi rồi thử lại.");
   }
 

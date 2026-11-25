@@ -1,21 +1,20 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/start`, `/steps`, `/code`, `/fix`, `/tweak`, `/ship`, `/pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-11-25 09:10` (`/pause`)
-- **Active Branch:** `feat/p3-intake-images`
-- **Current Phase:** `READY_TO_SHIP`
-- **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-11-20 — do not run `/spec`)
-- **Active Plan File:** `docs/plans/2026-11-18-p3-intake-images-plan.md`
-- **Task Progress:** `12/12`
-- **Last Commit:** `9e55219 docs(state): name the rejected 2k folder plainly`
+- **Updated At:** `2026-11-25 10:30` (`/ship`)
+- **Active Branch:** `main`
+- **Current Phase:** `IDLE`
+- **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-11-25 — do not run `/spec`)
+- **Active Plan File:** none (P3 shipped)
+- **Task Progress:** `-` (P3 12/12 shipped)
+- **Last Commit:** `83d31aa chore(release): merge feat/p3-intake-images`
 
 ## Next Action
-- P3 acceptance: GF393 is done (2 feedback rounds, approved\ has 6 images, each with a 2K copy, SKU status `content`). Still to do: `/retry H018` and `/intake GM300` on Telegram, then `/inspect` round 2 or `/ship`. The `gemini_model_text`/`gemini_model_vision` settings in n8n are now `gemini-3.5-flash` (3.8-flash was overloaded on 2026-11-25).
-- Review findings still open (2026-11-25): move ~2,150 lines of business logic from n8n Code nodes into `host_bridge/src/logic` with tests (needs `/amend` then `/steps`); 2K upscale failed twice on GF393 image 2 (timeout, then unreadable file) and passed the third time, cause unknown: a failing download is now kept in the `2k_rejected` folder next to `approved/2k`; image_4 2K came back as an 11.6 MB PNG; the Gemini error text does not tell an overloaded model (503) from an exhausted quota (429); repo `settings.rows.json` has empty model rows.
-- Gemini (Task 1): `gemini_model_text` và `gemini_model_vision` hiện là `gemini-3.5-flash` (đã đổi 2026-11-25 vì 3.8-flash quá tải) (đã gọi thật). Khóa gói FREE nên hạn mức thấp, nên cân nhắc bật billing trước khi chạy thật nhiều SKU. `gemini-nano-banana-2.1` không dùng được cho phân tích ảnh (429, limit 0).
-- Open after P2: OPS-1 mới xong một phần (lệnh `/retry`, `/pause`, `/resume`, `/resume_flow`, `/today` ở P8); `resume_failed` chưa báo người dùng; bảng `approvals` chưa có việc dọn; poller chưa lọc `from.id`; id Data Table và `http://localhost:5678` ghi cứng trong workflow (runbook `telegram.md`); `opc-bot-1` đang dừng (Bắp Đại Ca tự bật lại nếu cần); bot Telegram dùng chung token ở `.env` và credential `telegram_bot`.
-- Open after P1: `settings.flow_model` must be filled in n8n (empty -> 422 AGENT_MODEL_MISSING); validate-ai does not block prompts naming real people; /inspect YAGNI items not done; feature branch not pushed.
+- Start P4 (`feat/p4-content-khmer`, plan `docs/plans/2026-11-18-p4-content-khmer-plan.md`). FIRST task, before any content task (decision 0008): move the business logic that still sits in n8n Code nodes into `host_bridge/src/logic/` with tests. Run `/amend` then `/steps`, or `/start` then `/steps`.
+- Open items carried from the P3 review: copy 2K rules into the contract (approve-round replaces `approved/` including `2k/`; hand-placed images have no 2K copy); lock `/telegram/send-media-group` `chat_id` to the configured chat; hard-coded values in workflows (`max_total_bytes`, `MAX_POLLS`, default `sku_pattern`); Gemini error text does not tell a 503 overload from a 429 quota; 2K upscale failed twice on one image (timeout, unreadable file) then passed, cause unknown (failed downloads are kept in the `2k_rejected` folder); image 2K files can be large PNGs (up to ~11 MB) so compress before posting; `settings.flow_model` must be filled in n8n; `validate-ai` does not block prompts naming real people.
+- Gemini models in n8n settings are `gemini-3.5-flash` (3.8-flash was overloaded on 2026-11-25). Keys are in `GEMINI_API_KEYS` (several Google Cloud projects, risk accepted by Bắp Đại Ca).
 - Chrome: module profile `D:\camflow-chrome-2`, port 9555; do not touch the old tool's Chrome (port 9229).
+- Remote `origin` = https://github.com/hoandv92/miniMVP.git (`main` pushed through P0 and not yet pushed for P1–P3 until this ship).
 
 ## Locked Decisions & Context Notes
 - Persona & language: user is **`Bắp Đại Ca`**, agent is **`MeoHuHong`**; chat/docs in Vietnamese; code, identifiers, branches and commits in English.

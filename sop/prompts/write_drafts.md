@@ -8,7 +8,7 @@ Viết đúng 3 bài, mỗi bài một kiểu theo thứ tự: {{post_types}}
 Câu mở đầu đã dùng, KHÔNG được lặp lại hay gần giống: {{recent_openings}}
 Góp ý vòng trước (sửa theo): {{feedback}}
 
-Tuyệt đối không ghi giá, số tiền, ký hiệu tiền tệ. Không bịa phản hồi khách hàng, số lượng đã bán, hạn chót. Tên shop viết là {SHOP}.
+Tuyệt đối không ghi giá, số tiền, ký hiệu tiền tệ. Không bịa phản hồi khách hàng, số lượng đã bán, hạn chót. Không ghi tên shop và không ghi mã SKU (code thêm mã SKU ở cuối bài).
 
 Chỉ trả JSON:
 {"drafts":[{"type":"","text_vi":"","opening_line":""}]}

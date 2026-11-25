@@ -261,7 +261,7 @@ AI chỉ điền chữ và chấm điểm. AI không tự quyết làm tiếp ha
 | Phân tích | Ảnh gốc, `product_info.txt` | `brief.json`: chất liệu, màu, hình dáng, chi tiết dễ sai, điểm bán, ngành hàng; 2–3 ảnh mẫu |
 | Kịch bản ảnh | `brief.json`, 5 bối cảnh được chọn sẵn, 10 bối cảnh vừa dùng, góp ý vòng trước | `script.json`: bối cảnh, câu chuyện, prompt cho từng ảnh |
 | Chấm ảnh | Ảnh vừa sinh, ảnh mẫu | `scores.json`: mỗi ảnh đạt hoặc không, lý do (sai màu, sai hình, có chữ, biến dạng). Chỉ là gợi ý cho người duyệt |
-| Viết bài | `brief.json`, kiểu bài, SOP viết, câu mở đầu của các bài 60 ngày qua | 3 bài tiếng Việt, không số tiền, dùng chỗ trống `{SHOP}` |
+| Viết bài | `brief.json`, kiểu bài, SOP viết, câu mở đầu của các bài 60 ngày qua | 3 bài tiếng Việt, không số tiền, không tên shop; code thêm `(SKU)` ở cuối mỗi bài |
 | Mẫu trả lời | Bài đã chọn, `brief.json` | 2 tin chữ (thứ tự gửi: ảnh, giới thiệu, giá): giới thiệu (có `#{FULL_NAME}`); giá và CTA với chỗ trống `{PRICE}` (một giá từ `product_info.txt`), `{PROMO}` (lời kích cầu, không đổi giá), `{POLICY}` (tuỳ chọn, chỉ khi fanpage có cam kết); không có phí giao hàng |
 | Dịch | Bài và 2 tin, giữ nguyên chỗ trống | Bản Khmer; code điền chỗ trống sau khi dịch |
 

@@ -2,7 +2,7 @@
 Translate the following Vietnamese sales texts into natural, friendly Khmer for Cambodian Facebook customers.
 
 Rules:
-- Keep every placeholder EXACTLY as written: #{FULL_NAME}, {SHOP}, {POLICY}, {PROMO}, {PRICE}. Do not translate, move outside the sentence, or remove them.
+- Keep every placeholder EXACTLY as written: #{FULL_NAME}, {POLICY}, {PROMO}, {PRICE}. Do not translate, move outside the sentence, or remove them.
 - Keep every number in the promotion text exactly the same. Do not add any number.
 - No Vietnamese words may remain.
 - If promo_vi is empty, return promo_km as an empty string.

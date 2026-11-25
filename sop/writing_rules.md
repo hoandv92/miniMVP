@@ -6,7 +6,7 @@ Nguồn: spec cam-flow TXT-1 … TXT-8. Workflow đưa file này vào prompt vi�
 - Mỗi vòng 3 bài, 3 kiểu khác nhau. Kiểu luôn dùng được: `feature` (giới thiệu tính năng), `pain_solution` (nỗi đau và giải pháp), `offer_message` (ưu đãi, nhắn tin nhận giá, không nêu con số giá). Kiểu có điều kiện: `scarcity` (chỉ khi `promo` có số lượng hoặc hạn chót), `restock` (chỉ khi `restock: yes`). Không dùng kiểu chuyện khách hàng.
 - **Không nêu giá hay bất kỳ số tiền nào.** Giá chỉ nằm trong mẫu trả lời nhanh.
 - Đoạn khuyến mãi (nếu có) được lồng vào cho tự nhiên, giữ nguyên mọi con số.
-- Tên shop viết bằng chỗ trống `{SHOP}`.
+- Không ghi tên shop. Không tự viết mã SKU: code thêm `(SKU)` vào cuối bài.
 - Giọng tự nhiên, thuyết phục, theo sản phẩm; dựa trên điểm bán, không liệt kê khô cứng; không khuôn bài cố định.
 - Bài luôn mới: không lặp câu mở đầu của các bài fanpage đã đăng trong 60 ngày; không chép câu của bài khác.
 - Độ dài: 60–150 chữ; tối đa 3 emoji; kết bằng lời mời nhắn tin.

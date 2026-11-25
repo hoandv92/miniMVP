@@ -51,8 +51,20 @@ export type RoundContextResult = { ok: true; context: RoundContext } | { ok: fal
 const fail = (code: string, message_vi: string, action_vi: string): { ok: false; error: ContextError } => ({ ok: false, error: { code, message_vi, action_vi } });
 
 /** A brief item is `{value, source}`; older files hold the bare value. */
-function itemValue(entry: unknown): unknown {
+export function itemValue(entry: unknown): unknown {
   return entry !== null && typeof entry === "object" && "value" in (entry as Row) ? (entry as Row).value : entry;
+}
+
+/** The plain values of the brief fields the AI may see (ALLOWED_BRIEF_KEYS); money, promo, budget and fanpages are dropped. */
+export function briefForAi(brief: Row): Row {
+  const out: Row = {};
+  for (const key of ALLOWED_BRIEF_KEYS) {
+    const value = itemValue(brief[key]);
+    if (value !== undefined) {
+      out[key] = value;
+    }
+  }
+  return out;
 }
 
 /** Scene ids stored as a JSON array string, an array, or nothing. */
@@ -106,15 +118,7 @@ export function buildRoundContext(input: RoundContextInput): RoundContextResult 
     return fail("BRIEF_NO_REFERENCES", "Danh sách reference_files trong brief.json rỗng.", "Xác nhận lại thông tin SKU để chọn lại ảnh tham chiếu.");
   }
 
-  const sanitized_brief: Row = {};
-  for (const key of ALLOWED_BRIEF_KEYS) {
-    if (input.brief[key] !== undefined) {
-      const value = itemValue(input.brief[key]);
-      if (value !== undefined) {
-        sanitized_brief[key] = value;
-      }
-    }
-  }
+  const sanitized_brief = briefForAi(input.brief);
 
   const category = String(sanitized_brief.category ?? input.sku_row.category ?? "").trim();
   if (category === "") {

@@ -8,6 +8,8 @@ Viết đúng 3 bài, mỗi bài một kiểu theo thứ tự: {{post_types}}
 Câu mở đầu đã dùng, KHÔNG được lặp lại hay gần giống: {{recent_openings}}
 Góp ý vòng trước (sửa theo): {{feedback}}
 
+`opening_line` chép nguyên văn câu đầu tiên (hoặc dòng đầu tiên) của `text_vi`.
+
 Tuyệt đối không ghi giá, số tiền, ký hiệu tiền tệ. Không bịa phản hồi khách hàng, số lượng đã bán, hạn chót. Không ghi tên shop và không ghi mã SKU (code thêm mã SKU ở cuối bài).
 
 Chỉ trả JSON:

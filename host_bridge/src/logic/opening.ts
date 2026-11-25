@@ -30,10 +30,11 @@ export function normaliseOpening(text: string): string {
   return text.normalize("NFKC").toLowerCase().replace(NOT_TEXT, " ").trim();
 }
 
-const sameFanpage = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+/** Fanpage keys compare without case or surrounding spaces. */
+export const sameFanpage = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** A post counts when it is at most `days` old, or scheduled later; an unreadable date counts too (safer to rewrite). */
-function insideWindow(postedAt: string, nowMs: number, days: number): boolean {
+export function insideWindow(postedAt: string, nowMs: number, days: number): boolean {
   const postedMs = Date.parse(postedAt);
   if (Number.isNaN(postedMs)) return true;
   return nowMs - postedMs <= days * DAY_MS;

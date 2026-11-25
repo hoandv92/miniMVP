@@ -107,7 +107,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(logic): fill templates and check khmer output`
 
-### [ ] Task 10: content_writing workflow with draft choice
+### [x] Task 10: content_writing workflow with draft choice
 - **Criteria:** `TXT-1`, `TXT-2`
 - **Tier:** standard
 - **Check:** Verify

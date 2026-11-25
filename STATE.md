@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/start`, `/steps`, `/code`, `/fix`, `/tweak`, `/ship`, `/pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-11-25 12:43` (`/steps`)
+- **Updated At:** `2026-11-25 13:36` (`/steps`)
 - **Active Branch:** `feat/p4-content-khmer`
 - **Current Phase:** `READY_TO_BUILD`
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-11-25 — do not run `/spec`)
 - **Active Plan File:** `docs/plans/2026-11-18-p4-content-khmer-plan.md`
-- **Task Progress:** `9/11`
-- **Last Commit:** `feat(logic): fill templates and check khmer output (Task 9)`
+- **Task Progress:** `10/11`
+- **Last Commit:** `feat(n8n): add content writing workflow with draft choice (Task 10)`
 
 ## Next Action
 - `/code all` (or `/code` one task at a time). Tasks 1–7 first (decision 0008, `LOGIC-1`): move the business rules still in n8n Code nodes into `host_bridge/src/logic/` with tests, one group per task; after each group check with tests and one real run on a small SKU. Tasks 8–11 are the content and Khmer work (needs `sop/fanpages.json` pledges in VI and KM, M6, and a Cambodian reader for Task 9).

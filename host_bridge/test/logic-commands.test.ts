@@ -56,8 +56,15 @@ describe("routeCommand: /retry", () => {
     expect(retry(row({ status: "blocked", status_before_block: "images", image_round: 0 }))).toMatchObject({ start_round: 1 });
     expect(retry(row({ status: "blocked", status_before_block: "", image_round: 3 }))).toMatchObject({ kind: "retry_images", start_round: 3 });
   });
+  it("blocked at the content steps restarts content writing at the current content round (at least 1)", () => {
+    expect(retry(row({ status: "blocked", status_before_block: "content", content_round: 2 }))).toEqual({ kind: "retry_content", sku: "A0123", start_round: 2 });
+    expect(retry(row({ status: "blocked", status_before_block: "content_review", content_round: 3 }))).toEqual({ kind: "retry_content", sku: "A0123", start_round: 3 });
+    expect(retry(row({ status: "blocked", status_before_block: "content", content_round: 0 }))).toMatchObject({ kind: "retry_content", start_round: 1 });
+    expect(retry(row({ status: "blocked", status_before_block: "content_review", content_round: null }))).toMatchObject({ kind: "retry_content", start_round: 1 });
+    expect(retry(row({ status: "blocked", status_before_block: "content", content_round: "2" }))).toMatchObject({ kind: "retry_content", start_round: 2 });
+  });
   it("blocked at a later step is not supported yet and names the step", () => {
-    expect(retry(row({ status: "blocked", status_before_block: "content" }))).toEqual({ kind: "reply", command: "retry_unsupported", arg: "A0123", status_before_block: "content", supported: true, known: true });
+    expect(retry(row({ status: "blocked", status_before_block: "translating" }))).toEqual({ kind: "reply", command: "retry_unsupported", arg: "A0123", status_before_block: "translating", supported: true, known: true });
     expect(retry(row({ status: "blocked", status_before_block: "video", image_round: 0 }))).toMatchObject({ status_before_block: "video" });
   });
 });

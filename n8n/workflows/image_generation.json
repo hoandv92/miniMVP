@@ -1631,6 +1631,39 @@
         }
       },
       "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// content_writing starts on its own (status content) and is not awaited.\nconst up = $('Evaluate upscale response').first().json;\nreturn [{ json: { sku: up.sku } }];\n"
+      },
+      "id": "a1708c44-4c65-541b-a058-a5aaaa08f82e",
+      "name": "Prepare content_writing input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7820,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "QAIz90Uu7FqTvyXn"
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "id": "0bc46048-502d-5c7f-a0a4-e89268dfca75",
+      "name": "Start content writing",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        8040,
+        -160
+      ]
     }
   ],
   "connections": {
@@ -2384,6 +2417,28 @@
         [
           {
             "node": "Check rounds left (redo)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send content ready notice": {
+      "main": [
+        [
+          {
+            "node": "Prepare content_writing input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare content_writing input": {
+      "main": [
+        [
+          {
+            "node": "Start content writing",
             "type": "main",
             "index": 0
           }

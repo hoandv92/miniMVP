@@ -15,6 +15,14 @@ export type PostType = (typeof PostType)[keyof typeof PostType];
 export const POST_TYPES: readonly PostType[] = Object.values(PostType);
 export const ALWAYS_POST_TYPES: readonly PostType[] = [PostType.Feature, PostType.PainSolution, PostType.OfferMessage];
 export const POST_TYPES_PER_ROUND = 3;
+/** Vietnamese names of the post types, shown in the prompt and on Telegram. */
+export const POST_TYPE_LABELS_VI: Readonly<Record<PostType, string>> = {
+  feature: "giới thiệu tính năng",
+  pain_solution: "nỗi đau và giải pháp",
+  offer_message: "ưu đãi, nhắn tin nhận giá",
+  scarcity: "khan hiếm: số lượng hoặc hạn chót có thật",
+  restock: "hàng về lại",
+};
 
 const PERCENT = /\d+(?:[.,]\d+)?\s*%/gu;
 /** "còn 20 suất", "chỉ 30 suất", "giới hạn 100 sản phẩm", "tối đa 10 đơn". */
@@ -47,7 +55,8 @@ export function promoHasScarcity(promo: string): boolean {
   return [QUANTITY_BEFORE, QUANTITY_AFTER, DATE, DEADLINE_WORD, DEADLINE_SPAN].some((pattern) => pattern.test(text));
 }
 
-function isRestock(value: PickPostTypesInput["restock"]): boolean {
+/** `restock: yes` (or true) in product_info.txt. */
+export function isRestock(value: PickPostTypesInput["restock"]): boolean {
   if (value === true) return true;
   return typeof value === "string" && RESTOCK_TRUE.includes(value.trim().toLowerCase());
 }

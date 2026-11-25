@@ -22,12 +22,15 @@ const FIRST_ROUND = 1;
 const INTAKE_STEPS: readonly string[] = ["intake", "analyzing", "info_review"];
 /** `status_before_block` values whose retry restarts the current image round. */
 const IMAGE_STEPS: readonly string[] = ["images", "images_review"];
+/** `status_before_block` values whose retry restarts content writing at the current content round. */
+const CONTENT_STEPS: readonly string[] = ["content", "content_review"];
 
 export interface SkuRow {
   sku?: string;
   status?: string | null;
   status_before_block?: string | null;
   image_round?: number | string | null;
+  content_round?: number | string | null;
 }
 
 export interface RouteCommandInput {
@@ -71,6 +74,10 @@ function routeRetry(arg: string, pattern: RegExp, row: SkuRow | null | undefined
   }
   if (IMAGE_STEPS.includes(before) || (before === "" && round >= FIRST_ROUND)) {
     return { kind: "retry_images", sku, start_round: Math.max(FIRST_ROUND, round || FIRST_ROUND) };
+  }
+  if (CONTENT_STEPS.includes(before)) {
+    const contentRound = Math.floor(Number(row.content_round || 0));
+    return { kind: "retry_content", sku, start_round: Number.isFinite(contentRound) && contentRound >= FIRST_ROUND ? contentRound : FIRST_ROUND };
   }
   return reply("retry_unsupported", { arg: sku, status_before_block: before || STATUS_UNKNOWN_VI });
 }

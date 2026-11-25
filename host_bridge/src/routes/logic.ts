@@ -24,6 +24,7 @@ import { OPENING_HISTORY_DAYS, checkOpening } from "../logic/opening.js";
 import { POST_TYPES, pickPostTypes } from "../logic/post-types.js";
 import { appendSku, fillTemplates } from "../logic/templates.js";
 import { checkKhmer } from "../logic/khmer-check.js";
+import { buildDraftsContext, checkContentInput, checkDrafts, nextContentRound } from "../logic/content-flow.js";
 
 export const ROUTE_LOGIC_PARSE_FEEDBACK = "/logic/parse-feedback";
 export const ROUTE_LOGIC_PARSE_EDITS = "/logic/parse-edits";
@@ -48,6 +49,10 @@ export const ROUTE_LOGIC_PICK_POST_TYPES = "/logic/pick-post-types";
 export const ROUTE_LOGIC_FILL_TEMPLATES = "/logic/fill-templates";
 export const ROUTE_LOGIC_CHECK_KHMER = "/logic/check-khmer";
 export const ROUTE_LOGIC_APPEND_SKU = "/logic/append-sku";
+export const ROUTE_LOGIC_CHECK_CONTENT_INPUT = "/logic/check-content-input";
+export const ROUTE_LOGIC_NEXT_CONTENT_ROUND = "/logic/next-content-round";
+export const ROUTE_LOGIC_DRAFTS_CONTEXT = "/logic/drafts-context";
+export const ROUTE_LOGIC_CHECK_DRAFTS = "/logic/check-drafts";
 
 /** A SKU album has 6 images (IMG-1); the caller may pass another count. */
 const DEFAULT_IMAGE_COUNT = 6;
@@ -277,6 +282,56 @@ const appendSkuBody = z.strictObject({
   sku_pattern: skuPatternSource.optional(),
 });
 
+const MAX_CONTENT_ROUNDS = 20;
+/** `post_history` rows as n8n returns them: a date column may be null, other columns pass through. */
+const postHistoryRows = z
+  .array(
+    z
+      .object({
+        fanpage: z.string().max(MAX_FANPAGE_KEY_LENGTH).nullable().optional(),
+        opening_line: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
+        posted_at: z.string().max(64).nullable().optional(),
+      })
+      .passthrough(),
+  )
+  .max(MAX_OPENING_HISTORY);
+const contentFanpages = z.array(z.string().min(1).max(MAX_FANPAGE_KEY_LENGTH)).min(1).max(MAX_FANPAGE_KEYS);
+const postTypeList = z.array(z.enum(POST_TYPES as [string, ...string[]])).min(1).max(POST_TYPES.length);
+const openingDays = z.number().int().min(1).max(MAX_OPENING_DAYS).default(OPENING_HISTORY_DAYS);
+const checkContentInputBody = z.strictObject({
+  sku: z.unknown(),
+  start_round: z.unknown().optional(),
+  settings: settingsRecord,
+  sku_row: rowObject.nullable(),
+  brief: rowObject.nullable(),
+  fanpages_json_text: z.string().max(MAX_SOP_TEXT),
+});
+const nextContentRoundBody = z.strictObject({
+  round: z.number().int().min(1).max(MAX_CONTENT_ROUNDS + 1),
+  max_content_rounds: z.number().int().min(1).max(MAX_CONTENT_ROUNDS),
+});
+const draftsContextBody = z.strictObject({
+  sku: z.string().max(MAX_SKU_LENGTH),
+  types: postTypeList,
+  brief: rowObject,
+  promo: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
+  fanpages: contentFanpages,
+  history: postHistoryRows,
+  days: openingDays,
+  now: isoDateTime.optional(),
+  feedback: z.array(rowObject).max(MAX_ROWS),
+});
+const checkDraftsBody = z.strictObject({
+  drafts: z.unknown(),
+  rewritten: z.unknown().optional(),
+  allowed_types: postTypeList,
+  promo: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
+  fanpages: contentFanpages,
+  history: postHistoryRows,
+  days: openingDays,
+  now: isoDateTime.optional(),
+});
+
 function bodyShapeError(error: z.ZodError): ApiError {
   const detail = error.issues.map((issue) => `${issue.path.join(".") || "thân"}: ${issue.message}`).join("; ");
   return new ApiError(
@@ -468,6 +523,38 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
       throw bodyShapeError(body.error);
     }
     sendJson(res, HttpStatus.Ok, checkKhmer(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_CHECK_CONTENT_INPUT) {
+    const body = checkContentInputBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, checkContentInput(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_NEXT_CONTENT_ROUND) {
+    const body = nextContentRoundBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, nextContentRound(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_DRAFTS_CONTEXT) {
+    const body = draftsContextBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, buildDraftsContext(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_CHECK_DRAFTS) {
+    const body = checkDraftsBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, checkDrafts(body.data));
     return true;
   }
   if (ctx.path === ROUTE_LOGIC_APPEND_SKU) {

@@ -56,3 +56,9 @@ Ngày đọc: ____  Người đọc: ____
 - `GF393`: 3 bài qua kiểm ngay, hook không đại từ, 3 góc khác nhau (thiết kế, chất liệu, khóa), 199–230 ký tự, 4 dòng. Bắp Đại Ca chọn bài 1 → mẫu `/SKU` → dịch Khmer → `checks.json` `ok: true` → `waiting_video`.
 - Bản Khmer: 4 dòng như bản Việt, cả 4 dòng dùng "។", không còn "。".
 - Cần người đọc để ý: AI tự thêm "ngăn chứa" (bài 2, không chọn) không có trong brief; tin giới thiệu có "đang rất hot" (Khmer: "កំពុងតែលក់ដាច់ខ្លាំង", đang bán rất chạy) là lời kích cầu chung, không có số.
+
+## Chạy thật với giọng văn cảm xúc (2026-11-25 23:28, giờ máy, Task 17)
+- `GF393`: prompt viết bài 6,6 nghìn ký tự; 3 bài qua kiểm ngay, hook mở bằng "Chiếc túi…" kèm cảm giác (cá tính, gọn gàng, lịch lãm), 214–232 ký tự, 4 dòng. Bắp Đại Ca chọn bài 3 (`pain_solution`) → mẫu `/SKU` → dịch Khmer → `checks.json` `ok: true` → `waiting_video`.
+- Bản Khmer giữ 4 dòng, dùng "។", không còn "。".
+- Nhận xét: bài bớt chữ kỹ thuật nhưng mức cảm xúc thay đổi giữa các lượt; ba bài chưa thật sự ba cảm xúc khác nhau. Tin giới thiệu `/SKU` vẫn kể tính năng khô (prompt mẫu trả lời chưa đổi giọng).
+- Cần người Campuchia đọc: dòng 2 bản Khmer ("ធ្វើឱ្យកំពិតទូរស័ព្ទ…") có thể dùng từ chưa tự nhiên; MeoHuHong không kiểm được nghĩa tiếng Khmer.

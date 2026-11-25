@@ -70,6 +70,15 @@ describe("logic routes", () => {
     expect((await post("/logic/round-context", { sku: "A0123" })).status).toBe(400);
   });
 
+  it("check-intake-input and check-round-input answer with the config or a Vietnamese error", async () => {
+    const settings = { telegram_chat_id: "1", gemini_model_text: "m", gemini_model_vision: "m", flow_model: "f" };
+    const intake = await post("/logic/check-intake-input", { sku: "gm300", settings, sku_row_exists: false, fanpages_json_text: "{}", scenes_csv_text: "" });
+    expect(await intake.json()).toMatchObject({ ok: true, config: { sku: "GM300", fanpage_keys: [] } });
+    const round = await post("/logic/check-round-input", { sku: "A0123", round: 99, settings, sku_row_exists: true });
+    expect(await round.json()).toMatchObject({ ok: false, error: { message_vi: expect.stringContaining("Số vòng ảnh") } });
+    expect((await post("/logic/check-round-input", { sku: "A0123" })).status).toBe(400);
+  });
+
   it("parse-feedback returns items and redo, image_count defaults to 6", async () => {
     const res = await post("/logic/parse-feedback", { text: "2,4: tay méo; 4: sai màu nắp" });
     expect(res.status).toBe(200);

@@ -14,6 +14,7 @@ import { validateAi } from "../logic/ai-schemas/index.js";
 import { mergeBrief } from "../logic/brief.js";
 import { routeCommand } from "../logic/commands.js";
 import { nextRound, resolveImageSettings, restoreRound } from "../logic/image-rounds.js";
+import { checkIntakeInput, checkRoundInput } from "../logic/inputs.js";
 import { buildRoundContext, matchRoundFiles } from "../logic/round-context.js";
 import { pickScenes } from "../logic/scenes.js";
 
@@ -28,6 +29,8 @@ export const ROUTE_LOGIC_IMAGE_SETTINGS = "/logic/image-settings";
 export const ROUTE_LOGIC_NEXT_ROUND = "/logic/next-round";
 export const ROUTE_LOGIC_RESTORE_ROUND = "/logic/restore-round";
 export const ROUTE_LOGIC_ROUND_CONTEXT = "/logic/round-context";
+export const ROUTE_LOGIC_CHECK_INTAKE_INPUT = "/logic/check-intake-input";
+export const ROUTE_LOGIC_CHECK_ROUND_INPUT = "/logic/check-round-input";
 export const ROUTE_LOGIC_MATCH_ROUND_FILES = "/logic/match-round-files";
 
 /** A SKU album has 6 images (IMG-1); the caller may pass another count. */
@@ -148,6 +151,26 @@ const matchRoundFilesBody = z.strictObject({
   kept_files: z.array(z.string().max(MAX_NAME_LENGTH)).max(MAX_FILE_LIST),
 });
 
+const MAX_SOP_TEXT = 200_000;
+const settingsRecord = z.record(z.string(), z.unknown());
+const checkIntakeInputBody = z.strictObject({
+  sku: z.unknown(),
+  retry: z.unknown().optional(),
+  settings: settingsRecord,
+  sku_row_exists: z.boolean(),
+  fanpages_json_text: z.string().max(MAX_SOP_TEXT),
+  scenes_csv_text: z.string().max(MAX_SOP_TEXT),
+});
+const checkRoundInputBody = z.strictObject({
+  sku: z.unknown(),
+  round: z.unknown(),
+  redo_images: z.unknown().optional(),
+  feedback: z.unknown().optional(),
+  feedback_text: z.unknown().optional(),
+  settings: settingsRecord,
+  sku_row_exists: z.boolean(),
+});
+
 function bodyShapeError(error: z.ZodError): ApiError {
   const detail = error.issues.map((issue) => `${issue.path.join(".") || "thân"}: ${issue.message}`).join("; ");
   return new ApiError(
@@ -258,6 +281,22 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
       throw bodyShapeError(body.error);
     }
     sendJson(res, HttpStatus.Ok, matchRoundFiles(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_CHECK_INTAKE_INPUT) {
+    const body = checkIntakeInputBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, checkIntakeInput(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_CHECK_ROUND_INPUT) {
+    const body = checkRoundInputBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, checkRoundInput(body.data));
     return true;
   }
   return false;

@@ -41,7 +41,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** chạy một vòng ảnh thật trên một SKU nhỏ, kết quả giống trước.
 - **Planned commit:** `refactor(logic): move round context rules out of the n8n code node`
 
-### [ ] Task 4: Input and config validation, category CSV
+### [x] Task 4: Input and config validation, category CSV
 - **Criteria:** `LOGIC-1`, `INT-1`
 - **Tier:** standard
 - **Check:** TDD

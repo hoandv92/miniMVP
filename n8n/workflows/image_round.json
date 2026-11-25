@@ -215,7 +215,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Validates sub-workflow inputs, SKU row, SOP files, Gemini models and Flow settings.\nconst input = $('When called').first().json ?? {};\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst skus = $('Load skus').all().map((i) => i.json).filter((r) => r.sku);\n\nconst rawSku = String(input.sku ?? '').trim().toUpperCase();\nconst skuPatternStr = String(settings.sku_pattern || '^[A-Z][A-Z0-9]{2,15}$');\nconst skuPattern = new RegExp(skuPatternStr);\nif (!skuPattern.test(rawSku)) {\n  throw new Error('SKU \"' + rawSku + '\" không khớp mẫu ' + skuPatternStr + '.');\n}\n\nconst tag = '[sku=' + rawSku + '] ';\nconst checkSop = (nodeName, label) => {\n  const res = $(nodeName).first().json ?? {};\n  if (res.error || res.statusCode !== 200 || typeof res.body?.text !== 'string') {\n    const errMsg = res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'));\n    throw new Error(tag + 'Không đọc được file SOP ' + label + ': ' + errMsg);\n  }\n  return res.body.text;\n};\n\nconst imageRules = checkSop('Read image rules', 'image_rules.md');\nconst scriptPrompt = checkSop('Read script prompt', 'prompts/image_script.md');\nconst scorePrompt = checkSop('Read score prompt', 'prompts/score_images.md');\n\nconst round = Number(input.round);\nif (!Number.isInteger(round) || round < 1 || round > 20) {\n  throw new Error(tag + 'Số vòng ảnh round=' + JSON.stringify(input.round) + ' không hợp lệ (cần số nguyên 1..20).');\n}\n\nconst skuRow = skus.find((r) => r.sku === rawSku);\nif (!skuRow) {\n  throw new Error(tag + 'Không thấy SKU ' + rawSku + ' trong bảng skus.');\n}\n\nconst textModel = String(settings.gemini_model_text ?? '').trim();\nif (textModel === '') {\n  throw new Error(tag + 'Thiếu settings.gemini_model_text trong bảng settings của n8n.');\n}\nconst visionModel = String(settings.gemini_model_vision ?? '').trim();\nif (visionModel === '') {\n  throw new Error(tag + 'Thiếu settings.gemini_model_vision trong bảng settings của n8n.');\n}\n\nconst flowMode = String(settings.flow_mode || 'agent').trim();\nif (flowMode !== 'agent' && flowMode !== 'direct') {\n  throw new Error(tag + 'settings.flow_mode=\"' + flowMode + '\" không hợp lệ (chỉ nhận agent hoặc direct).');\n}\nconst flowModel = String(settings.flow_model ?? '').trim();\nif (flowMode === 'agent' && flowModel === '') {\n  throw new Error(tag + 'Thiếu settings.flow_model trong bảng settings của n8n (chế độ agent bắt buộc có tên model Flow, ví dụ Nano Banana 2.1). Hãy điền settings.flow_model rồi gõ /retry ' + rawSku + '.');\n}\n\nconst imagesPerSet = Number(settings.images_per_set || 6);\nif (!Number.isInteger(imagesPerSet) || imagesPerSet < 1 || imagesPerSet > 20) {\n  throw new Error(tag + 'settings.images_per_set không hợp lệ: ' + JSON.stringify(settings.images_per_set));\n}\n\nconst allShots = Array.from({ length: imagesPerSet }, (_, idx) => idx + 1);\nlet shotsToMake = [...allShots];\nlet keep = [];\nif (round >= 2 && Array.isArray(input.redo_images) && input.redo_images.length > 0) {\n  const uniqueRedo = [...new Set(input.redo_images.map((n) => Number(n)))]\n    .filter((n) => Number.isInteger(n) && n >= 1 && n <= imagesPerSet)\n    .sort((a, b) => a - b);\n  if (uniqueRedo.length === 0) {\n    throw new Error(tag + 'Danh sách redo_images không chứa số ảnh hợp lệ trong 1..' + imagesPerSet + '.');\n  }\n  shotsToMake = uniqueRedo;\n  keep = allShots.filter((n) => !shotsToMake.includes(n));\n}\n\nconst numOr = (raw, fallback) => {\n  if (raw === undefined || raw === null || String(raw).trim() === '') return fallback;\n  const n = Number(raw);\n  return Number.isFinite(n) ? n : fallback;\n};\n\nconst flowSendIntervalMs = numOr(settings.flow_send_interval_ms, 6000);\nconst flowProjectSwitchRestMs = numOr(settings.flow_project_switch_rest_ms, 60000);\nconst flowRestartBrowser = String(settings.flow_restart_browser_on_project_switch ?? 'true').trim().toLowerCase() !== 'false';\nconst flowAgentBatchSize = numOr(settings.flow_agent_batch_size, 3);\nconst exploreRatio = numOr(settings.explore_ratio, 0.3);\nconst recentSceneWindow = Math.max(1, Math.floor(numOr(settings.recent_scene_window, 10)));\nconst feedbackText = String(input.feedback ?? input.feedback_text ?? '').trim();\n\nreturn [{\n  json: {\n    sku: rawSku,\n    sku_pattern: skuPatternStr,\n    round,\n    has_prev_round: round >= 2,\n    prev_round: Math.max(1, round - 1),\n    images_per_set: imagesPerSet,\n    shots_to_make: shotsToMake,\n    keep,\n    feedback_text: feedbackText,\n    text_model: textModel,\n    vision_model: visionModel,\n    flow_mode: flowMode,\n    flow_model: flowModel,\n    flow_send_interval_ms: flowSendIntervalMs,\n    flow_project_switch_rest_ms: flowProjectSwitchRestMs,\n    flow_restart_browser_on_project_switch: flowRestartBrowser,\n    flow_agent_batch_size: flowAgentBatchSize,\n    explore_ratio: exploreRatio,\n    recent_scene_window: recentSceneWindow,\n    image_rules: imageRules,\n    script_prompt: scriptPrompt,\n    score_prompt: scorePrompt,\n    sku_row: skuRow,\n  },\n}];"
+        "jsCode": "// Validates sub-workflow inputs and settings through host_bridge (POST /logic/check-round-input); this node reads the SOP files.\nconst input = $('When called').first().json ?? {};\nconst rawSku = String(input.sku ?? '').trim().toUpperCase();\nconst resolved = $input.first().json ?? {};\nif (resolved.error || resolved.statusCode !== 200 || !resolved.body) {\n  throw new Error('[sku=' + rawSku + '] Lỗi gọi /logic/check-round-input: ' + (resolved.error?.message || ('HTTP ' + (resolved.statusCode ?? 'ERR'))));\n}\nif (resolved.body.ok !== true) {\n  throw new Error(resolved.body.error.message_vi);\n}\nconst tag = '[sku=' + rawSku + '] ';\nconst checkSop = (nodeName, label) => {\n  const res = $(nodeName).first().json ?? {};\n  if (res.error || res.statusCode !== 200 || typeof res.body?.text !== 'string') {\n    const errMsg = res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'));\n    throw new Error(tag + 'Không đọc được file SOP ' + label + ': ' + errMsg);\n  }\n  return res.body.text;\n};\nconst imageRules = checkSop('Read image rules', 'image_rules.md');\nconst scriptPrompt = checkSop('Read script prompt', 'prompts/image_script.md');\nconst scorePrompt = checkSop('Read score prompt', 'prompts/score_images.md');\nconst skuRow = $('Load skus').all().map((i) => i.json).find((r) => r.sku === rawSku);\nreturn [{\n  json: {\n    ...resolved.body.config,\n    image_rules: imageRules,\n    script_prompt: scriptPrompt,\n    score_prompt: scorePrompt,\n    sku_row: skuRow,\n  },\n}];\n"
       }
     },
     {
@@ -1542,6 +1542,41 @@
         }
       },
       "executeOnce": true
+    },
+    {
+      "id": "3ef0e05f-c9b9-5149-b4a2-7e887f94883f",
+      "name": "Check round input",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/check-round-input",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify((() => { const input = $('When called').first().json ?? {}; const sku = String(input.sku ?? '').trim().toUpperCase(); return { sku: input.sku, round: input.round, redo_images: input.redo_images, feedback: input.feedback, feedback_text: input.feedback_text, settings: Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value])), sku_row_exists: $('Load skus').all().some((i) => i.json.sku === sku) }; })()) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true
     }
   ],
   "connections": {
@@ -1615,7 +1650,7 @@
       "main": [
         [
           {
-            "node": "Validate input and config",
+            "node": "Check round input",
             "type": "main",
             "index": 0
           }
@@ -2256,6 +2291,17 @@
         [
           {
             "node": "Collect round images",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check round input": {
+      "main": [
+        [
+          {
+            "node": "Validate input and config",
             "type": "main",
             "index": 0
           }

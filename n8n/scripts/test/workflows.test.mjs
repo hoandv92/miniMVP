@@ -489,3 +489,49 @@ describe("image_round context rules come from host_bridge (LOGIC-1)", () => {
     assert.deepEqual(out[0].json.read_images_body, { sku: "A0123", paths: ["r", "a"], max_total_bytes: 123, sku_pattern: "p" });
   });
 });
+
+describe("input and config checks come from host_bridge (LOGIC-1)", () => {
+  async function node(file, name) {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const wf = JSON.parse(readFileSync(fileURLToPath(new URL(`../../workflows/${file}.json`, import.meta.url)), "utf8"));
+    return { wf, node: wf.nodes.find((n) => n.name === name) };
+  }
+
+  it("Check input and SOP keeps no CSV splitting, pattern test or settings rules", async () => {
+    const { wf, node: n } = await node("sku_intake", "Check input and SOP");
+    assert.ok(wf.nodes.some((x) => x.name === "Check intake input"));
+    assert.doesNotMatch(n.parameters.jsCode, /split\(','\)|RegExp|csvLines|startsWith\('_'\)/);
+    const out = new Function("$", "$input", n.parameters.jsCode)(
+      () => ({ first: () => ({ json: { text: "PROMPT" } }) }),
+      { first: () => ({ json: { statusCode: 200, body: { ok: true, config: { sku: "GM300", is_retry: false } } } }) },
+    );
+    assert.deepEqual(out[0].json, { sku: "GM300", is_retry: false, prompt_template: "PROMPT" });
+  });
+
+  it("a SKU refusal from host_bridge is thrown as is, so the untagged message cannot block a row", async () => {
+    const { node: n } = await node("sku_intake", "Check input and SOP");
+    const run = () =>
+      new Function("$", "$input", n.parameters.jsCode)(() => ({ first: () => ({ json: { text: "P" } }) }), {
+        first: () => ({ json: { statusCode: 200, body: { ok: false, error: { message_vi: "SKU GM300 đã có trong bảng skus, không nhập lại." } } } }),
+      });
+    assert.throws(run, (error) => error.message === "SKU GM300 đã có trong bảng skus, không nhập lại.");
+  });
+
+  it("Validate input and config takes its config from /logic/check-round-input and still reads the SOP files", async () => {
+    const { wf, node: n } = await node("image_round", "Validate input and config");
+    assert.ok(wf.nodes.some((x) => x.name === "Check round input"));
+    assert.doesNotMatch(n.parameters.jsCode, /flow_mode|numOr|posInt|uniqueRedo|18000000/);
+    const out = new Function("$", "$input", n.parameters.jsCode)(
+      (name) => {
+        if (name === "When called") return { first: () => ({ json: { sku: "a0123" } }) };
+        if (name === "Load skus") return { all: () => [{ json: { sku: "A0123", category: "bag" } }] };
+        return { first: () => ({ json: { statusCode: 200, body: { text: "T:" + name } } }) };
+      },
+      { first: () => ({ json: { statusCode: 200, body: { ok: true, config: { sku: "A0123", round: 1 } } } }) },
+    );
+    assert.equal(out[0].json.round, 1);
+    assert.equal(out[0].json.image_rules, "T:Read image rules");
+    assert.deepEqual(out[0].json.sku_row, { sku: "A0123", category: "bag" });
+  });
+});

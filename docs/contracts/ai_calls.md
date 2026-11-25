@@ -62,9 +62,9 @@ Quy tắc chung:
 ## 5. `write_quick_reply` → schema `quick_replies` (TXT-2)
 - Prompt: `sop/prompts/write_quick_reply.md`. Đầu vào: bài đã chọn, brief, có hay không `promo`.
 - Ra: `{"intro_vi": "có #{FULL_NAME}, giới thiệu sản phẩm", "offer_vi": "chỗ trống {POLICY} (chỉ khi fanpage có cam kết) rồi {PROMO} (nếu có) rồi {PRICE} rồi câu CTA theo luật TXT-5"}`.
-- Kiểm: `intro_vi` có đúng một `#{FULL_NAME}`; `offer_vi` có `{PRICE}`; có `{POLICY}` khi và chỉ khi fanpage có cam kết; có `{PROMO}` khi và chỉ khi có `promo`; không có chữ số nào ngoài chỗ trống (kể cả chữ số in đậm Unicode); không nhắc phí giao hàng.
+- Kiểm (`/logic/validate-ai` schema `quick_replies`, truyền `has_policy` và `has_promo`): `intro_vi` có đúng một `#{FULL_NAME}`; `offer_vi` có đúng một `{PRICE}`; có `{POLICY}` khi và chỉ khi fanpage có cam kết; có `{PROMO}` khi và chỉ khi có `promo`; không có chữ số nào ngoài chỗ trống (kể cả chữ số in đậm Unicode, toàn độ rộng, chữ số Khmer); không nhắc phí giao hàng; không có tiền.
 
 ## 6. `translate_khmer` → schema `translation` (KM-1)
 - Prompt: `sop/prompts/translate_khmer.md`. Đầu vào: bài đã chọn, `intro_vi`, `offer_vi`, đoạn `promo` (nếu có), tất cả vẫn còn chỗ trống.
-- Ra: `{"post_km": "...", "intro_km": "...", "offer_km": "...", "promo_km": "..."}`. Giữ nguyên `#{FULL_NAME}` và mọi `{...}`.
-- Sau đó: `/logic/fill-templates` điền `{SHOP}`, `{POLICY}` (bản Khmer của fanpage trong `fanpages.json`, chỉ khi có), `{PRICE}`, `{PROMO}`, rồi `/logic/check-khmer`. Không đạt thì `blocked`.
+- Ra: `{"post_km": "...", "intro_km": "...", "offer_km": "...", "promo_km": "..."}`. Giữ nguyên `#{FULL_NAME}` và mọi `{...}`. Kiểm bằng `/logic/validate-ai` schema `translation`, truyền `source_vi` (đúng 4 chữ tiếng Việt đã gửi vào prompt) và `has_promo`: mỗi trường giữ đúng các chỗ trống của trường tiếng Việt tương ứng, `promo_km` rỗng khi không có `promo`, không còn chữ Việt có dấu.
+- Sau đó: `/logic/fill-templates` điền `{SHOP}` (`shop_name_km`), `{POLICY}` (`policy_km` của fanpage trong `fanpages.json`, chỉ khi có), `{PRICE}`, `{PROMO}` (`promo_km`), rồi `/logic/check-khmer` với `price` = `sell_price_usd`, `allowed_numbers` = [đoạn `promo` tiếng Việt của `product_info.txt`] (không lấy số từ `promo_km` do AI dịch), `expect_policy_km` = `policy_km` khi có. Không đạt thì `blocked`.

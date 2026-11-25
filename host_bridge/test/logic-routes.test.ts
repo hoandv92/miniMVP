@@ -262,6 +262,60 @@ describe("logic routes", () => {
     expect((await post("/logic/pick-post-types", { restock: 5 })).status).toBe(400);
   });
 
+  it("fill-templates fills the placeholders, reports the unfilled ones and 400 on a bad body", async () => {
+    const texts = { intro_km: "សួស្តី #{FULL_NAME}! {SHOP}", offer_km: "{POLICY}\n{PROMO}\nតម្លៃ {PRICE}" };
+    const full = await post("/logic/fill-templates", { texts, values: { PRICE: "29", PROMO: "បញ្ចុះ 30%", POLICY: "ប្តូរ ៧ ថ្ងៃ", SHOP: "កូកូ" } });
+    expect(full.status).toBe(200);
+    expect(await full.json()).toEqual({
+      ok: true,
+      filled: { intro_km: "សួស្តី #{FULL_NAME}! កូកូ", offer_km: "ប្តូរ ៧ ថ្ងៃ\nបញ្ចុះ 30%\nតម្លៃ $29" },
+      unfilled_placeholders: [],
+      errors: [],
+    });
+    const partial = (await (await post("/logic/fill-templates", { texts, values: { PRICE: 29, SHOP: "កូកូ" } })).json()) as { ok: boolean; unfilled_placeholders: unknown[] };
+    expect(partial.ok).toBe(false);
+    expect(partial.unfilled_placeholders).toEqual([
+      { text: "offer_km", placeholder: "{POLICY}" },
+      { text: "offer_km", placeholder: "{PROMO}" },
+    ]);
+    expect((await post("/logic/fill-templates", { texts, values: { PRICE: 29 } })).status).toBe(400);
+    expect((await post("/logic/fill-templates", { texts: { a: 5 }, values: { PRICE: 29, SHOP: "x" } })).status).toBe(400);
+  });
+
+  it("check-khmer answers the problems of the final Khmer texts and 400 on a bad body", async () => {
+    const texts = {
+      post_km: "កាបូបស្អាតពី កូកូ ។",
+      intro_km: "សួស្តី #{FULL_NAME}! កូកូ",
+      offer_km: "ប្តូរ ៧ ថ្ងៃ\nបញ្ចុះ ៣០%\nតម្លៃ $29",
+      promo_km: "បញ្ចុះ ៣០%",
+    };
+    const body = { texts, shop_name_km: "កូកូ", price: 29, allowed_numbers: ["Giảm 30%"], expect_policy_km: "ប្តូរ ៧ ថ្ងៃ" };
+    const ok = await post("/logic/check-khmer", body);
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ ok: true, errors: [] });
+    const bad = (await (await post("/logic/check-khmer", { ...body, texts: { ...texts, post_km: "sản phẩm 49" } })).json()) as { ok: boolean; errors: { code: string; text: string }[] };
+    expect(bad.ok).toBe(false);
+    expect(bad.errors.map((error) => `${error.code}@${error.text}`)).toEqual([
+      "KHMER_VIETNAMESE_LEFT@post_km",
+      "KHMER_NUMBER_NOT_ALLOWED@post_km",
+      "KHMER_SHOP_NAME_MISSING@post_km",
+    ]);
+    expect((await post("/logic/check-khmer", { texts, shop_name_km: "កូកូ", allowed_numbers: [] })).status).toBe(400);
+  });
+
+  it("validate-ai checks quick_replies and translation with their context", async () => {
+    const quick = { intro_vi: "Chào #{FULL_NAME}! Túi da mềm.", offer_vi: "{PROMO}\nGiá {PRICE}. Chị chọn màu nào?" };
+    expect(await (await post("/logic/validate-ai", { schema: "quick_replies", payload: quick, has_policy: false, has_promo: true })).json()).toEqual({ ok: true, errors: [] });
+    const noPromo = (await (await post("/logic/validate-ai", { schema: "quick_replies", payload: quick, has_policy: false, has_promo: false })).json()) as { ok: boolean };
+    expect(noPromo.ok).toBe(false);
+    const source_vi = { post_vi: "Túi từ {SHOP}.", intro_vi: quick.intro_vi, offer_vi: quick.offer_vi, promo_vi: "Giảm 30%" };
+    const translation = { post_km: "កាបូបពី {SHOP}។", intro_km: "សួស្តី #{FULL_NAME}!", offer_km: "{PROMO}\nតម្លៃ {PRICE}។", promo_km: "បញ្ចុះ 30%" };
+    expect(await (await post("/logic/validate-ai", { schema: "translation", payload: translation, source_vi, has_promo: true })).json()).toEqual({ ok: true, errors: [] });
+    const moved = (await (await post("/logic/validate-ai", { schema: "translation", payload: { ...translation, post_km: "កាបូប។" }, source_vi, has_promo: true })).json()) as { ok: boolean };
+    expect(moved.ok).toBe(false);
+    expect((await post("/logic/validate-ai", { schema: "quick_replies", payload: quick, has_promo: "yes" })).status).toBe(400);
+  });
+
   it("answers 401 without the secret", async () => {
     const res = await post("/logic/parse-edits", { text: "a: b" }, { "content-type": "application/json" });
     expect(res.status).toBe(401);

@@ -36,6 +36,12 @@ export function normaliseDigits(text: string): string {
   return text.normalize("NFKC").replace(KHMER_DIGITS, (digit) => String((digit.codePointAt(0) ?? KHMER_DIGIT_ZERO) - KHMER_DIGIT_ZERO));
 }
 
+/** The first money expression of an already normalised text (symbol, currency word or amount unit), or null. */
+export function findMoney(normalised: string): string | null {
+  const money = normalised.match(CURRENCY_SYMBOL) ?? normalised.match(CURRENCY_WORD) ?? normalised.match(AMOUNT_UNIT);
+  return money ? money[0].trim() : null;
+}
+
 /** Every run of numeric characters, after normalisation ("30/11" gives "30" and "11"). */
 export function numberTokens(text: string): string[] {
   return normaliseDigits(text).match(NUMBER_RUN) ?? [];
@@ -67,9 +73,9 @@ export function checkPost(text: string, options: PostCheckOptions = {}): PostChe
   }
   const errors: LogicIssue[] = [];
 
-  const money = normalised.match(CURRENCY_SYMBOL) ?? normalised.match(CURRENCY_WORD) ?? normalised.match(AMOUNT_UNIT);
+  const money = findMoney(normalised);
   if (money) {
-    errors.push(issue("MONEY_IN_POST", `Bài có số tiền hoặc ký hiệu tiền tệ ("${money[0].trim()}").`, "Bỏ mọi giá và số tiền khỏi bài; giá chỉ nằm trong mẫu trả lời nhanh."));
+    errors.push(issue("MONEY_IN_POST", `Bài có số tiền hoặc ký hiệu tiền tệ ("${money}").`, "Bỏ mọi giá và số tiền khỏi bài; giá chỉ nằm trong mẫu trả lời nhanh."));
   }
 
   const allowed = new Set(numberTokens(options.promo ?? ""));

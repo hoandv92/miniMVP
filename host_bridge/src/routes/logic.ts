@@ -22,6 +22,8 @@ import { pickScenes } from "../logic/scenes.js";
 import { checkPost } from "../logic/post-check.js";
 import { OPENING_HISTORY_DAYS, checkOpening } from "../logic/opening.js";
 import { POST_TYPES, pickPostTypes } from "../logic/post-types.js";
+import { fillTemplates } from "../logic/templates.js";
+import { checkKhmer } from "../logic/khmer-check.js";
 
 export const ROUTE_LOGIC_PARSE_FEEDBACK = "/logic/parse-feedback";
 export const ROUTE_LOGIC_PARSE_EDITS = "/logic/parse-edits";
@@ -43,6 +45,8 @@ export const ROUTE_LOGIC_MATCH_ROUND_FILES = "/logic/match-round-files";
 export const ROUTE_LOGIC_CHECK_POST = "/logic/check-post";
 export const ROUTE_LOGIC_CHECK_OPENING = "/logic/check-opening";
 export const ROUTE_LOGIC_PICK_POST_TYPES = "/logic/pick-post-types";
+export const ROUTE_LOGIC_FILL_TEMPLATES = "/logic/fill-templates";
+export const ROUTE_LOGIC_CHECK_KHMER = "/logic/check-khmer";
 
 /** A SKU album has 6 images (IMG-1); the caller may pass another count. */
 const DEFAULT_IMAGE_COUNT = 6;
@@ -70,6 +74,16 @@ const aiContext = {
   images_per_set: z.number().int().min(1).max(MAX_IMAGE_COUNT).optional(),
   flow_mode: z.enum(FLOW_MODES).optional(),
   allowed_types: z.array(z.enum(POST_TYPES as [string, ...string[]])).max(POST_TYPES.length).optional(),
+  has_policy: z.boolean().optional(),
+  has_promo: z.boolean().optional(),
+  source_vi: z
+    .strictObject({
+      post_vi: z.string().max(MAX_TEXT_LENGTH).optional(),
+      intro_vi: z.string().max(MAX_TEXT_LENGTH).optional(),
+      offer_vi: z.string().max(MAX_TEXT_LENGTH).optional(),
+      promo_vi: z.string().max(MAX_TEXT_LENGTH).optional(),
+    })
+    .optional(),
 };
 const validateAiBody = z.strictObject({ schema: z.string().max(64), payload: z.unknown(), ...aiContext });
 const mergeBriefBody = z.strictObject({
@@ -229,6 +243,33 @@ const pickPostTypesBody = z.strictObject({
   promo: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
   restock: z.union([z.boolean(), z.string().max(16)]).nullable().optional(),
   seed: z.union([z.string().max(200), z.number()]).optional(),
+});
+
+const MAX_TEMPLATE_TEXTS = 20;
+const MAX_TEXT_KEY_LENGTH = 64;
+const MAX_SHOP_NAME_LENGTH = 200;
+const MAX_PRICE_TEXT_LENGTH = 32;
+const MAX_ALLOWED_NUMBER_ENTRIES = 50;
+const templateTexts = z
+  .record(z.string().max(MAX_TEXT_KEY_LENGTH), z.string().max(MAX_TEXT_LENGTH))
+  .refine((value) => Object.keys(value).length <= MAX_TEMPLATE_TEXTS, { message: "quá nhiều tin" });
+const priceValue = z.union([z.number(), z.string().max(MAX_PRICE_TEXT_LENGTH)]);
+const fillTemplatesBody = z.strictObject({
+  texts: templateTexts,
+  values: z.strictObject({
+    PRICE: priceValue,
+    PROMO: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
+    POLICY: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
+    SHOP: z.string().max(MAX_SHOP_NAME_LENGTH),
+  }),
+});
+const checkKhmerBody = z.strictObject({
+  texts: templateTexts,
+  shop_name_km: z.string().max(MAX_SHOP_NAME_LENGTH),
+  price: priceValue,
+  allowed_numbers: z.array(z.string().max(MAX_TEXT_LENGTH)).max(MAX_ALLOWED_NUMBER_ENTRIES),
+  expect_policy_km: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
+  shop_name_texts: z.array(z.string().max(MAX_TEXT_KEY_LENGTH)).max(MAX_TEMPLATE_TEXTS).optional(),
 });
 
 function bodyShapeError(error: z.ZodError): ApiError {
@@ -406,6 +447,22 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
       throw bodyShapeError(body.error);
     }
     sendJson(res, HttpStatus.Ok, pickPostTypes(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_FILL_TEMPLATES) {
+    const body = fillTemplatesBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, fillTemplates(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_CHECK_KHMER) {
+    const body = checkKhmerBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, checkKhmer(body.data));
     return true;
   }
   return false;

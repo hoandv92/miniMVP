@@ -96,7 +96,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(logic): add post, opening and post type gates`
 
-### [ ] Task 9: Template filling, Khmer check and quick reply, translation schemas
+### [x] Task 9: Template filling, Khmer check and quick reply, translation schemas
 - **Criteria:** `TXT-2`, `KM-1`
 - **Tier:** deep
 - **Check:** TDD

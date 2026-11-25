@@ -68,6 +68,12 @@ describe("buildRetryPrompt", () => {
     expect(prompt).toBe("BASE\n\nSửa các lỗi sau:\n- shots[0].prompt_en [PROMPT_TOO_LONG]: Quá dài.\n- root [X]: Không có path.");
   });
 
+  it("when the previous answer had no text, the finish reason is told to the model", () => {
+    const withReason = buildRetryPrompt({ prompt_base: "B", intro: "I:", previous_finish_reason: "MAX_TOKENS", errors: [{ code: "X", message_vi: "m" }] });
+    expect(withReason).toBe("B\n\nI:\n(Previous response had no text; reason: MAX_TOKENS)\n- root [X]: m");
+    expect(buildRetryPrompt({ prompt_base: "B", intro: "I:", previous_finish_reason: null, errors: [] })).toBe("B\n\nI:\n");
+  });
+
   it("a note about the previous answer goes between the intro and the errors", () => {
     expect(buildRetryPrompt({ prompt_base: "B", intro: "I:", note: "\n(Previous response had no text; reason: STOP)", errors: [] })).toBe("B\n\nI:\n(Previous response had no text; reason: STOP)\n");
   });

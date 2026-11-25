@@ -117,11 +117,14 @@ export interface RetryPromptInput {
   intro: string;
   /** Optional line about the previous answer (for example that it had no text), placed after the intro. */
   note?: string;
+  /** Set when the previous answer had no text: tells the model why it was empty. */
+  previous_finish_reason?: string | null;
   errors: readonly { path?: string; code: string; message_vi: string }[];
 }
 
 /** The prompt of the single retry after a schema error: the original prompt, the intro, and every error found. */
 export function buildRetryPrompt(input: RetryPromptInput): string {
   const lines = input.errors.map((error) => `- ${error.path || "root"} [${error.code}]: ${error.message_vi}`).join("\n");
-  return `${input.prompt_base}\n\n${input.intro}${input.note ?? ""}\n${lines}`;
+  const previous = input.previous_finish_reason ? `\n(Previous response had no text; reason: ${input.previous_finish_reason})` : "";
+  return `${input.prompt_base}\n\n${input.intro}${previous}${input.note ?? ""}\n${lines}`;
 }

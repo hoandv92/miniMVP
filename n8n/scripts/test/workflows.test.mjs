@@ -611,3 +611,49 @@ describe("sku_intake reads Gemini answers through host_bridge (LOGIC-1)", () => 
     assert.equal(out[0].json.gemini_body.contents[0].parts.length, 2);
   });
 });
+
+describe("image_round reads Gemini answers and writes retry prompts through host_bridge (LOGIC-1)", () => {
+  async function load() {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    return JSON.parse(readFileSync(fileURLToPath(new URL("../../workflows/image_round.json", import.meta.url)), "utf8"));
+  }
+
+  it("the four Parse Gemini nodes are small and fed by /logic/parse-ai-reply", async () => {
+    const wf = await load();
+    for (const name of ["Parse Gemini script (try 1)", "Parse Gemini script (try 2)", "Parse Gemini scores (try 1)", "Parse Gemini scores (try 2)"]) {
+      const node = wf.nodes.find((n) => n.name === name);
+      assert.doesNotMatch(node.parameters.jsCode, /JSON\.parse|\.thought\b|throwRelayGeminiError|candidates/, name);
+      assert.ok(node.parameters.jsCode.split("\n").length < 30, name); // was 66 lines each
+      assert.ok(wf.nodes.some((n) => n.name === "Parse AI reply" + name.slice("Parse Gemini".length)), name);
+    }
+  });
+
+  it("an empty answer reaches the schema check as a null payload with its finish reason (the retry tells the model why)", async () => {
+    const wf = await load();
+    const node = wf.nodes.find((n) => n.name === "Parse Gemini script (try 1)");
+    const ctx = { sku: "A0123", text_model: "m", flow_mode: "agent", images_per_set: 6, shots_to_make: [1], candidate_scene_ids: ["s1"], started_ms: Date.now() };
+    const usage = { key_index: 1, pool: null, prompt_tokens: 0, candidate_tokens: 0, thought_tokens: 0, total_tokens: 0 };
+    const out = new Function("$", "$input", node.parameters.jsCode)(() => ({ first: () => ({ json: ctx }) }), {
+      first: () => ({ json: { statusCode: 200, body: { ok: true, payload: null, finish_reason: "MAX_TOKENS", usage } } }),
+    });
+    assert.equal(out[0].json.ai_payload, null);
+    assert.equal(out[0].json.finish_reason, "MAX_TOKENS");
+  });
+
+  it("the retry builders take the prompt from /logic/build-retry-prompt and send the previous finish reason only for an empty answer", async () => {
+    const wf = await load();
+    for (const [name, call] of [["Build retry Gemini script", "Build retry script prompt"], ["Build retry Gemini scores", "Build retry scores prompt"]]) {
+      const node = wf.nodes.find((n) => n.name === name);
+      assert.doesNotMatch(node.parameters.jsCode, /errLines|Lần trả lời trước|Lần chấm điểm trước/, name);
+      const request = wf.nodes.find((n) => n.name === call);
+      assert.match(request.parameters.jsonBody, /previous_finish_reason: .*ai_payload === null/);
+    }
+    const scoreNode = wf.nodes.find((n) => n.name === "Build retry Gemini scores");
+    const out = new Function("$", "$input", scoreNode.parameters.jsCode)(
+      () => ({ first: () => ({ json: { sku: "A0123", vision_model: "m", images_per_set: 6, image_parts: [{ i: 1 }], response_schema: {} } }) }),
+      { first: () => ({ json: { statusCode: 200, body: { prompt: "RETRY" } } }) },
+    );
+    assert.equal(out[0].json.gemini_body.contents[0].parts[0].text, "RETRY");
+  });
+});

@@ -512,7 +512,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "function throwRelayGeminiError(sku, stepLabel, tryNum, raw) {\n  const statusCode = raw?.statusCode ?? null;\n  const body = raw?.body ?? raw;\n  const apiErr = body?.error;\n  const clean = (s) => String(s ?? '').replace(/\"/g, \"'\");\n  const tag = '[sku=' + sku + '] ';\n  if (apiErr && typeof apiErr === 'object' && apiErr.message_vi) {\n    throw new Error(tag + JSON.stringify({\n      code: String(apiErr.code || 'GEMINI_ERROR'),\n      message_vi: clean(apiErr.message_vi),\n      action_vi: clean(apiErr.action_vi || ('Gõ /retry ' + sku + ' sau khi kiểm tra.')),\n    }));\n  }\n  const msg = raw?.error?.message || ('HTTP ' + (statusCode ?? 'ERR'));\n  throw new Error(tag + JSON.stringify({\n    code: 'GEMINI_RELAY_FAILED',\n    message_vi: clean('Lỗi gọi relay Gemini ở bước ' + stepLabel + ' (lần ' + tryNum + '): ' + String(msg).slice(0, 180)),\n    action_vi: clean('Kiểm host_bridge đang chạy và GEMINI_API_KEYS trong .env, rồi gõ /retry ' + sku + '.'),\n  }));\n}\nconst ctx = $('Build script Gemini request').first().json;\nconst raw = $input.first().json ?? {};\nconst statusCode = raw.statusCode ?? null;\nconst body = raw.body ?? raw;\nif (raw.error || statusCode !== 200 || body?.error) {\n  throwRelayGeminiError(ctx.sku, 'image_script', 1, raw);\n}\nconst parts = body?.candidates?.[0]?.content?.parts ?? [];\nconst textPart = parts.find((p) => !p.thought && typeof p.text === 'string') ?? parts[0];\nconst text = textPart?.text;\nconst finishReason = body?.candidates?.[0]?.finishReason ?? body?.promptFeedback?.blockReason ?? 'UNKNOWN';\nlet payload = null;\nif (typeof text === 'string' && text.trim() !== '') {\n  try {\n    payload = JSON.parse(text);\n  } catch {\n    payload = text;\n  }\n}\nconst usage = body.usageMetadata ?? {};\nconsole.log(JSON.stringify({\n  sku: ctx.sku,\n  step: 'image_script',\n  try: 1,\n  model: ctx.text_model,\n  key_index: body.key_index ?? null,\n  pool: body.pool ?? null,\n  duration_ms: Date.now() - ctx.started_ms,\n  prompt_tokens: usage.promptTokenCount ?? 0,\n  candidate_tokens: usage.candidatesTokenCount ?? 0,\n  thought_tokens: usage.thoughtsTokenCount ?? 0,\n  total_tokens: usage.totalTokenCount ?? 0,\n  finish_reason: finishReason,\n}));\nreturn [{\n  json: {\n    sku: ctx.sku,\n    text_model: ctx.text_model,\n    flow_mode: ctx.flow_mode,\n    images_per_set: ctx.images_per_set,\n    shots_to_make: ctx.shots_to_make,\n    candidate_scene_ids: ctx.candidate_scene_ids,\n    ai_payload: payload,\n    finish_reason: finishReason,\n  },\n}];"
+        "jsCode": "const ctx = $('Build script Gemini request').first().json;\n// Reading the Gemini answer (relay errors, thinking parts, JSON or text) is done by host_bridge (POST /logic/parse-ai-reply).\nconst parsed = $input.first().json ?? {};\nif (parsed.error || parsed.statusCode !== 200 || !parsed.body) {\n  throw new Error('[sku=' + ctx.sku + '] Lỗi gọi /logic/parse-ai-reply: ' + (parsed.error?.message || ('HTTP ' + (parsed.statusCode ?? 'ERR'))));\n}\nif (parsed.body.ok !== true) {\n  throw new Error('[sku=' + ctx.sku + '] ' + JSON.stringify(parsed.body.error));\n}\nconst payload = parsed.body.payload;\nconst finishReason = parsed.body.finish_reason;\nconst usage = parsed.body.usage;\nconsole.log(JSON.stringify({ sku: ctx.sku, step: 'image_script', try: 1, model: ctx.text_model, key_index: usage.key_index, pool: usage.pool, duration_ms: Date.now() - ctx.started_ms, prompt_tokens: usage.prompt_tokens, candidate_tokens: usage.candidate_tokens, thought_tokens: usage.thought_tokens, total_tokens: usage.total_tokens, finish_reason: finishReason }));\nreturn [{\n  json: {\n    sku: ctx.sku,\n    text_model: ctx.text_model,\n    flow_mode: ctx.flow_mode,\n    images_per_set: ctx.images_per_set,\n    shots_to_make: ctx.shots_to_make,\n    candidate_scene_ids: ctx.candidate_scene_ids,\n    ai_payload: payload,\n    finish_reason: finishReason,\n  },\n}];"
       }
     },
     {
@@ -623,7 +623,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const build = $('Build script Gemini request').first().json;\nconst parsed = $('Parse Gemini script (try 1)').first().json;\nconst val = $('Check script valid (try 1)').first().json;\nconst errLines = (val.errors ?? []).map((e) => '- ' + (e.path || 'root') + ' [' + e.code + ']: ' + e.message_vi).join('\\n');\nconst extra = parsed.ai_payload === null ? ('\\n(Previous response had no text; reason: ' + parsed.finish_reason + ')') : '';\nconst retryPrompt = build.prompt_base + '\\n\\nLần trả lời trước bị lỗi kiểm tra schema script, hãy sửa triệt để các lỗi sau (lưu ý prompt_en ở chế độ agent cấm chữ số 0-9, cấm [, ], @, xuống dòng, và phải <= 400 ký tự) rồi trả lại JSON đúng chuẩn:' + extra + '\\n' + errLines;\nconst geminiBody = {\n  contents: [{ role: 'user', parts: [{ text: retryPrompt }] }],\n  generationConfig: { responseMimeType: 'application/json', responseSchema: build.response_schema },\n};\nreturn [{\n  json: {\n    sku: build.sku,\n    text_model: build.text_model,\n    flow_mode: build.flow_mode,\n    images_per_set: build.images_per_set,\n    shots_to_make: build.shots_to_make,\n    candidate_scene_ids: build.candidate_scene_ids,\n    gemini_body: geminiBody,\n    started_ms: Date.now(),\n  },\n}];"
+        "jsCode": "const build = $('Build script Gemini request').first().json;\n// The retry prompt (original prompt, intro, reason the last answer was empty, every validation error) is written by host_bridge (POST /logic/build-retry-prompt).\nconst built = $input.first().json ?? {};\nif (built.error || built.statusCode !== 200 || typeof built.body?.prompt !== 'string') {\n  throw new Error('[sku=' + build.sku + '] Lỗi gọi /logic/build-retry-prompt: ' + (built.error?.message || ('HTTP ' + (built.statusCode ?? 'ERR'))));\n}\nconst retryPrompt = built.body.prompt;\nconst geminiBody = {\n  contents: [{ role: 'user', parts: [{ text: retryPrompt }] }],\n  generationConfig: { responseMimeType: 'application/json', responseSchema: build.response_schema },\n};\nreturn [{\n  json: {\n    sku: build.sku,\n    text_model: build.text_model,\n    flow_mode: build.flow_mode,\n    images_per_set: build.images_per_set,\n    shots_to_make: build.shots_to_make,\n    candidate_scene_ids: build.candidate_scene_ids,\n    gemini_body: geminiBody,\n    started_ms: Date.now(),\n  },\n}];"
       }
     },
     {
@@ -673,7 +673,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "function throwRelayGeminiError(sku, stepLabel, tryNum, raw) {\n  const statusCode = raw?.statusCode ?? null;\n  const body = raw?.body ?? raw;\n  const apiErr = body?.error;\n  const clean = (s) => String(s ?? '').replace(/\"/g, \"'\");\n  const tag = '[sku=' + sku + '] ';\n  if (apiErr && typeof apiErr === 'object' && apiErr.message_vi) {\n    throw new Error(tag + JSON.stringify({\n      code: String(apiErr.code || 'GEMINI_ERROR'),\n      message_vi: clean(apiErr.message_vi),\n      action_vi: clean(apiErr.action_vi || ('Gõ /retry ' + sku + ' sau khi kiểm tra.')),\n    }));\n  }\n  const msg = raw?.error?.message || ('HTTP ' + (statusCode ?? 'ERR'));\n  throw new Error(tag + JSON.stringify({\n    code: 'GEMINI_RELAY_FAILED',\n    message_vi: clean('Lỗi gọi relay Gemini ở bước ' + stepLabel + ' (lần ' + tryNum + '): ' + String(msg).slice(0, 180)),\n    action_vi: clean('Kiểm host_bridge đang chạy và GEMINI_API_KEYS trong .env, rồi gõ /retry ' + sku + '.'),\n  }));\n}\nconst ctx = $('Build retry Gemini script').first().json;\nconst raw = $input.first().json ?? {};\nconst statusCode = raw.statusCode ?? null;\nconst body = raw.body ?? raw;\nif (raw.error || statusCode !== 200 || body?.error) {\n  throwRelayGeminiError(ctx.sku, 'image_script', 2, raw);\n}\nconst parts = body?.candidates?.[0]?.content?.parts ?? [];\nconst textPart = parts.find((p) => !p.thought && typeof p.text === 'string') ?? parts[0];\nconst text = textPart?.text;\nconst finishReason = body?.candidates?.[0]?.finishReason ?? body?.promptFeedback?.blockReason ?? 'UNKNOWN';\nlet payload = null;\nif (typeof text === 'string' && text.trim() !== '') {\n  try {\n    payload = JSON.parse(text);\n  } catch {\n    payload = text;\n  }\n}\nconst usage = body.usageMetadata ?? {};\nconsole.log(JSON.stringify({\n  sku: ctx.sku,\n  step: 'image_script',\n  try: 2,\n  model: ctx.text_model,\n  key_index: body.key_index ?? null,\n  pool: body.pool ?? null,\n  duration_ms: Date.now() - ctx.started_ms,\n  prompt_tokens: usage.promptTokenCount ?? 0,\n  candidate_tokens: usage.candidatesTokenCount ?? 0,\n  thought_tokens: usage.thoughtsTokenCount ?? 0,\n  total_tokens: usage.totalTokenCount ?? 0,\n  finish_reason: finishReason,\n}));\nreturn [{\n  json: {\n    sku: ctx.sku,\n    text_model: ctx.text_model,\n    flow_mode: ctx.flow_mode,\n    images_per_set: ctx.images_per_set,\n    shots_to_make: ctx.shots_to_make,\n    candidate_scene_ids: ctx.candidate_scene_ids,\n    ai_payload: payload,\n    finish_reason: finishReason,\n  },\n}];"
+        "jsCode": "const ctx = $('Build retry Gemini script').first().json;\n// Reading the Gemini answer (relay errors, thinking parts, JSON or text) is done by host_bridge (POST /logic/parse-ai-reply).\nconst parsed = $input.first().json ?? {};\nif (parsed.error || parsed.statusCode !== 200 || !parsed.body) {\n  throw new Error('[sku=' + ctx.sku + '] Lỗi gọi /logic/parse-ai-reply: ' + (parsed.error?.message || ('HTTP ' + (parsed.statusCode ?? 'ERR'))));\n}\nif (parsed.body.ok !== true) {\n  throw new Error('[sku=' + ctx.sku + '] ' + JSON.stringify(parsed.body.error));\n}\nconst payload = parsed.body.payload;\nconst finishReason = parsed.body.finish_reason;\nconst usage = parsed.body.usage;\nconsole.log(JSON.stringify({ sku: ctx.sku, step: 'image_script', try: 2, model: ctx.text_model, key_index: usage.key_index, pool: usage.pool, duration_ms: Date.now() - ctx.started_ms, prompt_tokens: usage.prompt_tokens, candidate_tokens: usage.candidate_tokens, thought_tokens: usage.thought_tokens, total_tokens: usage.total_tokens, finish_reason: finishReason }));\nreturn [{\n  json: {\n    sku: ctx.sku,\n    text_model: ctx.text_model,\n    flow_mode: ctx.flow_mode,\n    images_per_set: ctx.images_per_set,\n    shots_to_make: ctx.shots_to_make,\n    candidate_scene_ids: ctx.candidate_scene_ids,\n    ai_payload: payload,\n    finish_reason: finishReason,\n  },\n}];"
       }
     },
     {
@@ -1181,7 +1181,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "function throwRelayGeminiError(sku, stepLabel, tryNum, raw) {\n  const statusCode = raw?.statusCode ?? null;\n  const body = raw?.body ?? raw;\n  const apiErr = body?.error;\n  const clean = (s) => String(s ?? '').replace(/\"/g, \"'\");\n  const tag = '[sku=' + sku + '] ';\n  if (apiErr && typeof apiErr === 'object' && apiErr.message_vi) {\n    throw new Error(tag + JSON.stringify({\n      code: String(apiErr.code || 'GEMINI_ERROR'),\n      message_vi: clean(apiErr.message_vi),\n      action_vi: clean(apiErr.action_vi || ('Gõ /retry ' + sku + ' sau khi kiểm tra.')),\n    }));\n  }\n  const msg = raw?.error?.message || ('HTTP ' + (statusCode ?? 'ERR'));\n  throw new Error(tag + JSON.stringify({\n    code: 'GEMINI_RELAY_FAILED',\n    message_vi: clean('Lỗi gọi relay Gemini ở bước ' + stepLabel + ' (lần ' + tryNum + '): ' + String(msg).slice(0, 180)),\n    action_vi: clean('Kiểm host_bridge đang chạy và GEMINI_API_KEYS trong .env, rồi gõ /retry ' + sku + '.'),\n  }));\n}\nconst ctx = $('Build score Gemini request').first().json;\nconst raw = $input.first().json ?? {};\nconst statusCode = raw.statusCode ?? null;\nconst body = raw.body ?? raw;\nif (raw.error || statusCode !== 200 || body?.error) {\n  throwRelayGeminiError(ctx.sku, 'score_images', 1, raw);\n}\nconst parts = body?.candidates?.[0]?.content?.parts ?? [];\nconst textPart = parts.find((p) => !p.thought && typeof p.text === 'string') ?? parts[0];\nconst text = textPart?.text;\nconst finishReason = body?.candidates?.[0]?.finishReason ?? body?.promptFeedback?.blockReason ?? 'UNKNOWN';\nlet payload = null;\nif (typeof text === 'string' && text.trim() !== '') {\n  try {\n    payload = JSON.parse(text);\n  } catch {\n    payload = text;\n  }\n}\nconst usage = body.usageMetadata ?? {};\nconsole.log(JSON.stringify({\n  sku: ctx.sku,\n  step: 'score_images',\n  try: 1,\n  model: ctx.vision_model,\n  key_index: body.key_index ?? null,\n  pool: body.pool ?? null,\n  duration_ms: Date.now() - ctx.started_ms,\n  prompt_tokens: usage.promptTokenCount ?? 0,\n  candidate_tokens: usage.candidatesTokenCount ?? 0,\n  thought_tokens: usage.thoughtsTokenCount ?? 0,\n  total_tokens: usage.totalTokenCount ?? 0,\n  finish_reason: finishReason,\n}));\nreturn [{\n  json: {\n    sku: ctx.sku,\n    vision_model: ctx.vision_model,\n    flow_mode: ctx.flow_mode,\n    images_per_set: ctx.images_per_set,\n    shots_to_make: ctx.shots_to_make,\n    candidate_scene_ids: ctx.candidate_scene_ids,\n    ai_payload: payload,\n    finish_reason: finishReason,\n  },\n}];"
+        "jsCode": "const ctx = $('Build score Gemini request').first().json;\n// Reading the Gemini answer (relay errors, thinking parts, JSON or text) is done by host_bridge (POST /logic/parse-ai-reply).\nconst parsed = $input.first().json ?? {};\nif (parsed.error || parsed.statusCode !== 200 || !parsed.body) {\n  throw new Error('[sku=' + ctx.sku + '] Lỗi gọi /logic/parse-ai-reply: ' + (parsed.error?.message || ('HTTP ' + (parsed.statusCode ?? 'ERR'))));\n}\nif (parsed.body.ok !== true) {\n  throw new Error('[sku=' + ctx.sku + '] ' + JSON.stringify(parsed.body.error));\n}\nconst payload = parsed.body.payload;\nconst finishReason = parsed.body.finish_reason;\nconst usage = parsed.body.usage;\nconsole.log(JSON.stringify({ sku: ctx.sku, step: 'score_images', try: 1, model: ctx.vision_model, key_index: usage.key_index, pool: usage.pool, duration_ms: Date.now() - ctx.started_ms, prompt_tokens: usage.prompt_tokens, candidate_tokens: usage.candidate_tokens, thought_tokens: usage.thought_tokens, total_tokens: usage.total_tokens, finish_reason: finishReason }));\nreturn [{\n  json: {\n    sku: ctx.sku,\n    vision_model: ctx.vision_model,\n    flow_mode: ctx.flow_mode,\n    images_per_set: ctx.images_per_set,\n    shots_to_make: ctx.shots_to_make,\n    candidate_scene_ids: ctx.candidate_scene_ids,\n    ai_payload: payload,\n    finish_reason: finishReason,\n  },\n}];"
       }
     },
     {
@@ -1292,7 +1292,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const build = $('Build score Gemini request').first().json;\nconst parsed = $('Parse Gemini scores (try 1)').first().json;\nconst val = $('Check scores valid (try 1)').first().json;\nconst errLines = (val.errors ?? []).map((e) => '- ' + (e.path || 'root') + ' [' + e.code + ']: ' + e.message_vi).join('\\n');\nconst extra = parsed.ai_payload === null ? ('\\n(Previous response had no text; reason: ' + parsed.finish_reason + ')') : '';\nconst retryPrompt = build.prompt_base + '\\n\\nLần chấm điểm trước bị lỗi kiểm tra schema scores, hãy sửa triệt để các lỗi sau và trả đủ điểm cho tất cả image_no 1..' + build.images_per_set + ':' + extra + '\\n' + errLines;\nconst geminiBody = {\n  contents: [{ role: 'user', parts: [{ text: retryPrompt }, ...build.image_parts] }],\n  generationConfig: { responseMimeType: 'application/json', responseSchema: build.response_schema },\n};\nreturn [{\n  json: {\n    sku: build.sku,\n    vision_model: build.vision_model,\n    images_per_set: build.images_per_set,\n    gemini_body: geminiBody,\n    started_ms: Date.now(),\n  },\n}];"
+        "jsCode": "const build = $('Build score Gemini request').first().json;\n// The retry prompt (original prompt, intro, reason the last answer was empty, every validation error) is written by host_bridge (POST /logic/build-retry-prompt).\nconst built = $input.first().json ?? {};\nif (built.error || built.statusCode !== 200 || typeof built.body?.prompt !== 'string') {\n  throw new Error('[sku=' + build.sku + '] Lỗi gọi /logic/build-retry-prompt: ' + (built.error?.message || ('HTTP ' + (built.statusCode ?? 'ERR'))));\n}\nconst retryPrompt = built.body.prompt;\nconst geminiBody = {\n  contents: [{ role: 'user', parts: [{ text: retryPrompt }, ...build.image_parts] }],\n  generationConfig: { responseMimeType: 'application/json', responseSchema: build.response_schema },\n};\nreturn [{\n  json: {\n    sku: build.sku,\n    vision_model: build.vision_model,\n    images_per_set: build.images_per_set,\n    gemini_body: geminiBody,\n    started_ms: Date.now(),\n  },\n}];"
       }
     },
     {
@@ -1342,7 +1342,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "function throwRelayGeminiError(sku, stepLabel, tryNum, raw) {\n  const statusCode = raw?.statusCode ?? null;\n  const body = raw?.body ?? raw;\n  const apiErr = body?.error;\n  const clean = (s) => String(s ?? '').replace(/\"/g, \"'\");\n  const tag = '[sku=' + sku + '] ';\n  if (apiErr && typeof apiErr === 'object' && apiErr.message_vi) {\n    throw new Error(tag + JSON.stringify({\n      code: String(apiErr.code || 'GEMINI_ERROR'),\n      message_vi: clean(apiErr.message_vi),\n      action_vi: clean(apiErr.action_vi || ('Gõ /retry ' + sku + ' sau khi kiểm tra.')),\n    }));\n  }\n  const msg = raw?.error?.message || ('HTTP ' + (statusCode ?? 'ERR'));\n  throw new Error(tag + JSON.stringify({\n    code: 'GEMINI_RELAY_FAILED',\n    message_vi: clean('Lỗi gọi relay Gemini ở bước ' + stepLabel + ' (lần ' + tryNum + '): ' + String(msg).slice(0, 180)),\n    action_vi: clean('Kiểm host_bridge đang chạy và GEMINI_API_KEYS trong .env, rồi gõ /retry ' + sku + '.'),\n  }));\n}\nconst ctx = $('Build retry Gemini scores').first().json;\nconst raw = $input.first().json ?? {};\nconst statusCode = raw.statusCode ?? null;\nconst body = raw.body ?? raw;\nif (raw.error || statusCode !== 200 || body?.error) {\n  throwRelayGeminiError(ctx.sku, 'score_images', 2, raw);\n}\nconst parts = body?.candidates?.[0]?.content?.parts ?? [];\nconst textPart = parts.find((p) => !p.thought && typeof p.text === 'string') ?? parts[0];\nconst text = textPart?.text;\nconst finishReason = body?.candidates?.[0]?.finishReason ?? body?.promptFeedback?.blockReason ?? 'UNKNOWN';\nlet payload = null;\nif (typeof text === 'string' && text.trim() !== '') {\n  try {\n    payload = JSON.parse(text);\n  } catch {\n    payload = text;\n  }\n}\nconst usage = body.usageMetadata ?? {};\nconsole.log(JSON.stringify({\n  sku: ctx.sku,\n  step: 'score_images',\n  try: 2,\n  model: ctx.vision_model,\n  key_index: body.key_index ?? null,\n  pool: body.pool ?? null,\n  duration_ms: Date.now() - ctx.started_ms,\n  prompt_tokens: usage.promptTokenCount ?? 0,\n  candidate_tokens: usage.candidatesTokenCount ?? 0,\n  thought_tokens: usage.thoughtsTokenCount ?? 0,\n  total_tokens: usage.totalTokenCount ?? 0,\n  finish_reason: finishReason,\n}));\nreturn [{\n  json: {\n    sku: ctx.sku,\n    vision_model: ctx.vision_model,\n    flow_mode: ctx.flow_mode,\n    images_per_set: ctx.images_per_set,\n    shots_to_make: ctx.shots_to_make,\n    candidate_scene_ids: ctx.candidate_scene_ids,\n    ai_payload: payload,\n    finish_reason: finishReason,\n  },\n}];"
+        "jsCode": "const ctx = $('Build retry Gemini scores').first().json;\n// Reading the Gemini answer (relay errors, thinking parts, JSON or text) is done by host_bridge (POST /logic/parse-ai-reply).\nconst parsed = $input.first().json ?? {};\nif (parsed.error || parsed.statusCode !== 200 || !parsed.body) {\n  throw new Error('[sku=' + ctx.sku + '] Lỗi gọi /logic/parse-ai-reply: ' + (parsed.error?.message || ('HTTP ' + (parsed.statusCode ?? 'ERR'))));\n}\nif (parsed.body.ok !== true) {\n  throw new Error('[sku=' + ctx.sku + '] ' + JSON.stringify(parsed.body.error));\n}\nconst payload = parsed.body.payload;\nconst finishReason = parsed.body.finish_reason;\nconst usage = parsed.body.usage;\nconsole.log(JSON.stringify({ sku: ctx.sku, step: 'score_images', try: 2, model: ctx.vision_model, key_index: usage.key_index, pool: usage.pool, duration_ms: Date.now() - ctx.started_ms, prompt_tokens: usage.prompt_tokens, candidate_tokens: usage.candidate_tokens, thought_tokens: usage.thought_tokens, total_tokens: usage.total_tokens, finish_reason: finishReason }));\nreturn [{\n  json: {\n    sku: ctx.sku,\n    vision_model: ctx.vision_model,\n    flow_mode: ctx.flow_mode,\n    images_per_set: ctx.images_per_set,\n    shots_to_make: ctx.shots_to_make,\n    candidate_scene_ids: ctx.candidate_scene_ids,\n    ai_payload: payload,\n    finish_reason: finishReason,\n  },\n}];"
       }
     },
     {
@@ -1611,6 +1611,216 @@
           "name": "host_bridge_secret"
         }
       }
+    },
+    {
+      "id": "c19d76a4-f0d9-5873-a1bc-01c818842a61",
+      "name": "Parse AI reply script (try 1)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3740,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/parse-ai-reply",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ relay: { statusCode: $json.statusCode ?? null, body: $json.body, error: $json.error ?? null }, sku: $('Build script Gemini request').first().json.sku, step: 'image_script', try_num: 1 }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "9c7cc52a-ffba-5919-b0cf-eea80085dfea",
+      "name": "Parse AI reply script (try 2)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5060,
+        140
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/parse-ai-reply",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ relay: { statusCode: $json.statusCode ?? null, body: $json.body, error: $json.error ?? null }, sku: $('Build retry Gemini script').first().json.sku, step: 'image_script', try_num: 2 }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "2707831b-fd88-56ac-81c7-0f4784e22b05",
+      "name": "Parse AI reply scores (try 1)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        9460,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/parse-ai-reply",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ relay: { statusCode: $json.statusCode ?? null, body: $json.body, error: $json.error ?? null }, sku: $('Build score Gemini request').first().json.sku, step: 'score_images', try_num: 1 }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "04151ec7-d544-5fe6-8cb4-75c45e3c54a0",
+      "name": "Parse AI reply scores (try 2)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        10780,
+        140
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/parse-ai-reply",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ relay: { statusCode: $json.statusCode ?? null, body: $json.body, error: $json.error ?? null }, sku: $('Build retry Gemini scores').first().json.sku, step: 'score_images', try_num: 2 }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "77336c45-eae4-5600-bca9-b02056f67705",
+      "name": "Build retry script prompt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4620,
+        140
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/build-retry-prompt",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ prompt_base: $('Build script Gemini request').first().json.prompt_base, intro: 'Lần trả lời trước bị lỗi kiểm tra schema script, hãy sửa triệt để các lỗi sau (lưu ý prompt_en ở chế độ agent cấm chữ số 0-9, cấm [, ], @, xuống dòng, và phải <= 400 ký tự) rồi trả lại JSON đúng chuẩn:', previous_finish_reason: $('Parse Gemini script (try 1)').first().json.ai_payload === null ? $('Parse Gemini script (try 1)').first().json.finish_reason : null, errors: $('Check script valid (try 1)').first().json.errors ?? [] }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "0ea88959-8c59-5bd5-8c66-7f1aace41f0b",
+      "name": "Build retry scores prompt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        10340,
+        140
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/build-retry-prompt",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ prompt_base: $('Build score Gemini request').first().json.prompt_base, intro: 'Lần chấm điểm trước bị lỗi kiểm tra schema scores, hãy sửa triệt để các lỗi sau và trả đủ điểm cho tất cả image_no 1..' + $('Build score Gemini request').first().json.images_per_set + ':', previous_finish_reason: $('Parse Gemini scores (try 1)').first().json.ai_payload === null ? $('Parse Gemini scores (try 1)').first().json.finish_reason : null, errors: $('Check scores valid (try 1)').first().json.errors ?? [] }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true
     }
   ],
   "connections": {
@@ -1823,7 +2033,7 @@
       "main": [
         [
           {
-            "node": "Parse Gemini script (try 1)",
+            "node": "Parse AI reply script (try 1)",
             "type": "main",
             "index": 0
           }
@@ -1874,7 +2084,7 @@
         ],
         [
           {
-            "node": "Build retry Gemini script",
+            "node": "Build retry script prompt",
             "type": "main",
             "index": 0
           }
@@ -1907,7 +2117,7 @@
       "main": [
         [
           {
-            "node": "Parse Gemini script (try 2)",
+            "node": "Parse AI reply script (try 2)",
             "type": "main",
             "index": 0
           }
@@ -2152,7 +2362,7 @@
       "main": [
         [
           {
-            "node": "Parse Gemini scores (try 1)",
+            "node": "Parse AI reply scores (try 1)",
             "type": "main",
             "index": 0
           }
@@ -2203,7 +2413,7 @@
         ],
         [
           {
-            "node": "Build retry Gemini scores",
+            "node": "Build retry scores prompt",
             "type": "main",
             "index": 0
           }
@@ -2236,7 +2446,7 @@
       "main": [
         [
           {
-            "node": "Parse Gemini scores (try 2)",
+            "node": "Parse AI reply scores (try 2)",
             "type": "main",
             "index": 0
           }
@@ -2347,6 +2557,72 @@
         [
           {
             "node": "Check Flow status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI reply script (try 1)": {
+      "main": [
+        [
+          {
+            "node": "Parse Gemini script (try 1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI reply script (try 2)": {
+      "main": [
+        [
+          {
+            "node": "Parse Gemini script (try 2)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI reply scores (try 1)": {
+      "main": [
+        [
+          {
+            "node": "Parse Gemini scores (try 1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI reply scores (try 2)": {
+      "main": [
+        [
+          {
+            "node": "Parse Gemini scores (try 2)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build retry script prompt": {
+      "main": [
+        [
+          {
+            "node": "Build retry Gemini script",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build retry scores prompt": {
+      "main": [
+        [
+          {
+            "node": "Build retry Gemini scores",
             "type": "main",
             "index": 0
           }

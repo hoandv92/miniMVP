@@ -74,7 +74,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** chạy `/intake` một SKU nhỏ; nếu AI sai schema, thấy lời nhắc lại rồi kết quả đúng.
 - **Planned commit:** `refactor(logic): move AI reply parsing out of the sku_intake code nodes`
 
-### [ ] Task 7: AI reply parsing in image_round and close decision 0008
+### [x] Task 7: AI reply parsing in image_round and close decision 0008
 - **Criteria:** `LOGIC-1`, `IMG-2`
 - **Tier:** standard
 - **Check:** Verify

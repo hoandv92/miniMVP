@@ -200,6 +200,7 @@ const buildRetryPromptBody = z.strictObject({
   prompt_base: z.string().max(MAX_TEXT_LENGTH * 50),
   intro: z.string().max(MAX_TEXT_LENGTH),
   note: z.string().max(MAX_TEXT_LENGTH).optional(),
+  previous_finish_reason: z.string().max(100).nullable().optional(),
   errors: z.array(z.object({ path: z.string().max(200).optional(), code: z.string().max(100), message_vi: z.string().max(MAX_TEXT_LENGTH) })).max(MAX_RETRY_ERRORS),
 });
 

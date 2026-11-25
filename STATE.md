@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/start`, `/steps`, `/code`, `/fix`, `/tweak`, `/ship`, `/pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-11-25 10:40` (`/steps`)
+- **Updated At:** `2026-11-25 10:42` (`/steps`)
 - **Active Branch:** `feat/p4-content-khmer`
 - **Current Phase:** `READY_TO_BUILD`
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-11-25 — do not run `/spec`)
 - **Active Plan File:** `docs/plans/2026-11-18-p4-content-khmer-plan.md`
-- **Task Progress:** `6/11`
-- **Last Commit:** `refactor(logic): move AI reply parsing out of the sku_intake code nodes (Task 6)`
+- **Task Progress:** `7/11`
+- **Last Commit:** `refactor(logic): move AI reply parsing out of image_round and close decision 0008 (Task 7)`
 
 ## Next Action
 - `/code all` (or `/code` one task at a time). Tasks 1–7 first (decision 0008, `LOGIC-1`): move the business rules still in n8n Code nodes into `host_bridge/src/logic/` with tests, one group per task; after each group check with tests and one real run on a small SKU. Tasks 8–11 are the content and Khmer work (needs `sop/fanpages.json` pledges in VI and KM, M6, and a Cambodian reader for Task 9).

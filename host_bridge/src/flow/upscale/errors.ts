@@ -141,10 +141,10 @@ export const upscaleErrors = {
       `${CHECK_CHROME} (có thông báo lỗi hay hộp thoại lưu file không). ${CLICKED}`,
       true,
     ),
-  resultUnreadable: () =>
+  resultUnreadable: (detail = "") =>
     new FlowUpscaleError(
       FlowUpscaleErrorCode.RESULT_UNREADABLE,
-      "File Flow trả về sau khi bấm 2K không phải ảnh JPEG, PNG hay WEBP đọc được; đã bỏ file đó.",
+      `File Flow trả về sau khi bấm 2K không phải ảnh JPEG, PNG hay WEBP đọc được${detail === "" ? "" : ` (${detail})`}; file được giữ lại để kiểm tra, không dùng.`,
       `${CHECK_CHROME}. ${CLICKED}`,
       true,
     ),

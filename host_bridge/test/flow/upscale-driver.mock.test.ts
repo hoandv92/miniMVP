@@ -411,4 +411,14 @@ describe("FlowUpscaleDriver after the 2K click: never retried", () => {
     expect(error.clickAttempted).toBe(true);
     expect(existsSync(join(dir, "2k")) ? readdirSync(join(dir, "2k")) : []).toEqual([]);
   });
+
+  it("keeps the unreadable file for inspection and says its size and first bytes", async () => {
+    page.downloadBytes = Buffer.from("<html>not an image</html>");
+    const error = await expectUpscaleError(driver().upscaleToTwoK(request()), FlowUpscaleErrorCode.RESULT_UNREADABLE);
+    expect(error.message_vi).toContain("25 byte");
+    expect(error.message_vi).toContain("3c68746d6c3e");
+    const kept = readdirSync(join(dir, "2k_rejected"));
+    expect(kept).toHaveLength(1);
+    expect(readFileSync(join(dir, "2k_rejected", kept[0] ?? ""))).toEqual(Buffer.from("<html>not an image</html>"));
+  });
 });

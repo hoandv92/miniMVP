@@ -7,7 +7,7 @@
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-11-20 — do not run `/spec`)
 - **Active Plan File:** `docs/plans/2026-11-18-p3-intake-images-plan.md`
 - **Task Progress:** `12/12`
-- **Last Commit:** `81c8d43 fix(flow): keep an unreadable 2k download and report its size and first bytes`
+- **Last Commit:** `9e55219 docs(state): name the rejected 2k folder plainly`
 
 ## Next Action
 - P3 acceptance: GF393 is done (2 feedback rounds, approved\ has 6 images, each with a 2K copy, SKU status `content`). Still to do: `/retry H018` and `/intake GM300` on Telegram, then `/inspect` round 2 or `/ship`. The `gemini_model_text`/`gemini_model_vision` settings in n8n are now `gemini-3.5-flash` (3.8-flash was overloaded on 2026-11-25).

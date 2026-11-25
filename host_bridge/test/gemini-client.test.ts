@@ -258,4 +258,32 @@ describe("createGeminiKeyPool", () => {
     expect(err.action_vi).toContain("GEMINI_API_KEYS");
     assertNoKeyLeaked({ message: err.message, message_vi: err.message_vi, action_vi: err.action_vi, stack: err.stack });
   });
+
+  it("reports Google overload (503 on every key) as GEMINI_OVERLOADED, not as exhausted quota, and does not tell to add keys", async () => {
+    const pool = createGeminiKeyPool({
+      keys: [KEY_1, KEY_2, KEY_3],
+      now: () => 5_000_000,
+      fetchImpl: async () => jsonResponse(503, { error: { code: 503, status: "UNAVAILABLE", message: "This model is currently experiencing high demand." } }),
+    });
+    const caught = (await pool.generate(SAMPLE_REQ).catch((error: unknown) => error)) as GeminiError;
+    expect(caught).toBeInstanceOf(GeminiError);
+    expect(caught.code).toBe(GeminiErrorCode.Overloaded);
+    expect(caught.message_vi).toContain("quá tải");
+    expect(caught.action_vi).not.toContain("Thêm khóa");
+    expect(caught.action_vi).toContain("/retry");
+  });
+
+  it("still reports exhausted quota when the keys failed with 429, even if one key also saw a 503", async () => {
+    const pool = createGeminiKeyPool({
+      keys: [KEY_1, KEY_2],
+      now: () => 5_000_000,
+      fetchImpl: async (_, init) => {
+        const key = new Headers(init?.headers).get("x-goog-api-key") ?? "";
+        if (key === KEY_1) return jsonResponse(503, { error: { code: 503, status: "UNAVAILABLE", message: "high demand" } });
+        return jsonResponse(429, { error: { code: 429, status: "RESOURCE_EXHAUSTED", message: "Quota exceeded. Please retry in 30m0s." } });
+      },
+    });
+    const caught = (await pool.generate(SAMPLE_REQ).catch((error: unknown) => error)) as GeminiError;
+    expect(caught.code).toBe(GeminiErrorCode.KeysExhausted);
+  });
 });

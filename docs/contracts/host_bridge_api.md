@@ -204,7 +204,7 @@ Mở cửa sổ Chrome của hồ sơ module tại `https://flow.google.com/` đ
 ## gemini/* (relay xoay vòng khóa từ `.env`, amend 2026-11-20)
 | Đường dẫn | Vào | Ra | Tiêu chí |
 | --- | --- | --- | --- |
-| `POST /gemini/generate` | `{"model", "contents", "generationConfig"?, "sku"?}` (thân tối đa 25 MB cho inline base64 ảnh) | `200 {"candidates", "usageMetadata", "key_index", "pool": {"configured", "available"}}`; thiếu `GEMINI_API_KEYS` → `503 GEMINI_UNAVAILABLE`; tự xoay vòng qua các khóa khỏe khi gặp `429`/`503`/timeout (cách ly khóa lỗi có thời hạn); lỗi `400`/`404` dừng ngay (`400 GEMINI_BAD_REQUEST` / `404 GEMINI_MODEL_NOT_FOUND`); mọi khóa đều đang cách ly → `429 GEMINI_KEYS_EXHAUSTED` kèm `message_vi`/`action_vi`; khóa không bao giờ xuất hiện trong phản hồi, lỗi hay nhật ký | AI-1, INT-2, IMG-2 |
+| `POST /gemini/generate` | `{"model", "contents", "generationConfig"?, "sku"?}` (thân tối đa 25 MB cho inline base64 ảnh) | `200 {"candidates", "usageMetadata", "key_index", "pool": {"configured", "available"}}`; thiếu `GEMINI_API_KEYS` → `503 GEMINI_UNAVAILABLE`; tự xoay vòng qua các khóa khỏe khi gặp `429`/`503`/timeout (cách ly khóa lỗi có thời hạn); lỗi `400`/`404` dừng ngay (`400 GEMINI_BAD_REQUEST` / `404 GEMINI_MODEL_NOT_FOUND`); mọi khóa đều đang cách ly → `429 GEMINI_KEYS_EXHAUSTED` (mọi khóa hết hạn mức, 429) hoặc `503 GEMINI_OVERLOADED` (Google quá tải trên mọi khóa, không cần thêm khóa) kèm `message_vi`/`action_vi`; khóa không bao giờ xuất hiện trong phản hồi, lỗi hay nhật ký | AI-1, INT-2, IMG-2 |
 
 ## logic/* (hàm thuần, có test)
 

@@ -19,6 +19,7 @@ const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
 const HTTP_TOO_MANY_REQUESTS = 429;
+const HTTP_SERVICE_UNAVAILABLE = 503;
 const KEY_SHAPE_SCRUB = /(?:AIza[0-9A-Za-z_-]{16,}|AQ\.[0-9A-Za-z._-]{16,})/g;
 // Only a quota that names its day window is a daily quota: per-minute free-tier errors carry the same metric name.
 const DAILY_QUOTA_HINT = /per_day|PerDay|requests per day|per day/i;
@@ -31,6 +32,8 @@ export enum GeminiErrorCode {
   ModelNotFound = "GEMINI_MODEL_NOT_FOUND",
   KeyRejected = "GEMINI_KEY_REJECTED",
   KeysExhausted = "GEMINI_KEYS_EXHAUSTED",
+  /** Google answered 503 "high demand" on every key: more keys do not help. */
+  Overloaded = "GEMINI_OVERLOADED",
   BadResponse = "GEMINI_BAD_RESPONSE",
   Upstream = "GEMINI_UPSTREAM_ERROR",
 }
@@ -130,6 +133,8 @@ export function createGeminiKeyPool(options: GeminiPoolOptions): GeminiApi {
 
   const cooldownUntil = new Array<number>(keys.length).fill(0);
   let nextCursor = 0;
+  /** Keys whose latest failure was a 503 (Google overloaded); cleared when the key serves or fails another way. */
+  const overloaded = new Set<number>();
 
   function statusAt(ts: number): GeminiPoolStatus {
     let available = 0;
@@ -146,6 +151,14 @@ export function createGeminiKeyPool(options: GeminiPoolOptions): GeminiApi {
         GeminiErrorCode.KeyRejected,
         `Tất cả ${keys.length} khóa trong GEMINI_API_KEYS đều bị Google từ chối (401/403, hoặc 400 khóa không hợp lệ).`,
         "Kiểm lại các khóa API trong file .env (tạo từ Google AI Studio), sửa rồi khởi động lại host_bridge.",
+      );
+    }
+    const cooling = cooldownUntil.flatMap((until, index) => (until > ts && Number.isFinite(until) ? [index] : []));
+    if (cooling.every((index) => overloaded.has(index))) {
+      return new GeminiError(
+        GeminiErrorCode.Overloaded,
+        `Google báo model Gemini đang quá tải (503) trên cả ${keys.length} khóa; đây là lỗi phía Google, không phải hết hạn mức của khóa.`,
+        "Không cần thêm khóa. Đợi vài phút rồi gõ /retry; nếu vẫn lặp lại thì đổi model trong settings.gemini_model_text.",
       );
     }
     const earliest = Math.min(...finiteCooldowns);
@@ -202,10 +215,12 @@ export function createGeminiKeyPool(options: GeminiPoolOptions): GeminiApi {
         } catch {
           // Network/timeout on this key/attempt: brief cooldown, then try the next healthy key.
           cooldownUntil[idx] = now() + TRANSIENT_COOLDOWN_MS;
+          overloaded.delete(idx);
           continue;
         }
 
         if (response.status === HTTP_OK) {
+          overloaded.delete(idx);
           let parsed: unknown;
           try {
             parsed = await response.json();
@@ -269,11 +284,14 @@ export function createGeminiKeyPool(options: GeminiPoolOptions): GeminiApi {
               ? DEFAULT_DAILY_QUOTA_COOLDOWN_MS
               : Math.max(parsedDelay ?? 0, TRANSIENT_COOLDOWN_MS);
           cooldownUntil[idx] = now() + delayMs;
+          overloaded.delete(idx);
           continue;
         }
 
         // 500 / 502 / 503 / 504 or unexpected upstream code: short cooldown and try next key.
         cooldownUntil[idx] = now() + TRANSIENT_COOLDOWN_MS;
+        if (response.status === HTTP_SERVICE_UNAVAILABLE) overloaded.add(idx);
+        else overloaded.delete(idx);
       }
 
       throw exhaustedError(now());

@@ -20,16 +20,19 @@ Nguồn: 3 file xuất từ Pancake (Koko, HomeHub, SteelMan; mỗi file một f
 - Phím tắt khớp mẫu mã SKU (`^[A-Za-z]{1,3}\d{2,5}$`) là mẫu của sản phẩm; tiền tố `fb` là mẫu phản hồi khách.
 
 ## Hai loại mẫu theo sản phẩm
-1. **`/SKU` (2–4 hàng, thường 3)**, thứ tự thật: **(1) tin giới thiệu** (mở đầu bằng chào có biến Pancake `#{FULL_NAME}`, mô tả sản phẩm, có xuống dòng); **(2) hàng ảnh**; **(3) tin giá** (mã SKU, khuyến mãi, bảng giá theo số lượng, câu hỏi chiều cao cân nặng để tư vấn size). Một số mẫu chỉ có tin chữ, không ảnh.
+1. **`/SKU` (2–4 hàng, thường 3)**. Thứ tự gửi cho khách do Bắp Đại Ca chốt (2026-11-25): **(1) ảnh → (2) giới thiệu → (3) giá**. Tin giới thiệu mở đầu bằng chào có biến Pancake `#{FULL_NAME}`; tin giá có mã SKU, giá, lời kích cầu và câu hỏi tư vấn (màu, size). Một số mẫu chỉ có tin chữ, không ảnh. *Lưu ý: thứ tự hàng trong file xuất không phải thứ tự gửi (lúc đầu MeoHuHong đọc nhầm, đã sửa).*
 2. **`/fbSKU`**: một tin chữ ngắn ("đây là phản hồi của khách đã mua") kèm hàng ảnh feedback thật. Spec G2 đã hoãn loại này, không làm ở mini-MVP.
 
-## Điểm lệch so với plan và spec hiện tại (cần quyết trước P4 Task 9 và P7)
-1. **Thứ tự phần**: plan P7 ghi "ảnh → giới thiệu → cam kết + giá"; mẫu thật là **giới thiệu → ảnh → giá**.
-2. **Tin giá không phải một `{PRICE}`**: mẫu thật có bảng giá theo số lượng (1 cái, 2 cái, 3 cái, 4 cái; có phí giao hàng ở mức 1 và miễn phí giao hàng từ mức 2), phần trăm giảm và giá gốc. Spec hiện chỉ có `sell_price_usd` và `promo` (không chứa số tiền). Cần biết bảng giá theo số lượng lấy từ đâu (thêm vào `product_info.txt`?) và công thức nào.
-3. **Cam kết (`{POLICY}`) không xuất hiện** trong mẫu thật: nên là tuỳ chọn (Bắp Đại Ca đã đồng ý 2026-11-25).
-4. **Chữ số dạng in đậm Unicode** (𝟓𝟎%, 𝟏𝟒$) và chữ in đậm (𝐅𝐑𝐄𝐄𝐒𝐇𝐈𝐏) dùng để nhấn mạnh. Phép kiểm số (chặn số sai) phải hiểu cả các chữ số này, nếu không số sai in đậm sẽ lọt qua.
-5. **Lời phí giao hàng khác nhau theo fanpage** (một trang ghi số tiền, trang khác chỉ ghi chữ) nên là cấu hình riêng của fanpage.
-6. **Ảnh phải tải lên kho ảnh của Pancake** (địa chỉ `content.pancake.vn`) trước khi gắn vào mẫu: việc của P7 Task 1.
+## Quy tắc nội dung đã chốt (Bắp Đại Ca, 2026-11-25)
+- **Một giá duy nhất**: giá nhập ở `product_info.txt` (`sell_price_usd`) là giá bán tới tay khách, không đổi theo giảm giá hay khuyến mãi. Tin giá `/SKU` lấy thẳng giá này (`{PRICE}`).
+- **Khuyến mãi, ưu đãi, giảm giá chỉ là lời kích cầu**, đánh vào tâm lý khách, không liên quan tới giá (`{PROMO}`, tuỳ chọn, không chứa số tiền).
+- **Không có phí giao hàng** trong `/SKU` và `/fbSKU`: nhân viên tính riêng.
+- **Cam kết (`{POLICY}`) tuỳ chọn**: mẫu thật không có đoạn cam kết cố định; chỉ điền khi fanpage có `policy_vi`/`policy_km`.
+- Trong 3 file xuất có một số tin cũ (mã thử như `H0202`, thẻ `TEST`) ghi bảng giá theo số lượng kèm phí giao hàng và phần trăm giảm. Đó là kiểu cũ, **không phải khuôn của hệ thống mới**; hệ thống không đọc hay sao chép chúng.
+
+## Điều cần chú ý khi viết kiểm tra
+1. **Chữ số in đậm Unicode** (như 𝟓𝟎%, 𝟏𝟒$) và chữ in đậm xuất hiện trong mẫu cũ. Phép kiểm số (chặn số sai) phải hiểu cả các chữ số này, nếu không số sai in đậm sẽ lọt qua.
+2. **Ảnh phải tải lên kho ảnh của Pancake** (địa chỉ `content.pancake.vn`) trước khi gắn vào mẫu: việc của P7 Task 1.
 
 ## Quy tắc đồng bộ khi đẩy mẫu (P7)
 - Tìm mẫu theo phím tắt = mã SKU; **đã có thì dừng và báo**, không ghi đè (PB-5), kể cả mẫu cũ không có thẻ.

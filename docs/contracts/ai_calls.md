@@ -61,10 +61,10 @@ Quy tắc chung:
 
 ## 5. `write_quick_reply` → schema `quick_replies` (TXT-2)
 - Prompt: `sop/prompts/write_quick_reply.md`. Đầu vào: bài đã chọn, brief, có hay không `promo`.
-- Ra: `{"intro_vi": "có #{FULL_NAME}, giới thiệu sản phẩm", "offer_vi": "chỗ trống {POLICY} rồi {PROMO} (nếu có) rồi {PRICE} rồi câu CTA theo luật TXT-5"}`.
-- Kiểm: `intro_vi` có đúng một `#{FULL_NAME}`; `offer_vi` có `{PRICE}` và `{POLICY}`; có `{PROMO}` khi và chỉ khi có `promo`; không có chữ số nào ngoài chỗ trống.
+- Ra: `{"intro_vi": "có #{FULL_NAME}, giới thiệu sản phẩm", "offer_vi": "chỗ trống {POLICY} (chỉ khi fanpage có cam kết) rồi {PROMO} (nếu có) rồi {PRICE} rồi câu CTA theo luật TXT-5"}`.
+- Kiểm: `intro_vi` có đúng một `#{FULL_NAME}`; `offer_vi` có `{PRICE}`; có `{POLICY}` khi và chỉ khi fanpage có cam kết; có `{PROMO}` khi và chỉ khi có `promo`; không có chữ số nào ngoài chỗ trống (kể cả chữ số in đậm Unicode); không nhắc phí giao hàng.
 
 ## 6. `translate_khmer` → schema `translation` (KM-1)
 - Prompt: `sop/prompts/translate_khmer.md`. Đầu vào: bài đã chọn, `intro_vi`, `offer_vi`, đoạn `promo` (nếu có), tất cả vẫn còn chỗ trống.
 - Ra: `{"post_km": "...", "intro_km": "...", "offer_km": "...", "promo_km": "..."}`. Giữ nguyên `#{FULL_NAME}` và mọi `{...}`.
-- Sau đó: `/logic/fill-templates` điền `{SHOP}`, `{POLICY}` (bản Khmer của fanpage trong `fanpages.json`), `{PRICE}`, `{PROMO}`, rồi `/logic/check-khmer`. Không đạt thì `blocked`.
+- Sau đó: `/logic/fill-templates` điền `{SHOP}`, `{POLICY}` (bản Khmer của fanpage trong `fanpages.json`, chỉ khi có), `{PRICE}`, `{PROMO}`, rồi `/logic/check-khmer`. Không đạt thì `blocked`.

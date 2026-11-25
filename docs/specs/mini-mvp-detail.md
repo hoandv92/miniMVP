@@ -262,7 +262,7 @@ AI chỉ điền chữ và chấm điểm. AI không tự quyết làm tiếp ha
 | Kịch bản ảnh | `brief.json`, 5 bối cảnh được chọn sẵn, 10 bối cảnh vừa dùng, góp ý vòng trước | `script.json`: bối cảnh, câu chuyện, prompt cho từng ảnh |
 | Chấm ảnh | Ảnh vừa sinh, ảnh mẫu | `scores.json`: mỗi ảnh đạt hoặc không, lý do (sai màu, sai hình, có chữ, biến dạng). Chỉ là gợi ý cho người duyệt |
 | Viết bài | `brief.json`, kiểu bài, SOP viết, câu mở đầu của các bài 60 ngày qua | 3 bài tiếng Việt, không số tiền, dùng chỗ trống `{SHOP}` |
-| Mẫu trả lời | Bài đã chọn, `brief.json` | 2 tin: giới thiệu (có `#{FULL_NAME}`); cam kết, giá và CTA với chỗ trống `{PRICE}`, `{PROMO}`, `{POLICY}` |
+| Mẫu trả lời | Bài đã chọn, `brief.json` | 2 tin chữ (thứ tự gửi: ảnh, giới thiệu, giá): giới thiệu (có `#{FULL_NAME}`); giá và CTA với chỗ trống `{PRICE}` (một giá từ `product_info.txt`), `{PROMO}` (lời kích cầu, không đổi giá), `{POLICY}` (tuỳ chọn, chỉ khi fanpage có cam kết); không có phí giao hàng |
 | Dịch | Bài và 2 tin, giữ nguyên chỗ trống | Bản Khmer; code điền chỗ trống sau khi dịch |
 
 **SOP nằm trong file, không nằm trong workflow.** Thư mục `sop\` có `image_rules.md` (luật ảnh: không chữ, không logo hãng khác, giữ đúng sản phẩm), `writing_rules.md` (5 kiểu bài, giọng văn, câu chốt theo màu và size) và `fanpages.json` (tên shop, nội dung cam kết, tài khoản quảng cáo, mã Pancake của từng fanpage). Sửa SOP là sửa file, không phải mở n8n.

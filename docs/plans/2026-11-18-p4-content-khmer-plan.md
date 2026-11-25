@@ -3,6 +3,8 @@
 - **Branch:** `feat/p4-content-khmer`
 - **Cần Bắp Đại Ca:** nội dung cam kết (VI và KM) của từng fanpage trong `sop/fanpages.json` (M6); một nhân viên Campuchia đọc thử ở Task 4.
 
+- **Làm trước mọi task dưới đây (quyết định 0008, 2026-11-25):** chuyển luật nghiệp vụ còn nằm trong Code node n8n của P3 sang `host_bridge/src/logic/` kèm test. Chạy `/amend` rồi `/steps` để thêm task này vào đầu plan.
+
 ## Tasks
 Each task is small enough for one focused commit. `Tier` decides which model runs it: `light` (Haiku), `standard` (Sonnet), `deep` (Opus). `Check` is `TDD` (logic, API, query, bug) or `Verify` (scaffolding, wiring, DDL, static UI).
 

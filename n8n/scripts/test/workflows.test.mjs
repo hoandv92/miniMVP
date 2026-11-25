@@ -211,3 +211,48 @@ describe("P3 workflow runtime regressions", () => {
   });
 });
 
+describe("error_handler alert throttle (poller spam)", () => {
+  async function runAlert(messages, startMs, stepMs) {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const wf = JSON.parse(readFileSync(fileURLToPath(new URL("../../workflows/error_handler.json", import.meta.url)), "utf8"));
+    const node = wf.nodes.find((n) => n.name === "Build alert");
+    const store = {};
+    const realNow = Date.now;
+    const notified = [];
+    try {
+      let t = startMs;
+      for (const message of messages) {
+        Date.now = () => t;
+        const fn = new Function("$", "$getWorkflowStaticData", node.parameters.jsCode);
+        const out = fn(
+          (name) => {
+            if (name === "Error Trigger") {
+              return { first: () => ({ json: { workflow: { name: "telegram_poller" }, execution: { lastNodeExecuted: "Get updates", error: { message } } } }) };
+            }
+            if (name === "Load settings") return { all: () => [{ json: { key: "telegram_chat_id", value: "1" } }] };
+            return { all: () => [] };
+          },
+          () => store,
+        );
+        notified.push(out[0].json.notify);
+        t += stepMs;
+      }
+    } finally {
+      Date.now = realNow;
+    }
+    return notified;
+  }
+
+  it("the same failing step with different wording alerts once inside the window", async () => {
+    const out = await runAlert(["The connection was aborted, perhaps the server is offline", "Telegram từ chối yêu cầu (mã 502).", "The connection was aborted again"], 1_000_000, 10_000);
+    assert.deepEqual(out, [true, false, false]);
+  });
+
+  it("an infrastructure step of the poller alerts at most once per hour", async () => {
+    const out = await runAlert(["The connection was aborted", "The connection was aborted"], 1_000_000, 30 * 60_000);
+    assert.deepEqual(out, [true, false]);
+    const later = await runAlert(["The connection was aborted", "The connection was aborted"], 1_000_000, 61 * 60_000);
+    assert.deepEqual(later, [true, true]);
+  });
+});

@@ -4,8 +4,8 @@ import type { LogicIssue } from "./issue.js";
 export const POST_MIN_WORDS = 60;
 export const POST_MAX_WORDS = 150;
 export const POST_MAX_EMOJI = 3;
-/** The only placeholder a post may hold; code fills it per fanpage. */
-export const ALLOWED_POST_PLACEHOLDERS: readonly string[] = ["{SHOP}"];
+/** A post holds no placeholder: no shop name (amend 2026-11-25) and no price; code appends `(SKU)` after the checks. */
+export const SKU_PLACEHOLDER = "{SKU}";
 
 const KHMER_DIGIT_ZERO = 0x17e0;
 const KHMER_DIGITS = /[០-៩]/gu;
@@ -18,6 +18,9 @@ const CURRENCY_WORD = /(?<![\p{L}\p{N}])(usd|vnd|khr|riel|dollars?|đô[\s-]?la)
 /** Words that mean money only next to a number ("29 đô", "20k", "5 triệu"); "đồng hồ" or "thủ đô" stay allowed. */
 const AMOUNT_UNIT = /\p{N}[\s.,]*(đô|đồng|đ|k|nghìn|ngàn|triệu|tr|cents?)(?![\p{L}\p{N}])/iu;
 const PLACEHOLDER = /\{[^{}]*\}/gu;
+/** An SKU-looking `(GF393)` closing the text: capitals and digits with at least one digit, so "(HOT)" stays allowed. */
+const TRAILING_SKU = /\(\s*([A-Z][A-Z0-9]{2,15})\s*\)\s*$/u;
+const DIGIT = /\d/u;
 const WORD = /[\p{L}\p{N}]/u;
 const PICTOGRAPHIC = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u;
 
@@ -65,13 +68,35 @@ function issue(code: string, message_vi: string, action_vi: string): LogicIssue 
   return { code, message_vi, action_vi };
 }
 
-/** Checks a Vietnamese post draft (TXT-1): no money, no number outside the promo, 60-150 words, at most 3 emoji, only {SHOP}. */
+/** The SKUs the AI wrote (`(GF393)` closing the draft, `{SKU}` anywhere) and the text without them. */
+function takeOutSku(normalised: string): { found: string[]; rest: string } {
+  const found: string[] = [];
+  let rest = normalised;
+  const trailing = rest.match(TRAILING_SKU);
+  if (trailing?.[1] && DIGIT.test(trailing[1])) {
+    found.push(trailing[0].trim());
+    rest = rest.slice(0, trailing.index);
+  }
+  if (rest.includes(SKU_PLACEHOLDER)) {
+    found.push(SKU_PLACEHOLDER);
+    rest = rest.split(SKU_PLACEHOLDER).join(" ");
+  }
+  return { found, rest };
+}
+
+/** Checks a Vietnamese post draft (TXT-1): no money, no number outside the promo, 60-150 words, at most 3 emoji, no placeholder, no SKU. */
 export function checkPost(text: string, options: PostCheckOptions = {}): PostCheckResult {
-  const normalised = normaliseDigits(text);
-  if (normalised.trim() === "") {
+  const original = normaliseDigits(text);
+  if (original.trim() === "") {
     return { ok: false, errors: [issue("POST_EMPTY", "Bài viết đang trống.", "Viết lại bài theo sop/writing_rules.md.")] };
   }
   const errors: LogicIssue[] = [];
+
+  // Code appends `(SKU)` after the checks (TXT-1, amend 2026-11-25): an SKU written by the AI is reported once, not as stray numbers.
+  const { found: skus, rest: normalised } = takeOutSku(original);
+  if (skus.length > 0) {
+    errors.push(issue("SKU_IN_DRAFT", `Bài tự ghi mã SKU: ${skus.join(", ")}.`, "Bỏ mã SKU khỏi bài; code tự thêm (SKU) vào cuối bài sau khi kiểm."));
+  }
 
   const money = findMoney(normalised);
   if (money) {
@@ -96,9 +121,9 @@ export function checkPost(text: string, options: PostCheckOptions = {}): PostChe
     errors.push(issue("TOO_MANY_EMOJI", `Bài có ${emoji} emoji, tối đa ${POST_MAX_EMOJI}.`, `Bớt emoji còn tối đa ${POST_MAX_EMOJI}.`));
   }
 
-  const placeholders = [...new Set((normalised.match(PLACEHOLDER) ?? []).filter((item) => !ALLOWED_POST_PLACEHOLDERS.includes(item)))];
+  const placeholders = [...new Set(normalised.match(PLACEHOLDER) ?? [])];
   if (placeholders.length > 0) {
-    errors.push(issue("PLACEHOLDER_NOT_ALLOWED", `Bài có chỗ trống không được dùng: ${placeholders.join(", ")}.`, `Chỉ dùng ${ALLOWED_POST_PLACEHOLDERS.join(", ")} cho tên shop; bỏ các chỗ trống khác.`));
+    errors.push(issue("PLACEHOLDER_NOT_ALLOWED", `Bài có chỗ trống không được dùng: ${placeholders.join(", ")}.`, "Bỏ mọi chỗ trống {...}: bài không có tên shop, không có giá."));
   }
 
   return { ok: errors.length === 0, errors };

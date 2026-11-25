@@ -5,7 +5,7 @@ import { KNOWN_SCHEMAS, validateAi } from "../src/logic/ai-schemas/index.js";
 function draft(type: string, overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     type,
-    text_vi: `Bạn đã từng mệt mỏi vì túi quá nặng? Chiếc túi này nhẹ và gọn.\nNhắn tin cho {SHOP} nhé.`,
+    text_vi: `Bạn đã từng mệt mỏi vì túi quá nặng? Chiếc túi này nhẹ và gọn.\nNhắn tin ngay nhé.`,
     opening_line: "Bạn đã từng mệt mỏi vì túi quá nặng?",
     ...overrides,
   };

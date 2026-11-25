@@ -1,5 +1,5 @@
 import { findMoney, normaliseDigits } from "../post-check.js";
-import { PANCAKE_FULL_NAME, PLACEHOLDER_POLICY, PLACEHOLDER_PRICE, PLACEHOLDER_PROMO, PLACEHOLDER_SHOP, placeholdersIn, stripPlaceholders } from "../templates.js";
+import { PANCAKE_FULL_NAME, PLACEHOLDER_POLICY, PLACEHOLDER_PRICE, PLACEHOLDER_PROMO, placeholdersIn, stripPlaceholders } from "../templates.js";
 import { type AiIssue, isPlainObject, isText, issue } from "./common.js";
 
 export interface QuickRepliesContext {
@@ -9,8 +9,9 @@ export interface QuickRepliesContext {
   has_promo?: boolean;
 }
 
-export const INTRO_PLACEHOLDERS: readonly string[] = [PANCAKE_FULL_NAME, PLACEHOLDER_SHOP];
-export const OFFER_PLACEHOLDERS: readonly string[] = [PLACEHOLDER_POLICY, PLACEHOLDER_PROMO, PLACEHOLDER_PRICE, PLACEHOLDER_SHOP, PANCAKE_FULL_NAME];
+/** No shop name and no SKU in the quick replies (TXT-2, amend 2026-11-25). */
+export const INTRO_PLACEHOLDERS: readonly string[] = [PANCAKE_FULL_NAME];
+export const OFFER_PLACEHOLDERS: readonly string[] = [PLACEHOLDER_POLICY, PLACEHOLDER_PROMO, PLACEHOLDER_PRICE];
 /** Shipping fees are worked out by the staff, never written in /SKU (TXT-2, amend 2026-11-25). */
 export const SHIPPING_FEE_PATTERN =
   /ph[íi]\s*(giao|v[ậa]n\s*chuy[ểe]n|ship)|free\s*-?\s*ship|mi[ễe]n\s*(ph[íi]\s*)?(giao|v[ậa]n\s*chuy[ểe]n|ship)|(giao\s*h[àa]ng|v[ậa]n\s*chuy[ểe]n|ship)\s*(mi[ễe]n\s*ph[íi]|free)|bao\s*ship/iu;

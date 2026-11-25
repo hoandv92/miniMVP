@@ -1,15 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { type KhmerCheckInput, checkKhmer, vietnameseWords } from "../src/logic/khmer-check.js";
 
-const SHOP = "កូកូ";
+const SKU = "GF393";
+const SUFFIX = `\n\n(${SKU})`;
 const PROMO_KM = "បញ្ចុះតម្លៃ 30% សម្រាប់អតិថិជន 50 នាក់ដំបូង";
 const PROMO_VI = "Giảm 30% cho 50 khách đầu tiên";
 const POLICY_KM = "ប្តូរបានក្នុងរយៈពេល ៧ ថ្ងៃ";
 
 function texts(overrides: Record<string, string> = {}): Record<string, string> {
   return {
-    post_km: `កាបូបស្អាតពី ${SHOP} ។ ផ្ញើសារមកយើងខ្ញុំ!`,
-    intro_km: `សួស្តី #{FULL_NAME}! ${SHOP} សូមណែនាំកាបូបថ្មី។`,
+    post_km: `កាបូបស្អាត។ ផ្ញើសារមកយើងខ្ញុំ!${SUFFIX}`,
+    intro_km: "សួស្តី #{FULL_NAME}! សូមណែនាំកាបូបថ្មី។",
     offer_km: `${PROMO_KM}\nតម្លៃ $29 ។ តើបងចង់បានពណ៌អ្វី?`,
     promo_km: PROMO_KM,
     ...overrides,
@@ -17,7 +18,7 @@ function texts(overrides: Record<string, string> = {}): Record<string, string> {
 }
 
 function input(overrides: Partial<KhmerCheckInput> = {}): KhmerCheckInput {
-  return { texts: texts(), shop_name_km: SHOP, price: 29, allowed_numbers: [PROMO_VI], ...overrides };
+  return { texts: texts(), sku: SKU, price: 29, allowed_numbers: [PROMO_VI], ...overrides };
 }
 
 const codes = (value: KhmerCheckInput) => checkKhmer(value).errors.map((error) => error.code);
@@ -42,7 +43,7 @@ describe("checkKhmer", () => {
   });
 
   it("blocks Vietnamese words left inside Khmer and names the text", () => {
-    const result = checkKhmer(input({ texts: texts({ post_km: `${SHOP} កាបូប sản phẩm ស្អាត`, intro_km: `សួស្តី #{FULL_NAME}! ${SHOP} đẹp` }) }));
+    const result = checkKhmer(input({ texts: texts({ post_km: `កាបូប sản phẩm ស្អាត${SUFFIX}`, intro_km: "សួស្តី #{FULL_NAME}! đẹp" }) }));
     expect(result.ok).toBe(false);
     expect(result.errors.filter((error) => error.code === "KHMER_VIETNAMESE_LEFT").map((error) => error.text)).toEqual(["post_km", "intro_km"]);
     expect(result.errors[0]?.message_vi).toContain("post_km");
@@ -50,19 +51,19 @@ describe("checkKhmer", () => {
   });
 
   it("allows plain Latin brand words", () => {
-    expect(checkKhmer(input({ texts: texts({ post_km: `${SHOP} កាបូប Samsonite ស្អាត` }) })).ok).toBe(true);
+    expect(checkKhmer(input({ texts: texts({ post_km: `កាបូប Samsonite ស្អាត${SUFFIX}` }) })).ok).toBe(true);
   });
 
   it("blocks a number that is neither the price nor a promo number, in any digit script", () => {
     for (const stray of ["2026", "𝟒𝟗", "៤៩", "４９"]) {
-      const value = input({ texts: texts({ post_km: `${SHOP} កាបូប ${stray} ស្អាត` }) });
+      const value = input({ texts: texts({ post_km: `កាបូប ${stray} ស្អាត${SUFFIX}` }) });
       expect(codes(value)).toEqual(["KHMER_NUMBER_NOT_ALLOWED"]);
       expect(textsOf(value, "KHMER_NUMBER_NOT_ALLOWED")).toEqual(["post_km"]);
     }
   });
 
   it("treats Khmer and bold digits equal to an allowed number as allowed", () => {
-    const value = input({ texts: texts({ promo_km: "បញ្ចុះតម្លៃ ៣០% សម្រាប់អតិថិជន 𝟓𝟎 នាក់", post_km: `${SHOP} ៥០ នាក់ដំបូង` }) });
+    const value = input({ texts: texts({ promo_km: "បញ្ចុះតម្លៃ ៣០% សម្រាប់អតិថិជន 𝟓𝟎 នាក់", post_km: `៥០ នាក់ដំបូង${SUFFIX}` }) });
     expect(checkKhmer(value)).toEqual({ ok: true, errors: [] });
   });
 
@@ -71,22 +72,43 @@ describe("checkKhmer", () => {
     expect(codes(input({ allowed_numbers: [] }))).toEqual(["KHMER_NUMBER_NOT_ALLOWED", "KHMER_NUMBER_NOT_ALLOWED"]);
   });
 
-  it("blocks when the Khmer shop name is missing from the post or the intro", () => {
-    const value = input({ texts: texts({ post_km: "កាបូបស្អាត។", intro_km: "សួស្តី #{FULL_NAME}!" }) });
-    expect(textsOf(value, "KHMER_SHOP_NAME_MISSING")).toEqual(["post_km", "intro_km"]);
-    expect(checkKhmer(value).errors[0]?.message_vi).toContain(SHOP);
-  });
-
-  it("lets the caller choose which texts must name the shop, and skips the check without a Khmer shop name", () => {
-    const value = input({ texts: texts({ intro_km: "សួស្តី #{FULL_NAME}!" }), shop_name_texts: ["post_km"] });
-    expect(checkKhmer(value).ok).toBe(true);
-    expect(checkKhmer(input({ shop_name_km: "", texts: texts({ post_km: "កាបូបស្អាត។", intro_km: "សួស្តី #{FULL_NAME}!" }) })).ok).toBe(true);
-  });
-
-  it("ignores digits that belong to the shop name", () => {
-    const shop = "កូកូ 168";
-    const value = input({ shop_name_km: shop, texts: texts({ post_km: `${shop} កាបូប`, intro_km: `សួស្តី #{FULL_NAME}! ${shop}` }) });
+  it("no longer asks for a shop name anywhere (amend 2026-11-25)", () => {
+    const value = input({ texts: texts({ post_km: `កាបូបស្អាត។${SUFFIX}`, intro_km: "សួស្តី #{FULL_NAME}!" }) });
     expect(checkKhmer(value)).toEqual({ ok: true, errors: [] });
+  });
+
+  it("expects the post to end with (SKU) when the SKU is given", () => {
+    for (const post_km of ["កាបូបស្អាត។", `(${SKU}) កាបូបស្អាត។`, "កាបូបស្អាត។ GF393", "កាបូបស្អាត។ (GM300)", "កាបូបស្អាត។ (gf393)"]) {
+      const value = input({ texts: texts({ post_km }) });
+      expect(textsOf(value, "KHMER_SKU_SUFFIX_MISSING")).toEqual(["post_km"]);
+      expect(checkKhmer(value).errors.find((error) => error.code === "KHMER_SKU_SUFFIX_MISSING")?.message_vi).toContain(`(${SKU})`);
+    }
+    expect(checkKhmer(input({ texts: texts({ post_km: `កាបូបស្អាត។ (${SKU})  \n` }) })).ok).toBe(true);
+  });
+
+  it("does not ask for the suffix without an SKU", () => {
+    expect(checkKhmer(input({ sku: undefined, texts: texts({ post_km: "កាបូបស្អាត។" }) })).ok).toBe(true);
+    expect(checkKhmer(input({ sku: "", texts: texts({ post_km: "កាបូបស្អាត។" }) })).ok).toBe(true);
+  });
+
+  it("never counts the SKU's own digits or letters as stray numbers, money or Vietnamese", () => {
+    for (const sku of ["GF393", "H018", "AB20K", "A2026"]) {
+      const value = input({ sku, texts: texts({ post_km: `កាបូប ${sku} ស្អាត។\n\n(${sku})` }) });
+      expect(checkKhmer(value)).toEqual({ ok: true, errors: [] });
+    }
+  });
+
+  it("still blocks a stray number next to the SKU", () => {
+    const value = input({ texts: texts({ post_km: `កាបូប 2026 ស្អាត${SUFFIX}` }) });
+    expect(codes(value)).toEqual(["KHMER_NUMBER_NOT_ALLOWED"]);
+    expect(checkKhmer(value).errors[0]?.message_vi).toContain("2026");
+    expect(checkKhmer(value).errors[0]?.message_vi).not.toContain("393");
+  });
+
+  it("keeps the SKU out of the quick replies (amend 2026-11-25)", () => {
+    const value = input({ texts: texts({ intro_km: `សួស្តី #{FULL_NAME}! ${SKU}`, offer_km: `${PROMO_KM}\nតម្លៃ $29 (${SKU})` }) });
+    expect(codes(value)).toEqual(["KHMER_SKU_NOT_ALLOWED", "KHMER_SKU_NOT_ALLOWED"]);
+    expect(textsOf(value, "KHMER_SKU_NOT_ALLOWED")).toEqual(["intro_km", "offer_km"]);
   });
 
   it("blocks a placeholder left in a final text but keeps #{FULL_NAME}", () => {
@@ -98,7 +120,7 @@ describe("checkKhmer", () => {
 
   it("blocks money that is not the formatted price", () => {
     for (const money of ["$30", "29$", "៛", "USD", "២៩ ដុល្លារ", "$290", "$29.5", "20k", "5 រៀល"]) {
-      const value = input({ texts: texts({ post_km: `${SHOP} កាបូប ${money}` }) });
+      const value = input({ texts: texts({ post_km: `កាបូប ${money}${SUFFIX}` }) });
       expect(codes(value)).toContain("KHMER_MONEY_NOT_PRICE");
     }
   });
@@ -123,7 +145,7 @@ describe("checkKhmer", () => {
   });
 
   it("allows the policy's own numbers only inside the policy", () => {
-    const stray = texts({ offer_km: `${POLICY_KM}\nតម្លៃ $29`, post_km: `${SHOP} ៧ ថ្ងៃ` });
+    const stray = texts({ offer_km: `${POLICY_KM}\nតម្លៃ $29`, post_km: `៧ ថ្ងៃ${SUFFIX}` });
     expect(textsOf(input({ texts: stray, expect_policy_km: POLICY_KM }), "KHMER_NUMBER_NOT_ALLOWED")).toEqual(["post_km"]);
   });
 

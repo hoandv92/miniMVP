@@ -48,9 +48,14 @@ function checkPlaceholders(path: string, text: string, source: string | undefine
     const parts = [missing.length > 0 ? `thiếu ${missing.join(", ")}` : "", extra.length > 0 ? `thừa ${extra.join(", ")}` : ""].filter((part) => part !== "");
     issues.push(issue("PLACEHOLDER_MISMATCH", path, `${path} phải giữ nguyên đúng các chỗ trống của bản tiếng Việt (${parts.join("; ")}).`));
   }
+  // A forbidden placeholder copied from the source (e.g. {SHOP}, amend 2026-11-25) is still refused, once.
+  const copied = [...new Set(found.filter((item) => !KNOWN_PLACEHOLDERS.includes(item) && !extra.includes(item)))];
+  if (copied.length > 0) {
+    issues.push(issue("PLACEHOLDER_NOT_ALLOWED", path, `${path} có chỗ trống không được dùng: ${copied.join(", ")}.`));
+  }
 }
 
-/** Checks an AI "translation" output (docs/contracts/ai_calls.md, section 6). Numbers and the shop name are checked after filling by `/logic/check-khmer`. */
+/** Checks an AI "translation" output (docs/contracts/ai_calls.md, section 6). Numbers and the SKU suffix are checked after filling by `/logic/check-khmer`. */
 export function validateTranslation(payload: unknown, context: TranslationContext = {}): AiIssue[] {
   if (!isPlainObject(payload)) {
     return [issue("PAYLOAD_NOT_OBJECT", "", "Kết quả AI không phải một đối tượng JSON.")];

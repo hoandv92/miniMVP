@@ -1,11 +1,12 @@
 import type { LogicIssue } from "./issue.js";
+import { DEFAULT_SKU_PATTERN_SOURCE } from "./inputs.js";
 
 /** Placeholders the AI writes and code fills (TXT-2, docs/contracts/ai_calls.md sections 5 and 6). */
 export const PLACEHOLDER_PRICE = "{PRICE}";
 export const PLACEHOLDER_PROMO = "{PROMO}";
 export const PLACEHOLDER_POLICY = "{POLICY}";
-export const PLACEHOLDER_SHOP = "{SHOP}";
-export const TEMPLATE_PLACEHOLDERS: readonly string[] = [PLACEHOLDER_PRICE, PLACEHOLDER_PROMO, PLACEHOLDER_POLICY, PLACEHOLDER_SHOP];
+/** No shop name in posts or quick replies (amend 2026-11-25): there is no {SHOP} placeholder. */
+export const TEMPLATE_PLACEHOLDERS: readonly string[] = [PLACEHOLDER_PRICE, PLACEHOLDER_PROMO, PLACEHOLDER_POLICY];
 /** Pancake fills this variable with the customer's name when the staff sends the reply; code never touches it. */
 export const PANCAKE_FULL_NAME = "#{FULL_NAME}";
 export const PANCAKE_VARIABLES: readonly string[] = [PANCAKE_FULL_NAME];
@@ -16,7 +17,7 @@ const PRICE_PATTERN = /^\d+(\.\d+)?$/;
 /** `{NAME}` or `#{NAME}`, also written with full-width braces or hash (NFKC folds them to ASCII). */
 const PLACEHOLDER_PATTERN = /[#＃]?[{｛][^{}｛｝]*[}｝]/gu;
 
-/** Every placeholder of the text in reading order, NFKC-normalised (`｛SHOP｝` gives `{SHOP}`). */
+/** Every placeholder of the text in reading order, NFKC-normalised (`｛PRICE｝` gives `{PRICE}`). */
 export function placeholdersIn(text: string): string[] {
   return (text.match(PLACEHOLDER_PATTERN) ?? []).map((match) => match.normalize("NFKC"));
 }
@@ -43,8 +44,6 @@ export interface TemplateValues {
   PROMO?: string | null;
   /** The fanpage policy (`policy_vi` / `policy_km` of fanpages.json); only sent when the fanpage has one. */
   POLICY?: string | null;
-  /** The fanpage shop name (`display_name`, or `shop_name_km` for Khmer texts). */
-  SHOP: string;
 }
 
 export interface FillTemplatesInput {
@@ -70,28 +69,21 @@ function optionalValue(value: string | null | undefined): string | undefined {
   return trimmed === "" ? undefined : trimmed;
 }
 
-/** Fills {PRICE}, {PROMO}, {POLICY} and {SHOP}; keeps #{FULL_NAME}; reports every other placeholder left in a text. */
+/** Fills {PRICE}, {PROMO} and {POLICY}; keeps #{FULL_NAME}; reports every other placeholder left in a text ({SHOP} included). */
 export function fillTemplates(input: FillTemplatesInput): FillTemplatesResult {
   const price = formatPrice(input.values.PRICE);
-  const shop = (input.values.SHOP ?? "").trim();
-  const errors: LogicIssue[] = [];
   if (price === null) {
-    errors.push({
+    const error: LogicIssue = {
       code: "PRICE_INVALID",
       message_vi: `Giá "${String(input.values.PRICE)}" không phải số dương.`,
       action_vi: "Sửa sell_price_usd trong product_info.txt thành giá bán bằng USD, ví dụ sell_price_usd: 29.",
-    });
+    };
+    return { ok: false, filled: {}, unfilled_placeholders: [], errors: [error] };
   }
-  if (shop === "") {
-    errors.push({ code: "SHOP_EMPTY", message_vi: "Tên shop đang trống.", action_vi: "Điền tên shop của fanpage trong sop/fanpages.json (display_name, shop_name_km)." });
-  }
-  if (price === null || errors.length > 0) {
-    return { ok: false, filled: {}, unfilled_placeholders: [], errors };
-  }
+  const errors: LogicIssue[] = [];
 
   const values = new Map<string, string | undefined>([
     [PLACEHOLDER_PRICE, price],
-    [PLACEHOLDER_SHOP, shop],
     [PLACEHOLDER_PROMO, optionalValue(input.values.PROMO)],
     [PLACEHOLDER_POLICY, optionalValue(input.values.POLICY)],
   ]);
@@ -122,4 +114,37 @@ export function fillTemplates(input: FillTemplatesInput): FillTemplatesResult {
     });
   }
   return { ok: errors.length === 0, filled, unfilled_placeholders: unfilled, errors };
+}
+
+export interface AppendSkuOptions {
+  /** Regular expression source from `settings.sku_pattern`; defaults to `^[A-Z][A-Z0-9]{2,15}$`. */
+  skuPattern?: string;
+}
+
+export interface AppendSkuResult {
+  ok: boolean;
+  /** The post ending with a blank line and `(SKU)`; empty on error. */
+  text: string;
+  errors: LogicIssue[];
+}
+
+/**
+ * Ends a fanpage post (Vietnamese or Khmer) with `(SKU)` after the checks and after translation (TXT-1, KM-1, amend 2026-11-25).
+ * Idempotent: a text already ending with the same `(SKU)` is only trimmed. Throws on an invalid `skuPattern` (the route answers 400 first).
+ */
+export function appendSku(text: string, sku: string, options: AppendSkuOptions = {}): AppendSkuResult {
+  const pattern = options.skuPattern ?? DEFAULT_SKU_PATTERN_SOURCE;
+  if (!new RegExp(pattern).test(sku)) {
+    return {
+      ok: false,
+      text: "",
+      errors: [{ code: "SKU_INVALID", message_vi: `SKU "${sku}" không khớp mẫu ${pattern}.`, action_vi: "Gửi đúng mã SKU của hàng skus (chữ in hoa và số, ví dụ GF393)." }],
+    };
+  }
+  const body = text.trimEnd();
+  if (body.trim() === "") {
+    return { ok: false, text: "", errors: [{ code: "TEXT_EMPTY", message_vi: "Bài cần gắn mã SKU đang trống.", action_vi: "Gửi bài đã chọn (đã kiểm hoặc đã dịch) rồi gắn mã SKU." }] };
+  }
+  const suffix = `(${sku})`;
+  return { ok: true, text: body.endsWith(suffix) ? body : `${body}\n\n${suffix}`, errors: [] };
 }

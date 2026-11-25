@@ -54,9 +54,12 @@ describe("validateQuickReplies", () => {
     expect(codes(payload(), {})).toEqual(["POLICY_PLACEHOLDER_NOT_ALLOWED", "PROMO_PLACEHOLDER_NOT_ALLOWED"]);
   });
 
-  it("allows {SHOP} but no other placeholder", () => {
-    expect(codes(payload({ intro_vi: `${INTRO} {SHOP} xin cảm ơn.` }))).toEqual([]);
+  it("allows only #{FULL_NAME} in the intro and {POLICY} {PROMO} {PRICE} in the offer: no {SHOP} (amend 2026-11-25)", () => {
+    expect(codes(payload({ intro_vi: `${INTRO} {SHOP} xin cảm ơn.` }))).toEqual(["PLACEHOLDER_NOT_ALLOWED"]);
+    expect(codes(payload({ offer_vi: `${OFFER_FULL} {SHOP} xin cảm ơn.` }))).toEqual(["PLACEHOLDER_NOT_ALLOWED"]);
+    expect(codes(payload({ offer_vi: `${OFFER_FULL} Chị #{FULL_NAME} ơi.` }))).toEqual(["PLACEHOLDER_NOT_ALLOWED"]);
     expect(codes(payload({ offer_vi: `${OFFER_FULL} Size {SIZE}?` }))).toEqual(["PLACEHOLDER_NOT_ALLOWED"]);
+    expect(codes(payload({ intro_vi: `${INTRO} Mã {SKU}.` }))).toEqual(["PLACEHOLDER_NOT_ALLOWED"]);
   });
 
   it("rejects any digit outside the placeholders, in any digit script", () => {

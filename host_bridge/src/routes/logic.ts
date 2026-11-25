@@ -22,7 +22,7 @@ import { pickScenes } from "../logic/scenes.js";
 import { checkPost } from "../logic/post-check.js";
 import { OPENING_HISTORY_DAYS, checkOpening } from "../logic/opening.js";
 import { POST_TYPES, pickPostTypes } from "../logic/post-types.js";
-import { fillTemplates } from "../logic/templates.js";
+import { appendSku, fillTemplates } from "../logic/templates.js";
 import { checkKhmer } from "../logic/khmer-check.js";
 
 export const ROUTE_LOGIC_PARSE_FEEDBACK = "/logic/parse-feedback";
@@ -47,6 +47,7 @@ export const ROUTE_LOGIC_CHECK_OPENING = "/logic/check-opening";
 export const ROUTE_LOGIC_PICK_POST_TYPES = "/logic/pick-post-types";
 export const ROUTE_LOGIC_FILL_TEMPLATES = "/logic/fill-templates";
 export const ROUTE_LOGIC_CHECK_KHMER = "/logic/check-khmer";
+export const ROUTE_LOGIC_APPEND_SKU = "/logic/append-sku";
 
 /** A SKU album has 6 images (IMG-1); the caller may pass another count. */
 const DEFAULT_IMAGE_COUNT = 6;
@@ -113,21 +114,23 @@ const pickScenesBody = z.strictObject({
 
 const MAX_COMMAND_LENGTH = 32;
 const MAX_PATTERN_LENGTH = 200;
+/** `settings.sku_pattern`: a regular expression source that must compile. */
+const skuPatternSource = z
+  .string()
+  .min(1)
+  .max(MAX_PATTERN_LENGTH)
+  .refine((source) => {
+    try {
+      new RegExp(source);
+      return true;
+    } catch {
+      return false;
+    }
+  }, { message: "sku_pattern không phải biểu thức chính quy hợp lệ" });
 const routeCommandBody = z.strictObject({
   command: z.string().min(1).max(MAX_COMMAND_LENGTH),
   arg: z.string().max(MAX_TEXT_LENGTH),
-  sku_pattern: z
-    .string()
-    .min(1)
-    .max(MAX_PATTERN_LENGTH)
-    .refine((source) => {
-      try {
-        new RegExp(source);
-        return true;
-      } catch {
-        return false;
-      }
-    }, { message: "sku_pattern không phải biểu thức chính quy hợp lệ" }),
+  sku_pattern: skuPatternSource,
   sku_row: z.object({}).passthrough().nullable().optional(),
 });
 
@@ -247,7 +250,6 @@ const pickPostTypesBody = z.strictObject({
 
 const MAX_TEMPLATE_TEXTS = 20;
 const MAX_TEXT_KEY_LENGTH = 64;
-const MAX_SHOP_NAME_LENGTH = 200;
 const MAX_PRICE_TEXT_LENGTH = 32;
 const MAX_ALLOWED_NUMBER_ENTRIES = 50;
 const templateTexts = z
@@ -260,16 +262,19 @@ const fillTemplatesBody = z.strictObject({
     PRICE: priceValue,
     PROMO: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
     POLICY: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
-    SHOP: z.string().max(MAX_SHOP_NAME_LENGTH),
   }),
 });
 const checkKhmerBody = z.strictObject({
   texts: templateTexts,
-  shop_name_km: z.string().max(MAX_SHOP_NAME_LENGTH),
+  sku: z.string().max(MAX_SKU_LENGTH).nullable().optional(),
   price: priceValue,
   allowed_numbers: z.array(z.string().max(MAX_TEXT_LENGTH)).max(MAX_ALLOWED_NUMBER_ENTRIES),
   expect_policy_km: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
-  shop_name_texts: z.array(z.string().max(MAX_TEXT_KEY_LENGTH)).max(MAX_TEMPLATE_TEXTS).optional(),
+});
+const appendSkuBody = z.strictObject({
+  text: z.string().max(MAX_TEXT_LENGTH),
+  sku: z.string().max(MAX_SKU_LENGTH),
+  sku_pattern: skuPatternSource.optional(),
 });
 
 function bodyShapeError(error: z.ZodError): ApiError {
@@ -463,6 +468,14 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
       throw bodyShapeError(body.error);
     }
     sendJson(res, HttpStatus.Ok, checkKhmer(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_APPEND_SKU) {
+    const body = appendSkuBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, appendSku(body.data.text, body.data.sku, { skuPattern: body.data.sku_pattern }));
     return true;
   }
   return false;

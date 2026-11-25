@@ -7,12 +7,12 @@ const BODY =
   "Chất da mềm, đường may chắc chắn, khóa kéo trơn tru nên dùng lâu vẫn đẹp như mới. " +
   "Màu đen dễ phối với áo sơ mi, váy công sở hay quần jean cuối tuần. " +
   "Dây đeo chỉnh được độ dài, đeo cả ngày không mỏi vai. " +
-  "Nhắn tin cho {SHOP} ngay hôm nay để được tư vấn màu hợp với bạn nhé.";
+  "Nhắn tin ngay hôm nay để được tư vấn màu hợp với bạn nhé.";
 
 const codes = (text: string, promo?: string) => checkPost(text, { promo }).errors.map((error) => error.code);
 
 describe("checkPost", () => {
-  it("accepts a clean post with the {SHOP} placeholder", () => {
+  it("accepts a clean post without any placeholder", () => {
     const result = checkPost(BODY);
     expect(result).toEqual({ ok: true, errors: [] });
   });
@@ -105,10 +105,27 @@ describe("checkPost", () => {
     expect(codes(`${BODY} 🔥 ✨ 💖 👜`)).toEqual(["TOO_MANY_EMOJI"]);
   });
 
-  it("rejects placeholders other than {SHOP}", () => {
+  it("rejects every placeholder, {SHOP} included (no shop name in posts, amend 2026-11-25)", () => {
     expect(codes(`${BODY} Giá {PRICE}.`)).toEqual(["PLACEHOLDER_NOT_ALLOWED"]);
     expect(codes(`${BODY} Chào #{FULL_NAME}.`)).toEqual(["PLACEHOLDER_NOT_ALLOWED"]);
     expect(codes(`${BODY} Gọi {shop}.`)).toEqual(["PLACEHOLDER_NOT_ALLOWED"]);
+    expect(codes(`${BODY} Ghé {SHOP} nhé.`)).toEqual(["PLACEHOLDER_NOT_ALLOWED"]);
+    expect(codes(`${BODY} Ghé ｛SHOP｝ nhé.`)).toEqual(["PLACEHOLDER_NOT_ALLOWED"]);
+  });
+
+  it("rejects an SKU the AI wrote itself, since code appends (SKU) after the checks", () => {
+    const result = checkPost(`${BODY}\n\n(GF393)`);
+    expect(result.errors.map((error) => error.code)).toEqual(["SKU_IN_DRAFT"]);
+    expect(result.errors[0]?.message_vi).toContain("GF393");
+    expect(codes(`${BODY} (GM300) `)).toEqual(["SKU_IN_DRAFT"]);
+    expect(codes(`${BODY} （H018）`)).toEqual(["SKU_IN_DRAFT"]);
+    expect(codes(`${BODY}\n{SKU}`)).toEqual(["SKU_IN_DRAFT"]);
+  });
+
+  it("does not mistake a closing word in brackets without digits for an SKU", () => {
+    expect(checkPost(`${BODY} (HOT)`).ok).toBe(true);
+    const words = Array.from({ length: POST_MIN_WORDS - 1 }, () => "chữ").join(" ");
+    expect(codes(`${words} {SKU} (HOT)`)).toEqual(["SKU_IN_DRAFT"]);
   });
 
   it("reports an empty post once", () => {

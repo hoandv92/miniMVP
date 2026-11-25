@@ -3,16 +3,16 @@ import { KNOWN_SCHEMAS, validateAi } from "../src/logic/ai-schemas/index.js";
 import { type TranslationContext, validateTranslation } from "../src/logic/ai-schemas/translation.js";
 
 const SOURCE = {
-  post_vi: "Túi đẹp từ {SHOP}. Nhắn tin nhé!",
-  intro_vi: "Chào #{FULL_NAME}! {SHOP} giới thiệu túi mới.",
+  post_vi: "Túi đẹp và gọn. Nhắn tin nhé!",
+  intro_vi: "Chào #{FULL_NAME}! Giới thiệu túi mới.",
   offer_vi: "{POLICY}\n{PROMO}\nGiá {PRICE}. Chị chọn màu nào?",
   promo_vi: "Giảm 30% cho 50 khách đầu tiên",
 };
 const CONTEXT: TranslationContext = { source_vi: SOURCE, has_promo: true };
 
 const payload = (overrides: Record<string, unknown> = {}) => ({
-  post_km: "កាបូបស្អាតពី {SHOP}។ ផ្ញើសារមកណា!",
-  intro_km: "សួស្តី #{FULL_NAME}! {SHOP} សូមណែនាំកាបូបថ្មី។",
+  post_km: "កាបូបស្អាត។ ផ្ញើសារមកណា!",
+  intro_km: "សួស្តី #{FULL_NAME}! សូមណែនាំកាបូបថ្មី។",
   offer_km: "{POLICY}\n{PROMO}\nតម្លៃ {PRICE}។ តើបងចង់បានពណ៌អ្វី?",
   promo_km: "បញ្ចុះតម្លៃ 30% សម្រាប់អតិថិជន 50 នាក់ដំបូង",
   ...overrides,
@@ -38,11 +38,11 @@ describe("validateTranslation", () => {
 
   it("rejects a placeholder that was removed, moved, duplicated, translated or added", () => {
     expect(issues(payload({ offer_km: "{POLICY}\n{PROMO}\nតម្លៃ។" }))).toEqual(["PLACEHOLDER_MISMATCH@offer_km"]);
-    expect(issues(payload({ post_km: "កាបូបស្អាត។", offer_km: "{POLICY}\n{PROMO}\nតម្លៃ {PRICE} {SHOP}" }))).toEqual([
-      "PLACEHOLDER_MISMATCH@post_km",
+    expect(issues(payload({ intro_km: "សួស្តី!", offer_km: "{POLICY}\n{PROMO}\nតម្លៃ {PRICE} {PRICE}" }))).toEqual([
+      "PLACEHOLDER_MISMATCH@intro_km",
       "PLACEHOLDER_MISMATCH@offer_km",
     ]);
-    expect(issues(payload({ intro_km: "សួស្តី #{FULL_NAME} #{FULL_NAME}! {SHOP}" }))).toEqual(["PLACEHOLDER_MISMATCH@intro_km"]);
+    expect(issues(payload({ intro_km: "សួស្តី #{FULL_NAME} #{FULL_NAME}!" }))).toEqual(["PLACEHOLDER_MISMATCH@intro_km"]);
     expect(issues(payload({ offer_km: "{POLICY}\n{PROMO}\nតម្លៃ {តម្លៃ}" }))).toEqual(["PLACEHOLDER_MISMATCH@offer_km"]);
     expect(issues(payload({ promo_km: "បញ្ចុះតម្លៃ 30% {PRICE}" }))).toEqual(["PLACEHOLDER_MISMATCH@promo_km"]);
   });
@@ -51,6 +51,13 @@ describe("validateTranslation", () => {
     const [error] = validateTranslation(payload({ offer_km: "{POLICY}\n{PROMO}\nតម្លៃ {SIZE}" }), CONTEXT);
     expect(error?.message_vi).toContain("{PRICE}");
     expect(error?.message_vi).toContain("{SIZE}");
+  });
+
+  it("refuses {SHOP} even when the Vietnamese source holds it (amend 2026-11-25)", () => {
+    const withShop: TranslationContext = { source_vi: { ...SOURCE, post_vi: "Túi đẹp từ {SHOP}." }, has_promo: true };
+    expect(issues(payload({ post_km: "កាបូបស្អាតពី {SHOP}។" }), withShop)).toEqual(["PLACEHOLDER_NOT_ALLOWED@post_km"]);
+    expect(issues(payload({ post_km: "កាបូបស្អាតពី {SHOP}។" }))).toEqual(["PLACEHOLDER_MISMATCH@post_km"]);
+    expect(issues(payload({ post_km: "កាបូបស្អាតពី {SHOP}។" }), { has_promo: true })).toEqual(["PLACEHOLDER_NOT_ALLOWED@post_km"]);
   });
 
   it("without the Vietnamese source still refuses unknown placeholders", () => {
@@ -66,7 +73,7 @@ describe("validateTranslation", () => {
   });
 
   it("rejects Vietnamese words left in any field", () => {
-    expect(issues(payload({ post_km: "កាបូប sản phẩm ស្អាតពី {SHOP}។", promo_km: "đẹp 30% 50" }))).toEqual([
+    expect(issues(payload({ post_km: "កាបូប sản phẩm ស្អាត។", promo_km: "đẹp 30% 50" }))).toEqual([
       "VIETNAMESE_LEFT@post_km",
       "VIETNAMESE_LEFT@promo_km",
     ]);

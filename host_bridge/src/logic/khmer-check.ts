@@ -4,8 +4,8 @@ import { PANCAKE_VARIABLES, formatPrice, placeholdersIn } from "./templates.js";
 
 /** Final Khmer texts that may never be empty (promo_km is empty when there is no promo). */
 export const KHMER_REQUIRED_TEXTS: readonly string[] = ["post_km", "intro_km", "offer_km"];
-/** Texts that must name the fanpage's Khmer shop (KM-2), unless the caller passes `shop_name_texts`. */
-export const DEFAULT_SHOP_NAME_TEXTS: readonly string[] = ["post_km", "intro_km"];
+/** The fanpage post: ends with `(SKU)` appended by code (KM-1, amend 2026-11-25). */
+export const KHMER_POST_TEXT = "post_km";
 /** The price message: holds the price and, when the fanpage has one, its policy. */
 export const KHMER_OFFER_TEXT = "offer_km";
 
@@ -26,16 +26,14 @@ export function vietnameseWords(text: string): string[] {
 export interface KhmerCheckInput {
   /** Final (already filled) Khmer texts, e.g. post_km, intro_km, offer_km, promo_km. */
   texts: Record<string, string>;
-  /** `shop_name_km` of the fanpage in fanpages.json; empty means the check of the shop name is skipped. */
-  shop_name_km: string;
+  /** SKU of the product: post_km must end with `(SKU)` and no other text may hold it. Empty or missing skips both rules. */
+  sku?: string | null;
   /** `sell_price_usd` of product_info.txt; the only money allowed is this price formatted as `$29`. */
   price: unknown;
   /** Allowed numbers; each entry is read for its digit runs, so the promo text itself may be passed. */
   allowed_numbers: readonly string[];
   /** `policy_km` of the fanpage; when given it must appear verbatim in offer_km. */
   expect_policy_km?: string | null;
-  /** Texts that must hold the shop name; defaults to post_km and intro_km. */
-  shop_name_texts?: readonly string[];
 }
 
 export interface KhmerIssue extends LogicIssue {
@@ -58,7 +56,12 @@ function removeAll(text: string, part: string): string {
 
 const unique = (items: string[]): string[] => [...new Set(items)];
 
-/** KM-2 check of final Khmer texts: no Vietnamese, no placeholder, no stray number or money, right shop name, price and policy. */
+/** The SKU as a whole token, so its letters and digits can be taken out before the number, money and Vietnamese checks. */
+function skuToken(sku: string): RegExp {
+  return new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(sku)}(?![\\p{L}\\p{N}])`, "gu");
+}
+
+/** KM-2 check of final Khmer texts: no Vietnamese, no placeholder, no stray number or money, (SKU) at the end of the post only, price and policy. */
 export function checkKhmer(input: KhmerCheckInput): KhmerCheckResult {
   const price = formatPrice(input.price);
   if (price === null) {
@@ -68,11 +71,11 @@ export function checkKhmer(input: KhmerCheckInput): KhmerCheckResult {
     };
   }
   const allowed = new Set([...numberTokens(price), ...input.allowed_numbers.flatMap(numberTokens)]);
-  const shop = input.shop_name_km.trim();
-  const shopNormalised = normaliseDigits(shop);
+  const sku = (input.sku ?? "").trim();
+  const skuPattern = sku === "" ? null : skuToken(sku);
+  const skuSuffix = `(${sku})`;
   const policy = (input.expect_policy_km ?? "").trim();
   const policyNormalised = normaliseDigits(policy);
-  const shopTexts = input.shop_name_texts ?? DEFAULT_SHOP_NAME_TEXTS;
   const pricePattern = new RegExp(`(?<!\\p{N})${escapeRegExp(price)}(?!\\p{N}|[.,]\\p{N})`, "gu");
   const keys = unique([...KHMER_REQUIRED_TEXTS, ...Object.keys(input.texts)]);
   const errors: KhmerIssue[] = [];
@@ -86,9 +89,12 @@ export function checkKhmer(input: KhmerCheckInput): KhmerCheckResult {
       }
       continue;
     }
-    const normalised = normaliseDigits(raw);
+    // The SKU is Latin letters and digits added by code: it is never a stray number, money or a Vietnamese leftover.
+    const withoutSku = skuPattern ? raw.replace(skuPattern, " ") : raw;
+    const hasSku = withoutSku !== raw;
+    const normalised = normaliseDigits(withoutSku);
 
-    const vietnamese = vietnameseWords(raw);
+    const vietnamese = vietnameseWords(withoutSku);
     if (vietnamese.length > 0) {
       push("KHMER_VIETNAMESE_LEFT", `Bản Khmer ${key} còn chữ tiếng Việt: ${vietnamese.join(" ")}.`, "Gọi lại bước dịch Khmer kèm lỗi này để dịch nốt các chữ còn sót.");
     }
@@ -98,8 +104,8 @@ export function checkKhmer(input: KhmerCheckInput): KhmerCheckResult {
       push("KHMER_PLACEHOLDER_LEFT", `Bản Khmer ${key} còn chỗ trống chưa điền: ${left.join(", ")}.`, "Kiểm bước /logic/fill-templates: thiếu giá trị cho chỗ trống, hoặc AI dịch sai chỗ trống thì gọi lại bước dịch.");
     }
 
-    // The shop name and the fanpage policy come from fanpages.json: their own numbers are trusted.
-    const trusted = removeAll(removeAll(normalised, policyNormalised), shopNormalised);
+    // The fanpage policy comes from fanpages.json: its own numbers are trusted.
+    const trusted = removeAll(normalised, policyNormalised);
     const withoutPrice = trusted.replace(pricePattern, " ");
     const hasPrice = withoutPrice !== trusted;
 
@@ -113,8 +119,10 @@ export function checkKhmer(input: KhmerCheckInput): KhmerCheckResult {
       push("KHMER_NUMBER_NOT_ALLOWED", `Bản Khmer ${key} có con số không phải giá hay số của đoạn khuyến mãi: ${stray.join(", ")}.`, "Gọi lại bước dịch Khmer kèm lỗi này; không thêm con số nào, giữ nguyên các số của đoạn khuyến mãi.");
     }
 
-    if (shop !== "" && shopTexts.includes(key) && !normalised.includes(shopNormalised)) {
-      push("KHMER_SHOP_NAME_MISSING", `Bản Khmer ${key} thiếu tên shop "${shop}" của fanpage.`, "Giữ chỗ trống {SHOP} khi viết và dịch; tên shop Khmer lấy từ shop_name_km trong sop/fanpages.json.");
+    if (sku !== "" && key === KHMER_POST_TEXT && !raw.trimEnd().endsWith(skuSuffix)) {
+      push("KHMER_SKU_SUFFIX_MISSING", `Bản Khmer ${key} không kết thúc bằng mã ${skuSuffix}.`, "Gắn mã SKU vào cuối bài bằng /logic/append-sku sau khi dịch rồi kiểm lại.");
+    } else if (key !== KHMER_POST_TEXT && hasSku) {
+      push("KHMER_SKU_NOT_ALLOWED", `Bản Khmer ${key} có mã SKU ${sku}; mẫu trả lời nhanh không có mã SKU.`, "Bỏ mã SKU khỏi tin này; chỉ bài đăng fanpage kết thúc bằng (SKU).");
     }
 
     if (key === KHMER_OFFER_TEXT) {

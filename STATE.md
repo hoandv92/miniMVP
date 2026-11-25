@@ -1,16 +1,16 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/start`, `/steps`, `/code`, `/fix`, `/tweak`, `/ship`, `/pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-11-25 20:34` (`/amend`)
+- **Updated At:** `2026-11-25 21:20` (`/amend`)
 - **Active Branch:** `feat/p4-content-khmer`
 - **Current Phase:** `BUILDING`
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-11-25 — do not run `/spec`)
 - **Active Plan File:** `docs/plans/2026-11-18-p4-content-khmer-plan.md`
-- **Task Progress:** `14/15`
+- **Task Progress:** `14/16`
 - **Last Commit:** `feat(logic): keep the post lines in the khmer check (Task 14)`
 
 ## Next Action
-- `/code all` for P4 Tasks 12–15 (amend 2026-11-25, content standard from `D:\TIEU_CHUAN_NOI_DUNG_BAI_DANG_FB_VA_PANCAKE.md`): short post gates (150–280 chars, 4–6 lines, 3–5 line-start emoji, sentence ≤ 18 words, clichés, first post in page structure of 4 lines), quick reply inspection sentence, Khmer keeps the post lines, then a real run on GF393. After that: Cambodian staff review (`docs/runbook/khmer-review.md`), then `/ship` P4 (typed by Bắp Đại Ca).
+- `/code all` for P4 Tasks 15–16 (Task 15: record the GF393 run of 2026-11-25 21:09, Khmer ok; Task 16: hook line without pronouns, Khmer full stop; amend 2026-11-25 câu hook). Earlier: Tasks 12–15 (amend 2026-11-25, content standard from `D:\TIEU_CHUAN_NOI_DUNG_BAI_DANG_FB_VA_PANCAKE.md`): short post gates (150–280 chars, 4–6 lines, 3–5 line-start emoji, sentence ≤ 18 words, clichés, first post in page structure of 4 lines), quick reply inspection sentence, Khmer keeps the post lines, then a real run on GF393. After that: Cambodian staff review (`docs/runbook/khmer-review.md`), then `/ship` P4 (typed by Bắp Đại Ca).
 - Open items carried from the P3 review: copy the 2K rules into the contract (approve-round replaces `approved/` including `2k/`; hand-placed images have no 2K copy); lock `/telegram/send-media-group` `chat_id` to the configured chat; hard-coded values in workflows (fixed in Tasks 4–5 where they sit); Gemini error text does not tell a 503 overload from a 429 quota; 2K upscale failed twice on one image then passed, cause unknown (failed downloads are kept in the `2k_rejected` folder); 2K files can be large PNGs (up to ~11 MB), compress before posting; `settings.flow_model` must be filled in n8n; `validate-ai` does not block prompts naming real people.
 - Gemini models in n8n settings are `gemini-3.5-flash` (3.8-flash was overloaded on 2026-11-25). Keys are in `GEMINI_API_KEYS` (several Google Cloud projects, risk accepted by Bắp Đại Ca).
 - Chrome: module profile `D:\camflow-chrome-2`, port 9555; do not touch the old tool's Chrome (port 9229).

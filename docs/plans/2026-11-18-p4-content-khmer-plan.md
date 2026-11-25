@@ -173,3 +173,15 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **Green implementation:** không có code mới; chỉ ghi kết quả chạy thật.
 - **How to see:** Telegram nhận 3 bài ngắn có emoji đầu dòng; `D:\camflow\sku\GF393\03_content\post_km.txt` kết thúc bằng `(GF393)`.
 - **Planned commit:** `docs(runbook): record the content standard run on GF393`
+
+### [ ] Task 16: Hook line rules and Khmer full stop
+- **Criteria:** `TXT-1`, `KM-1` (amend 2026-11-25, câu hook)
+- **Tier:** standard
+- **Check:** TDD (phép kiểm, đổi dấu), Verify (SOP, prompt, chạy thật)
+- **Files:** `host_bridge/src/logic/post-check.ts`, `host_bridge/src/logic/khmer-flow.ts`, `host_bridge/test/logic-post-check.test.ts`, `host_bridge/test/logic-content-flow.test.ts`, `host_bridge/test/logic-khmer-flow.test.ts`, `sop/writing_rules.md`, `sop/prompts/write_drafts.md`, `sop/prompts/translate_khmer.md`, `docs/contracts/host_bridge_api.md`
+- **Config / constants:** `HOOK_PRONOUNS` (anh, chị, em, bạn, mình, tôi, chúng tôi, các bạn, nàng, chàng, quý khách); `HOOK_PRONOUN_EXCEPTIONS` (em bé, thân mình, chị em); `CJK_FULL_STOP` "。" → `KHMER_FULL_STOP` "។".
+- **Red / verification step:** dòng 1 "Túi dáng hộp cùng anh dạo phố" → `HOOK_PRONOUN`; "Bình sữa cho em bé" → qua; đại từ ở dòng 4 → qua; bản dịch có "。" → đổi thành "។" trong `fill_body` của mọi fanpage; chạy thật `/retry GF393` (đặt lại về `content`) → 3 hook không đại từ, mỗi bài một góc.
+- **Green implementation:** `checkPost` kiểm dòng 1; `khmerFanpageInputs` đổi dấu trước khi điền; SOP và prompt mô tả câu hook.
+- **How to see:** Telegram nhận 3 bài mở bằng tên sản phẩm và một điểm nổi bật, không có "anh/chị/em" ở dòng đầu; `post_km.txt` chỉ có dấu "។".
+- **Planned commit:** `feat(logic): check the hook line and fix the khmer full stop`
+

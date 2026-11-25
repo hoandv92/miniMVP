@@ -129,3 +129,47 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** `03_content\` có đủ file Khmer; `/status` báo `waiting_video` hoặc `ready`.
 - **Ghi chú (lúc làm):** `khmer_translation` luôn đặt `waiting_video` sau khi qua kiểm; workflow không tìm video. Chuyển `waiting_video` → `ready` khi SKU có video là việc của P5 (`VID-1`, `video_watch` và `/video`). Nhiều fanpage ghi `03_content\<fanpage>\...`, một `checks.json` chung (`ai_calls.md` mục 6). Mục nhân viên Campuchia đọc 5 bài + 5 mẫu (`docs/runbook/khmer-review.md`) còn mở, chưa có kết quả.
 - **Planned commit:** `feat(n8n): add khmer translation workflow with checks`
+
+### [ ] Task 12: Short post format gates (content standard)
+- **Criteria:** `TXT-1` (amend 2026-11-25, tiêu chuẩn nội dung)
+- **Tier:** standard
+- **Check:** TDD
+- **Files:** `host_bridge/src/logic/post-check.ts`, `host_bridge/src/logic/content-flow.ts`, `host_bridge/src/routes/logic.ts`, `host_bridge/test/logic-post-check.test.ts`, `host_bridge/test/logic-content-flow.test.ts`, `docs/contracts/host_bridge_api.md` (đầu vào mới của `/logic/check-post`), `docs/contracts/ai_calls.md` mục 4
+- **Config / constants:** `POST_MIN_CHARS` 150, `POST_MAX_CHARS` 280 (bản tiếng Việt, không tính `(SKU)`); `POST_MIN_LINES` 4, `POST_MAX_LINES` 6 (dòng có chữ); `POST_MIN_EMOJI` 3, `POST_MAX_EMOJI` 5, emoji chỉ ở đầu dòng, không trùng; `POST_MAX_SENTENCE_WORDS` 18; `PAGE_FORMULA_LINES` 4 cho bài thứ nhất; danh sách từ sáo rỗng (`chất lượng cao`, `hoàn hảo`, `hoàn mỹ`, `đẳng cấp`, `thượng lưu`, `đỉnh cao`, `siêu phẩm`, `tốt nhất`, `số 1`, `rẻ nhất`, `rẻ vô địch`); cụm kiểm hàng bị cấm trong bài (`kiểm hàng`, `kiểm tra hàng`, `đồng kiểm`); link (`http`, `www.`, tên miền) và lời xin bình luận số điện thoại (`bình luận`, `comment`, `cmt` cạnh `sđt`/`số điện thoại`) bị cấm.
+- **Red / verification step:** bài 112 chữ một đoạn như GF393 → `POST_TOO_LONG` + `TOO_FEW_LINES`; bài 3 dòng, 7 dòng → chặn; 2 emoji, 6 emoji, emoji giữa dòng, emoji trùng → chặn; câu 19 chữ → chặn; "chất lượng cao", "siêu phẩm" → chặn; "kiểm tra hàng trước khi nhận" trong bài → chặn; link, "cmt sđt" → chặn; số `350` khi brief có `material: da 350g` do người ghi → được, khi trường đó do AI đề xuất → chặn; số của giá hay ngân sách → vẫn chặn; bài thứ nhất 5 dòng → `PAGE_FORMULA_LINES`; bài đạt chuẩn ở tài liệu tham chiếu (bỏ dòng cam kết) → qua.
+- **Green implementation:** `checkPost(text, { promo, allowed_numbers, layout })`; `content-flow` lấy số được phép từ các trường brief có `source: "user"` (trừ `sell_price_usd`, `budget_vnd`) và đánh dấu bài thứ nhất `page_formula`.
+- **How to see:** không nhìn thấy được.
+- **Planned commit:** `feat(logic): check the short post format of the content standard`
+
+### [ ] Task 13: Writing SOP, prompts and quick reply wording
+- **Criteria:** `TXT-1`, `TXT-2` (amend 2026-11-25, tiêu chuẩn nội dung)
+- **Tier:** standard
+- **Check:** TDD (phép kiểm mẫu trả lời), Verify (SOP, prompt)
+- **Files:** `sop/writing_rules.md`, `sop/prompts/write_drafts.md`, `sop/prompts/write_quick_reply.md`, `sop/prompts/translate_khmer.md`, `host_bridge/src/logic/ai-schemas/quick-replies.ts`, `host_bridge/test/ai-quick-replies-schema.test.ts`
+- **Config / constants:** cụm kiểm hàng bắt buộc ở `intro_vi` (`kiểm hàng` hoặc `kiểm tra hàng`); cụm cấm ở `offer_vi`: `chỉ còn`, `tiết kiệm`; xưng "em", gọi khách "anh/chị"; câu chốt giữ luật cũ (màu, chiều cao cân nặng, số điện thoại địa chỉ).
+- **Red / verification step:** `intro_vi` thiếu câu kiểm hàng → sai schema; `offer_vi` có "giá chỉ còn {PRICE}" hoặc "tiết kiệm" → sai schema; SOP và prompt nêu khung bài ngắn, cấu trúc page cho bài thứ nhất, từ sáo rỗng, một lời mời nhắn tin, không cam kết và không kiểm hàng trong bài; prompt dịch giữ nguyên ngắt dòng và emoji.
+- **Green implementation:** sửa schema `quick_replies` và 4 file SOP/prompt.
+- **How to see:** mở `sop/writing_rules.md` thấy khung bài ngắn và danh sách từ cấm.
+- **Planned commit:** `feat(sop): apply the content standard to the writing rules and prompts`
+
+### [ ] Task 14: Khmer line check and workflow wiring
+- **Criteria:** `KM-1`, `TXT-1` (amend 2026-11-25, tiêu chuẩn nội dung)
+- **Tier:** standard
+- **Check:** TDD (phép kiểm), Verify (workflow)
+- **Files:** `host_bridge/src/logic/khmer-check.ts`, `host_bridge/src/logic/khmer-flow.ts`, `host_bridge/test/logic-khmer-check.test.ts`, `n8n/workflows/content_writing.json`, `n8n/workflows/khmer_translation.json`, `n8n/scripts/test/workflows.test.mjs` nếu Code node đổi
+- **Config / constants:** số dòng có chữ của `post_km` (không tính dòng `(SKU)`) bằng của `post_vi`; số được phép giống Task 12.
+- **Red / verification step:** `post_km` gộp 4 dòng thành 1 → `KHMER_LINES_MISMATCH`; số `350` từ trường brief do người ghi → được ở bản Khmer; validate và test workflow đạt.
+- **Green implementation:** `checkKhmer` nhận `post_vi_lines` (hoặc `post_vi`) và `allowed_numbers` mới; 2 workflow truyền brief và bài tiếng Việt vào các đường kiểm.
+- **How to see:** không nhìn thấy được trước Task 15.
+- **Planned commit:** `feat(logic): keep the post lines in the khmer check`
+
+### [ ] Task 15: Real run on GF393 with the content standard
+- **Criteria:** `TXT-1`, `TXT-2`, `KM-1`
+- **Tier:** standard
+- **Check:** Verify
+- **Files:** `docs/runbook/khmer-review.md`
+- **Config / constants:** không có.
+- **Red / verification step:** đẩy 2 workflow, `/retry GF393` → 3 bài ngắn 4–6 dòng qua kiểm (bài 1 đúng 4 dòng) → Bắp Đại Ca chọn bài → tin giới thiệu có câu kiểm hàng, tin giá "giá chỉ $11" → bản Khmer cùng số dòng, `checks.json` `ok: true`; ghi số lần bài bị viết lại vì khung bài vào runbook (nếu bị chặn quá nhiều thì báo Bắp Đại Ca trước khi nới luật).
+- **Green implementation:** không có code mới; chỉ ghi kết quả chạy thật.
+- **How to see:** Telegram nhận 3 bài ngắn có emoji đầu dòng; `D:\camflow\sku\GF393\03_content\post_km.txt` kết thúc bằng `(GF393)`.
+- **Planned commit:** `docs(runbook): record the content standard run on GF393`

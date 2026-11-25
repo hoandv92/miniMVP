@@ -261,11 +261,11 @@ AI chỉ điền chữ và chấm điểm. AI không tự quyết làm tiếp ha
 | Phân tích | Ảnh gốc, `product_info.txt` | `brief.json`: chất liệu, màu, hình dáng, chi tiết dễ sai, điểm bán, ngành hàng; 2–3 ảnh mẫu |
 | Kịch bản ảnh | `brief.json`, 5 bối cảnh được chọn sẵn, 10 bối cảnh vừa dùng, góp ý vòng trước | `script.json`: bối cảnh, câu chuyện, prompt cho từng ảnh |
 | Chấm ảnh | Ảnh vừa sinh, ảnh mẫu | `scores.json`: mỗi ảnh đạt hoặc không, lý do (sai màu, sai hình, có chữ, biến dạng). Chỉ là gợi ý cho người duyệt |
-| Viết bài | `brief.json`, kiểu bài, SOP viết, câu mở đầu của các bài 60 ngày qua | 3 bài tiếng Việt, không số tiền, không tên shop; code thêm `(SKU)` ở cuối mỗi bài |
+| Viết bài | `brief.json`, kiểu bài, SOP viết, câu mở đầu của các bài 60 ngày qua | 3 bài tiếng Việt, không số tiền, không tên shop; ngắn 150–280 ký tự, 4–6 dòng, 3–5 emoji đầu dòng; bài thứ nhất theo cấu trúc page 4 dòng (amend 2026-11-25, tiêu chuẩn nội dung); code thêm `(SKU)` ở cuối mỗi bài |
 | Mẫu trả lời | Bài đã chọn, `brief.json` | 2 tin chữ (thứ tự gửi: ảnh, giới thiệu, giá): giới thiệu (có `#{FULL_NAME}`); giá và CTA với chỗ trống `{PRICE}` (một giá từ `product_info.txt`), `{PROMO}` (lời kích cầu, không đổi giá); không có `{POLICY}` (amend 2026-11-25, bỏ cam kết); không có phí giao hàng |
 | Dịch | Bài và 2 tin, giữ nguyên chỗ trống | Bản Khmer; code điền chỗ trống sau khi dịch |
 
-**SOP nằm trong file, không nằm trong workflow.** Thư mục `sop\` có `image_rules.md` (luật ảnh: không chữ, không logo hãng khác, giữ đúng sản phẩm), `writing_rules.md` (5 kiểu bài, giọng văn, câu chốt theo màu và size) và `fanpages.json` (tên shop, tài khoản quảng cáo, mã Pancake của từng fanpage; không còn nội dung cam kết, amend 2026-11-25, bỏ cam kết). Sửa SOP là sửa file, không phải mở n8n.
+**SOP nằm trong file, không nằm trong workflow.** Thư mục `sop\` có `image_rules.md` (luật ảnh: không chữ, không logo hãng khác, giữ đúng sản phẩm), `writing_rules.md` (3 kiểu luôn dùng và 2 kiểu có điều kiện, bài thứ nhất theo cấu trúc page, khung bài ngắn, từ sáo rỗng bị cấm, câu chốt theo màu và size) và `fanpages.json` (tên shop, tài khoản quảng cáo, mã Pancake của từng fanpage; không còn nội dung cam kết, amend 2026-11-25, bỏ cam kết). Sửa SOP là sửa file, không phải mở n8n.
 
 **Bối cảnh không lặp:** code chọn 5 bối cảnh ứng viên từ bảng `scenes` cho đúng ngành hàng. Khoảng 70% là bối cảnh đã từng thắng, 30% là bối cảnh chưa thử hoặc ít dùng. Bỏ qua bối cảnh đã dùng trong 10 SKU gần nhất của cùng ngành. AI chọn và phát triển từ 5 bối cảnh đó. Tỷ lệ 70/30 là điểm khởi đầu, chỉnh sau vài tuần (Đề xuất).
 
@@ -280,7 +280,7 @@ Mỗi luật có một chỗ thực thi cụ thể. Luật nào chỉ nằm tron
 | Mã | Luật | Thực thi ở đâu |
 | --- | --- | --- |
 | TXT-4, TXT-6 | Giá chỉ lấy từ `product_info.txt`. AI viết với chỗ trống, code điền số. Đoạn khuyến mãi giữ nguyên mọi con số | Node Code điền số và so con số với `product_info.txt` |
-| TXT-1 | Bài đăng không nêu giá hay số tiền | Node Code: không có ký hiệu tiền tệ, không có số ngoài đoạn khuyến mãi |
+| TXT-1 | Bài đăng không nêu giá hay số tiền; khung bài ngắn (150–280 ký tự, 4–6 dòng, 3–5 emoji đầu dòng không trùng, câu ≤ 18 chữ, không từ sáo rỗng, không link) | `/logic/check-post` trong host_bridge: không có ký hiệu tiền tệ, không có số ngoài `promo` và các trường brief do Bắp Đại Ca ghi; kiểm khung bài và cấu trúc page của bài thứ nhất |
 | TXT-8 (gọn) | Câu mở đầu không trùng các bài đã đăng của fanpage trong 60 ngày | Node Code so với `post_history`; trùng thì tự viết lại một lần |
 | KM-2 | Bản Khmer không còn chữ Việt có dấu, không còn chỗ trống, không số lạ ngoài giá và số của `promo`, bài kết thúc bằng `(SKU)` | `/logic/check-khmer` trong host_bridge; không đạt thì `blocked`, không tự đăng |
 | PB-2 | "Đăng ngày hôm sau" từ 0:05 giờ Campuchia, cách 15 phút, đúng mốc; "Đăng ngay" lấy ô trống sớm nhất | Node Code tính giờ từ `schedule_slots`; AI không truyền giờ |

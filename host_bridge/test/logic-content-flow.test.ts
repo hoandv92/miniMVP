@@ -249,6 +249,19 @@ describe("buildDraftsContext", () => {
     ],
   };
 
+  it("leaves the image-only fields shape and fragile_details out of the writing brief, keeps material", () => {
+    const brief = {
+      ...BRIEF,
+      material: { value: "da PU", source: "ai" },
+      shape: { value: "Hình hộp chữ nhật đứng", source: "ai" },
+      fragile_details: { value: ["2 khóa cài kim loại mặt trước"], source: "ai" },
+    };
+    const sent = JSON.parse(buildDraftsContext({ ...base, brief }).variables.brief_json) as Record<string, unknown>;
+    expect(sent.material).toBe("da PU");
+    expect(sent).not.toHaveProperty("shape");
+    expect(sent).not.toHaveProperty("fragile_details");
+  });
+
   it("lists the numbers a person wrote in the brief as the only digits the AI may use", () => {
     const brief = { ...BRIEF, material: { value: "da bò 350g", source: "user" }, shape: { value: "3 ngăn", source: "ai" }, sizes: { value: ["M"], source: "user" } };
     expect(buildDraftsContext({ ...base, brief }).variables.allowed_numbers).toBe("da bò 350g");

@@ -1,5 +1,5 @@
 <!-- Dịch Khmer → schema `translation` (ai_calls.md mục 6, KM-1, amend 2026-11-25). Biến (viết không có ngoặc nhọn để workflow không thay vào chú thích): post_vi, intro_vi, offer_vi, promo_vi -->
-Translate the following Vietnamese sales texts into natural, friendly Khmer for Cambodian Facebook customers.
+Rewrite the following Vietnamese sales texts in natural, friendly Khmer for Cambodian Facebook customers. Do not translate word by word: keep the feeling, the curiosity and the persuasion of each line, and say it the way a Cambodian online seller would. Keep the meaning of each line; do not add new claims.
 
 Rules:
 - Keep every placeholder EXACTLY as written: #{FULL_NAME}, {PROMO}, {PRICE}. Do not translate, move outside the sentence, or remove them. Do not add a placeholder that the Vietnamese text does not have.

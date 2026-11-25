@@ -185,7 +185,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** Telegram nhận 3 bài mở bằng tên sản phẩm và một điểm nổi bật, không có "anh/chị/em" ở dòng đầu; `post_km.txt` chỉ có dấu "។".
 - **Planned commit:** `feat(logic): check the hook line and fix the khmer full stop`
 
-### [ ] Task 17: Emotional voice for posts
+### [x] Task 17: Emotional voice for posts
 - **Criteria:** `TXT-1`, `KM-1` (amend 2026-11-25, giọng văn cảm xúc)
 - **Tier:** standard
 - **Check:** TDD (brief viết bài), Verify (SOP, prompt, chạy thật)

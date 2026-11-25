@@ -1,27 +1,41 @@
 # Luật viết (SOP)
 
-Nguồn: spec cam-flow TXT-1 … TXT-8 và tiêu chuẩn nội dung (amend 2026-11-25). Workflow đưa file này vào prompt viết bài và viết mẫu trả lời.
+Nguồn: spec cam-flow TXT-1 … TXT-8, tiêu chuẩn nội dung và giọng văn cảm xúc (amend 2026-11-25). Workflow đưa file này vào prompt viết bài.
 
 ## Bài đăng (tiếng Việt, sau đó dịch Khmer)
-- Mỗi vòng 3 bài, 3 kiểu khác nhau. Kiểu luôn dùng được: `feature` (giới thiệu tính năng), `pain_solution` (nỗi đau và giải pháp), `offer_message` (ưu đãi, nhắn tin nhận giá, không nêu con số giá). Kiểu có điều kiện: `scarcity` (chỉ khi `promo` có số lượng hoặc hạn chót), `restock` (chỉ khi `restock: yes`). Không dùng kiểu chuyện khách hàng.
-- **Dòng 1 là câu hook:** câu gây chú ý, khái quát về **một điểm nổi bật** của sản phẩm (thiết kế, chất liệu, chi tiết hay công năng đặc biệt), có tên sản phẩm. **Không đại từ nhân xưng** (anh, chị, em, bạn, mình, tôi, chúng tôi, các bạn, nàng, chàng, quý khách; code chặn). Không mở bằng bối cảnh dùng ("cùng anh dạo phố", "khi đi làm"); bối cảnh nếu có chỉ là cụm phụ cuối câu. Kiểu `pain_solution` cũng mở bằng điểm nổi bật giải quyết nỗi đau, nỗi đau nói ở dòng 2. **Ba bài của một vòng mở bằng ba góc khác nhau** (ví dụ thiết kế, chất liệu, công năng), không mở giống nhau.
-- **Bài thứ nhất của mỗi vòng theo cấu trúc page, đúng 4 dòng:** (1) câu hook như trên; (2) lợi ích 1; (3) lợi ích 2; (4) một lời mời nhắn tin. Hai bài còn lại viết tự do trong khung bên dưới.
-- **Khung bài (code kiểm, trượt thì viết lại):**
-  - 150–280 ký tự, không tính dòng `(SKU)`. 4–6 dòng có chữ, ngắt dòng dứt khoát, mỗi dòng một ý; không viết một đoạn dài.
-  - Mỗi câu 8–15 chữ, tối đa 18 chữ.
-  - 3–5 emoji, mỗi emoji đặt ở đầu dòng, không dùng lặp một emoji, không đặt emoji giữa hay cuối dòng.
-- **Dòng mở đầu:** tên sản phẩm gọn (3–6 chữ) cộng một điểm nổi bật. Không đưa thông số khô (kích thước, cân nặng, chất liệu dạng nhãn) vào hai dòng đầu.
-- **Đặc điểm thành lợi ích:** không viết "vải canvas dày", hãy viết điều khách được: "dày dặn, đứng phom bền". Dùng từ gợi cảm giác thật: êm, nhẹ, gọn, thoáng, cầm chắc tay, sắc nét.
-- **Đúng ngành hàng:** đồ điện tử và gia dụng nói về thao tác nhanh, ổn định, tiết kiệm thời gian, âm thanh; không dùng từ thời trang (tôn dáng, phối đồ, dạo phố, quý cô). Mỹ phẩm và chăm sóc cá nhân không nói đường kim mũi chỉ hay ngăn chứa đồ. Thời trang nói về độ rủ, đường may, cách phối, đeo không mỏi vai.
-- **Cấm từ sáo rỗng (code chặn):** chất lượng cao, chất lượng số 1, hoàn hảo, hoàn mỹ, đẳng cấp, thượng lưu, đỉnh cao, siêu phẩm, tốt nhất thị trường, rẻ nhất, rẻ vô địch, "số 1". Thay bằng chi tiết thật: đường nét, chất liệu, cách dùng.
-- **Một lời mời nhắn tin duy nhất** ở dòng cuối. Không link, không tên miền, không bảo khách bình luận số điện thoại.
-- Xưng hô chỉ ở các dòng sau câu hook, chủ yếu ở lời mời nhắn tin: xưng "em", gọi khách "anh/chị"; không dùng "chúng tôi", "bạn", "shop".
-- **Không nêu giá hay bất kỳ số tiền nào.** Giá chỉ nằm trong mẫu trả lời nhanh.
-- **Con số trong bài:** chỉ được dùng chữ số cho đúng các số nằm trong đoạn khuyến mãi hoặc trong thông tin sản phẩm do người bán ghi (prompt liệt kê ở mục "Số được phép"). Mọi con số khác viết bằng chữ hoặc bỏ. Đoạn khuyến mãi (nếu có) được lồng vào cho tự nhiên, giữ nguyên mọi con số.
-- Được dùng lời kích cầu chung để thúc khách đặt hàng (ví dụ "ưu đãi", "khuyến mãi", "giá tốt", "nhắn ngay"), kể cả khi sản phẩm không có `promo`. Nhưng không viết con số, giá, thời hạn hay mức cụ thể (số ngày, số tháng, số tiền, số lượng) nào ngoài các số được phép, và **không viết câu cam kết** (cam kết, bảo hành, đổi trả) trong bài đăng fanpage. Câu cho khách kiểm hàng trước khi thanh toán cũng **không** nằm trong bài đăng: chỉ ở mẫu trả lời nhanh /SKU.
-- Không ghi tên shop. Không tự viết mã SKU: code thêm `(SKU)` vào cuối bài.
-- Giọng tự nhiên, thuyết phục, theo sản phẩm; dựa trên điểm bán, không liệt kê khô cứng.
-- Bài luôn mới: không lặp câu mở đầu của các bài fanpage đã đăng trong 60 ngày; không chép câu của bài khác.
+
+### Giọng văn: bán bằng cảm xúc
+- Khách mua bằng cảm xúc. Viết như người bán đang hào hứng kể cho khách nghe: tự nhiên, gần gũi, thuyết phục, gợi tò mò để khách muốn nhắn tin xem ngay.
+- Mỗi dòng nói **cảm giác hoặc kết quả** khách nhận được; tính năng chỉ là lý do đi kèm. Chuỗi: cảm giác ← lợi ích ← tính năng. Ví dụ: không viết "da PU chống thấm", viết "mưa bất chợt cũng chẳng lo, đồ bên trong vẫn khô".
+- **Không chép nguyên cụm chữ** của thông tin sản phẩm. Nói lại bằng lời người bán, hình ảnh đời thường, chữ gợi giác quan (êm, nhẹ tênh, gọn, mát, thơm, sáng bừng, cầm chắc tay).
+- **Câu hook (dòng 1)** gợi cảm xúc từ một điểm nổi bật: tò mò, muốn có, tự tin, được khen. Chỉ cần tên loại sản phẩm ("chiếc túi", "chiếc chảo"), không cần tên đầy đủ hay thông số. Không đại từ nhân xưng ở dòng 1 (anh, chị, em, bạn, mình, tôi, chúng tôi, các bạn, nàng, chàng, quý khách).
+- **Ba bài, ba đòn bẩy cảm xúc khác nhau**, ví dụ: tự tin và được khen; tiện và nhẹ nhõm; tò mò muốn xem ngay; niềm vui nhỏ mỗi ngày. Không dùng khan hiếm giả.
+- Dùng từ đúng ngành: đồ điện tử và gia dụng không dùng từ thời trang (tôn dáng, phối đồ, quý cô); mỹ phẩm không nói đường may.
+- Các dòng sau câu hook xưng "em", gọi khách "anh/chị"; không "chúng tôi", "bạn", "shop".
+
+### Bài mẫu để cảm giọng (ngành khác, KHÔNG chép câu nào)
+> 🍳 Chiếc chảo khiến bữa sáng vội vàng cũng đẹp như ở nhà hàng.
+> ✨ Trứng trượt nhẹ khỏi mặt chảo, không dính, không vỡ.
+> 🧽 Nấu xong tráng nước là sạch, khỏi đứng rửa mỏi tay.
+> 📩 Nhắn em để xem video chiên trứng thật nhé!
+
+> 💡 Góc bàn nhỏ bỗng ấm áp lạ thường khi chiếc đèn này bật sáng.
+> 🌙 Ánh sáng dịu, đọc sách tới khuya mắt vẫn nhẹ nhàng.
+> 🪴 Dáng mảnh, đặt đâu cũng thành góc đẹp để chụp ảnh.
+> 📩 Nhắn em để xem đèn bật lên trông thế nào nhé!
+
+### Kiểu bài và cấu trúc
+- Mỗi vòng 3 bài, 3 kiểu khác nhau. Luôn dùng được: `feature` (giới thiệu tính năng), `pain_solution` (nỗi đau và giải pháp: hook vẫn là điểm nổi bật, nỗi đau ở dòng 2), `offer_message` (ưu đãi, nhắn tin nhận giá). Có điều kiện: `scarcity` (chỉ khi `promo` có số lượng hoặc hạn chót), `restock` (chỉ khi `restock: yes`). Không có kiểu chuyện khách hàng.
+- **Bài thứ nhất theo cấu trúc page, đúng 4 dòng:** câu hook; lợi ích 1; lợi ích 2; một lời mời nhắn tin. Hai bài còn lại tự do trong khung dưới, kết bằng một lời mời nhắn tin.
+- Bài luôn mới: không lặp câu mở đầu của các bài đã đăng trong 60 ngày.
+
+### Khung code kiểm (trượt thì phải viết lại)
+- 150–280 ký tự, 4–6 dòng, mỗi dòng một ý; mỗi câu tối đa 18 chữ.
+- 3–5 emoji khác nhau, mỗi emoji chỉ ở đầu dòng.
+- Không giá, không số tiền, không ký hiệu tiền tệ. Chữ số chỉ cho các số có trong đoạn khuyến mãi hoặc mục "Số được phép"; số khác viết bằng chữ hoặc bỏ. Đoạn khuyến mãi (nếu có) lồng vào tự nhiên, giữ nguyên mọi số.
+- Không từ sáo rỗng: chất lượng cao, chất lượng số 1, hoàn hảo, hoàn mỹ, đẳng cấp, thượng lưu, đỉnh cao, siêu phẩm, tốt nhất thị trường, rẻ nhất, rẻ vô địch, số 1.
+- Không câu cam kết (cam kết, bảo hành, đổi trả) và không nhắc kiểm hàng trong bài đăng (chỉ ở mẫu /SKU). Lời kích cầu chung (ưu đãi, khuyến mãi, giá tốt, nhắn ngay) thì được dùng.
+- Không link, không bảo khách bình luận số điện thoại, không tên shop, không mã SKU (code tự thêm `(SKU)` ở cuối).
 
 ## Mẫu trả lời nhanh /SKU
 - Tin 1 (giới thiệu): chào khách bằng `#{FULL_NAME}`, giới thiệu sản phẩm và 2–3 điểm bán, **có một câu cho khách được kiểm hàng trước khi thanh toán** (dùng cụm "kiểm hàng" hoặc "kiểm tra hàng"), 40–80 chữ.

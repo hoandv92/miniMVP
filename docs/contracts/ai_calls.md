@@ -55,7 +55,7 @@ Quy tắc chung:
 - Chỉ là gợi ý cho người duyệt. Không tự loại ảnh.
 
 ## 4. `write_drafts` → schema `drafts` (TXT-1)
-- Prompt: `sop/prompts/write_drafts.md` + `sop/writing_rules.md`. Đầu vào: brief, 3 kiểu bài được chọn theo luật TXT-2 (code chọn), câu mở đầu của các bài fanpage này đăng trong 60 ngày, góp ý vòng trước.
+- Prompt: `sop/prompts/write_drafts.md` + `sop/writing_rules.md`. Đầu vào: brief (không có `shape`, `fragile_details`: hai trường chỉ dành cho bước ảnh, amend 2026-11-25 giọng văn cảm xúc), 3 kiểu bài được chọn theo luật TXT-2 (code chọn), câu mở đầu của các bài fanpage này đăng trong 60 ngày, góp ý vòng trước.
 - Ra: `{"drafts": [{"type": "feature|pain_solution|offer_message|scarcity|restock", "text_vi": "...", "opening_line": "câu đầu"}]}`. Đúng 3 bài, 3 kiểu khác nhau, đúng 3 kiểu `/logic/pick-post-types` đã chọn (truyền `allowed_types` cho `/logic/validate-ai`); `opening_line` là dòng đầu hoặc câu đầu của `text_vi`.
 - Kiểm thêm sau schema: `/logic/check-post` từng bài, `/logic/check-opening` từng câu mở đầu. Bài trượt thì viết lại riêng bài đó một lần. Khung bài ngắn (amend 2026-11-25, tiêu chuẩn nội dung): 150-280 ký tự, 4-6 dòng, 3-5 emoji đầu dòng không trùng, câu tối đa 18 chữ; **bài thứ nhất** (`drafts[0]`) theo cấu trúc page, đúng 4 dòng; số chỉ được lấy từ `promo` và các trường brief có `source: user` (truyền `brief` cho `/logic/check-drafts`).
 - Chữ kích cầu tự do (amend 2026-11-25, bỏ cam kết): bài được dùng "ưu đãi", "khuyến mãi"... kể cả khi không có `promo`; không có phép kiểm nào chặn chữ kích cầu hay chữ cam kết. Prompt cấm câu cam kết (cam kết, bảo hành, đổi trả) trong bài đăng và mọi con số hay thời hạn ngoài đoạn `promo`; số lạ vẫn bị `/logic/check-post` chặn.

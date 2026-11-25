@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/start`, `/steps`, `/code`, `/fix`, `/tweak`, `/ship`, `/pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-11-25 23:30` (`/amend`)
+- **Updated At:** `2026-11-25 23:26` (`/amend`)
 - **Active Branch:** `feat/p4-content-khmer`
 - **Current Phase:** `READY_TO_SHIP`
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-11-25 — do not run `/spec`)
 - **Active Plan File:** `docs/plans/2026-11-18-p4-content-khmer-plan.md`
-- **Task Progress:** `16/17`
-- **Last Commit:** `feat(logic): check the hook line and fix the khmer full stop (Task 16)`
+- **Task Progress:** `17/17`
+- **Last Commit:** `feat(sop): write posts in an emotional voice (Task 17)`
 
 ## Next Action
 - `/code` P4 Task 17 (emotional voice for posts, amend 2026-11-25 giọng văn cảm xúc), then `/inspect`. Done before: Tasks 15–16 (Task 15: record the GF393 run of 2026-11-25 21:09, Khmer ok; Task 16: hook line without pronouns, Khmer full stop; amend 2026-11-25 câu hook). Earlier: Tasks 12–15 (amend 2026-11-25, content standard from `D:\TIEU_CHUAN_NOI_DUNG_BAI_DANG_FB_VA_PANCAKE.md`): short post gates (150–280 chars, 4–6 lines, 3–5 line-start emoji, sentence ≤ 18 words, clichés, first post in page structure of 4 lines), quick reply inspection sentence, Khmer keeps the post lines, then a real run on GF393. After that: Cambodian staff review (`docs/runbook/khmer-review.md`), then `/ship` P4 (typed by Bắp Đại Ca).

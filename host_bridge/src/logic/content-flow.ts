@@ -364,7 +364,7 @@ export function buildDraftsContext(input: DraftsContextInput): DraftsContext {
   const allowedNumbers = userBriefTexts(input.brief).filter((item) => /\d/u.test(item));
   return {
     variables: {
-      brief_json: JSON.stringify(briefForAi(input.brief)),
+      brief_json: JSON.stringify(writingBrief(input.brief)),
       post_types: input.types.map((type, index) => `${index + 1}. ${type} (${labelOf(type)})`).join("; "),
       promo: promo === "" ? NO_PROMO_VI : promo,
       allowed_numbers: allowedNumbers.length > 0 ? allowedNumbers.join("; ") : NO_ALLOWED_NUMBERS_VI,
@@ -399,6 +399,16 @@ export interface RewriteRequest {
   intro: string;
   /** Error lines for `/logic/build-retry-prompt`. */
   errors: { path: string; code: string; message_vi: string }[];
+}
+
+/** Brief fields made for the image steps only: the writing prompt copied them into dry, technical posts (amend 2026-11-25, giọng văn cảm xúc). */
+export const IMAGE_ONLY_BRIEF_KEYS: readonly string[] = ["shape", "fragile_details"];
+
+/** The brief the drafts prompt sees: the AI brief without money and without the image-only fields. */
+export function writingBrief(brief: Row): Row {
+  const out = briefForAi(brief);
+  for (const key of IMAGE_ONLY_BRIEF_KEYS) delete out[key];
+  return out;
 }
 
 /** Brief fields whose numbers are not product facts (an age range): never allowed in a post even when a person wrote them. */

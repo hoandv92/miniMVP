@@ -88,6 +88,15 @@ describe("logic routes", () => {
     expect((await post("/logic/flow-poll-decision", { sku: "A0123" })).status).toBe(400);
   });
 
+  it("parse-ai-reply reads a relay answer and build-retry-prompt writes the retry prompt", async () => {
+    const relay = { statusCode: 200, body: { candidates: [{ content: { parts: [{ text: '{"a":1}' }] }, finishReason: "STOP" }] } };
+    const reply = await post("/logic/parse-ai-reply", { relay, sku: "A0123", step: "image_script", try_num: 1 });
+    expect(await reply.json()).toMatchObject({ ok: true, payload: { a: 1 }, finish_reason: "STOP" });
+    const prompt = await post("/logic/build-retry-prompt", { prompt_base: "B", intro: "I:", errors: [{ code: "X", message_vi: "m" }] });
+    expect(await prompt.json()).toEqual({ prompt: "B\n\nI:\n- root [X]: m" });
+    expect((await post("/logic/parse-ai-reply", { sku: "A0123" })).status).toBe(400);
+  });
+
   it("parse-feedback returns items and redo, image_count defaults to 6", async () => {
     const res = await post("/logic/parse-feedback", { text: "2,4: tay méo; 4: sai màu nắp" });
     expect(res.status).toBe(200);

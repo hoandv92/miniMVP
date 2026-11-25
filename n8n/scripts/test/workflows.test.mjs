@@ -569,3 +569,45 @@ describe("Flow polling decisions come from host_bridge (LOGIC-1)", () => {
     assert.throws(() => run(node, { statusCode: 502, body: null }), /\[sku=A0123\].*flow-poll-decision/);
   });
 });
+
+describe("sku_intake reads Gemini answers through host_bridge (LOGIC-1)", () => {
+  async function load() {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    return JSON.parse(readFileSync(fileURLToPath(new URL("../../workflows/sku_intake.json", import.meta.url)), "utf8"));
+  }
+  const ctx = { sku: "GM300", chat_id: "1", vision_model: "m", product_info: {}, source_files: [], categories: [], started_ms: Date.now() };
+
+  it("Parse Gemini nodes keep no JSON or thinking-part handling and are fed by /logic/parse-ai-reply", async () => {
+    const wf = await load();
+    for (const [name, call] of [["Parse Gemini (try 1)", "Parse AI reply (try 1)"], ["Parse Gemini (try 2)", "Parse AI reply (try 2)"]]) {
+      const node = wf.nodes.find((n) => n.name === name);
+      assert.doesNotMatch(node.parameters.jsCode, /JSON\.parse|\.thought\b|throwRelayGeminiError|candidates/);
+      assert.ok(wf.nodes.some((n) => n.name === call));
+    }
+  });
+
+  it("a parsed payload goes on as ai_payload; a reply error is thrown with the SKU tag and its JSON", async () => {
+    const wf = await load();
+    const node = wf.nodes.find((n) => n.name === "Parse Gemini (try 1)");
+    const run = (decision) =>
+      new Function("$", "$input", node.parameters.jsCode)(() => ({ first: () => ({ json: ctx }) }), { first: () => ({ json: decision }) });
+    const usage = { key_index: 1, pool: null, prompt_tokens: 1, candidate_tokens: 2, thought_tokens: 0, total_tokens: 3 };
+    assert.deepEqual(run({ statusCode: 200, body: { ok: true, payload: { name: "x" }, finish_reason: "STOP", usage } })[0].json.ai_payload, { name: "x" });
+    const error = { code: "GEMINI_KEYS_EXHAUSTED", message_vi: "Hết khóa.", action_vi: "Thêm khóa." };
+    assert.throws(() => run({ statusCode: 200, body: { ok: false, error } }), (e) => e.message === "[sku=GM300] " + JSON.stringify(error));
+  });
+
+  it("the retry prompt is built by /logic/build-retry-prompt", async () => {
+    const wf = await load();
+    const node = wf.nodes.find((n) => n.name === "Build retry Gemini request");
+    assert.ok(wf.nodes.some((n) => n.name === "Build retry prompt"));
+    assert.doesNotMatch(node.parameters.jsCode, /errLines|Lần trả lời trước/);
+    const out = new Function("$", "$input", node.parameters.jsCode)(
+      () => ({ first: () => ({ json: { sku: "GM300", prompt_base: "B", image_parts: [{ inline: 1 }], response_schema: { type: "object" } } }) }),
+      { first: () => ({ json: { statusCode: 200, body: { prompt: "RETRY" } } }) },
+    );
+    assert.equal(out[0].json.gemini_body.contents[0].parts[0].text, "RETRY");
+    assert.equal(out[0].json.gemini_body.contents[0].parts.length, 2);
+  });
+});

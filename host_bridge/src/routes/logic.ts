@@ -14,6 +14,7 @@ import { validateAi } from "../logic/ai-schemas/index.js";
 import { mergeBrief } from "../logic/brief.js";
 import { routeCommand } from "../logic/commands.js";
 import { nextRound, resolveImageSettings, restoreRound } from "../logic/image-rounds.js";
+import { buildRetryPrompt, parseAiReply } from "../logic/ai-reply.js";
 import { decideFlowPoll } from "../logic/flow-poll.js";
 import { checkIntakeInput, checkRoundInput } from "../logic/inputs.js";
 import { buildRoundContext, matchRoundFiles } from "../logic/round-context.js";
@@ -32,6 +33,8 @@ export const ROUTE_LOGIC_RESTORE_ROUND = "/logic/restore-round";
 export const ROUTE_LOGIC_ROUND_CONTEXT = "/logic/round-context";
 export const ROUTE_LOGIC_CHECK_INTAKE_INPUT = "/logic/check-intake-input";
 export const ROUTE_LOGIC_FLOW_POLL_DECISION = "/logic/flow-poll-decision";
+export const ROUTE_LOGIC_PARSE_AI_REPLY = "/logic/parse-ai-reply";
+export const ROUTE_LOGIC_BUILD_RETRY_PROMPT = "/logic/build-retry-prompt";
 export const ROUTE_LOGIC_CHECK_ROUND_INPUT = "/logic/check-round-input";
 export const ROUTE_LOGIC_MATCH_ROUND_FILES = "/logic/match-round-files";
 
@@ -184,6 +187,22 @@ const flowPollBody = z.strictObject({
   job: z.object({}).passthrough(),
 });
 
+const MAX_AI_REPLY_BODY_BYTES = 5_000_000;
+const parseAiReplyBody = z.strictObject({
+  relay: z.object({ statusCode: z.number().nullable().optional(), body: z.unknown().optional(), error: z.object({}).passthrough().nullable().optional() }),
+  sku: z.string().max(MAX_SKU_LENGTH),
+  step: z.string().min(1).max(64),
+  try_num: z.number().int().min(1).max(10),
+  reject_empty: z.boolean().optional(),
+});
+const MAX_RETRY_ERRORS = 100;
+const buildRetryPromptBody = z.strictObject({
+  prompt_base: z.string().max(MAX_TEXT_LENGTH * 50),
+  intro: z.string().max(MAX_TEXT_LENGTH),
+  note: z.string().max(MAX_TEXT_LENGTH).optional(),
+  errors: z.array(z.object({ path: z.string().max(200).optional(), code: z.string().max(100), message_vi: z.string().max(MAX_TEXT_LENGTH) })).max(MAX_RETRY_ERRORS),
+});
+
 function bodyShapeError(error: z.ZodError): ApiError {
   const detail = error.issues.map((issue) => `${issue.path.join(".") || "thân"}: ${issue.message}`).join("; ");
   return new ApiError(
@@ -318,6 +337,22 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
       throw bodyShapeError(body.error);
     }
     sendJson(res, HttpStatus.Ok, decideFlowPoll(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_PARSE_AI_REPLY) {
+    const body = parseAiReplyBody.safeParse(await readJsonObject(req, { limitBytes: MAX_AI_REPLY_BODY_BYTES }));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, parseAiReply(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_BUILD_RETRY_PROMPT) {
+    const body = buildRetryPromptBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, { prompt: buildRetryPrompt(body.data) });
     return true;
   }
   return false;

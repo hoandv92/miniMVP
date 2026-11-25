@@ -63,7 +63,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** chạy một vòng ảnh thật; làm cầu dao mở thử để thấy lỗi có lý do.
 - **Planned commit:** `refactor(logic): move flow polling decisions out of the n8n code node`
 
-### [ ] Task 6: AI reply parsing and retry prompt (adapter and sku_intake)
+### [x] Task 6: AI reply parsing and retry prompt (adapter and sku_intake)
 - **Criteria:** `LOGIC-1`, `INT-2`
 - **Tier:** standard
 - **Check:** TDD

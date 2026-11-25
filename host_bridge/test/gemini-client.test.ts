@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createGeminiKeyPool, GeminiError, GeminiErrorCode } from "../src/gemini/client.js";
 
@@ -27,7 +28,7 @@ const SAMPLE_REQ = {
 };
 
 describe("createGeminiKeyPool", () => {
-  it("keeps a daily-quota key out for the daily cooldown even when Google quotes a short retry delay", async () => {
+  it("keeps a per-day quota key out for the daily cooldown even when Google quotes a short retry delay", async () => {
     let nowMs = 1_000_000;
     const pool = createGeminiKeyPool({
       keys: [KEY_1, KEY_2],
@@ -36,7 +37,7 @@ describe("createGeminiKeyPool", () => {
         const key = new Headers(init?.headers).get("x-goog-api-key") ?? "";
         if (key === KEY_1) {
           return jsonResponse(429, {
-            error: { code: 429, status: "RESOURCE_EXHAUSTED", message: "Quota exceeded for metric: generate_content_free_tier_requests, limit: 20. Please retry in 18s." },
+            error: { code: 429, status: "RESOURCE_EXHAUSTED", message: "Quota exceeded: GenerateRequestsPerDayPerProjectPerModel-FreeTier, limit: 20. Please retry in 18s." },
           });
         }
         return jsonResponse(200, { candidates: [], usageMetadata: {} });
@@ -47,6 +48,64 @@ describe("createGeminiKeyPool", () => {
     expect(pool.status()).toEqual({ configured: 2, available: 1 });
     nowMs += 6 * 3_600_000;
     expect(pool.status()).toEqual({ configured: 2, available: 2 });
+  });
+
+  it("treats a per-minute free-tier 429 as a short pause, not a daily quota (real fixture shape)", async () => {
+    let nowMs = 1_000_000;
+    const pool = createGeminiKeyPool({
+      keys: [KEY_1, KEY_2],
+      now: () => nowMs,
+      fetchImpl: async (_, init) => {
+        const key = new Headers(init?.headers).get("x-goog-api-key") ?? "";
+        if (key === KEY_1) {
+          return jsonResponse(429, {
+            error: {
+              code: 429,
+              status: "RESOURCE_EXHAUSTED",
+              message:
+                "Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 5, model: gemini-3.5-flash. GenerateRequestsPerMinutePerProjectPerModel-FreeTier requests per minute limit exceeded on Free Tier.",
+            },
+          });
+        }
+        return jsonResponse(200, { candidates: [], usageMetadata: {} });
+      },
+    });
+    await pool.generate(SAMPLE_REQ);
+    expect(pool.status()).toEqual({ configured: 2, available: 1 });
+    nowMs += 61_000;
+    expect(pool.status()).toEqual({ configured: 2, available: 2 });
+  });
+
+  it("quarantines a key Google rejects with 400 API_KEY_INVALID and moves to the next key (recorded fixture)", async () => {
+    const fixture = JSON.parse(readFileSync(new URL("./fixtures/gemini/error-invalid-key-400.json", import.meta.url), "utf8")) as { httpStatus: number; body: unknown };
+    const attempts: string[] = [];
+    const pool = createGeminiKeyPool({
+      keys: [KEY_1, KEY_2],
+      fetchImpl: async (_, init) => {
+        const key = new Headers(init?.headers).get("x-goog-api-key") ?? "";
+        attempts.push(key);
+        return key === KEY_1 ? jsonResponse(fixture.httpStatus, fixture.body) : jsonResponse(200, { candidates: [], usageMetadata: {} });
+      },
+    });
+    const res = await pool.generate(SAMPLE_REQ);
+    expect(res.key_index).toBe(2);
+    expect(attempts).toEqual([KEY_1, KEY_2]);
+    expect(pool.status()).toEqual({ configured: 2, available: 1 });
+    await pool.generate(SAMPLE_REQ);
+    expect(attempts).toEqual([KEY_1, KEY_2, KEY_2]); // the bad key is not tried again
+  });
+
+  it("a 400 that is not about the key still stops at once", async () => {
+    const attempts: string[] = [];
+    const pool = createGeminiKeyPool({
+      keys: [KEY_1, KEY_2],
+      fetchImpl: async (_, init) => {
+        attempts.push(new Headers(init?.headers).get("x-goog-api-key") ?? "");
+        return jsonResponse(400, { error: { code: 400, status: "INVALID_ARGUMENT", message: "Invalid JSON payload received.", details: [{ reason: "BAD_PAYLOAD" }] } });
+      },
+    });
+    await expect(pool.generate(SAMPLE_REQ)).rejects.toMatchObject({ code: GeminiErrorCode.BadRequest });
+    expect(attempts).toHaveLength(1);
   });
 
   it("rotates round-robin across healthy keys and sends key via x-goog-api-key header, never in URL", async () => {

@@ -18,7 +18,10 @@ const HTTP_FORBIDDEN = 403;
 const HTTP_NOT_FOUND = 404;
 const HTTP_TOO_MANY_REQUESTS = 429;
 const KEY_SHAPE_SCRUB = /(?:AIza[0-9A-Za-z_-]{16,}|AQ\.[0-9A-Za-z._-]{16,})/g;
-const DAILY_QUOTA_HINT = /free_tier_requests|per_day|PerDay|requests per day/i;
+// Only a quota that names its day window is a daily quota: per-minute free-tier errors carry the same metric name.
+const DAILY_QUOTA_HINT = /per_day|PerDay|requests per day|per day/i;
+// Google answers 400 INVALID_ARGUMENT (reason API_KEY_INVALID), not 401/403, for a malformed or revoked key.
+const INVALID_KEY_HINT = /API_KEY_INVALID|API key (?:not valid|expired)/i;
 const RETRY_IN_PATTERN = /retry in\s+(?:(\d+)h)?(?:(\d+)m)?(?:(\d+(?:\.\d+)?)s)?/i;
 
 export enum GeminiErrorCode {
@@ -100,7 +103,11 @@ async function readErrorText(response: Response): Promise<string> {
     const body = (await response.json()) as { error?: { message?: unknown; status?: unknown } } | null;
     const msg = typeof body?.error?.message === "string" ? body.error.message : "";
     const st = typeof body?.error?.status === "string" ? body.error.status : "";
-    return `${st} ${msg}`.trim();
+    const details = (body?.error as { details?: unknown } | undefined)?.details;
+    const reasons = Array.isArray(details)
+      ? details.map((item) => (typeof (item as { reason?: unknown })?.reason === "string" ? (item as { reason: string }).reason : "")).filter(Boolean).join(" ")
+      : "";
+    return `${st} ${reasons} ${msg}`.replace(/\s+/g, " ").trim();
   } catch {
     return "";
   }
@@ -132,7 +139,7 @@ export function createGeminiKeyPool(options: GeminiPoolOptions): GeminiApi {
     if (finiteCooldowns.length === 0) {
       return new GeminiError(
         GeminiErrorCode.KeyRejected,
-        `Tất cả ${keys.length} khóa trong GEMINI_API_KEYS đều bị Google từ chối (401/403).`,
+        `Tất cả ${keys.length} khóa trong GEMINI_API_KEYS đều bị Google từ chối (401/403, hoặc 400 khóa không hợp lệ).`,
         "Kiểm lại các khóa API trong file .env (tạo từ Google AI Studio), sửa rồi khởi động lại host_bridge.",
       );
     }
@@ -221,6 +228,11 @@ export function createGeminiKeyPool(options: GeminiPoolOptions): GeminiApi {
             "Kiểm settings.gemini_model_text / settings.gemini_model_vision trong bảng settings của n8n rồi chạy lại.",
           );
         }
+        if (response.status === HTTP_BAD_REQUEST && INVALID_KEY_HINT.test(rawErrText)) {
+          // The key itself is bad: quarantine it for good and let the next key serve this request.
+          cooldownUntil[idx] = Number.POSITIVE_INFINITY;
+          continue;
+        }
         if (response.status === HTTP_BAD_REQUEST) {
           const detail = rawErrText ? `: ${rawErrText.slice(0, 160)}` : ".";
           throw new GeminiError(
@@ -242,7 +254,7 @@ export function createGeminiKeyPool(options: GeminiPoolOptions): GeminiApi {
           const delayMs =
             dailyQuota && (parsedDelay === undefined || parsedDelay < MIN_DAILY_QUOTA_COOLDOWN_MS)
               ? DEFAULT_DAILY_QUOTA_COOLDOWN_MS
-              : (parsedDelay ?? TRANSIENT_COOLDOWN_MS);
+              : Math.max(parsedDelay ?? 0, TRANSIENT_COOLDOWN_MS);
           cooldownUntil[idx] = now() + delayMs;
           continue;
         }

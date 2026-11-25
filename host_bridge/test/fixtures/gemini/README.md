@@ -10,6 +10,7 @@ Mỗi file: `{ _note, model, httpStatus, body }` (`body` = nguyên văn JSON Gem
 | `vision-json.json` | 1 ảnh `inline_data` (webp 800x800) + prompt, trả JSON, HTTP 200. `usageMetadata.promptTokensDetails` tách IMAGE/TEXT. | Test bóc tách phản hồi có ảnh |
 | `error-invalid-model.json` | Tên model sai: HTTP 404, `status: NOT_FOUND`. | Báo "sai tên model" |
 | `error-quota-429.json` | Model không có hạn mức trên gói Free: HTTP 429, `status: RESOURCE_EXHAUSTED`, `details[].violations`, chữ "Please retry in …" trong `message`. | Báo "hết hạn mức", không tự thử lại dồn dập |
+| `error-invalid-key-400.json` | Khóa sai hoặc hết hạn: HTTP 400 `INVALID_ARGUMENT`, `details[].reason` `API_KEY_INVALID` (không phải 401/403). | Cách ly khóa, đổi khóa kế tiếp |
 | `error-unavailable-503.json` | Model quá tải: HTTP 503, `status: UNAVAILABLE`. Tạm thời, thử lại được. | Thử lại có giãn cách |
 | `error-timeout.json` | Gemini không trả lời trong 120 s: không có HTTP status, n8n báo `NodeApiError` / `timeout of 120000ms exceeded`. | Xử lý quá hạn |
 

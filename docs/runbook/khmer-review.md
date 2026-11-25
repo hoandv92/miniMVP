@@ -43,3 +43,10 @@ Ngày đọc: ____  Người đọc: ____
 - SKU `GF393` (fanpage `steelman`): `/retry GF393` → 3 bài qua kiểm → Bắp Đại Ca chọn bài → 2 mẫu trả lời → dịch Khmer → `checks.json` `ok: true` (giá `$11`) → trạng thái `waiting_video`. Các file nằm ở `03_content\`.
 - Quan sát cho người đọc: bản Khmer của bài, mẫu giới thiệu, mẫu giá đã tạo; tin giá chỉ có giá và câu xin số điện thoại, địa chỉ. Chưa ai đọc, bảng ở trên vẫn trống.
 
+
+## Chạy thật với tiêu chuẩn nội dung (2026-11-25, Task 15)
+- SKU `GF393` (fanpage `steelman`): `/retry GF393` → AI viết 3 bài một lần, cả 3 qua kiểm ngay (không viết lại lần nào; execution `content_writing` 44624 chỉ có một lần gọi AI) → Bắp Đại Ca chọn bài 2 → 2 mẫu trả lời → dịch Khmer → `checks.json` `ok: true` → `waiting_video`.
+- Bài tiếng Việt: 208–264 ký tự, 4–5 dòng, 4–5 emoji đầu dòng không trùng; bài 1 đúng 4 dòng (cấu trúc page). Bản Khmer giữ đúng 5 dòng, kết thúc `(GF393)`.
+- Mẫu `/SKU`: tin giới thiệu có câu kiểm hàng, tin giá "giá chỉ" kèm `$11`, không có "chỉ còn" hay "tiết kiệm".
+- Lỗi thấy khi đọc (phép kiểm chưa bắt): 4 trên 5 dòng của bài Khmer kết thúc bằng dấu "。" thay vì dấu Khmer "។". Xử lý ở Task 16.
+- Bắp Đại Ca nhận xét: câu đầu phải là câu hook về điểm nổi bật của sản phẩm, không bối cảnh, không đại từ nhân xưng (amend câu hook, Task 16).

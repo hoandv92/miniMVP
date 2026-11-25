@@ -163,7 +163,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được trước Task 15.
 - **Planned commit:** `feat(logic): keep the post lines in the khmer check`
 
-### [ ] Task 15: Real run on GF393 with the content standard
+### [x] Task 15: Real run on GF393 with the content standard
 - **Criteria:** `TXT-1`, `TXT-2`, `KM-1`
 - **Tier:** standard
 - **Check:** Verify

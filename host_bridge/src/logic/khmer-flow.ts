@@ -7,7 +7,7 @@ import { type ContentError, skuFanpages } from "./content-flow.js";
 import { DEFAULT_SKU_PATTERN_SOURCE } from "./inputs.js";
 import type { LogicIssue } from "./issue.js";
 import { itemValue } from "./round-context.js";
-import { PLACEHOLDER_POLICY, formatPrice, placeholdersIn } from "./templates.js";
+import { formatPrice } from "./templates.js";
 
 /** khmer_translation only starts on a SKU in this status (content_writing and /retry put it there). */
 export const TRANSLATING_STATUS = "translating";
@@ -51,10 +51,9 @@ export interface KhmerInput {
   fanpages_json_text: string;
 }
 
+/** A fanpage of the SKU; fields of sop/fanpages.json are not used (no policy, amend 2026-11-25). */
 export interface KhmerFanpage {
   fanpage: string;
-  /** `policy_km` of sop/fanpages.json, trimmed; empty when the fanpage has no commitment. */
-  policy_km: string;
 }
 
 export interface KhmerConfig {
@@ -75,7 +74,7 @@ export interface KhmerConfig {
 
 export type KhmerInputResult = { ok: true; config: KhmerConfig } | { ok: false; error: ContentError };
 
-/** Checks a khmer_translation start: SKU, row and status, chat, model, fanpages and their policy, price and promo. */
+/** Checks a khmer_translation start: SKU, row and status, chat, model, fanpages, price and promo. */
 export function checkKhmerInput(input: KhmerInput): KhmerInputResult {
   const { settings } = input;
   const sku = text(input.sku).toUpperCase();
@@ -133,7 +132,7 @@ export function checkKhmerInput(input: KhmerInput): KhmerInputResult {
       sku_pattern,
       chat_id,
       text_model,
-      fanpages: keys.map((fanpage) => ({ fanpage, policy_km: text((resolved.pages[fanpage] as Row).policy_km) })),
+      fanpages: keys.map((fanpage) => ({ fanpage })),
       price,
       price_text,
       promo_vi,
@@ -168,34 +167,31 @@ export interface KhmerFanpageInputsInput {
 export interface KhmerFanpageItem {
   fanpage: string;
   /** Body of POST /logic/fill-templates. */
-  fill_body: { texts: Record<TextKey, string>; values: { PRICE: unknown; PROMO?: string; POLICY?: string } };
+  fill_body: { texts: Record<TextKey, string>; values: { PRICE: unknown; PROMO?: string } };
   /** Fields of POST /logic/append-sku besides `text` (the filled post_km). */
   append_base: { sku: string; sku_pattern: string };
   /** Fields of POST /logic/check-khmer besides `texts`. */
-  check_base: { sku: string; price: unknown; allowed_numbers: string[]; expect_policy_km: string | null };
+  check_base: { sku: string; price: unknown; allowed_numbers: string[] };
   /** The translated promo; checked with the other texts (its numbers must come from the Vietnamese promo). */
   promo_km: string;
 }
 
 /**
  * One translation, filled per fanpage (KM-1): {PRICE} is always the one price, {PROMO} the translated promo only when the product
- * has one, {POLICY} and the verbatim policy check only when the offer holds {POLICY} and the fanpage has a `policy_km` (a missing
- * one leaves {POLICY} unfilled, so that fanpage fails). Allowed numbers are the Vietnamese promo, never the AI's promo_km.
+ * has one. There is no policy (amend 2026-11-25): a {POLICY} left by the AI is never filled, so every fanpage fails.
+ * Allowed numbers are the Vietnamese promo, never the AI's promo_km.
  */
 export function khmerFanpageInputs(input: KhmerFanpageInputsInput): { items: KhmerFanpageItem[] } {
   const promo_vi = text(input.promo_vi);
   const promo_km = input.has_promo ? input.translation.promo_km.trim() : "";
-  const offerHasPolicy = placeholdersIn(input.translation.offer_km).includes(PLACEHOLDER_POLICY);
   const items = input.fanpages.map((page): KhmerFanpageItem => {
-    const policy = offerHasPolicy ? text(page.policy_km) : "";
     const values: KhmerFanpageItem["fill_body"]["values"] = { PRICE: input.price };
     if (promo_km !== "") values.PROMO = promo_km;
-    if (policy !== "") values.POLICY = policy;
     return {
       fanpage: page.fanpage,
       fill_body: { texts: { post_km: input.translation.post_km, intro_km: input.translation.intro_km, offer_km: input.translation.offer_km }, values },
       append_base: { sku: input.sku, sku_pattern: text(input.sku_pattern) || DEFAULT_SKU_PATTERN_SOURCE },
-      check_base: { sku: input.sku, price: input.price, allowed_numbers: promo_vi === "" ? [] : [promo_vi], expect_policy_km: policy === "" ? null : policy },
+      check_base: { sku: input.sku, price: input.price, allowed_numbers: promo_vi === "" ? [] : [promo_vi] },
       promo_km,
     };
   });
@@ -339,7 +335,7 @@ export function buildKhmerResults(input: KhmerResultsInput): KhmerResults {
       checks,
       files: [],
       message_vi: `${tag}Bản dịch Khmer không qua kiểm tra KM-2, chưa ghi file nào. ${detail}`,
-      action_vi: `Sửa theo lỗi (cam kết policy_km trong sop/fanpages.json, giá hoặc khuyến mãi trong product_info.txt) rồi gõ /retry ${input.sku} để dịch lại; lỗi do AI dịch thì /retry ${input.sku} là đủ.`,
+      action_vi: `Sửa theo lỗi (giá hoặc khuyến mãi trong product_info.txt) rồi gõ /retry ${input.sku} để dịch lại; lỗi do AI dịch thì /retry ${input.sku} là đủ.`,
     };
   }
 

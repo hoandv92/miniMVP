@@ -1,7 +1,7 @@
 # Implementation Plan: P4 — Bài viết, mẫu trả lời, Khmer
 - **Spec:** `docs/specs/2026-11-18-mini-mvp.md`; chi tiết mục 9, 10; spec cam-flow TXT-1..8, KM-1..4; hợp đồng `ai_calls.md`
 - **Branch:** `feat/p4-content-khmer`
-- **Cần Bắp Đại Ca:** nội dung cam kết (VI và KM) của từng fanpage trong `sop/fanpages.json` (M6); một nhân viên Campuchia đọc thử ở Task 4.
+- **Cần Bắp Đại Ca:** ~~nội dung cam kết (VI và KM) của từng fanpage trong `sop/fanpages.json` (M6)~~ không còn cần (amend 2026-11-25, bỏ cam kết); một nhân viên Campuchia đọc thử ở Task 4.
 
 - **Task 1–7 làm trước mọi task nội dung (quyết định 0008, amend 2026-11-25, `LOGIC-1`):** chuyển luật nghiệp vụ còn nằm trong Code node n8n của P3 sang `host_bridge/src/logic/` kèm test; mỗi task một nhóm luật, một commit.
 
@@ -101,7 +101,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **Tier:** deep
 - **Check:** TDD
 - **Files:** `host_bridge/src/logic/templates.ts`, `host_bridge/src/logic/khmer-check.ts`, `host_bridge/src/logic/ai-schemas/quick-replies.ts`, `host_bridge/src/logic/ai-schemas/translation.ts`, tests
-- **Config / constants:** chỗ trống `{PRICE}` (một giá từ `product_info.txt`), `{PROMO}` (tuỳ chọn), `{POLICY}` (tuỳ chọn, chỉ khi fanpage có cam kết), biến Pancake `#{FULL_NAME}`; giá dạng `$29`; không có phí giao hàng trong mẫu.
+- **Config / constants:** chỗ trống `{PRICE}` (một giá từ `product_info.txt`), `{PROMO}` (tuỳ chọn), biến Pancake `#{FULL_NAME}`; `{POLICY}` đã bỏ (amend 2026-11-25, bỏ cam kết); giá dạng `$29`; không có phí giao hàng trong mẫu.
 - **Red / verification step:** còn chỗ trống → báo; bản Khmer còn chữ Việt có dấu → chặn; con số không thuộc `allowed_numbers` (giá, số trong `promo`) → chặn; `intro` không đúng một `#{FULL_NAME}` → sai schema.
 - **Green implementation:** `/logic/fill-templates`, `/logic/check-khmer`, schema `quick_replies`, `translation`.
 - **How to see:** không nhìn thấy được.
@@ -123,7 +123,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **Tier:** standard
 - **Check:** Verify
 - **Files:** `n8n/workflows/khmer_translation.json`, `sop/prompts/translate_khmer.md`
-- **Config / constants:** điền riêng `{POLICY}` (chỉ khi fanpage có cam kết; không có thì bỏ đoạn đó) cho từng fanpage trong `fanpages` của SKU; không có tên shop; bản Khmer của bài kết thúc bằng `(SKU)`.
+- **Config / constants:** ~~điền riêng `{POLICY}` cho từng fanpage~~ bỏ (amend 2026-11-25, bỏ cam kết): mọi fanpage của SKU dùng cùng bản điền `{PRICE}`, `{PROMO}`; không có tên shop; bản Khmer của bài kết thúc bằng `(SKU)`.
 - **Red / verification step:** cài cố ý một con số sai vào bản dịch (chế độ thử) → `blocked`, không đi tiếp; bản đạt → `post_km.txt`, `quick_reply_1_km.txt`, `quick_reply_2_km.txt`, `checks.json`; nhân viên Campuchia đọc 5 bài + 5 mẫu, ghi kết quả vào `docs/runbook/khmer-review.md`.
 - **Green implementation:** dịch một lần, điền theo từng fanpage, kiểm theo từng fanpage.
 - **How to see:** `03_content\` có đủ file Khmer; `/status` báo `waiting_video` hoặc `ready`.

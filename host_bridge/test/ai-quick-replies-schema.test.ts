@@ -3,22 +3,22 @@ import { KNOWN_SCHEMAS, validateAi } from "../src/logic/ai-schemas/index.js";
 import { type QuickRepliesContext, validateQuickReplies } from "../src/logic/ai-schemas/quick-replies.js";
 
 const INTRO = "Chào #{FULL_NAME}! Túi xách da mềm, nhẹ, nhiều ngăn tiện lợi, đi làm hay đi chơi đều hợp.";
-const OFFER_FULL = "{POLICY}\n{PROMO}\nGiá chỉ {PRICE}. Chị thích màu nào ạ?";
+const OFFER_FULL = "{PROMO}\nGiá chỉ {PRICE}. Chị thích màu nào ạ?";
 const OFFER_BARE = "Giá chỉ {PRICE}. Chị thích màu nào ạ?";
-const BOTH: QuickRepliesContext = { has_policy: true, has_promo: true };
+const WITH_PROMO: QuickRepliesContext = { has_promo: true };
 
 const payload = (overrides: Record<string, unknown> = {}) => ({ intro_vi: INTRO, offer_vi: OFFER_FULL, ...overrides });
-const codes = (value: unknown, context: QuickRepliesContext = BOTH) => validateQuickReplies(value, context).map((error) => error.code);
+const codes = (value: unknown, context: QuickRepliesContext = WITH_PROMO) => validateQuickReplies(value, context).map((error) => error.code);
 
 describe("validateQuickReplies", () => {
   it("accepts an intro and an offer with every placeholder the fanpage needs", () => {
-    expect(validateQuickReplies(payload(), BOTH)).toEqual([]);
+    expect(validateQuickReplies(payload(), WITH_PROMO)).toEqual([]);
   });
 
   it("is registered as the quick_replies schema of validate-ai", () => {
     expect(KNOWN_SCHEMAS).toContain("quick_replies");
     expect(validateAi("quick_replies", payload({ offer_vi: OFFER_BARE }))).toEqual({ ok: true, errors: [] });
-    expect(validateAi("quick_replies", payload(), BOTH).ok).toBe(true);
+    expect(validateAi("quick_replies", payload(), WITH_PROMO).ok).toBe(true);
   });
 
   it("rejects a payload that is not an object or misses a text", () => {
@@ -33,28 +33,33 @@ describe("validateQuickReplies", () => {
   });
 
   it("needs exactly one {PRICE} in the offer and none in the intro", () => {
-    expect(codes(payload({ offer_vi: "{POLICY} {PROMO} Chị thích màu nào ạ?" }))).toEqual(["PRICE_PLACEHOLDER_COUNT"]);
-    expect(codes(payload({ offer_vi: "{POLICY} {PROMO} {PRICE} rồi {PRICE}" }))).toEqual(["PRICE_PLACEHOLDER_COUNT"]);
+    expect(codes(payload({ offer_vi: "{PROMO} Chị thích màu nào ạ?" }))).toEqual(["PRICE_PLACEHOLDER_COUNT"]);
+    expect(codes(payload({ offer_vi: "{PROMO} {PRICE} rồi {PRICE}" }))).toEqual(["PRICE_PLACEHOLDER_COUNT"]);
     expect(codes(payload({ intro_vi: `${INTRO} Giá {PRICE}.` }))).toEqual(["PLACEHOLDER_NOT_ALLOWED"]);
   });
 
-  it("has {POLICY} if and only if the fanpage has a policy", () => {
-    expect(codes(payload({ offer_vi: "{PROMO} Giá {PRICE}." }))).toEqual(["POLICY_PLACEHOLDER_MISSING"]);
-    expect(codes(payload(), { has_policy: false, has_promo: true })).toEqual(["POLICY_PLACEHOLDER_NOT_ALLOWED"]);
-    expect(codes(payload({ offer_vi: "{PROMO} Giá {PRICE}." }), { has_policy: false, has_promo: true })).toEqual([]);
-  });
-
   it("has {PROMO} if and only if the product has a promo", () => {
-    expect(codes(payload({ offer_vi: "{POLICY} Giá {PRICE}." }))).toEqual(["PROMO_PLACEHOLDER_MISSING"]);
-    expect(codes(payload(), { has_policy: true, has_promo: false })).toEqual(["PROMO_PLACEHOLDER_NOT_ALLOWED"]);
-    expect(codes(payload({ offer_vi: "{POLICY} Giá {PRICE}." }), { has_policy: true, has_promo: false })).toEqual([]);
+    expect(codes(payload({ offer_vi: "Giá {PRICE}." }))).toEqual(["PROMO_PLACEHOLDER_MISSING"]);
+    expect(codes(payload(), { has_promo: false })).toEqual(["PROMO_PLACEHOLDER_NOT_ALLOWED"]);
+    expect(codes(payload({ offer_vi: "Giá {PRICE}." }), { has_promo: false })).toEqual([]);
   });
 
-  it("treats a missing context as no policy and no promo", () => {
-    expect(codes(payload(), {})).toEqual(["POLICY_PLACEHOLDER_NOT_ALLOWED", "PROMO_PLACEHOLDER_NOT_ALLOWED"]);
+  it("treats a missing context as no promo", () => {
+    expect(codes(payload(), {})).toEqual(["PROMO_PLACEHOLDER_NOT_ALLOWED"]);
   });
 
-  it("allows only #{FULL_NAME} in the intro and {POLICY} {PROMO} {PRICE} in the offer: no {SHOP} (amend 2026-11-25)", () => {
+  it("refuses {POLICY}: the policy placeholder is gone (amend 2026-11-25)", () => {
+    expect(codes(payload({ offer_vi: `{POLICY}\n${OFFER_FULL}` }))).toEqual(["PLACEHOLDER_NOT_ALLOWED"]);
+    expect(codes(payload({ offer_vi: `{POLICY}\n${OFFER_FULL}` }), { has_promo: true, has_policy: true } as QuickRepliesContext)).toEqual(["PLACEHOLDER_NOT_ALLOWED"]);
+  });
+
+  it("lets promotion and commitment wording through when there is no promo and no number (amend 2026-11-25)", () => {
+    const offer = "Ưu đãi hấp dẫn, khuyến mãi có hạn, shop cam kết chất lượng, đổi trả tận tâm. Giá chỉ {PRICE}. Chị chốt màu nào ạ?";
+    expect(codes(payload({ offer_vi: offer }), {})).toEqual([]);
+    expect(codes(payload({ intro_vi: `${INTRO} Cam kết hàng chuẩn, bảo hành chu đáo.`, offer_vi: offer }), {})).toEqual([]);
+  });
+
+  it("allows only #{FULL_NAME} in the intro and {PROMO} {PRICE} in the offer: no {SHOP} (amend 2026-11-25)", () => {
     expect(codes(payload({ intro_vi: `${INTRO} {SHOP} xin cảm ơn.` }))).toEqual(["PLACEHOLDER_NOT_ALLOWED"]);
     expect(codes(payload({ offer_vi: `${OFFER_FULL} {SHOP} xin cảm ơn.` }))).toEqual(["PLACEHOLDER_NOT_ALLOWED"]);
     expect(codes(payload({ offer_vi: `${OFFER_FULL} Chị #{FULL_NAME} ơi.` }))).toEqual(["PLACEHOLDER_NOT_ALLOWED"]);

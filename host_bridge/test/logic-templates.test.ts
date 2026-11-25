@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { TEMPLATE_PLACEHOLDERS, appendSku, fillTemplates, formatPrice } from "../src/logic/templates.js";
 
-const OFFER = "{POLICY}\n{PROMO}\nGiá chỉ {PRICE}. Chị muốn màu nào ạ?";
+const OFFER = "{PROMO}\nGiá chỉ {PRICE}. Chị muốn màu nào ạ?";
 
 describe("formatPrice", () => {
   it("renders a whole price as $N from a number or a numeric string", () => {
@@ -27,19 +27,27 @@ describe("fillTemplates", () => {
   it("fills every placeholder and leaves the Pancake variable alone", () => {
     const result = fillTemplates({
       texts: { intro_km: "សួស្តី #{FULL_NAME}! សូមស្វាគមន៍", offer_km: OFFER },
-      values: { PRICE: 29, PROMO: "Giảm 30% cho 50 khách đầu", POLICY: "Đổi trả trong 7 ngày" },
+      values: { PRICE: 29, PROMO: "Giảm 30% cho 50 khách đầu" },
     });
     expect(result.ok).toBe(true);
     expect(result.errors).toEqual([]);
     expect(result.unfilled_placeholders).toEqual([]);
     expect(result.filled).toEqual({
       intro_km: "សួស្តី #{FULL_NAME}! សូមស្វាគមន៍",
-      offer_km: "Đổi trả trong 7 ngày\nGiảm 30% cho 50 khách đầu\nGiá chỉ $29. Chị muốn màu nào ạ?",
+      offer_km: "Giảm 30% cho 50 khách đầu\nGiá chỉ $29. Chị muốn màu nào ạ?",
     });
   });
 
-  it("fills only {PRICE}, {PROMO} and {POLICY}: the shop name is gone (amend 2026-11-25)", () => {
-    expect(TEMPLATE_PLACEHOLDERS).toEqual(["{PRICE}", "{PROMO}", "{POLICY}"]);
+  it("fills only {PRICE} and {PROMO}: the shop name and the policy are gone (amend 2026-11-25)", () => {
+    expect(TEMPLATE_PLACEHOLDERS).toEqual(["{PRICE}", "{PROMO}"]);
+  });
+
+  it("reports a leftover {POLICY} as an unfilled placeholder (policy removed, amend 2026-11-25)", () => {
+    const result = fillTemplates({ texts: { offer: "{POLICY} Giá {PRICE}." }, values: { PRICE: 29 } });
+    expect(result.ok).toBe(false);
+    expect(result.unfilled_placeholders).toEqual([{ text: "offer", placeholder: "{POLICY}" }]);
+    expect(result.errors.map((error) => error.code)).toEqual(["PLACEHOLDER_UNFILLED"]);
+    expect(result.errors[0]?.action_vi).not.toContain("POLICY");
   });
 
   it("fills a placeholder each time it appears", () => {
@@ -48,23 +56,20 @@ describe("fillTemplates", () => {
   });
 
   it("does not read replacement patterns inside a value", () => {
-    const result = fillTemplates({ texts: { offer: "{POLICY} {PRICE}" }, values: { PRICE: "29", POLICY: "Giữ $& và $1 nguyên văn" } });
+    const result = fillTemplates({ texts: { offer: "{PROMO} {PRICE}" }, values: { PRICE: "29", PROMO: "Giữ $& và $1 nguyên văn" } });
     expect(result.filled.offer).toBe("Giữ $& và $1 nguyên văn $29");
   });
 
-  it("needs no PROMO or POLICY when the texts do not use them", () => {
+  it("needs no PROMO when the texts do not use it", () => {
     const result = fillTemplates({ texts: { offer: "Giá {PRICE}. Chị lấy màu nào?" }, values: { PRICE: 29 } });
     expect(result).toEqual({ ok: true, filled: { offer: "Giá $29. Chị lấy màu nào?" }, unfilled_placeholders: [], errors: [] });
   });
 
-  it("reports PROMO and POLICY left in a text when they have no value, even when empty", () => {
+  it("reports PROMO left in a text when it has no value, even when empty", () => {
     const result = fillTemplates({ texts: { offer: OFFER }, values: { PRICE: 29, PROMO: "  " } });
     expect(result.ok).toBe(false);
-    expect(result.unfilled_placeholders).toEqual([
-      { text: "offer", placeholder: "{POLICY}" },
-      { text: "offer", placeholder: "{PROMO}" },
-    ]);
-    expect(result.filled.offer).toContain("{POLICY}");
+    expect(result.unfilled_placeholders).toEqual([{ text: "offer", placeholder: "{PROMO}" }]);
+    expect(result.filled.offer).toContain("{PROMO}");
     expect(result.errors.map((error) => error.code)).toEqual(["PLACEHOLDER_UNFILLED"]);
     expect(result.errors[0]?.message_vi).toContain("offer");
   });

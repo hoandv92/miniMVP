@@ -84,7 +84,6 @@ const aiContext = {
   images_per_set: z.number().int().min(1).max(MAX_IMAGE_COUNT).optional(),
   flow_mode: z.enum(FLOW_MODES).optional(),
   allowed_types: z.array(z.enum(POST_TYPES as [string, ...string[]])).max(POST_TYPES.length).optional(),
-  has_policy: z.boolean().optional(),
   has_promo: z.boolean().optional(),
   source_vi: z
     .strictObject({
@@ -270,7 +269,6 @@ const fillTemplatesBody = z.strictObject({
   values: z.strictObject({
     PRICE: priceValue,
     PROMO: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
-    POLICY: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
   }),
 });
 const checkKhmerBody = z.strictObject({
@@ -278,7 +276,6 @@ const checkKhmerBody = z.strictObject({
   sku: z.string().max(MAX_SKU_LENGTH).nullable().optional(),
   price: priceValue,
   allowed_numbers: z.array(z.string().max(MAX_TEXT_LENGTH)).max(MAX_ALLOWED_NUMBER_ENTRIES),
-  expect_policy_km: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
 });
 const appendSkuBody = z.strictObject({
   text: z.string().max(MAX_TEXT_LENGTH),
@@ -343,7 +340,7 @@ const checkKhmerInputBody = z.strictObject({
   brief: rowObject.nullable(),
   fanpages_json_text: z.string().max(MAX_SOP_TEXT),
 });
-const khmerFanpages = z.array(z.strictObject({ fanpage: z.string().min(1).max(MAX_FANPAGE_KEY_LENGTH), policy_km: z.string().max(MAX_TEXT_LENGTH) })).min(1).max(MAX_FANPAGE_KEYS);
+const khmerFanpages = z.array(z.strictObject({ fanpage: z.string().min(1).max(MAX_FANPAGE_KEY_LENGTH) })).min(1).max(MAX_FANPAGE_KEYS);
 const khmerFanpageInputsBody = z.strictObject({
   sku: z.string().min(1).max(MAX_SKU_LENGTH),
   sku_pattern: skuPatternSource.optional(),

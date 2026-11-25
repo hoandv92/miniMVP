@@ -6,7 +6,7 @@ Mục tiêu (giai đoạn 5 của spec chi tiết): một nhân viên Campuchia 
 
 ## Cách làm
 
-1. Chọn 5 SKU đã qua `khmer_translation` (trạng thái `waiting_video` trở đi). Nên có ít nhất một SKU có khuyến mãi, một SKU có fanpage có cam kết (`policy_km`), một SKU lên nhiều fanpage.
+1. Chọn 5 SKU đã qua `khmer_translation` (trạng thái `waiting_video` trở đi). Nên có ít nhất một SKU có khuyến mãi, một SKU không có khuyến mãi, một SKU lên nhiều fanpage.
 2. Với mỗi SKU, mở `sku\<SKU>\03_content\`:
    - một fanpage: `post_km.txt`, `quick_reply_1_km.txt`, `quick_reply_2_km.txt`;
    - nhiều fanpage: các file đó trong `03_content\<fanpage>\` (đọc fanpage đầu tiên, ghi mã fanpage vào bảng).
@@ -18,7 +18,7 @@ Mục tiêu (giai đoạn 5 của spec chi tiết): một nhân viên Campuchia 
    - bài kết thúc bằng `(SKU)`; mẫu trả lời không có mã SKU, không có tên shop;
    - `#{FULL_NAME}` còn nguyên (Pancake điền tên khách);
    - câu tự nhiên với khách Campuchia, không gượng, không sai chính tả.
-5. Kết luận mỗi dòng: `đạt`, `sửa nhẹ` (hiểu đúng nhưng nên đổi chữ) hoặc `sai nghĩa` (khách có thể hiểu sai). Có `sai nghĩa` thì ghi rõ câu sai và câu đúng vào cột ghi chú, rồi báo Bắp Đại Ca để sửa `sop/prompts/translate_khmer.md` hoặc `policy_km` trong `sop/fanpages.json`.
+5. Kết luận mỗi dòng: `đạt`, `sửa nhẹ` (hiểu đúng nhưng nên đổi chữ) hoặc `sai nghĩa` (khách có thể hiểu sai). Có `sai nghĩa` thì ghi rõ câu sai và câu đúng vào cột ghi chú, rồi báo Bắp Đại Ca để sửa `sop/prompts/translate_khmer.md`.
 
 Đạt khi cả 10 dòng không có `sai nghĩa`.
 
@@ -40,6 +40,6 @@ Ngày đọc: ____  Người đọc: ____
 | 10 | | | `quick_reply_1_km` + `quick_reply_2_km` | | | |
 
 ## Kiểm chạy thật (2026-11-25, chưa phải kết quả đọc của người Campuchia)
-- SKU `GF393` (fanpage `steelman`, chưa có cam kết): `/retry GF393` → 3 bài qua kiểm → Bắp Đại Ca chọn bài → 2 mẫu trả lời → dịch Khmer → `checks.json` `ok: true` (giá `$11`) → trạng thái `waiting_video`. Các file nằm ở `03_content\`.
+- SKU `GF393` (fanpage `steelman`): `/retry GF393` → 3 bài qua kiểm → Bắp Đại Ca chọn bài → 2 mẫu trả lời → dịch Khmer → `checks.json` `ok: true` (giá `$11`) → trạng thái `waiting_video`. Các file nằm ở `03_content\`.
 - Quan sát cho người đọc: bản Khmer của bài, mẫu giới thiệu, mẫu giá đã tạo; tin giá chỉ có giá và câu xin số điện thoại, địa chỉ. Chưa ai đọc, bảng ở trên vẫn trống.
 

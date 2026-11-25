@@ -48,7 +48,7 @@ function checkPlaceholders(path: string, text: string, source: string | undefine
     const parts = [missing.length > 0 ? `thiếu ${missing.join(", ")}` : "", extra.length > 0 ? `thừa ${extra.join(", ")}` : ""].filter((part) => part !== "");
     issues.push(issue("PLACEHOLDER_MISMATCH", path, `${path} phải giữ nguyên đúng các chỗ trống của bản tiếng Việt (${parts.join("; ")}).`));
   }
-  // A forbidden placeholder copied from the source (e.g. {SHOP}, amend 2026-11-25) is still refused, once.
+  // A forbidden placeholder copied from the source (e.g. {SHOP} or {POLICY}, amend 2026-11-25) is still refused, once.
   const copied = [...new Set(found.filter((item) => !KNOWN_PLACEHOLDERS.includes(item) && !extra.includes(item)))];
   if (copied.length > 0) {
     issues.push(issue("PLACEHOLDER_NOT_ALLOWED", path, `${path} có chỗ trống không được dùng: ${copied.join(", ")}.`));

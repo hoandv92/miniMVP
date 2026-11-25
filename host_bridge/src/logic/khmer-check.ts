@@ -6,7 +6,7 @@ import { PANCAKE_VARIABLES, formatPrice, placeholdersIn } from "./templates.js";
 export const KHMER_REQUIRED_TEXTS: readonly string[] = ["post_km", "intro_km", "offer_km"];
 /** The fanpage post: ends with `(SKU)` appended by code (KM-1, amend 2026-11-25). */
 export const KHMER_POST_TEXT = "post_km";
-/** The price message: holds the price and, when the fanpage has one, its policy. */
+/** The price message: must hold the price. */
 export const KHMER_OFFER_TEXT = "offer_km";
 
 /** Combining marks Vietnamese puts on Latin letters: grave, acute, circumflex, tilde, breve, hook above, horn, dot below. */
@@ -32,8 +32,6 @@ export interface KhmerCheckInput {
   price: unknown;
   /** Allowed numbers; each entry is read for its digit runs, so the promo text itself may be passed. */
   allowed_numbers: readonly string[];
-  /** `policy_km` of the fanpage; when given it must appear verbatim in offer_km. */
-  expect_policy_km?: string | null;
 }
 
 export interface KhmerIssue extends LogicIssue {
@@ -50,10 +48,6 @@ function escapeRegExp(text: string): string {
   return text.replace(REGEX_SPECIAL, "\\$&");
 }
 
-function removeAll(text: string, part: string): string {
-  return part === "" ? text : text.split(part).join(" ");
-}
-
 const unique = (items: string[]): string[] => [...new Set(items)];
 
 /** The SKU as a whole token, so its letters and digits can be taken out before the number, money and Vietnamese checks. */
@@ -61,7 +55,10 @@ function skuToken(sku: string): RegExp {
   return new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(sku)}(?![\\p{L}\\p{N}])`, "gu");
 }
 
-/** KM-2 check of final Khmer texts: no Vietnamese, no placeholder, no stray number or money, (SKU) at the end of the post only, price and policy. */
+/**
+ * KM-2 check of final Khmer texts: no Vietnamese, no placeholder, no stray number or money, (SKU) at the end of the post only,
+ * the price in the offer. Commitment wording is free text: it is not checked, but its numbers are stray like any other (amend 2026-11-25).
+ */
 export function checkKhmer(input: KhmerCheckInput): KhmerCheckResult {
   const price = formatPrice(input.price);
   if (price === null) {
@@ -74,8 +71,6 @@ export function checkKhmer(input: KhmerCheckInput): KhmerCheckResult {
   const sku = (input.sku ?? "").trim();
   const skuPattern = sku === "" ? null : skuToken(sku);
   const skuSuffix = `(${sku})`;
-  const policy = (input.expect_policy_km ?? "").trim();
-  const policyNormalised = normaliseDigits(policy);
   const pricePattern = new RegExp(`(?<!\\p{N})${escapeRegExp(price)}(?!\\p{N}|[.,]\\p{N})`, "gu");
   const keys = unique([...KHMER_REQUIRED_TEXTS, ...Object.keys(input.texts)]);
   const errors: KhmerIssue[] = [];
@@ -104,10 +99,8 @@ export function checkKhmer(input: KhmerCheckInput): KhmerCheckResult {
       push("KHMER_PLACEHOLDER_LEFT", `Bản Khmer ${key} còn chỗ trống chưa điền: ${left.join(", ")}.`, "Kiểm bước /logic/fill-templates: thiếu giá trị cho chỗ trống, hoặc AI dịch sai chỗ trống thì gọi lại bước dịch.");
     }
 
-    // The fanpage policy comes from fanpages.json: its own numbers are trusted.
-    const trusted = removeAll(normalised, policyNormalised);
-    const withoutPrice = trusted.replace(pricePattern, " ");
-    const hasPrice = withoutPrice !== trusted;
+    const withoutPrice = normalised.replace(pricePattern, " ");
+    const hasPrice = withoutPrice !== normalised;
 
     const money = findMoney(withoutPrice) ?? withoutPrice.match(KHMER_MONEY_WORD)?.[0] ?? null;
     if (money) {
@@ -125,13 +118,8 @@ export function checkKhmer(input: KhmerCheckInput): KhmerCheckResult {
       push("KHMER_SKU_NOT_ALLOWED", `Bản Khmer ${key} có mã SKU ${sku}; mẫu trả lời nhanh không có mã SKU.`, "Bỏ mã SKU khỏi tin này; chỉ bài đăng fanpage kết thúc bằng (SKU).");
     }
 
-    if (key === KHMER_OFFER_TEXT) {
-      if (!hasPrice) {
-        push("KHMER_PRICE_MISSING", `Bản Khmer ${key} không có giá ${price}.`, "Giữ chỗ trống {PRICE} khi dịch để code điền giá.");
-      }
-      if (policy !== "" && !raw.normalize("NFC").includes(policy.normalize("NFC"))) {
-        push("KHMER_POLICY_MISSING", `Bản Khmer ${key} không có nguyên văn cam kết của fanpage.`, "Giữ chỗ trống {POLICY} khi dịch; cam kết lấy nguyên văn từ policy_km trong sop/fanpages.json.");
-      }
+    if (key === KHMER_OFFER_TEXT && !hasPrice) {
+      push("KHMER_PRICE_MISSING", `Bản Khmer ${key} không có giá ${price}.`, "Giữ chỗ trống {PRICE} khi dịch để code điền giá.");
     }
   }
   return { ok: errors.length === 0, errors };

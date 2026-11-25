@@ -11,6 +11,7 @@ Góp ý vòng trước (sửa theo): {{feedback}}
 `opening_line` chép nguyên văn câu đầu tiên (hoặc dòng đầu tiên) của `text_vi`.
 
 Tuyệt đối không ghi giá, số tiền, ký hiệu tiền tệ. Không bịa phản hồi khách hàng, số lượng đã bán, hạn chót. Không ghi tên shop và không ghi mã SKU (code thêm mã SKU ở cuối bài).
+Được dùng lời kích cầu chung như "ưu đãi", "khuyến mãi", "giá tốt" để thúc khách nhắn tin đặt hàng, kể cả khi đoạn khuyến mãi trống. Nhưng không viết con số hay thời hạn cụ thể (số ngày, số tháng, số tiền, số lượng) nào ngoài đoạn khuyến mãi, và không viết câu cam kết, bảo hành, đổi trả nào trong bài đăng.
 
 Chỉ trả JSON:
 {"drafts":[{"type":"","text_vi":"","opening_line":""}]}

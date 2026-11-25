@@ -139,15 +139,17 @@ describe("checkContentInput", () => {
         promo: "Giảm 30% cho 50 khách đầu tiên",
         restock: false,
         has_promo: true,
-        has_policy: true,
-        quick_reply_variables: { has_promo: "có", has_policy: "có", closing_rule: closingRule(["đen", "nâu"], []) },
+        quick_reply_variables: { has_promo: "có", closing_rule: closingRule(["đen", "nâu"], []) },
       },
     });
   });
 
-  it("has_policy is true only when every fanpage of the SKU has a policy_vi", () => {
+  it("ignores old policy fields of fanpages.json: no has_policy at all (amend 2026-11-25)", () => {
     const both = checkContentInput(input({ sku_row: { ...row, fanpages: '["golden_home","homehub"]' } }));
-    expect(both).toMatchObject({ ok: true, config: { has_policy: false, quick_reply_variables: { has_policy: "không" } } });
+    expect(both.ok).toBe(true);
+    if (!both.ok) return;
+    expect(both.config).not.toHaveProperty("has_policy");
+    expect(both.config.quick_reply_variables).toEqual({ has_promo: "có", closing_rule: closingRule(["đen", "nâu"], []) });
   });
 
   it("no promo and restock yes: has_promo false and restock true", () => {

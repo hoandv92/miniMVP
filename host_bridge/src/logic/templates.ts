@@ -4,9 +4,11 @@ import { DEFAULT_SKU_PATTERN_SOURCE } from "./inputs.js";
 /** Placeholders the AI writes and code fills (TXT-2, docs/contracts/ai_calls.md sections 5 and 6). */
 export const PLACEHOLDER_PRICE = "{PRICE}";
 export const PLACEHOLDER_PROMO = "{PROMO}";
-export const PLACEHOLDER_POLICY = "{POLICY}";
-/** No shop name in posts or quick replies (amend 2026-11-25): there is no {SHOP} placeholder. */
-export const TEMPLATE_PLACEHOLDERS: readonly string[] = [PLACEHOLDER_PRICE, PLACEHOLDER_PROMO, PLACEHOLDER_POLICY];
+/**
+ * No shop name and no fanpage policy (amend 2026-11-25): there is no {SHOP} and no {POLICY} placeholder.
+ * Commitment wording is free text written by the AI, without numbers.
+ */
+export const TEMPLATE_PLACEHOLDERS: readonly string[] = [PLACEHOLDER_PRICE, PLACEHOLDER_PROMO];
 /** Pancake fills this variable with the customer's name when the staff sends the reply; code never touches it. */
 export const PANCAKE_FULL_NAME = "#{FULL_NAME}";
 export const PANCAKE_VARIABLES: readonly string[] = [PANCAKE_FULL_NAME];
@@ -42,8 +44,6 @@ export interface TemplateValues {
   PRICE: unknown;
   /** The promo text; only sent when the product has one. */
   PROMO?: string | null;
-  /** The fanpage policy (`policy_vi` / `policy_km` of fanpages.json); only sent when the fanpage has one. */
-  POLICY?: string | null;
 }
 
 export interface FillTemplatesInput {
@@ -69,7 +69,7 @@ function optionalValue(value: string | null | undefined): string | undefined {
   return trimmed === "" ? undefined : trimmed;
 }
 
-/** Fills {PRICE}, {PROMO} and {POLICY}; keeps #{FULL_NAME}; reports every other placeholder left in a text ({SHOP} included). */
+/** Fills {PRICE} and {PROMO}; keeps #{FULL_NAME}; reports every other placeholder left in a text ({SHOP} and {POLICY} included). */
 export function fillTemplates(input: FillTemplatesInput): FillTemplatesResult {
   const price = formatPrice(input.values.PRICE);
   if (price === null) {
@@ -85,7 +85,6 @@ export function fillTemplates(input: FillTemplatesInput): FillTemplatesResult {
   const values = new Map<string, string | undefined>([
     [PLACEHOLDER_PRICE, price],
     [PLACEHOLDER_PROMO, optionalValue(input.values.PROMO)],
-    [PLACEHOLDER_POLICY, optionalValue(input.values.POLICY)],
   ]);
   const filled: Record<string, string> = {};
   const unfilled: UnfilledPlaceholder[] = [];
@@ -110,7 +109,7 @@ export function fillTemplates(input: FillTemplatesInput): FillTemplatesResult {
     errors.push({
       code: "PLACEHOLDER_UNFILLED",
       message_vi: `Còn chỗ trống chưa điền được: ${list}.`,
-      action_vi: "{PROMO} cần promo trong product_info.txt, {POLICY} cần cam kết của fanpage trong fanpages.json; chỗ trống lạ là AI viết sai, gọi lại AI để viết lại tin.",
+      action_vi: "{PROMO} cần promo trong product_info.txt; chỗ trống lạ là AI viết sai, gọi lại AI để viết lại tin.",
     });
   }
   return { ok: errors.length === 0, filled, unfilled_placeholders: unfilled, errors };

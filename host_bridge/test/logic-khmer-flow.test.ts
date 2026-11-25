@@ -15,13 +15,12 @@ import { appendSku, fillTemplates } from "../src/logic/templates.js";
 const NOW = "2026-11-25T12:00:00.000Z";
 const PATTERN = "^[A-Z][A-Z0-9]{2,15}$";
 const SETTINGS = { telegram_chat_id: "77", gemini_model_text: "gemini-text", sku_pattern: PATTERN };
-const POLICY_KM = "ប្តូរ ៧ ថ្ងៃ";
-const HOMEHUB_POLICY_KM = "ធានា ១ ឆ្នាំ";
+/** golden_home keeps old policy fields (an owner's local fanpages.json may still have them): they are ignored (amend 2026-11-25). */
 const FANPAGES_JSON = JSON.stringify({
   _note: "x",
-  golden_home: { display_name: "Golden Home", policy_vi: "Đổi trả trong 7 ngày", policy_km: POLICY_KM },
-  homehub: { display_name: "HomeHub", policy_vi: "", policy_km: "" },
-  koko: { display_name: "Koko", policy_vi: "Đổi trả trong 7 ngày", policy_km: "" },
+  golden_home: { display_name: "Golden Home", policy_vi: "Đổi trả trong 7 ngày", policy_km: "ប្តូរ ៧ ថ្ងៃ" },
+  homehub: { display_name: "HomeHub" },
+  koko: { display_name: "Koko" },
 });
 const PROMO_VI = "Giảm 30% cho 50 khách đầu tiên";
 const BRIEF = {
@@ -43,7 +42,7 @@ describe("checkKhmerInput", () => {
         sku_pattern: PATTERN,
         chat_id: "77",
         text_model: "gemini-text",
-        fanpages: [{ fanpage: "golden_home", policy_km: POLICY_KM }],
+        fanpages: [{ fanpage: "golden_home" }],
         price: 29,
         price_text: "$29",
         promo_vi: PROMO_VI,
@@ -56,14 +55,11 @@ describe("checkKhmerInput", () => {
     expect(KHMER_DONE_STATUS).toBe("waiting_video");
   });
 
-  it("keeps every fanpage once, in order, with its policy_km trimmed; no promo gives an empty promo_vi", () => {
+  it("keeps every fanpage once, in order, without any policy field; no promo gives an empty promo_vi", () => {
     const res = checkKhmerInput(input({ sku_row: row({ fanpages: '["homehub","golden_home","homehub"]' }), brief: { ...BRIEF, promo: { value: "  ", source: "user" } } }));
     expect(res.ok).toBe(true);
     if (!res.ok) return;
-    expect(res.config.fanpages).toEqual([
-      { fanpage: "homehub", policy_km: "" },
-      { fanpage: "golden_home", policy_km: POLICY_KM },
-    ]);
+    expect(res.config.fanpages).toEqual([{ fanpage: "homehub" }, { fanpage: "golden_home" }]);
     expect(res.config.promo_vi).toBe("");
     expect(res.config.has_promo).toBe(false);
   });
@@ -103,7 +99,7 @@ describe("checkKhmerInput", () => {
   });
 
   it("refuses a fanpage key that cannot be a folder name", () => {
-    const json = JSON.stringify({ "Golden Home": { policy_km: "" } });
+    const json = JSON.stringify({ "Golden Home": { display_name: "Golden Home" } });
     const res = checkKhmerInput(input({ fanpages_json_text: json, sku_row: row({ fanpages: '["Golden Home"]' }) }));
     expect(res).toMatchObject({ ok: false, error: { code: "FANPAGE_KEY_INVALID" } });
   });
@@ -112,17 +108,14 @@ describe("checkKhmerInput", () => {
 const TRANSLATION = {
   post_km: "កាបូបតូច ស្អាត",
   intro_km: "សួស្តី #{FULL_NAME}",
-  offer_km: "{POLICY} {PROMO} តម្លៃ {PRICE} ទាក់ទងមក",
+  offer_km: "{PROMO} តម្លៃ {PRICE} ទាក់ទងមក",
   promo_km: "បញ្ចុះ 30% សម្រាប់អតិថិជន 50 នាក់ដំបូង",
 };
 const baseInputs = (overrides: Record<string, unknown> = {}) => ({
   sku: "GF393",
   sku_pattern: PATTERN,
   translation: TRANSLATION,
-  fanpages: [
-    { fanpage: "golden_home", policy_km: POLICY_KM },
-    { fanpage: "homehub", policy_km: "" },
-  ],
+  fanpages: [{ fanpage: "golden_home" }, { fanpage: "homehub" }],
   price: 29,
   promo_vi: PROMO_VI,
   has_promo: true,
@@ -130,33 +123,36 @@ const baseInputs = (overrides: Record<string, unknown> = {}) => ({
 });
 
 describe("khmerFanpageInputs", () => {
-  it("builds one fill, append and check body per fanpage: POLICY and expect_policy_km only when the offer has {POLICY} and the page has a policy", () => {
+  it("builds one fill, append and check body per fanpage: only PRICE and PROMO, no policy (amend 2026-11-25)", () => {
     const { items } = khmerFanpageInputs(baseInputs());
-    expect(items).toEqual([
-      {
-        fanpage: "golden_home",
-        fill_body: { texts: { post_km: TRANSLATION.post_km, intro_km: TRANSLATION.intro_km, offer_km: TRANSLATION.offer_km }, values: { PRICE: 29, PROMO: TRANSLATION.promo_km, POLICY: POLICY_KM } },
-        append_base: { sku: "GF393", sku_pattern: PATTERN },
-        check_base: { sku: "GF393", price: 29, allowed_numbers: [PROMO_VI], expect_policy_km: POLICY_KM },
-        promo_km: TRANSLATION.promo_km,
-      },
-      {
-        fanpage: "homehub",
-        fill_body: { texts: { post_km: TRANSLATION.post_km, intro_km: TRANSLATION.intro_km, offer_km: TRANSLATION.offer_km }, values: { PRICE: 29, PROMO: TRANSLATION.promo_km } },
-        append_base: { sku: "GF393", sku_pattern: PATTERN },
-        check_base: { sku: "GF393", price: 29, allowed_numbers: [PROMO_VI], expect_policy_km: null },
-        promo_km: TRANSLATION.promo_km,
-      },
-    ]);
+    const item = (fanpage: string) => ({
+      fanpage,
+      fill_body: { texts: { post_km: TRANSLATION.post_km, intro_km: TRANSLATION.intro_km, offer_km: TRANSLATION.offer_km }, values: { PRICE: 29, PROMO: TRANSLATION.promo_km } },
+      append_base: { sku: "GF393", sku_pattern: PATTERN },
+      check_base: { sku: "GF393", price: 29, allowed_numbers: [PROMO_VI] },
+      promo_km: TRANSLATION.promo_km,
+    });
+    expect(items).toEqual([item("golden_home"), item("homehub")]);
   });
 
-  it("an offer without {POLICY} never sends the policy; no promo sends neither PROMO nor allowed numbers", () => {
+  it("no promo sends neither PROMO nor allowed numbers", () => {
     const { items } = khmerFanpageInputs(
       baseInputs({ translation: { ...TRANSLATION, offer_km: "តម្លៃ {PRICE}", promo_km: "" }, has_promo: false, promo_vi: "" }),
     );
     expect(items[0]?.fill_body.values).toEqual({ PRICE: 29 });
-    expect(items[0]?.check_base).toEqual({ sku: "GF393", price: 29, allowed_numbers: [], expect_policy_km: null });
+    expect(items[0]?.check_base).toEqual({ sku: "GF393", price: 29, allowed_numbers: [] });
     expect(items[0]?.promo_km).toBe("");
+  });
+
+  it("never fills a {POLICY} left in the offer: every fanpage fails the fill and the check", () => {
+    const items = khmerFanpageInputs(baseInputs({ translation: { ...TRANSLATION, offer_km: `{POLICY} ${TRANSLATION.offer_km}` } })).items;
+    expect(items.map((item) => item.fill_body.values)).toEqual([
+      { PRICE: 29, PROMO: TRANSLATION.promo_km },
+      { PRICE: 29, PROMO: TRANSLATION.promo_km },
+    ]);
+    const results = items.map(runFanpage);
+    expect(results.map((result) => result.fill.ok)).toEqual([false, false]);
+    expect(results.map((result) => (result.check.errors ?? []).map((error) => error.code))).toEqual([["KHMER_PLACEHOLDER_LEFT"], ["KHMER_PLACEHOLDER_LEFT"]]);
   });
 
   it("the allowed numbers come from the Vietnamese promo of product_info, never from the AI's promo_km", () => {
@@ -178,7 +174,7 @@ function runFanpage(item: ReturnType<typeof khmerFanpageInputs>["items"][number]
 
 describe("buildKhmerResults", () => {
   it("one fanpage: files at 03_content exactly as the spec tree, checks.json last", () => {
-    const items = khmerFanpageInputs(baseInputs({ fanpages: [{ fanpage: "golden_home", policy_km: POLICY_KM }] })).items;
+    const items = khmerFanpageInputs(baseInputs({ fanpages: [{ fanpage: "golden_home" }] })).items;
     const res = buildKhmerResults({ sku: "GF393", now: NOW, price: 29, expected_fanpages: ["golden_home"], results: items.map(runFanpage) });
     expect(res.ok).toBe(true);
     expect(res.layout).toBe("single");
@@ -187,7 +183,7 @@ describe("buildKhmerResults", () => {
     const post = res.files[0]?.content ?? "";
     expect(post.endsWith("\n\n(GF393)")).toBe(true);
     expect(res.files[1]?.content).toBe("សួស្តី #{FULL_NAME}");
-    expect(res.files[2]?.content).toBe(`${POLICY_KM} ${TRANSLATION.promo_km} តម្លៃ $29 ទាក់ទងមក`);
+    expect(res.files[2]?.content).toBe(`${TRANSLATION.promo_km} តម្លៃ $29 ទាក់ទងមក`);
     expect(JSON.parse(res.files[3]?.content ?? "{}")).toEqual(res.checks);
     expect(res.files[3]?.content.endsWith("}\n")).toBe(true);
     expect(res.checks).toEqual({
@@ -202,7 +198,7 @@ describe("buildKhmerResults", () => {
   });
 
   it("several fanpages: one folder per fanpage plus one checks.json at 03_content", () => {
-    const items = khmerFanpageInputs(baseInputs({ fanpages: [{ fanpage: "golden_home", policy_km: POLICY_KM }, { fanpage: "homehub", policy_km: HOMEHUB_POLICY_KM }] })).items;
+    const items = khmerFanpageInputs(baseInputs()).items;
     const res = buildKhmerResults({ sku: "GF393", now: NOW, price: 29, expected_fanpages: ["golden_home", "homehub"], results: items.map(runFanpage) });
     expect(res.ok).toBe(true);
     expect(res.layout).toBe("per_fanpage");
@@ -215,8 +211,8 @@ describe("buildKhmerResults", () => {
       "03_content/homehub/quick_reply_2_km.txt",
       "03_content/checks.json",
     ]);
-    expect(res.files[2]?.content).toContain(POLICY_KM);
-    expect(res.files[5]?.content).toBe(`${HOMEHUB_POLICY_KM} ${TRANSLATION.promo_km} តម្លៃ $29 ទាក់ទងមក`);
+    expect(res.files[2]?.content).toBe(`${TRANSLATION.promo_km} តម្លៃ $29 ទាក់ទងមក`);
+    expect(res.files[5]?.content).toBe(`${TRANSLATION.promo_km} តម្លៃ $29 ទាក់ទងមក`);
     expect(res.checks.fanpages.map((f) => f.ok)).toEqual([true, true]);
   });
 
@@ -235,9 +231,13 @@ describe("buildKhmerResults", () => {
     expect(res.action_vi).toContain("/retry GF393");
   });
 
-  it("one fanpage failing blocks every fanpage: a missing policy_km leaves {POLICY} unfilled on that page only", () => {
-    const items = khmerFanpageInputs(baseInputs({ fanpages: [{ fanpage: "homehub", policy_km: "" }, { fanpage: "golden_home", policy_km: POLICY_KM }] })).items;
-    const res = buildKhmerResults({ sku: "GF393", now: NOW, price: 29, expected_fanpages: ["homehub", "golden_home"], results: items.map(runFanpage) });
+  it("one fanpage failing blocks every fanpage: a placeholder left unfilled on that page only", () => {
+    const [homehub, golden] = khmerFanpageInputs(baseInputs({ fanpages: [{ fanpage: "homehub" }, { fanpage: "golden_home" }] })).items as [
+      ReturnType<typeof khmerFanpageInputs>["items"][number],
+      ReturnType<typeof khmerFanpageInputs>["items"][number],
+    ];
+    const broken = { ...homehub, fill_body: { ...homehub.fill_body, texts: { ...homehub.fill_body.texts, offer_km: `{POLICY} ${TRANSLATION.offer_km}` } } };
+    const res = buildKhmerResults({ sku: "GF393", now: NOW, price: 29, expected_fanpages: ["homehub", "golden_home"], results: [broken, golden].map(runFanpage) });
     expect(res.ok).toBe(false);
     expect(res.files).toEqual([]);
     expect(res.checks.fanpages.map((f) => [f.fanpage, f.ok])).toEqual([

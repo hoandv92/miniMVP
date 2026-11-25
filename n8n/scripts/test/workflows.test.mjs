@@ -704,12 +704,11 @@ describe("content_writing workflow (P4 Task 10, TXT-1, TXT-2)", () => {
     promo: "Giảm 30% cho 50 khách đầu tiên",
     restock: false,
     has_promo: true,
-    has_policy: false,
-    quick_reply_variables: { has_promo: "có", has_policy: "không", closing_rule: "hỏi khách chọn màu nào" },
+    quick_reply_variables: { has_promo: "có", closing_rule: "hỏi khách chọn màu nào" },
     brief: { name: { value: "Túi", source: "ai" } },
     drafts_prompt: "B={{brief_json}} R={{writing_rules}} T={{post_types}} P={{promo}} O={{recent_openings}} F={{feedback}}",
     writing_rules: "RULES",
-    quick_reply_prompt: "C={{chosen_post}} B={{brief_json}} HP={{has_promo}} HC={{has_policy}} CR={{closing_rule}}",
+    quick_reply_prompt: "C={{chosen_post}} B={{brief_json}} HP={{has_promo}} CR={{closing_rule}}",
   };
   const build = {
     sku: "GF393",
@@ -890,13 +889,14 @@ describe("content_writing workflow (P4 Task 10, TXT-1, TXT-2)", () => {
       payload: { drafts },
       allowed_types: build.types,
     });
-    const qrBuild = { sku: "GF393", has_policy: false, has_promo: true };
-    assert.deepEqual(body(nodeOf(wf, "Validate quick reply (try 2)"), { "Build quick reply Gemini request": qrBuild }, { ai_payload: { intro_vi: "a" } }), {
-      schema: "quick_replies",
-      payload: { intro_vi: "a" },
-      has_policy: false,
-      has_promo: true,
-    });
+    const qrBuild = { sku: "GF393", has_promo: true };
+    for (const name of ["Validate quick reply (try 1)", "Validate quick reply (try 2)"]) {
+      assert.deepEqual(body(nodeOf(wf, name), { "Build quick reply Gemini request": qrBuild }, { ai_payload: { intro_vi: "a" } }), {
+        schema: "quick_replies",
+        payload: { intro_vi: "a" },
+        has_promo: true,
+      }, name);
+    }
   });
 
   it("a second invalid answer stops with the SKU tag; a valid one goes on", async () => {
@@ -1043,9 +1043,9 @@ describe("content_writing workflow (P4 Task 10, TXT-1, TXT-2)", () => {
     const wf = await load("content_writing");
     const chosen = { sku: "GF393", chosen_no: 2, chosen: drafts[1] };
     const req = run(nodeOf(wf, "Build quick reply Gemini request"), { "Round loop state": st, "Build drafts Gemini request": build, "Prepare chosen post": chosen }, {})[0].json;
-    assert.equal(req.prompt_base, `C=${drafts[1].text_vi} B={"name":"Túi"} HP=có HC=không CR=hỏi khách chọn màu nào`);
+    assert.equal(req.prompt_base, `C=${drafts[1].text_vi} B={"name":"Túi"} HP=có CR=hỏi khách chọn màu nào`);
     assert.deepEqual(Object.keys(req.gemini_body.generationConfig.responseSchema.properties), ["intro_vi", "offer_vi"]);
-    assert.equal(req.has_policy, false);
+    assert.equal("has_policy" in req, false, "no policy flag (amend 2026-11-25)");
     assert.equal(req.has_promo, true);
     const writes = run(nodeOf(wf, "Prepare quick reply writes"), { "Round loop state": st }, { ai_payload: { intro_vi: "Chào #{FULL_NAME}", offer_vi: "{PROMO} {PRICE}" } })[0].json;
     assert.deepEqual(writes.intro_body, { sku: "GF393", path: "03_content/quick_reply_1_vi.txt", content: "Chào #{FULL_NAME}", sku_pattern: st.sku_pattern });
@@ -1228,21 +1228,18 @@ describe("khmer_translation workflow (P4 Task 11, KM-1)", () => {
     sku_pattern: PATTERN,
     chat_id: "77",
     text_model: "gemini-text",
-    fanpages: [
-      { fanpage: "golden_home", policy_km: "ប្តូរ ៧ ថ្ងៃ" },
-      { fanpage: "homehub", policy_km: "" },
-    ],
+    fanpages: [{ fanpage: "golden_home" }, { fanpage: "homehub" }],
     price: 29,
     price_text: "$29",
     promo_vi: "Giảm 30% cho 50 khách đầu tiên",
     has_promo: true,
     source_files: { post_vi: "03_content/post_vi.txt", intro_vi: "03_content/quick_reply_1_vi.txt", offer_vi: "03_content/quick_reply_2_vi.txt" },
   };
-  const source_vi = { post_vi: "Túi gọn nhẹ.", intro_vi: "Chào #{FULL_NAME}", offer_vi: "{POLICY} {PROMO} {PRICE} nhắn ngay", promo_vi: cfg.promo_vi };
+  const source_vi = { post_vi: "Túi gọn nhẹ.", intro_vi: "Chào #{FULL_NAME}", offer_vi: "{PROMO} {PRICE} nhắn ngay", promo_vi: cfg.promo_vi };
   const st = { ...cfg, translate_prompt: "P={{post_vi}} I={{intro_vi}} O={{offer_vi}} R={{promo_vi}}", source_vi };
   const pages = [
-    { fanpage: "golden_home", fill_body: { texts: {}, values: { PRICE: 29 } }, append_base: { sku: "GF393", sku_pattern: PATTERN }, check_base: { sku: "GF393", price: 29, allowed_numbers: [cfg.promo_vi], expect_policy_km: "ប្តូរ ៧ ថ្ងៃ" }, promo_km: "បញ្ចុះ 30%" },
-    { fanpage: "homehub", fill_body: { texts: {}, values: { PRICE: 29 } }, append_base: { sku: "GF393", sku_pattern: PATTERN }, check_base: { sku: "GF393", price: 29, allowed_numbers: [cfg.promo_vi], expect_policy_km: null }, promo_km: "បញ្ចុះ 30%" },
+    { fanpage: "golden_home", fill_body: { texts: {}, values: { PRICE: 29 } }, append_base: { sku: "GF393", sku_pattern: PATTERN }, check_base: { sku: "GF393", price: 29, allowed_numbers: [cfg.promo_vi] }, promo_km: "បញ្ចុះ 30%" },
+    { fanpage: "homehub", fill_body: { texts: {}, values: { PRICE: 29 } }, append_base: { sku: "GF393", sku_pattern: PATTERN }, check_base: { sku: "GF393", price: 29, allowed_numbers: [] }, promo_km: "បញ្ចុះ 30%" },
   ];
   const filled = { post_km: "កាបូប", intro_km: "សួស្តី #{FULL_NAME}", offer_km: "តម្លៃ $29" };
 
@@ -1379,7 +1376,7 @@ describe("khmer_translation workflow (P4 Task 11, KM-1)", () => {
 
   it("fills, appends (SKU) and checks once per fanpage, pairing every answer with its fanpage", async () => {
     const wf = await load("khmer_translation");
-    const translation = { post_km: "កាបូប", intro_km: "សួស្តី #{FULL_NAME}", offer_km: "{POLICY} {PROMO} {PRICE}", promo_km: "បញ្ចុះ 30%" };
+    const translation = { post_km: "កាបូប", intro_km: "សួស្តី #{FULL_NAME}", offer_km: "{PROMO} {PRICE}", promo_km: "បញ្ចុះ 30%" };
     assert.deepEqual(body(nodeOf(wf, "Khmer fanpage inputs"), { "Collect Vietnamese texts": st }, { ai_payload: translation }), {
       sku: "GF393",
       sku_pattern: PATTERN,
@@ -1397,7 +1394,7 @@ describe("khmer_translation workflow (P4 Task 11, KM-1)", () => {
     }
     assert.deepEqual(nodeOf(wf, "Write Khmer files").parameters.options.batching, { batch: { batchSize: 1, batchInterval: 0 } }, "files are written one by one, checks.json last");
 
-    const fills = [ok({ ok: true, filled, unfilled_placeholders: [], errors: [] }), ok({ ok: false, filled: { ...filled, offer_km: "{POLICY} តម្លៃ $29" }, errors: [{ code: "PLACEHOLDER_UNFILLED" }] })];
+    const fills = [ok({ ok: true, filled, unfilled_placeholders: [], errors: [] }), ok({ ok: false, filled: { ...filled, offer_km: "{PROMO} តម្លៃ $29" }, errors: [{ code: "PLACEHOLDER_UNFILLED" }] })];
     const appendItems = run(nodeOf(wf, "Prepare append SKU"), { "Collect Vietnamese texts": st, "Split fanpages": pages }, fills).map((i) => i.json);
     assert.deepEqual(appendItems.map((i) => i.append_body), [
       { text: "កាបូប", sku: "GF393", sku_pattern: PATTERN },
@@ -1411,10 +1408,9 @@ describe("khmer_translation workflow (P4 Task 11, KM-1)", () => {
       sku: "GF393",
       price: 29,
       allowed_numbers: [cfg.promo_vi],
-      expect_policy_km: "ប្តូរ ៧ ថ្ងៃ",
       texts: { post_km: "កាបូប\n\n(GF393)", intro_km: filled.intro_km, offer_km: filled.offer_km, promo_km: "បញ្ចុះ 30%" },
     });
-    assert.equal(checkItems[1].check_body.expect_policy_km, null);
+    assert.deepEqual(checkItems[1].check_body.allowed_numbers, [], "each fanpage keeps its own check_base");
     assert.throws(() => run(nodeOf(wf, "Prepare Khmer check"), { "Collect Vietnamese texts": st, "Split fanpages": pages, "Prepare append SKU": appendItems }, [appends[0]]), /append-sku cho fanpage homehub/);
 
     const wrong = { ok: false, errors: [{ code: "KHMER_NUMBER_NOT_ALLOWED", text: "post_km", message_vi: "số lạ 2027", action_vi: "dịch lại" }] };

@@ -5,7 +5,10 @@ const SKU = "GF393";
 const SUFFIX = `\n\n(${SKU})`;
 const PROMO_KM = "បញ្ចុះតម្លៃ 30% សម្រាប់អតិថិជន 50 នាក់ដំបូង";
 const PROMO_VI = "Giảm 30% cho 50 khách đầu tiên";
-const POLICY_KM = "ប្តូរបានក្នុងរយៈពេល ៧ ថ្ងៃ";
+/** A commitment-sounding sentence with no number: allowed wording (amend 2026-11-25). */
+const COMMITMENT_KM = "ធានាគុណភាព";
+/** A commitment with a specific term (7 days): its number is not allowed. */
+const TERM_KM = "ប្តូរបានក្នុងរយៈពេល ៧ ថ្ងៃ";
 
 function texts(overrides: Record<string, string> = {}): Record<string, string> {
   return {
@@ -134,19 +137,14 @@ describe("checkKhmer", () => {
     expect(codes(input({ texts: texts({ offer_km: PROMO_KM }) }))).toEqual(["KHMER_PRICE_MISSING"]);
   });
 
-  it("needs the fanpage policy verbatim in the offer only when one is expected", () => {
-    const withPolicy = texts({ offer_km: `${POLICY_KM}\n${PROMO_KM}\nតម្លៃ $29` });
-    expect(checkKhmer(input({ texts: withPolicy, expect_policy_km: POLICY_KM }))).toEqual({ ok: true, errors: [] });
-    expect(codes(input({ expect_policy_km: POLICY_KM }))).toEqual(["KHMER_POLICY_MISSING"]);
-    expect(checkKhmer(input({ expect_policy_km: "" })).ok).toBe(true);
-    expect(codes(input({ expect_policy_km: POLICY_KM, texts: texts({ offer_km: `ប្តូរបានក្នុងរយៈពេល ៨ ថ្ងៃ\nតម្លៃ $29` }) }))).toEqual(
-      expect.arrayContaining(["KHMER_POLICY_MISSING", "KHMER_NUMBER_NOT_ALLOWED"]),
-    );
+  it("lets commitment wording without a number through (policy removed, amend 2026-11-25)", () => {
+    const offer = `${COMMITMENT_KM}\n${PROMO_KM}\nតម្លៃ $29`;
+    expect(checkKhmer(input({ texts: texts({ offer_km: offer }) }))).toEqual({ ok: true, errors: [] });
   });
 
-  it("allows the policy's own numbers only inside the policy", () => {
-    const stray = texts({ offer_km: `${POLICY_KM}\nតម្លៃ $29`, post_km: `៧ ថ្ងៃ${SUFFIX}` });
-    expect(textsOf(input({ texts: stray, expect_policy_km: POLICY_KM }), "KHMER_NUMBER_NOT_ALLOWED")).toEqual(["post_km"]);
+  it("trusts no commitment number any more: a term written in a commitment is a stray number in every text", () => {
+    const stray = texts({ offer_km: `${TERM_KM}\nតម្លៃ $29`, post_km: `${TERM_KM}${SUFFIX}` });
+    expect(textsOf(input({ texts: stray }), "KHMER_NUMBER_NOT_ALLOWED")).toEqual(["post_km", "offer_km"]);
   });
 
   it("blocks an empty post, intro or offer but accepts an empty promo", () => {

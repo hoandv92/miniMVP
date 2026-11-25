@@ -20,7 +20,7 @@ Mini-MVP là dây chuyền thử sản phẩm chạy bằng **n8n trên máy Win
 | Nhập SKU từ thư mục, AI phân tích sản phẩm | Webapp, giao diện duyệt riêng, PostgreSQL |
 | Bộ 6 ảnh qua Flow, vòng góp ý tối đa 3 lần qua Telegram | Khóa người mẫu AI, DNA có phiên bản, dữ liệu học kiểu bảng chấm chi tiết |
 | 3 bài nháp tiếng Việt, chọn 1, dịch Khmer, kiểm hình thức | Hồ sơ giọng nói của từng fanpage, so độ giống bài theo ngưỡng |
-| Mẫu trả lời nhanh Pancake /SKU: 5–6 ảnh, giới thiệu, cam kết + giá + CTA | Đẩy mẫu cho nhiều fanpage cùng một SKU; mẫu /fbSKU (tạo khi SKU win và đã có ảnh feedback thật) |
+| Mẫu trả lời nhanh Pancake /SKU: 5–6 ảnh, giới thiệu, giá + CTA (có thể kèm lời trấn an chung, amend 2026-11-25, bỏ cam kết) | Đẩy mẫu cho nhiều fanpage cùng một SKU; mẫu /fbSKU (tạo khi SKU win và đã có ảnh feedback thật) |
 | Đăng bài, tạo camp, nhóm quảng cáo, quảng cáo, mẫu tin nhắn theo tên SKU | Video 02 trở đi cho cùng SKU (thêm vào sau khi luồng chính ổn) |
 | Xếp lịch "Đăng ngay" và "Đăng ngày hôm sau" từ 0:05, cách 15 phút | Giao diện đổi thứ tự, tạm dừng hàng chờ |
 | Báo cáo hằng ngày vào Google Sheet đúng mẫu cũ | Bảng điều khiển số liệu, biểu đồ |
@@ -122,7 +122,7 @@ D:\camflow\
 │       │   ├── drafts_vi.json      ← 3 bài nháp
 │       │   ├── post_vi.txt, post_km.txt
 │       │   ├── quick_reply_1_km.txt  ← giới thiệu
-│       │   ├── quick_reply_2_km.txt  ← cam kết, giá, CTA
+│       │   ├── quick_reply_2_km.txt  ← khuyến mãi (nếu có), giá, CTA
 │       │   ├── checks.json         ← kết quả kiểm số và kiểm Khmer
 │       │   └── feedback.txt
 │       ├── 04_launch\launch.json   ← bản sao để người đọc; bản chính ở Data Tables
@@ -214,14 +214,14 @@ Một SKU đi qua 6 điểm Bắp Đại Ca chạm tay: gõ `/intake`, xác nh�
 1. `/intake A0123` → chuyển thư mục, kiểm `product_info.txt`, AI phân tích, chọn ảnh mẫu, Bắp Đại Ca xác nhận hoặc sửa thông tin sản phẩm AI đề xuất.
 2. Chọn bối cảnh, AI viết kịch bản 6 ảnh, Flow sinh ảnh, AI tự chấm, gửi Telegram. **Duyệt ảnh.** Có góp ý thì chỉ làm lại ảnh bị chê, tối đa 3 vòng. 5–6 ảnh đầu của bộ đã duyệt là phần ảnh của mẫu /A0123.
 3. AI viết 3 bài nháp tiếng Việt thuộc 3 kiểu bài, code kiểm, gửi Telegram. **Chọn bài** hoặc yêu cầu viết lại kèm góp ý.
-4. AI viết 2 tin chữ cho mẫu /A0123 (giới thiệu; cam kết, giá và CTA), dịch Khmer cả bài lẫn mẫu, code điền số và chạy phép kiểm Khmer.
+4. AI viết 2 tin chữ cho mẫu /A0123 (giới thiệu; giá và CTA), dịch Khmer cả bài lẫn mẫu, code điền số và chạy phép kiểm Khmer.
 5. **Thêm video** nếu chưa có (mục 6). Có video thì gửi bản tóm tắt. **Chọn "Đăng ngay" hoặc "Đăng ngày hôm sau"**, code giữ ô giờ.
 6. Tới giờ: đăng bài kèm video → mẫu tin nhắn → camp → nhóm quảng cáo → quảng cáo → mẫu Pancake /A0123. Báo Telegram kèm mã bài, mã camp.
 7. Mỗi sáng ghi báo cáo ngày hôm trước vào Sheet. Bắp Đại Ca gõ `/win A0123` hoặc `/fail A0123 <lý do>`.
 
 **Khi một SKU lên nhiều fanpage:**
 
-- Duyệt một lần: một bộ ảnh, một bài tiếng Việt, một bản dịch Khmer, cùng một video. Code điền nội dung cam kết (nếu fanpage có) riêng cho từng fanpage; không có tên shop.
+- Duyệt một lần: một bộ ảnh, một bài tiếng Việt, một bản dịch Khmer, cùng một video. Không có nội dung cam kết riêng theo fanpage (amend 2026-11-25, bỏ cam kết); không có tên shop.
 - Mỗi fanpage có ô giờ riêng trong hàng chờ chung, nên 2 fanpage chiếm 2 ô cách nhau 15 phút.
 - Mỗi fanpage có bài đăng, camp `SKU | PAGE | Mess`, nhóm quảng cáo, quảng cáo, mẫu tin nhắn và mẫu Pancake /A0123 riêng.
 - Câu mở đầu chỉ được kiểm trùng với bài của từng fanpage. Cùng một bài lên hai fanpage là được phép.
@@ -262,10 +262,10 @@ AI chỉ điền chữ và chấm điểm. AI không tự quyết làm tiếp ha
 | Kịch bản ảnh | `brief.json`, 5 bối cảnh được chọn sẵn, 10 bối cảnh vừa dùng, góp ý vòng trước | `script.json`: bối cảnh, câu chuyện, prompt cho từng ảnh |
 | Chấm ảnh | Ảnh vừa sinh, ảnh mẫu | `scores.json`: mỗi ảnh đạt hoặc không, lý do (sai màu, sai hình, có chữ, biến dạng). Chỉ là gợi ý cho người duyệt |
 | Viết bài | `brief.json`, kiểu bài, SOP viết, câu mở đầu của các bài 60 ngày qua | 3 bài tiếng Việt, không số tiền, không tên shop; code thêm `(SKU)` ở cuối mỗi bài |
-| Mẫu trả lời | Bài đã chọn, `brief.json` | 2 tin chữ (thứ tự gửi: ảnh, giới thiệu, giá): giới thiệu (có `#{FULL_NAME}`); giá và CTA với chỗ trống `{PRICE}` (một giá từ `product_info.txt`), `{PROMO}` (lời kích cầu, không đổi giá), `{POLICY}` (tuỳ chọn, chỉ khi fanpage có cam kết); không có phí giao hàng |
+| Mẫu trả lời | Bài đã chọn, `brief.json` | 2 tin chữ (thứ tự gửi: ảnh, giới thiệu, giá): giới thiệu (có `#{FULL_NAME}`); giá và CTA với chỗ trống `{PRICE}` (một giá từ `product_info.txt`), `{PROMO}` (lời kích cầu, không đổi giá); không có `{POLICY}` (amend 2026-11-25, bỏ cam kết); không có phí giao hàng |
 | Dịch | Bài và 2 tin, giữ nguyên chỗ trống | Bản Khmer; code điền chỗ trống sau khi dịch |
 
-**SOP nằm trong file, không nằm trong workflow.** Thư mục `sop\` có `image_rules.md` (luật ảnh: không chữ, không logo hãng khác, giữ đúng sản phẩm), `writing_rules.md` (5 kiểu bài, giọng văn, câu chốt theo màu và size) và `fanpages.json` (tên shop, nội dung cam kết, tài khoản quảng cáo, mã Pancake của từng fanpage). Sửa SOP là sửa file, không phải mở n8n.
+**SOP nằm trong file, không nằm trong workflow.** Thư mục `sop\` có `image_rules.md` (luật ảnh: không chữ, không logo hãng khác, giữ đúng sản phẩm), `writing_rules.md` (5 kiểu bài, giọng văn, câu chốt theo màu và size) và `fanpages.json` (tên shop, tài khoản quảng cáo, mã Pancake của từng fanpage; không còn nội dung cam kết, amend 2026-11-25, bỏ cam kết). Sửa SOP là sửa file, không phải mở n8n.
 
 **Bối cảnh không lặp:** code chọn 5 bối cảnh ứng viên từ bảng `scenes` cho đúng ngành hàng. Khoảng 70% là bối cảnh đã từng thắng, 30% là bối cảnh chưa thử hoặc ít dùng. Bỏ qua bối cảnh đã dùng trong 10 SKU gần nhất của cùng ngành. AI chọn và phát triển từ 5 bối cảnh đó. Tỷ lệ 70/30 là điểm khởi đầu, chỉnh sau vài tuần (Đề xuất).
 
@@ -284,7 +284,7 @@ Mỗi luật có một chỗ thực thi cụ thể. Luật nào chỉ nằm tron
 | TXT-8 (gọn) | Câu mở đầu không trùng các bài đã đăng của fanpage trong 60 ngày | Node Code so với `post_history`; trùng thì tự viết lại một lần |
 | KM-2 | Bản Khmer không còn chữ Việt có dấu, không còn chỗ trống, không số lạ ngoài giá và số của `promo`, bài kết thúc bằng `(SKU)` | `/logic/check-khmer` trong host_bridge; không đạt thì `blocked`, không tự đăng |
 | PB-2 | "Đăng ngày hôm sau" từ 0:05 giờ Campuchia, cách 15 phút, đúng mốc; "Đăng ngay" lấy ô trống sớm nhất | Node Code tính giờ từ `schedule_slots`; AI không truyền giờ |
-| PB-5 | Mẫu Pancake /SKU: phím tắt đã có thì dừng và báo, không ghi đè; gắn thẻ TEST; mỗi SKU một lần. Mini-MVP không tạo mẫu /fbSKU. Cam kết lấy nguyên văn từ chính sách fanpage, AI không tự viết cam kết | Workflow `launch_runner` hỏi Pancake trước khi tạo |
+| PB-5 | Mẫu Pancake /SKU: phím tắt đã có thì dừng và báo, không ghi đè; gắn thẻ TEST; mỗi SKU một lần. Mini-MVP không tạo mẫu /fbSKU. *(amend 2026-11-25, bỏ cam kết)* Không còn chính sách fanpage: AI được viết lời kích cầu và lời trấn an chung trong mẫu (không chữ số, không thời hạn cụ thể); bài đăng fanpage không có câu cam kết | Workflow `launch_runner` hỏi Pancake trước khi tạo |
 | PB-6 | Trước mỗi hành động ra ngoài, ghi một dòng có khóa chống trùng. Đứt giữa chừng thì đối chiếu với bên ngoài trước khi thử lại | `outbound_actions`; với camp thì tìm camp theo tên trên Meta trước khi tạo |
 | AD-1 | Camp `SKU \| PAGE \| Mess`; nhóm quảng cáo `SKU \| PAGE \| Mess \| DDMMYY \| SKU_NN` | Node Code đặt tên |
 | AD-5 | Trần ngân sách cứng; ngân sách lấy từ `settings` | Node Code kiểm trần. Thêm lớp ngoài cùng: giới hạn chi tiêu tài khoản quảng cáo đặt ngay trên Meta |
@@ -371,7 +371,7 @@ Làm theo thứ tự dưới đây. Xong mỗi bước là Bắp Đại Ca thấ
 **Giả định đang dùng** (sai thì sửa spec trước khi dựng bước liên quan):
 
 - G1. Đã chốt 18/11/2026: bài đăng dùng video Bắp Đại Ca làm; bộ ảnh AI dùng cho phần ảnh của mẫu trả lời Pancake.
-- G2. Đã chốt 18/11/2026: mini-MVP chỉ tạo mẫu /A0123, gồm 5–6 ảnh đầu của bộ đã duyệt, tin giới thiệu, tin cam kết + giá + CTA. Mẫu /fbA0123 (ảnh feedback thật + nội dung cố định của fanpage) chỉ tạo khi SKU win và đã có phản hồi thật của khách; đó là nhiệm vụ sau.
+- G2. Đã chốt 18/11/2026: mini-MVP chỉ tạo mẫu /A0123, gồm 5–6 ảnh đầu của bộ đã duyệt, tin giới thiệu, tin giá + CTA (amend 2026-11-25, bỏ cam kết: không còn đoạn cam kết cố định). Mẫu /fbA0123 (ảnh feedback thật + nội dung cố định của fanpage) chỉ tạo khi SKU win và đã có phản hồi thật của khách; đó là nhiệm vụ sau.
 - G3. Đã chốt 18/11/2026: một SKU lên được nhiều fanpage, thường test một fanpage; danh sách ghi ở dòng fanpages của `product_info.txt`.
 - G4. Đã chốt 18/11/2026: bài và mẫu trả lời đăng bằng tiếng Khmer, dịch từ bản tiếng Việt đã duyệt, qua phép kiểm KM-2.
 - G5. Báo cáo chạy lúc 9:00 giờ Campuchia, ghi số của ngày hôm trước.

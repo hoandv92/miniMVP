@@ -27,7 +27,7 @@ Nguồn: 3 file xuất từ Pancake (Koko, HomeHub, SteelMan; mỗi file một f
 - **Một giá duy nhất**: giá nhập ở `product_info.txt` (`sell_price_usd`) là giá bán tới tay khách, không đổi theo giảm giá hay khuyến mãi. Tin giá `/SKU` lấy thẳng giá này (`{PRICE}`).
 - **Khuyến mãi, ưu đãi, giảm giá chỉ là lời kích cầu**, đánh vào tâm lý khách, không liên quan tới giá (`{PROMO}`, tuỳ chọn, không chứa số tiền).
 - **Không có phí giao hàng** trong `/SKU` và `/fbSKU`: nhân viên tính riêng.
-- **Cam kết (`{POLICY}`) tuỳ chọn**: mẫu thật không có đoạn cam kết cố định; chỉ điền khi fanpage có `policy_vi`/`policy_km`.
+- **Không có chỗ trống cam kết** (amend 2026-11-25, bỏ cam kết): mẫu thật không có đoạn cam kết cố định, nên đã bỏ `{POLICY}` và `policy_vi`/`policy_km`. AI được viết lời kích cầu và lời trấn an chung (ưu đãi, cam kết chất lượng) trong mẫu `/SKU`, kể cả khi không có khuyến mãi, nhưng không viết chữ số hay thời hạn cụ thể. Bài đăng fanpage không có câu cam kết.
 - Trong 3 file xuất có một số tin cũ (mã thử như `H0202`, thẻ `TEST`) ghi bảng giá theo số lượng kèm phí giao hàng và phần trăm giảm. Đó là kiểu cũ, **không phải khuôn của hệ thống mới**; hệ thống không đọc hay sao chép chúng.
 
 ## Điều cần chú ý khi viết kiểm tra

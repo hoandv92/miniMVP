@@ -1509,7 +1509,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const st = $('Round loop state').first().json;\nconst build = $('Build drafts Gemini request').first().json;\nconst post = $('Prepare chosen post').first().json.chosen;\n// has_promo, has_policy and the closing rule (TXT-2) come from host_bridge (POST /logic/check-content-input).\nconst q = st.quick_reply_variables;\nconst fill = (tpl, map) => Object.entries(map).reduce((acc, [k, val]) => acc.split(k).join(val), tpl);\nconst prompt = fill(st.quick_reply_prompt, {\n  '{{chosen_post}}': post.text_vi,\n  '{{brief_json}}': build.brief_json,\n  '{{has_promo}}': q.has_promo,\n  '{{has_policy}}': q.has_policy,\n  '{{closing_rule}}': q.closing_rule,\n});\nconst responseSchema = {\n  type: 'OBJECT',\n  required: ['intro_vi', 'offer_vi'],\n  properties: { intro_vi: { type: 'STRING' }, offer_vi: { type: 'STRING' } },\n};\nreturn [{\n  json: {\n    sku: st.sku,\n    text_model: st.text_model,\n    has_policy: st.has_policy,\n    has_promo: st.has_promo,\n    prompt_base: prompt,\n    response_schema: responseSchema,\n    gemini_body: { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json', responseSchema } },\n    started_ms: Date.now(),\n  },\n}];\n"
+        "jsCode": "const st = $('Round loop state').first().json;\nconst build = $('Build drafts Gemini request').first().json;\nconst post = $('Prepare chosen post').first().json.chosen;\n// has_promo and the closing rule (TXT-2) come from host_bridge (POST /logic/check-content-input).\nconst q = st.quick_reply_variables;\nconst fill = (tpl, map) => Object.entries(map).reduce((acc, [k, val]) => acc.split(k).join(val), tpl);\nconst prompt = fill(st.quick_reply_prompt, {\n  '{{chosen_post}}': post.text_vi,\n  '{{brief_json}}': build.brief_json,\n  '{{has_promo}}': q.has_promo,\n  '{{closing_rule}}': q.closing_rule,\n});\nconst responseSchema = {\n  type: 'OBJECT',\n  required: ['intro_vi', 'offer_vi'],\n  properties: { intro_vi: { type: 'STRING' }, offer_vi: { type: 'STRING' } },\n};\nreturn [{\n  json: {\n    sku: st.sku,\n    text_model: st.text_model,\n    has_promo: st.has_promo,\n    prompt_base: prompt,\n    response_schema: responseSchema,\n    gemini_body: { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json', responseSchema } },\n    started_ms: Date.now(),\n  },\n}];\n"
       },
       "id": "307e1257-8601-550d-9701-3e1d5b41e291",
       "name": "Build quick reply Gemini request",
@@ -1612,7 +1612,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ schema: 'quick_replies', payload: $json.ai_payload, has_policy: $('Build quick reply Gemini request').first().json.has_policy, has_promo: $('Build quick reply Gemini request').first().json.has_promo }) }}",
+        "jsonBody": "={{ JSON.stringify({ schema: 'quick_replies', payload: $json.ai_payload, has_promo: $('Build quick reply Gemini request').first().json.has_promo }) }}",
         "options": {
           "timeout": 30000,
           "response": {
@@ -1839,7 +1839,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ schema: 'quick_replies', payload: $json.ai_payload, has_policy: $('Build quick reply Gemini request').first().json.has_policy, has_promo: $('Build quick reply Gemini request').first().json.has_promo }) }}",
+        "jsonBody": "={{ JSON.stringify({ schema: 'quick_replies', payload: $json.ai_payload, has_promo: $('Build quick reply Gemini request').first().json.has_promo }) }}",
         "options": {
           "timeout": 30000,
           "response": {

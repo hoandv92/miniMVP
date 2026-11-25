@@ -154,10 +154,8 @@ export interface ContentConfig extends ContentSettings {
   promo: string | null;
   restock: boolean;
   has_promo: boolean;
-  /** True only when every fanpage of the SKU has a non-empty `policy_vi`. */
-  has_policy: boolean;
-  /** Ready-made values of sop/prompts/write_quick_reply.md. */
-  quick_reply_variables: { has_promo: string; has_policy: string; closing_rule: string };
+  /** Ready-made values of sop/prompts/write_quick_reply.md (no policy, amend 2026-11-25). */
+  quick_reply_variables: { has_promo: string; closing_rule: string };
 }
 
 export type ContentInputResult = { ok: true; config: ContentConfig } | { ok: false; error: ContentError };
@@ -243,7 +241,7 @@ export function checkContentInput(input: ContentInput): ContentInputResult {
   if (!resolvedPages.ok) {
     return resolvedPages;
   }
-  const { pages, fanpages } = resolvedPages;
+  const { fanpages } = resolvedPages;
 
   const brief = input.brief;
   if (brief === null || typeof brief !== "object" || Array.isArray(brief)) {
@@ -253,7 +251,6 @@ export function checkContentInput(input: ContentInput): ContentInputResult {
   const promo = promoText === "" ? null : promoText;
   const restockRaw = itemValue(brief.restock);
   const restock = isRestock(typeof restockRaw === "boolean" || typeof restockRaw === "string" ? restockRaw : null);
-  const has_policy = fanpages.every((key) => text((pages[key] as Row).policy_vi) !== "");
   const has_promo = promo !== null;
 
   return {
@@ -268,10 +265,8 @@ export function checkContentInput(input: ContentInput): ContentInputResult {
       promo,
       restock,
       has_promo,
-      has_policy,
       quick_reply_variables: {
         has_promo: has_promo ? YES_VI : NO_VI,
-        has_policy: has_policy ? YES_VI : NO_VI,
         closing_rule: closingRule(itemValue(brief.colors), itemValue(brief.sizes)),
       },
     },

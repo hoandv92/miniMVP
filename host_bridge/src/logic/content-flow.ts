@@ -7,7 +7,7 @@ import type { AiIssue } from "./ai-schemas/common.js";
 import { DEFAULT_SKU_PATTERN_SOURCE } from "./inputs.js";
 import type { LogicIssue } from "./issue.js";
 import { OPENING_HISTORY_DAYS, type OpeningHistoryItem, checkOpening, insideWindow, normaliseOpening, sameFanpage } from "./opening.js";
-import { PostLayout, checkPost } from "./post-check.js";
+import { PostLayout, checkPost, numberTokens } from "./post-check.js";
 import { POST_TYPE_LABELS_VI, type PostType, isRestock } from "./post-types.js";
 import { ALLOWED_BRIEF_KEYS, briefForAi, itemValue } from "./round-context.js";
 
@@ -361,7 +361,8 @@ export function buildDraftsContext(input: DraftsContextInput): DraftsContext {
   const openings = recentOpenings({ history: input.history, fanpages: input.fanpages, days: input.days, now: input.now });
   const feedback_text = contentFeedback(input.sku, input.feedback);
   const promo = text(input.promo);
-  const allowedNumbers = userBriefTexts(input.brief).filter((item) => /\d/u.test(item));
+  // Only the numbers go to the prompt: the whole field texts would bring the technical wording back (inspect 2026-11-26).
+  const allowedNumbers = [...new Set(userBriefTexts(input.brief).flatMap((item) => numberTokens(item)))];
   return {
     variables: {
       brief_json: JSON.stringify(writingBrief(input.brief)),

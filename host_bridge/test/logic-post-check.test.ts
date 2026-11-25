@@ -269,4 +269,26 @@ describe("checkPost", () => {
       expect(codes(BODY.replace("hợp với bạn nhé!", "hợp với anh/chị nhé!"))).toEqual([]);
     });
   });
+
+  describe("inspect follow-ups (2026-11-26)", () => {
+    const hook = (line: string) => BODY.replace("🎒 Túi đeo chéo gọn nhẹ cho buổi sáng đi làm.", line);
+
+    it("does not read 'bạn đồng hành', 'một mình', 'phong cách Anh', 'tiếng Anh' as pronouns in the hook", () => {
+      expect(codes(hook("🎒 Chiếc túi là người bạn đồng hành gọn nhẹ mỗi ngày."))).toEqual([]);
+      expect(codes(hook("🎒 Chiếc đèn cho góc học một mình thêm ấm áp."))).toEqual([]);
+      expect(codes(hook("🎒 Chiếc túi mang phong cách Anh cổ điển, gọn nhẹ."))).toEqual([]);
+      expect(codes(hook("🎒 Cuốn sổ học tiếng Anh nhỏ gọn, bìa mềm mịn."))).toEqual([]);
+      expect(codes(hook("🎒 Chiếc túi cùng anh dạo phố cuối tuần."))).toEqual(["HOOK_PRONOUN"]);
+    });
+
+    it("treats an emoji with or without its variation selector or skin tone as the same emoji", () => {
+      expect(codes(BODY.replace("✨", "✔").replace("🔥", "✔️"))).toEqual(["EMOJI_REPEATED"]);
+      expect(codes(BODY.replace("✨", "👍").replace("🔥", "👍🏽"))).toEqual(["EMOJI_REPEATED"]);
+    });
+
+    it("blocks asking to leave a phone number under the post", () => {
+      expect(codes(withExtra("Để lại SĐT dưới bài nhé."))).toContain("PHONE_COMMENT_IN_POST");
+      expect(codes(withExtra("Để lại số điện thoại để được gọi."))).toContain("PHONE_COMMENT_IN_POST");
+    });
+  });
 });

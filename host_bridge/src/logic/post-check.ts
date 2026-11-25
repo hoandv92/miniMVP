@@ -35,7 +35,7 @@ export const CLICHE_PHRASES: readonly string[] = [
 /** The first line is a hook on one standout point of the product: no personal pronoun (amend 2026-11-25, câu hook). */
 export const HOOK_PRONOUNS: readonly string[] = ["anh", "chị", "em", "bạn", "mình", "tôi", "nàng", "chàng", "quý khách"];
 /** Phrases that hold a pronoun word but are not addressing anyone ("em bé", "thân mình", "chị em"). */
-export const HOOK_PRONOUN_EXCEPTIONS: readonly string[] = ["em bé", "thân mình", "chị em"];
+export const HOOK_PRONOUN_EXCEPTIONS: readonly string[] = ["em bé", "thân mình", "chị em", "bạn đồng hành", "một mình", "phong cách anh", "tiếng anh"];
 /** The inspection promise belongs to the /SKU quick reply only, never to a post. */
 export const INSPECTION_PHRASES: readonly string[] = ["kiểm hàng", "kiểm tra hàng", "đồng kiểm"];
 
@@ -59,7 +59,12 @@ const LINK = /https?:|www\.|(?<![\p{L}\p{N}])[a-z0-9-]+\.(?:com|net|org|vn|me|io
 const PHONE_WORD = "(?:sđt|sdt|số điện thoại|số đt)";
 const COMMENT_WORD = "(?:bình luận|comment|cmt)";
 /** "bình luận sđt", "để lại sđt bên dưới bình luận", "cmt số điện thoại": asking for a phone number in public comments. */
-const PHONE_COMMENT = new RegExp(`${COMMENT_WORD}[^.!?\\n]{0,40}${PHONE_WORD}|${PHONE_WORD}[^.!?\\n]{0,40}${COMMENT_WORD}`, "iu");
+/** "Để lại SĐT dưới bài": in a public post, leaving a phone number is always a public comment (inspect 2026-11-26). */
+const LEAVE_WORD = "(?:để lại|để lai|đê lại)";
+const PHONE_COMMENT = new RegExp(
+  `${COMMENT_WORD}[^.!?\\n]{0,40}${PHONE_WORD}|${PHONE_WORD}[^.!?\\n]{0,40}${COMMENT_WORD}|${LEAVE_WORD}[^.!?\\n]{0,20}${PHONE_WORD}`,
+  "iu",
+);
 const PICTOGRAPHIC = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u;
 
 export interface PostCheckOptions {
@@ -112,6 +117,10 @@ export function countTextLines(text: string): number {
 function countWords(text: string): number {
   return text.split(/\s+/u).filter((token) => WORD.test(token)).length;
 }
+
+/** The same emoji with or without its variation selector or skin tone counts once ("✔" = "✔️", "👍" = "👍🏽"). */
+const EMOJI_VARIANTS = /[\u{FE0E}\u{FE0F}\u{1F3FB}-\u{1F3FF}]/gu;
+const emojiKey = (emoji: string): string => emoji.replace(EMOJI_VARIANTS, "");
 
 /** Every emoji of a line; only the first grapheme of a line is "at the start". */
 function lineEmoji(line: string): { emoji: string[]; misplaced: number } {
@@ -233,7 +242,7 @@ export function checkPost(text: string, options: PostCheckOptions = {}): PostChe
   if (found.some((entry) => entry.misplaced > 0)) {
     errors.push(issue("EMOJI_NOT_AT_LINE_START", "Có emoji nằm giữa hoặc cuối dòng.", "Chỉ đặt emoji ở đầu dòng, tối đa một emoji mỗi dòng."));
   }
-  if (new Set(emoji).size < emoji.length) {
+  if (new Set(emoji.map(emojiKey)).size < emoji.length) {
     errors.push(issue("EMOJI_REPEATED", "Bài dùng lặp một emoji.", "Mỗi emoji chỉ dùng một lần trong bài."));
   }
 

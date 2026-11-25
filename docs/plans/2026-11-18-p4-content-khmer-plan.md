@@ -196,7 +196,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** Telegram nhận 3 bài đọc tự nhiên, mỗi bài một cảm xúc; so với bài GF393 lúc 23:02 bớt chữ kỹ thuật.
 - **Planned commit:** `feat(sop): write posts in an emotional voice`
 
-### [ ] Task 18: Emotional voice for the /SKU quick replies and inspect follow-ups
+### [x] Task 18: Emotional voice for the /SKU quick replies and inspect follow-ups
 - **Criteria:** `TXT-2`, `TXT-1`, `KM-1` (amend 2026-11-26, giọng văn cảm xúc cho mẫu `/SKU`; sửa sau `/inspect`)
 - **Tier:** standard
 - **Check:** TDD (số trong prompt, đại từ, emoji, SĐT, tin quá tải), Verify (prompt, hợp đồng, chạy thật)

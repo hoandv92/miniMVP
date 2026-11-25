@@ -264,7 +264,10 @@ describe("buildDraftsContext", () => {
 
   it("lists the numbers a person wrote in the brief as the only digits the AI may use", () => {
     const brief = { ...BRIEF, material: { value: "da bò 350g", source: "user" }, shape: { value: "3 ngăn", source: "ai" }, sizes: { value: ["M"], source: "user" } };
-    expect(buildDraftsContext({ ...base, brief }).variables.allowed_numbers).toBe("da bò 350g");
+    expect(buildDraftsContext({ ...base, brief }).variables.allowed_numbers).toBe("350");
+    const many = { ...BRIEF, material: { value: "da 350g, 2 lớp", source: "user" }, shape: { value: "dài 120cm", source: "user" } };
+    expect(buildDraftsContext({ ...base, brief: many }).variables.allowed_numbers).toBe("350; 2; 120");
+    expect(buildDraftsContext({ ...base, brief: many }).variables.allowed_numbers).not.toMatch(/da|dài/u);
   });
 
   it("gives the prompt variables of sop/prompts/write_drafts.md, never money nor fanpages in the brief", () => {

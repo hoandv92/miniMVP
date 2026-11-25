@@ -157,7 +157,7 @@ export function createGeminiKeyPool(options: GeminiPoolOptions): GeminiApi {
     if (cooling.every((index) => overloaded.has(index))) {
       return new GeminiError(
         GeminiErrorCode.Overloaded,
-        `Google báo model Gemini đang quá tải (503) trên cả ${keys.length} khóa; đây là lỗi phía Google, không phải hết hạn mức của khóa.`,
+        `Google báo model Gemini đang quá tải (503) trên cả ${cooling.length} khóa; đây là lỗi phía Google, không phải hết hạn mức của khóa.`,
         "Không cần thêm khóa. Đợi vài phút rồi gõ /retry; nếu vẫn lặp lại thì đổi model trong settings.gemini_model_text.",
       );
     }

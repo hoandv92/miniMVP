@@ -271,6 +271,23 @@ describe("createGeminiKeyPool", () => {
     expect(caught.message_vi).toContain("quá tải");
     expect(caught.action_vi).not.toContain("Thêm khóa");
     expect(caught.action_vi).toContain("/retry");
+    expect(caught.message_vi).toContain("cả 3 khóa");
+  });
+
+  it("counts only the overloaded keys in the overload message, not a key Google rejected for good", async () => {
+    const pool = createGeminiKeyPool({
+      keys: [KEY_1, KEY_2, KEY_3],
+      now: () => 5_000_000,
+      fetchImpl: async (_, init) => {
+        const key = new Headers(init?.headers).get("x-goog-api-key") ?? "";
+        if (key === KEY_1) return jsonResponse(403, { error: { code: 403, status: "PERMISSION_DENIED", message: "denied" } });
+        return jsonResponse(503, { error: { code: 503, status: "UNAVAILABLE", message: "high demand" } });
+      },
+    });
+    const caught = (await pool.generate(SAMPLE_REQ).catch((error: unknown) => error)) as GeminiError;
+    expect(caught.code).toBe(GeminiErrorCode.Overloaded);
+    expect(caught.message_vi).toContain("2 khóa");
+    expect(caught.message_vi).not.toContain("cả 3 khóa");
   });
 
   it("still reports exhausted quota when the keys failed with 429, even if one key also saw a 503", async () => {

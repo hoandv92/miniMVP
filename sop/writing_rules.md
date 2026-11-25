@@ -31,7 +31,7 @@ Nguồn: spec cam-flow TXT-1 … TXT-8, tiêu chuẩn nội dung và giọng vă
 
 ### Khung code kiểm (trượt thì phải viết lại)
 - 150–280 ký tự, 4–6 dòng, mỗi dòng một ý; mỗi câu tối đa 18 chữ.
-- 3–5 emoji khác nhau, mỗi emoji chỉ ở đầu dòng.
+- 3–5 emoji khác nhau, mỗi emoji chỉ ở đầu dòng; không dùng emoji số (1️⃣, 2️⃣…) vì bị tính là chữ số.
 - Không giá, không số tiền, không ký hiệu tiền tệ. Chữ số chỉ cho các số có trong đoạn khuyến mãi hoặc mục "Số được phép"; số khác viết bằng chữ hoặc bỏ. Đoạn khuyến mãi (nếu có) lồng vào tự nhiên, giữ nguyên mọi số.
 - Không từ sáo rỗng: chất lượng cao, chất lượng số 1, hoàn hảo, hoàn mỹ, đẳng cấp, thượng lưu, đỉnh cao, siêu phẩm, tốt nhất thị trường, rẻ nhất, rẻ vô địch, số 1.
 - Không câu cam kết (cam kết, bảo hành, đổi trả) và không nhắc kiểm hàng trong bài đăng (chỉ ở mẫu /SKU). Lời kích cầu chung (ưu đãi, khuyến mãi, giá tốt, nhắn ngay) thì được dùng.
@@ -39,7 +39,7 @@ Nguồn: spec cam-flow TXT-1 … TXT-8, tiêu chuẩn nội dung và giọng vă
 
 ## Mẫu trả lời nhanh /SKU
 - Tin 1 (giới thiệu): chào khách bằng `#{FULL_NAME}`, giới thiệu sản phẩm và 2–3 điểm bán, **có một câu cho khách được kiểm hàng trước khi thanh toán** (dùng cụm "kiểm hàng" hoặc "kiểm tra hàng"), 40–80 chữ.
-- Xưng "em", gọi khách "anh/chị". Giọng ấm áp, tự nhiên như đang trò chuyện, cùng cảm xúc với bài đăng khách vừa xem; điểm bán nói theo cảm giác và kết quả khách nhận được, không liệt kê thông số khô (amend 2026-11-25, giọng văn cảm xúc).
+- Xưng "em", gọi khách "anh/chị". Giọng ấm áp, tự nhiên như đang trò chuyện, cùng cảm xúc với bài đăng khách vừa xem; điểm bán nói theo cảm giác và kết quả khách nhận được, không liệt kê thông số khô (amend 2026-11-26, giọng văn cảm xúc cho mẫu /SKU).
 - Thứ tự gửi cho khách: ảnh, rồi tin 1, rồi tin 2.
 - Tin 2 (giá, CTA): `{PROMO}` nếu có (chỉ là lời kích cầu, không đổi giá), rồi `{PRICE}` (một giá duy nhất; viết "giá chỉ {PRICE}", không viết "chỉ còn" hay "tiết kiệm" vì không có giá gốc), rồi câu chốt:
   - nhiều màu: hỏi màu;

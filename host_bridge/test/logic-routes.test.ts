@@ -412,6 +412,46 @@ describe("logic routes", () => {
     expect((await post("/logic/check-drafts", { ...body, fanpages: [] })).status).toBe(400);
   });
 
+  it("accepts and uses every field the content standard added (inspect 2026-11-26)", async () => {
+    // check-post: allowed_numbers and layout
+    const withWeight = SHORT_POST.replace("nhé!", "nhé! Nhẹ chỉ 350g.");
+    const blocked = (await (await post("/logic/check-post", { text_vi: withWeight })).json()) as { errors: { code: string }[] };
+    expect(blocked.errors.map((error) => error.code)).toContain("NUMBER_NOT_IN_PROMO");
+    expect(await (await post("/logic/check-post", { text_vi: withWeight, allowed_numbers: ["da 350g"] })).json()).toEqual({ ok: true, errors: [] });
+    const five = `${SHORT_POST}\n🌿 Khóa kéo trơn tru, dùng lâu vẫn đẹp.`;
+    const page = (await (await post("/logic/check-post", { text_vi: five, layout: "page_formula" })).json()) as { errors: { code: string }[] };
+    expect(page.errors.map((error) => error.code)).toEqual(["PAGE_FORMULA_LINES"]);
+    expect((await post("/logic/check-post", { text_vi: five, layout: "grid" })).status).toBe(400);
+
+    // check-drafts: brief (numbers of the fields a person wrote)
+    const rest = SHORT_POST.split("\n").slice(1).join("\n");
+    const drafts = {
+      drafts: [
+        { type: "feature", text_vi: `🎒 Mở một.\n${rest} Nhẹ chỉ 350g.`, opening_line: "Mở một." },
+        { type: "pain_solution", text_vi: `🎒 Mở hai.\n${rest}`, opening_line: "Mở hai." },
+        { type: "offer_message", text_vi: `🎒 Mở ba.\n${rest}`, opening_line: "Mở ba." },
+      ],
+    };
+    const base = { drafts, allowed_types: ["feature", "pain_solution", "offer_message"], promo: null, fanpages: ["golden_home"], history: [], days: 60 };
+    expect(((await (await post("/logic/check-drafts", base)).json()) as { ok: boolean }).ok).toBe(false);
+    const brief = { material: { value: "da 350g", source: "user" } };
+    expect(((await (await post("/logic/check-drafts", { ...base, brief })).json()) as { ok: boolean }).ok).toBe(true);
+
+    // check-khmer: post_vi keeps the lines
+    const khmer = { texts: { post_km: "🎒 កាបូប\n✨ ស្អាត\n\n(GF393)", intro_km: "សួស្តី #{FULL_NAME}", offer_km: "តម្លៃ $29" }, sku: "GF393", price: 29, allowed_numbers: [] };
+    expect(((await (await post("/logic/check-khmer", { ...khmer, post_vi: "🎒 Túi\n✨ Đẹp" })).json()) as { ok: boolean }).ok).toBe(true);
+    const merged = (await (await post("/logic/check-khmer", { ...khmer, post_vi: "🎒 Túi\n✨ Đẹp\n💬 Nhắn" })).json()) as { errors: { code: string }[] };
+    expect(merged.errors.map((error) => error.code)).toEqual(["KHMER_LINES_MISMATCH"]);
+
+    // khmer-fanpage-inputs: post_vi and user_numbers go to check_base, the CJK full stop becomes the Khmer one
+    const translation = { post_km: "កាបូប。", intro_km: "សួស្តី #{FULL_NAME}", offer_km: "តម្លៃ {PRICE}", promo_km: "" };
+    const inputs = (await (
+      await post("/logic/khmer-fanpage-inputs", { sku: "GF393", translation, fanpages: [{ fanpage: "golden_home" }], price: 29, promo_vi: "", post_vi: "🎒 Túi", user_numbers: ["da 350g"], has_promo: false })
+    ).json()) as { items: { fill_body: { texts: { post_km: string } }; check_base: unknown }[] };
+    expect(inputs.items[0]?.check_base).toEqual({ sku: "GF393", price: 29, allowed_numbers: ["da 350g"], post_vi: "🎒 Túi" });
+    expect(inputs.items[0]?.fill_body.texts.post_km).toBe("កាបូប។");
+  });
+
   it("check-khmer-input, khmer-fanpage-inputs and khmer-results drive the Khmer translation (P4 Task 11)", async () => {
     const input = {
       sku: "gf393",

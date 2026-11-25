@@ -8,7 +8,7 @@
 ## Tasks
 Each task is small enough for one focused commit. `Tier` decides which model runs it: `light` (Haiku), `standard` (Sonnet), `deep` (Opus). `Check` is `TDD` (logic, API, query, bug) or `Verify` (scaffolding, wiring, DDL, static UI).
 
-### [ ] Task 1: Command routing and /retry rules
+### [x] Task 1: Command routing and /retry rules
 - **Criteria:** `LOGIC-1`, `OPS-1`
 - **Tier:** standard
 - **Check:** TDD

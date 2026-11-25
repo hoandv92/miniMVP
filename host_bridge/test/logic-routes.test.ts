@@ -21,6 +21,21 @@ describe("logic routes", () => {
 
   const post = (path: string, body: unknown, headers: Record<string, string> = AUTH) => fetch(`${base}${path}`, { method: "POST", headers, body: JSON.stringify(body) });
 
+  it("route-command answers the path of a /retry and refuses a bad body", async () => {
+    const ok = await post("/logic/route-command", {
+      command: "retry",
+      arg: "a0123",
+      sku_pattern: "^[A-Z][A-Z0-9]{2,15}$",
+      sku_row: { sku: "A0123", status: "blocked", status_before_block: "images_review", image_round: 2 },
+    });
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ item: { kind: "retry_images", sku: "A0123", start_round: 2 } });
+    const bad = await post("/logic/route-command", { command: "retry", arg: "A0123", sku_pattern: "([" });
+    expect(bad.status).toBe(400);
+    const noAuth = await post("/logic/route-command", { command: "ping", arg: "", sku_pattern: "x" }, { "content-type": "application/json" });
+    expect(noAuth.status).toBe(401);
+  });
+
   it("parse-feedback returns items and redo, image_count defaults to 6", async () => {
     const res = await post("/logic/parse-feedback", { text: "2,4: tay méo; 4: sai màu nắp" });
     expect(res.status).toBe(200);

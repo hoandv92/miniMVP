@@ -196,7 +196,7 @@ describe("P3 workflow runtime regressions", () => {
     const fn = new Function("$", "$input", replyNode.parameters.jsCode);
     const out = fn(
       (name) => {
-        if (name === "Route updates") return { item: { json: { command: "ping", chat_id: "123" } } };
+        if (name === "Merge command route") return { item: { json: { command: "ping", chat_id: "123" } } };
         if (name === "Load settings") return { all: () => [{ json: { key: "timezone", value: "Asia/Phnom_Penh" } }] };
         return { all: () => [] };
       },
@@ -330,5 +330,52 @@ describe("error_handler alerts a SKU that is about to be blocked", () => {
     const [first, second] = await alertTwice("blocked");
     assert.equal(first.notify, true);
     assert.equal(second.notify, false);
+  });
+});
+
+describe("telegram_poller command routing through host_bridge (LOGIC-1)", () => {
+  async function loadPoller() {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    return JSON.parse(readFileSync(fileURLToPath(new URL("../../workflows/telegram_poller.json", import.meta.url)), "utf8"));
+  }
+
+  it("Route updates no longer holds command rules: a command item carries the row and the pattern to /logic/route-command", async () => {
+    const wf = await loadPoller();
+    const node = wf.nodes.find((n) => n.name === "Route updates");
+    assert.doesNotMatch(node.parameters.jsCode, /retry_images|retry_unsupported|intake_exists|status_before_block/);
+    const fn = new Function("$", "$input", node.parameters.jsCode);
+    const out = fn(
+      (name) => {
+        if (name === "Load settings") return { all: () => [{ json: { key: "telegram_chat_id", value: "7" } }, { json: { key: "sku_pattern", value: "^[A-Z][A-Z0-9]{2,15}$" } }] };
+        if (name === "Load skus") return { all: () => [{ json: { sku: "A0123", status: "blocked", status_before_block: "images_review", image_round: 2 } }] };
+        return { all: () => [] };
+      },
+      { first: () => ({ json: { updates: [{ update_id: 5, message: { chat: { id: 7 }, text: "/retry a0123" } }] } }) },
+    );
+    assert.equal(out.length, 1);
+    assert.deepEqual(out[0].json, {
+      update_id: 5,
+      next_offset: 6,
+      kind: "command",
+      chat_id: "7",
+      command: "retry",
+      arg: "a0123",
+      sku_pattern: "^[A-Z][A-Z0-9]{2,15}$",
+      sku_row: { sku: "A0123", status: "blocked", status_before_block: "images_review", image_round: 2 },
+    });
+  });
+
+  it("Merge command route puts the answer back, and turns a failed call into a plain reply", async () => {
+    const wf = await loadPoller();
+    const node = wf.nodes.find((n) => n.name === "Merge command route");
+    assert.equal(node.parameters.mode, "runOnceForEachItem");
+    const src = { update_id: 5, next_offset: 6, chat_id: "7", command: "retry", arg: "A0123" };
+    const run = (res) => new Function("$", "$input", node.parameters.jsCode)(() => ({ item: { json: src } }), { item: { json: res } });
+    const ok = run({ statusCode: 200, body: { item: { kind: "retry_images", sku: "A0123", start_round: 2 } } });
+    assert.deepEqual(ok.json, { update_id: 5, next_offset: 6, chat_id: "7", kind: "retry_images", sku: "A0123", start_round: 2 });
+    const failed = run({ statusCode: 502, body: null });
+    assert.equal(failed.json.kind, "reply");
+    assert.equal(failed.json.known, false);
   });
 });

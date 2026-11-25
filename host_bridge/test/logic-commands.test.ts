@@ -1,0 +1,72 @@
+import { describe, expect, it } from "vitest";
+import { routeCommand } from "../src/logic/commands.js";
+
+const PATTERN = "^[A-Z][A-Z0-9]{2,15}$";
+const row = (overrides: Record<string, unknown> = {}) => ({ sku: "A0123", status: "images", image_round: 0, status_before_block: "", ...overrides });
+
+describe("routeCommand: /intake", () => {
+  it("a bad SKU gets the usage reply", () => {
+    expect(routeCommand({ command: "intake", arg: "x", sku_pattern: PATTERN })).toEqual({ kind: "reply", command: "intake_bad", arg: "x", supported: true, known: true });
+  });
+  it("an existing SKU is refused with its status", () => {
+    expect(routeCommand({ command: "intake", arg: "a0123", sku_pattern: PATTERN, sku_row: row({ status: "content" }) })).toEqual({
+      kind: "reply",
+      command: "intake_exists",
+      arg: "A0123",
+      existing_status: "content",
+      supported: true,
+      known: true,
+    });
+    expect(routeCommand({ command: "intake", arg: "A0123", sku_pattern: PATTERN, sku_row: row({ status: "" }) })).toMatchObject({ existing_status: "không rõ" });
+  });
+  it("a new SKU starts the intake", () => {
+    expect(routeCommand({ command: "intake", arg: "gm300", sku_pattern: PATTERN })).toEqual({ kind: "intake", sku: "GM300" });
+  });
+});
+
+describe("routeCommand: Flow commands", () => {
+  it("/resume_flow and /login_flow carry the bridge address", () => {
+    expect(routeCommand({ command: "resume_flow", arg: "", sku_pattern: PATTERN })).toEqual({ kind: "flow_cmd", command: "resume_flow", flow_url: "http://host.docker.internal:8790/flow/resume" });
+    expect(routeCommand({ command: "login_flow", arg: "", sku_pattern: PATTERN })).toEqual({ kind: "flow_cmd", command: "login_flow", flow_url: "http://host.docker.internal:8790/flow/open-login" });
+  });
+});
+
+describe("routeCommand: /retry", () => {
+  const retry = (sku_row: ReturnType<typeof row> | null, arg = "A0123") => routeCommand({ command: "retry", arg, sku_pattern: PATTERN, sku_row });
+
+  it("a bad SKU, a missing SKU", () => {
+    expect(routeCommand({ command: "retry", arg: "?", sku_pattern: PATTERN })).toMatchObject({ kind: "reply", command: "retry_bad" });
+    expect(retry(null)).toEqual({ kind: "reply", command: "retry_missing", arg: "A0123", supported: true, known: true });
+  });
+  it("a SKU waiting at images with no round yet starts round 1", () => {
+    expect(retry(row({ status: "images", image_round: 0 }))).toEqual({ kind: "retry_images", sku: "A0123", start_round: 1 });
+  });
+  it("a SKU that is not blocked is refused with its status", () => {
+    expect(retry(row({ status: "content" }))).toEqual({ kind: "reply", command: "retry_not_blocked", arg: "A0123", current_status: "content", supported: true, known: true });
+    expect(retry(row({ status: "images", image_round: 2 }))).toMatchObject({ command: "retry_not_blocked" });
+  });
+  it("blocked before the intake steps goes back to the intake", () => {
+    for (const before of ["intake", "analyzing", "info_review"]) {
+      expect(retry(row({ status: "blocked", status_before_block: before }))).toEqual({ kind: "intake", sku: "A0123", retry: true });
+    }
+    expect(retry(row({ status: "blocked", status_before_block: "", image_round: 0 }))).toMatchObject({ kind: "intake", retry: true });
+  });
+  it("blocked at the image steps restarts the current round (at least 1)", () => {
+    expect(retry(row({ status: "blocked", status_before_block: "images_review", image_round: 2 }))).toEqual({ kind: "retry_images", sku: "A0123", start_round: 2 });
+    expect(retry(row({ status: "blocked", status_before_block: "images", image_round: 0 }))).toMatchObject({ start_round: 1 });
+    expect(retry(row({ status: "blocked", status_before_block: "", image_round: 3 }))).toMatchObject({ kind: "retry_images", start_round: 3 });
+  });
+  it("blocked at a later step is not supported yet and names the step", () => {
+    expect(retry(row({ status: "blocked", status_before_block: "content" }))).toEqual({ kind: "reply", command: "retry_unsupported", arg: "A0123", status_before_block: "content", supported: true, known: true });
+    expect(retry(row({ status: "blocked", status_before_block: "video", image_round: 0 }))).toMatchObject({ status_before_block: "video" });
+  });
+});
+
+describe("routeCommand: other commands", () => {
+  it("/ping and /status are supported, known commands are flagged, unknown ones are not", () => {
+    expect(routeCommand({ command: "ping", arg: "", sku_pattern: PATTERN })).toEqual({ kind: "reply", command: "ping", arg: "", supported: true, known: false }); // same as the old node: ping is not in the known list
+    expect(routeCommand({ command: "status", arg: "A0123", sku_pattern: PATTERN })).toMatchObject({ supported: true, known: true });
+    expect(routeCommand({ command: "today", arg: "", sku_pattern: PATTERN })).toMatchObject({ supported: false, known: true });
+    expect(routeCommand({ command: "zzz", arg: "", sku_pattern: PATTERN })).toMatchObject({ supported: false, known: false });
+  });
+});

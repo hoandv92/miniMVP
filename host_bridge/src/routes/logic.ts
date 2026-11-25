@@ -11,6 +11,7 @@ import { parseFeedback } from "../logic/feedback.js";
 import { parseProductInfo } from "../logic/product-info.js";
 import { validateAi } from "../logic/ai-schemas/index.js";
 import { mergeBrief } from "../logic/brief.js";
+import { routeCommand } from "../logic/commands.js";
 import { pickScenes } from "../logic/scenes.js";
 
 export const ROUTE_LOGIC_PARSE_FEEDBACK = "/logic/parse-feedback";
@@ -19,6 +20,7 @@ export const ROUTE_LOGIC_PARSE_PRODUCT_INFO = "/logic/parse-product-info";
 export const ROUTE_LOGIC_MERGE_BRIEF = "/logic/merge-brief";
 export const ROUTE_LOGIC_VALIDATE_AI = "/logic/validate-ai";
 export const ROUTE_LOGIC_PICK_SCENES = "/logic/pick-scenes";
+export const ROUTE_LOGIC_ROUTE_COMMAND = "/logic/route-command";
 
 /** A SKU album has 6 images (IMG-1); the caller may pass another count. */
 const DEFAULT_IMAGE_COUNT = 6;
@@ -70,6 +72,26 @@ const pickScenesBody = z.strictObject({
   n: z.number().int().min(1).max(50).optional(),
   explore_ratio: z.number().min(0).max(1).optional(),
   seed: z.union([z.string().max(200), z.number()]).optional(),
+});
+
+const MAX_COMMAND_LENGTH = 32;
+const MAX_PATTERN_LENGTH = 200;
+const routeCommandBody = z.strictObject({
+  command: z.string().min(1).max(MAX_COMMAND_LENGTH),
+  arg: z.string().max(MAX_TEXT_LENGTH),
+  sku_pattern: z
+    .string()
+    .min(1)
+    .max(MAX_PATTERN_LENGTH)
+    .refine((source) => {
+      try {
+        new RegExp(source);
+        return true;
+      } catch {
+        return false;
+      }
+    }, { message: "sku_pattern không phải biểu thức chính quy hợp lệ" }),
+  sku_row: z.object({}).passthrough().nullable().optional(),
 });
 
 function bodyShapeError(error: z.ZodError): ApiError {
@@ -133,6 +155,14 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
       throw bodyShapeError(body.error);
     }
     sendJson(res, HttpStatus.Ok, pickScenes(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_ROUTE_COMMAND) {
+    const body = routeCommandBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, { item: routeCommand(body.data) });
     return true;
   }
   return false;

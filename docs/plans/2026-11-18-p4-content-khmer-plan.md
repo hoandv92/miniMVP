@@ -85,7 +85,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** `/retry` một SKU ở bước ảnh, nhận album vòng mới như trước.
 - **Planned commit:** `refactor(logic): move AI reply parsing out of image_round and close decision 0008`
 
-### [ ] Task 8: Content gates: post check, opening check, post types
+### [x] Task 8: Content gates: post check, opening check, post types
 - **Criteria:** `TXT-1`
 - **Tier:** deep
 - **Check:** TDD

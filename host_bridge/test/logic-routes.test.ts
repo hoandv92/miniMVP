@@ -219,6 +219,49 @@ describe("logic routes", () => {
     expect((await post("/logic/pick-scenes", { category: "" })).status).toBe(400);
   });
 
+  it("check-post answers the problems of a draft and 400 on a bad body", async () => {
+    const words = Array.from({ length: 70 }, () => "chữ").join(" ");
+    const ok = await post("/logic/check-post", { text_vi: `${words} còn 50 suất`, promo: "Chỉ còn 50 suất" });
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ ok: true, errors: [] });
+    const bad = (await (await post("/logic/check-post", { text_vi: `${words} giá $29`, promo: null })).json()) as { ok: boolean; errors: { code: string }[] };
+    expect(bad.ok).toBe(false);
+    expect(bad.errors.map((error) => error.code)).toEqual(expect.arrayContaining(["MONEY_IN_POST", "NUMBER_NOT_IN_PROMO"]));
+    expect((await post("/logic/check-post", { text: "x" })).status).toBe(400);
+  });
+
+  it("check-opening finds a duplicate of the same fanpage inside the window", async () => {
+    const history = [
+      { fanpage: "golden_home", opening_line: "Bạn đã từng mệt mỏi?", posted_at: "2026-11-01T00:00:00Z" },
+      { fanpage: "golden_home", opening_line: "Câu rất cũ", posted_at: "2026-08-01T00:00:00Z" },
+    ];
+    const now = "2026-11-25T00:00:00Z";
+    const dup = (await (await post("/logic/check-opening", { opening_line: "bạn đã từng MỆT MỎI", fanpage: "golden_home", history, now })).json()) as { duplicate: boolean; match: unknown; errors: { code: string }[] };
+    expect(dup.duplicate).toBe(true);
+    expect(dup.match).toEqual(history[0]);
+    expect(dup.errors[0]?.code).toBe("OPENING_DUPLICATE");
+    const old = await (await post("/logic/check-opening", { opening_line: "Câu rất cũ", fanpage: "golden_home", history, now })).json();
+    expect(old).toEqual({ duplicate: false, match: null, errors: [] });
+    const wide = (await (await post("/logic/check-opening", { opening_line: "Câu rất cũ", fanpage: "golden_home", history, now, days: 120 })).json()) as { duplicate: boolean };
+    expect(wide.duplicate).toBe(true);
+    expect((await post("/logic/check-opening", { opening_line: "x", fanpage: "golden_home", history, now: "hôm qua" })).status).toBe(400);
+    expect((await post("/logic/check-opening", { opening_line: "x", fanpage: "golden_home", history, days: 0 })).status).toBe(400);
+  });
+
+  it("pick-post-types returns three types and validate-ai checks drafts against them", async () => {
+    const picked = (await (await post("/logic/pick-post-types", { promo: "Giảm 30% cho 50 khách đầu tiên", restock: "yes", seed: "GM300:1" })).json()) as { types: string[]; available: string[] };
+    expect(picked.types).toHaveLength(3);
+    expect(picked.types).toEqual(expect.arrayContaining(["scarcity", "restock"]));
+    const text = "Mở đầu bài viết. Thân bài.";
+    const drafts = { drafts: picked.types.map((type) => ({ type, text_vi: text, opening_line: "Mở đầu bài viết." })) };
+    const valid = await (await post("/logic/validate-ai", { schema: "drafts", payload: drafts, allowed_types: picked.types })).json();
+    expect(valid).toEqual({ ok: true, errors: [] });
+    const notAllowed = (await (await post("/logic/validate-ai", { schema: "drafts", payload: drafts, allowed_types: ["feature", "pain_solution", "offer_message"] })).json()) as { ok: boolean };
+    expect(notAllowed.ok).toBe(false);
+    expect((await post("/logic/validate-ai", { schema: "drafts", payload: drafts, allowed_types: ["customer_story"] })).status).toBe(400);
+    expect((await post("/logic/pick-post-types", { restock: 5 })).status).toBe(400);
+  });
+
   it("answers 401 without the secret", async () => {
     const res = await post("/logic/parse-edits", { text: "a: b" }, { "content-type": "application/json" });
     expect(res.status).toBe(401);

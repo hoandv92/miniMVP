@@ -14,7 +14,7 @@ const INTEGER_PATTERN = /^\d+$/;
 const LINE_SEPARATOR = /\r?\n/;
 const COMMENT_PREFIX = "#";
 const FANPAGE_SEPARATOR = /[\s,;]+/;
-const RESTOCK_TRUE = ["yes", "true", "1"];
+export const RESTOCK_TRUE: readonly string[] = ["yes", "true", "1"];
 const RESTOCK_FALSE = ["no", "false", "0"];
 /** Money in a promo: currency symbols, currency words/abbreviations, and "20k" style amounts. */
 const MONEY_PATTERN = /[$€£¥៛₫]|(?<![\p{L}\p{N}])(usd|vnd|khr|riel|dollars?|đô|đồng|đ)(?![\p{L}\p{N}])|\d\s*(k|đ)(?![\p{L}\p{N}])/iu;

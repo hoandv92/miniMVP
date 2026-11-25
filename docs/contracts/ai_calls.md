@@ -56,7 +56,7 @@ Quy tắc chung:
 
 ## 4. `write_drafts` → schema `drafts` (TXT-1)
 - Prompt: `sop/prompts/write_drafts.md` + `sop/writing_rules.md`. Đầu vào: brief, 3 kiểu bài được chọn theo luật TXT-2 (code chọn), câu mở đầu của các bài fanpage này đăng trong 60 ngày, góp ý vòng trước.
-- Ra: `{"drafts": [{"type": "feature|pain_solution|offer_message", "text_vi": "...", "opening_line": "câu đầu"}]}`. Đúng 3 bài, 3 kiểu khác nhau.
+- Ra: `{"drafts": [{"type": "feature|pain_solution|offer_message|scarcity|restock", "text_vi": "...", "opening_line": "câu đầu"}]}`. Đúng 3 bài, 3 kiểu khác nhau, đúng 3 kiểu `/logic/pick-post-types` đã chọn (truyền `allowed_types` cho `/logic/validate-ai`); `opening_line` là dòng đầu hoặc câu đầu của `text_vi`.
 - Kiểm thêm sau schema: `/logic/check-post` từng bài, `/logic/check-opening` từng câu mở đầu. Bài trượt thì viết lại riêng bài đó một lần.
 
 ## 5. `write_quick_reply` → schema `quick_replies` (TXT-2)

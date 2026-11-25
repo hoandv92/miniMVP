@@ -19,6 +19,9 @@ import { decideFlowPoll } from "../logic/flow-poll.js";
 import { checkIntakeInput, checkRoundInput } from "../logic/inputs.js";
 import { buildRoundContext, matchRoundFiles } from "../logic/round-context.js";
 import { pickScenes } from "../logic/scenes.js";
+import { checkPost } from "../logic/post-check.js";
+import { OPENING_HISTORY_DAYS, checkOpening } from "../logic/opening.js";
+import { POST_TYPES, pickPostTypes } from "../logic/post-types.js";
 
 export const ROUTE_LOGIC_PARSE_FEEDBACK = "/logic/parse-feedback";
 export const ROUTE_LOGIC_PARSE_EDITS = "/logic/parse-edits";
@@ -37,6 +40,9 @@ export const ROUTE_LOGIC_PARSE_AI_REPLY = "/logic/parse-ai-reply";
 export const ROUTE_LOGIC_BUILD_RETRY_PROMPT = "/logic/build-retry-prompt";
 export const ROUTE_LOGIC_CHECK_ROUND_INPUT = "/logic/check-round-input";
 export const ROUTE_LOGIC_MATCH_ROUND_FILES = "/logic/match-round-files";
+export const ROUTE_LOGIC_CHECK_POST = "/logic/check-post";
+export const ROUTE_LOGIC_CHECK_OPENING = "/logic/check-opening";
+export const ROUTE_LOGIC_PICK_POST_TYPES = "/logic/pick-post-types";
 
 /** A SKU album has 6 images (IMG-1); the caller may pass another count. */
 const DEFAULT_IMAGE_COUNT = 6;
@@ -63,6 +69,7 @@ const aiContext = {
   expected_shots: z.array(z.number().int().min(1).max(MAX_IMAGE_COUNT)).max(MAX_IMAGE_COUNT).optional(),
   images_per_set: z.number().int().min(1).max(MAX_IMAGE_COUNT).optional(),
   flow_mode: z.enum(FLOW_MODES).optional(),
+  allowed_types: z.array(z.enum(POST_TYPES as [string, ...string[]])).max(POST_TYPES.length).optional(),
 };
 const validateAiBody = z.strictObject({ schema: z.string().max(64), payload: z.unknown(), ...aiContext });
 const mergeBriefBody = z.strictObject({
@@ -202,6 +209,26 @@ const buildRetryPromptBody = z.strictObject({
   note: z.string().max(MAX_TEXT_LENGTH).optional(),
   previous_finish_reason: z.string().max(100).nullable().optional(),
   errors: z.array(z.object({ path: z.string().max(200).optional(), code: z.string().max(100), message_vi: z.string().max(MAX_TEXT_LENGTH) })).max(MAX_RETRY_ERRORS),
+});
+
+const MAX_FANPAGE_KEY_LENGTH = 64;
+const MAX_OPENING_HISTORY = 5_000;
+const MAX_OPENING_DAYS = 3_650;
+const isoDateTime = z.string().max(64).refine((value) => !Number.isNaN(Date.parse(value)), { message: "không phải ngày giờ ISO" });
+const checkPostBody = z.strictObject({ text_vi: z.string().max(MAX_TEXT_LENGTH), promo: z.string().max(MAX_TEXT_LENGTH).nullable().optional() });
+const checkOpeningBody = z.strictObject({
+  opening_line: z.string().max(MAX_TEXT_LENGTH),
+  fanpage: z.string().min(1).max(MAX_FANPAGE_KEY_LENGTH),
+  history: z
+    .array(z.object({ fanpage: z.string().max(MAX_FANPAGE_KEY_LENGTH), opening_line: z.string().max(MAX_TEXT_LENGTH), posted_at: z.string().max(64) }).passthrough())
+    .max(MAX_OPENING_HISTORY),
+  now: isoDateTime.optional(),
+  days: z.number().int().min(1).max(MAX_OPENING_DAYS).default(OPENING_HISTORY_DAYS),
+});
+const pickPostTypesBody = z.strictObject({
+  promo: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
+  restock: z.union([z.boolean(), z.string().max(16)]).nullable().optional(),
+  seed: z.union([z.string().max(200), z.number()]).optional(),
 });
 
 function bodyShapeError(error: z.ZodError): ApiError {
@@ -354,6 +381,31 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
       throw bodyShapeError(body.error);
     }
     sendJson(res, HttpStatus.Ok, { prompt: buildRetryPrompt(body.data) });
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_CHECK_POST) {
+    const body = checkPostBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, checkPost(body.data.text_vi, { promo: body.data.promo }));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_CHECK_OPENING) {
+    const body = checkOpeningBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    const { opening_line, history, ...options } = body.data;
+    sendJson(res, HttpStatus.Ok, checkOpening(opening_line, history, options));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_PICK_POST_TYPES) {
+    const body = pickPostTypesBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, pickPostTypes(body.data));
     return true;
   }
   return false;

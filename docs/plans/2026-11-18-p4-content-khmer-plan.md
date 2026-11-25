@@ -52,7 +52,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** `/intake` với SKU sai và với SKU đúng, nhận thông điệp như trước.
 - **Planned commit:** `refactor(logic): move input and config checks out of the n8n code nodes`
 
-### [ ] Task 5: Flow job polling decision
+### [x] Task 5: Flow job polling decision
 - **Criteria:** `LOGIC-1`, `IMG-2`
 - **Tier:** standard
 - **Check:** TDD

@@ -14,6 +14,7 @@ import { validateAi } from "../logic/ai-schemas/index.js";
 import { mergeBrief } from "../logic/brief.js";
 import { routeCommand } from "../logic/commands.js";
 import { nextRound, resolveImageSettings, restoreRound } from "../logic/image-rounds.js";
+import { decideFlowPoll } from "../logic/flow-poll.js";
 import { checkIntakeInput, checkRoundInput } from "../logic/inputs.js";
 import { buildRoundContext, matchRoundFiles } from "../logic/round-context.js";
 import { pickScenes } from "../logic/scenes.js";
@@ -30,6 +31,7 @@ export const ROUTE_LOGIC_NEXT_ROUND = "/logic/next-round";
 export const ROUTE_LOGIC_RESTORE_ROUND = "/logic/restore-round";
 export const ROUTE_LOGIC_ROUND_CONTEXT = "/logic/round-context";
 export const ROUTE_LOGIC_CHECK_INTAKE_INPUT = "/logic/check-intake-input";
+export const ROUTE_LOGIC_FLOW_POLL_DECISION = "/logic/flow-poll-decision";
 export const ROUTE_LOGIC_CHECK_ROUND_INPUT = "/logic/check-round-input";
 export const ROUTE_LOGIC_MATCH_ROUND_FILES = "/logic/match-round-files";
 
@@ -171,6 +173,17 @@ const checkRoundInputBody = z.strictObject({
   sku_row_exists: z.boolean(),
 });
 
+const MAX_POLLS_CEILING = 1_000;
+const flowPollBody = z.strictObject({
+  sku: z.string().max(MAX_SKU_LENGTH),
+  round: z.number().int().min(1).max(MAX_ROUNDS),
+  job_id: z.string().max(200),
+  shots_to_make: z.array(z.number().int().min(1).max(MAX_IMAGE_COUNT)).max(MAX_IMAGE_COUNT),
+  poll_count: z.number().int().min(1).max(MAX_POLLS_CEILING),
+  max_polls: z.number().int().min(1).max(MAX_POLLS_CEILING).optional(),
+  job: z.object({}).passthrough(),
+});
+
 function bodyShapeError(error: z.ZodError): ApiError {
   const detail = error.issues.map((issue) => `${issue.path.join(".") || "thân"}: ${issue.message}`).join("; ");
   return new ApiError(
@@ -297,6 +310,14 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
       throw bodyShapeError(body.error);
     }
     sendJson(res, HttpStatus.Ok, checkRoundInput(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_FLOW_POLL_DECISION) {
+    const body = flowPollBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, decideFlowPoll(body.data));
     return true;
   }
   return false;

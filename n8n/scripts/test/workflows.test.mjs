@@ -535,3 +535,37 @@ describe("input and config checks come from host_bridge (LOGIC-1)", () => {
     assert.deepEqual(out[0].json.sku_row, { sku: "A0123", category: "bag" });
   });
 });
+
+describe("Flow polling decisions come from host_bridge (LOGIC-1)", () => {
+  async function loadNode() {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const wf = JSON.parse(readFileSync(fileURLToPath(new URL("../../workflows/image_round.json", import.meta.url)), "utf8"));
+    return { wf, node: wf.nodes.find((n) => n.name === "Check Flow status") };
+  }
+  const poll = { statusCode: 200, body: { status: "running" } };
+  const run = (node, decision) =>
+    new Function("$", "$input", node.parameters.jsCode)(
+      (name) => (name === "Poll Flow job" ? { last: () => ({ json: poll }) } : { first: () => ({ json: { sku: "A0123", job_id: "j1" } }) }),
+      { first: () => ({ json: decision }) },
+    );
+
+  it("keeps no polling limit or status handling; the poll node sits before it", async () => {
+    const { wf, node } = await loadNode();
+    assert.ok(wf.nodes.some((n) => n.name === "Decide Flow poll"));
+    assert.doesNotMatch(node.parameters.jsCode, /MAX_POLLS|FLOW_SHOTS_FAILED|manifest|queued/);
+  });
+
+  it("passes a wait or finished decision on, without the ok flag", async () => {
+    const { node } = await loadNode();
+    assert.deepEqual(run(node, { statusCode: 200, body: { ok: true, done: false, status: "running", poll_count: 4 } })[0].json, { done: false, status: "running", poll_count: 4 });
+    assert.deepEqual(run(node, { statusCode: 200, body: { ok: true, done: true, status: "completed", poll_count: 5, generated_by_shot: { 1: "a.jpg" } } })[0].json.generated_by_shot, { 1: "a.jpg" });
+  });
+
+  it("an error decision is thrown with the SKU tag and the JSON the error handler reads", async () => {
+    const { node } = await loadNode();
+    const error = { code: "FLOW_SHOTS_FAILED", message_vi: "S2: lỗi", action_vi: "/retry A0123" };
+    assert.throws(() => run(node, { statusCode: 200, body: { ok: false, error } }), (e) => e.message === "[sku=A0123] " + JSON.stringify(error));
+    assert.throws(() => run(node, { statusCode: 502, body: null }), /\[sku=A0123\].*flow-poll-decision/);
+  });
+});

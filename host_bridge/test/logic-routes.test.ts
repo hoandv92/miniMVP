@@ -79,6 +79,15 @@ describe("logic routes", () => {
     expect((await post("/logic/check-round-input", { sku: "A0123" })).status).toBe(400);
   });
 
+  it("flow-poll-decision says to wait, to stop with the reason, or hands over the images", async () => {
+    const body = { sku: "A0123", round: 1, job_id: "j", shots_to_make: [1], poll_count: 1 };
+    expect(await (await post("/logic/flow-poll-decision", { ...body, job: { status: "running" } })).json()).toEqual({ ok: true, done: false, status: "running", poll_count: 1 });
+    const done = await post("/logic/flow-poll-decision", { ...body, job: { status: "completed", manifest: { shots: [{ shotId: "S1", status: "completed", files: ["a.jpg"] }] } } });
+    expect(await done.json()).toMatchObject({ ok: true, done: true, generated_by_shot: { "1": "a.jpg" } });
+    expect(((await (await post("/logic/flow-poll-decision", { ...body, job: { status: "paused" } })).json()) as { ok: boolean }).ok).toBe(false);
+    expect((await post("/logic/flow-poll-decision", { sku: "A0123" })).status).toBe(400);
+  });
+
   it("parse-feedback returns items and redo, image_count defaults to 6", async () => {
     const res = await post("/logic/parse-feedback", { text: "2,4: tay méo; 4: sai màu nắp" });
     expect(res.status).toBe(200);

@@ -1034,7 +1034,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const init = $('Verify Flow enqueue').first().json;\nconst ctx = $('Build round context').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + init.sku + '] ';\nconst pollCount = $runIndex + 1;\nconst MAX_POLLS = 90;\n\nif (res.error || res.statusCode !== 200 || !res.body?.status) {\n  const err = res.body?.error;\n  if (err?.message_vi) {\n    const clean = (s) => String(s ?? '').replace(/\"/g, \"'\");\n    throw new Error(tag + JSON.stringify({ code: String(err.code || 'FLOW_POLL_ERROR'), message_vi: clean(err.message_vi), action_vi: clean(err.action_vi || '') }));\n  }\n  throw new Error(tag + 'Không hỏi được trạng thái job Flow ' + init.job_id + ': ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\n\nconst job = res.body;\nconst status = String(job.status);\n\nif (status === 'queued' || status === 'running') {\n  if (pollCount >= MAX_POLLS) {\n    throw new Error(tag + JSON.stringify({\n      code: 'FLOW_POLL_TIMEOUT',\n      message_vi: 'Job Flow ' + init.job_id + ' chờ quá 30 phút (' + pollCount + ' lần hỏi, trạng thái ' + status + ').',\n      action_vi: 'Kiểm cửa sổ Chrome module Flow và nhật ký host_bridge, rồi /retry ' + init.sku + '.',\n    }));\n  }\n  return [{ json: { done: false, status, poll_count: pollCount } }];\n}\n\nif (status === 'paused' || status === 'failed' || status === 'cancelled') {\n  const reason = job.reason ?? {};\n  const clean = (s) => String(s ?? '').replace(/\"/g, \"'\");\n  throw new Error(tag + JSON.stringify({\n    code: String(reason.code || ('FLOW_' + status.toUpperCase())),\n    message_vi: 'Job Flow ' + status + ': ' + clean(reason.message_vi || 'dừng bất thường.'),\n    action_vi: clean(reason.action_vi || 'Kiểm cửa sổ Chrome Flow và gõ /resume_flow nếu cầu dao đang mở.'),\n  }));\n}\n\nif (status === 'completed') {\n  const manifest = job.manifest;\n  if (!manifest || !Array.isArray(manifest.shots)) {\n    throw new Error(tag + 'Job Flow completed nhưng thiếu manifest.shots.');\n  }\n  const failedDetails = [];\n  const generatedByShot = {};\n  for (const shotNo of ctx.shots_to_make) {\n    const shotId = 'S' + shotNo;\n    const entry = manifest.shots.find((s) => s.shotId === shotId);\n    if (!entry || entry.status !== 'completed' || !Array.isArray(entry.files) || entry.files.length === 0) {\n      const reasonText = entry?.error?.message_vi || ('trạng thái ' + (entry?.status ?? 'thiếu'));\n      const codeText = entry?.error?.code ? ('[' + entry.error.code + '] ') : '';\n      failedDetails.push(shotId + ': ' + codeText + reasonText);\n    } else {\n      generatedByShot[String(shotNo)] = String(entry.files[0]).replace(/\\\\/g, '/');\n    }\n  }\n  if (failedDetails.length > 0) {\n    const clean = (s) => String(s ?? '').replace(/\"/g, \"'\");\n    throw new Error(tag + JSON.stringify({\n      code: 'FLOW_SHOTS_FAILED',\n      message_vi: clean('Một số cảnh sinh ảnh thất bại trên Flow: ' + failedDetails.join('; ')),\n      action_vi: 'Kiểm ảnh trong 02_images/round_' + init.round + '/ hoặc chạy lại bằng /retry ' + init.sku + '.',\n    }));\n  }\n  return [{ json: { done: true, status, poll_count: pollCount, generated_by_shot: generatedByShot } }];\n}\n\nthrow new Error(tag + 'Trạng thái job Flow không xác định: ' + status);"
+        "jsCode": "const init = $('Verify Flow enqueue').first().json;\n// The poll call's own answer (the decision node sits between it and this node); `.last()` is the current loop turn.\nconst res = $('Poll Flow job').last().json ?? {};\nconst tag = '[sku=' + init.sku + '] ';\n\nif (res.error || res.statusCode !== 200 || !res.body?.status) {\n  const err = res.body?.error;\n  if (err?.message_vi) {\n    const clean = (s) => String(s ?? '').replace(/\"/g, \"'\");\n    throw new Error(tag + JSON.stringify({ code: String(err.code || 'FLOW_POLL_ERROR'), message_vi: clean(err.message_vi), action_vi: clean(err.action_vi || '') }));\n  }\n  throw new Error(tag + 'Không hỏi được trạng thái job Flow ' + init.job_id + ': ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\n\n// What the job state means (wait, give up, reason, finished images) is decided by host_bridge (POST /logic/flow-poll-decision).\nconst decision = $input.first().json ?? {};\nif (decision.error || decision.statusCode !== 200 || !decision.body) {\n  throw new Error(tag + 'Lỗi gọi /logic/flow-poll-decision: ' + (decision.error?.message || ('HTTP ' + (decision.statusCode ?? 'ERR'))));\n}\nif (decision.body.ok !== true) {\n  throw new Error(tag + JSON.stringify(decision.body.error));\n}\nconst { ok, ...result } = decision.body;\nreturn [{ json: result }];\n"
       }
     },
     {
@@ -1577,6 +1577,40 @@
         }
       },
       "executeOnce": true
+    },
+    {
+      "id": "6b694663-23f5-52bf-99ed-0ae9b67ab364",
+      "name": "Decide Flow poll",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        8140,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/flow-poll-decision",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $('Verify Flow enqueue').first().json.sku, round: $('Verify Flow enqueue').first().json.round, job_id: $('Verify Flow enqueue').first().json.job_id, shots_to_make: $('Build round context').first().json.shots_to_make, poll_count: $runIndex + 1, job: $json.body ?? {} }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      }
     }
   ],
   "connections": {
@@ -2045,7 +2079,7 @@
       "main": [
         [
           {
-            "node": "Check Flow status",
+            "node": "Decide Flow poll",
             "type": "main",
             "index": 0
           }
@@ -2302,6 +2336,17 @@
         [
           {
             "node": "Validate input and config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide Flow poll": {
+      "main": [
+        [
+          {
+            "node": "Check Flow status",
             "type": "main",
             "index": 0
           }

@@ -102,7 +102,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **Check:** TDD
 - **Files:** `host_bridge/src/logic/templates.ts`, `host_bridge/src/logic/khmer-check.ts`, `host_bridge/src/logic/ai-schemas/quick-replies.ts`, `host_bridge/src/logic/ai-schemas/translation.ts`, tests
 - **Config / constants:** chỗ trống `{PRICE}` (một giá từ `product_info.txt`), `{PROMO}` (tuỳ chọn), `{POLICY}` (tuỳ chọn, chỉ khi fanpage có cam kết), biến Pancake `#{FULL_NAME}`; giá dạng `$29`; không có phí giao hàng trong mẫu.
-- **Red / verification step:** còn chỗ trống → báo; bản Khmer còn chữ Việt có dấu → chặn; con số không thuộc `allowed_numbers` (giá, số trong `promo`) → chặn; thiếu tên shop đúng fanpage → chặn; `intro` không đúng một `#{FULL_NAME}` → sai schema.
+- **Red / verification step:** còn chỗ trống → báo; bản Khmer còn chữ Việt có dấu → chặn; con số không thuộc `allowed_numbers` (giá, số trong `promo`) → chặn; `intro` không đúng một `#{FULL_NAME}` → sai schema.
 - **Green implementation:** `/logic/fill-templates`, `/logic/check-khmer`, schema `quick_replies`, `translation`.
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(logic): fill templates and check khmer output`

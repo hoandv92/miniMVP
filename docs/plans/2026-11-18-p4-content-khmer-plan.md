@@ -185,3 +185,14 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** Telegram nhận 3 bài mở bằng tên sản phẩm và một điểm nổi bật, không có "anh/chị/em" ở dòng đầu; `post_km.txt` chỉ có dấu "។".
 - **Planned commit:** `feat(logic): check the hook line and fix the khmer full stop`
 
+### [ ] Task 17: Emotional voice for posts
+- **Criteria:** `TXT-1`, `KM-1` (amend 2026-11-25, giọng văn cảm xúc)
+- **Tier:** standard
+- **Check:** TDD (brief viết bài), Verify (SOP, prompt, chạy thật)
+- **Files:** `host_bridge/src/logic/content-flow.ts`, `host_bridge/test/logic-content-flow.test.ts`, `sop/writing_rules.md`, `sop/prompts/write_drafts.md`, `sop/prompts/translate_khmer.md`, `docs/contracts/ai_calls.md`
+- **Config / constants:** `WRITING_BRIEF_KEYS` = brief cho AI trừ `shape`, `fragile_details`; 3 đòn bẩy cảm xúc mẫu (tự tin và được khen, tiện và nhẹ nhõm, tò mò muốn xem ngay); 2–3 bài mẫu ngành khác trong `writing_rules.md`, ghi rõ không chép.
+- **Red / verification step:** `buildDraftsContext` không còn `shape`, `fragile_details` trong `brief_json` (các bước ảnh vẫn có); prompt viết bài mở bằng giọng văn, luật code kiểm gom một khối, độ dài prompt GF393 không vượt bản hiện tại (8.639 ký tự) quá 15%; chạy thật `/retry GF393` (đặt lại về `content`) → 3 bài qua kiểm, hook gợi cảm xúc, không chép cụm chữ của brief, ba đòn bẩy khác nhau.
+- **Green implementation:** bộ lọc brief riêng cho bước viết; viết lại `writing_rules.md` phần bài đăng và `write_drafts.md`; `translate_khmer.md` dịch kiểu viết lại.
+- **How to see:** Telegram nhận 3 bài đọc tự nhiên, mỗi bài một cảm xúc; so với bài GF393 lúc 23:02 bớt chữ kỹ thuật.
+- **Planned commit:** `feat(sop): write posts in an emotional voice`
+

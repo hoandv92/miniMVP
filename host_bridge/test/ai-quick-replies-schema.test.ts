@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { KNOWN_SCHEMAS, validateAi } from "../src/logic/ai-schemas/index.js";
 import { type QuickRepliesContext, validateQuickReplies } from "../src/logic/ai-schemas/quick-replies.js";
 
-const INTRO = "Chào #{FULL_NAME}! Túi xách da mềm, nhẹ, nhiều ngăn tiện lợi, đi làm hay đi chơi đều hợp.";
+const INTRO = "Chào #{FULL_NAME}! Túi xách da mềm, nhẹ, nhiều ngăn tiện lợi, đi làm hay đi chơi đều hợp. Chị được kiểm hàng trước khi thanh toán.";
 const OFFER_FULL = "{PROMO}\nGiá chỉ {PRICE}. Chị thích màu nào ạ?";
 const OFFER_BARE = "Giá chỉ {PRICE}. Chị thích màu nào ạ?";
 const WITH_PROMO: QuickRepliesContext = { has_promo: true };
@@ -11,6 +11,17 @@ const payload = (overrides: Record<string, unknown> = {}) => ({ intro_vi: INTRO,
 const codes = (value: unknown, context: QuickRepliesContext = WITH_PROMO) => validateQuickReplies(value, context).map((error) => error.code);
 
 describe("validateQuickReplies", () => {
+
+  it("the intro must say the customer may check the goods before paying", () => {
+    expect(codes(payload({ intro_vi: "Chào #{FULL_NAME}! Túi xách da mềm, nhẹ, nhiều ngăn." }))).toEqual(["INSPECTION_MISSING"]);
+    expect(codes(payload({ intro_vi: "Chào #{FULL_NAME}! Túi da mềm. Chị được kiểm tra hàng thoải mái trước khi thanh toán." }))).toEqual([]);
+  });
+
+  it("the offer must not say 'chỉ còn' or 'tiết kiệm' (one price only)", () => {
+    expect(codes(payload({ offer_vi: "{PROMO}\nGiá chỉ còn {PRICE}. Chị thích màu nào ạ?" }))).toEqual(["DISCOUNT_WORDING"]);
+    expect(codes(payload({ offer_vi: "{PROMO}\nGiá {PRICE}, tiết kiệm nhiều. Chị thích màu nào ạ?" }))).toEqual(["DISCOUNT_WORDING"]);
+    expect(codes(payload({ offer_vi: "{PROMO}\nGiá chỉ {PRICE}. Chị thích màu nào ạ?" }))).toEqual([]);
+  });
   it("accepts an intro and an offer with every placeholder the fanpage needs", () => {
     expect(validateQuickReplies(payload(), WITH_PROMO)).toEqual([]);
   });
@@ -28,8 +39,8 @@ describe("validateQuickReplies", () => {
   });
 
   it("needs exactly one #{FULL_NAME} in the intro", () => {
-    expect(codes(payload({ intro_vi: "Chào chị! Túi xách da mềm." }))).toEqual(["FULL_NAME_COUNT"]);
-    expect(codes(payload({ intro_vi: "Chào #{FULL_NAME}! #{FULL_NAME} ơi, túi xách da mềm." }))).toEqual(["FULL_NAME_COUNT"]);
+    expect(codes(payload({ intro_vi: "Chào chị! Túi xách da mềm, được kiểm hàng." }))).toEqual(["FULL_NAME_COUNT"]);
+    expect(codes(payload({ intro_vi: "Chào #{FULL_NAME}! #{FULL_NAME} ơi, túi xách da mềm, được kiểm hàng." }))).toEqual(["FULL_NAME_COUNT"]);
   });
 
   it("needs exactly one {PRICE} in the offer and none in the intro", () => {

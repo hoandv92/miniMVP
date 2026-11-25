@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/start`, `/steps`, `/code`, `/fix`, `/tweak`, `/ship`, `/pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-11-25 20:27` (`/amend`)
+- **Updated At:** `2026-11-25 20:31` (`/amend`)
 - **Active Branch:** `feat/p4-content-khmer`
 - **Current Phase:** `BUILDING`
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-11-25 — do not run `/spec`)
 - **Active Plan File:** `docs/plans/2026-11-18-p4-content-khmer-plan.md`
-- **Task Progress:** `12/15`
-- **Last Commit:** `feat(logic): check the short post format of the content standard (Task 12)`
+- **Task Progress:** `13/15`
+- **Last Commit:** `feat(sop): apply the content standard to the writing rules and prompts (Task 13)`
 
 ## Next Action
 - `/code all` for P4 Tasks 12–15 (amend 2026-11-25, content standard from `D:\TIEU_CHUAN_NOI_DUNG_BAI_DANG_FB_VA_PANCAKE.md`): short post gates (150–280 chars, 4–6 lines, 3–5 line-start emoji, sentence ≤ 18 words, clichés, first post in page structure of 4 lines), quick reply inspection sentence, Khmer keeps the post lines, then a real run on GF393. After that: Cambodian staff review (`docs/runbook/khmer-review.md`), then `/ship` P4 (typed by Bắp Đại Ca).

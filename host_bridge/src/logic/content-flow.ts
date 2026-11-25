@@ -22,6 +22,7 @@ const FEEDBACK_STAGE = "content";
 
 export const NO_PROMO_VI = "không có";
 export const NO_RECENT_OPENINGS_VI = "không có";
+export const NO_ALLOWED_NUMBERS_VI = "không có";
 export const NO_FEEDBACK_VI = "Không có (vòng đầu).";
 const YES_VI = "có";
 const NO_VI = "không";
@@ -338,7 +339,7 @@ export interface DraftsContextInput {
 
 export interface DraftsContext {
   /** Values of the `{{...}}` variables of sop/prompts/write_drafts.md (writing_rules is read from its file). */
-  variables: { brief_json: string; post_types: string; promo: string; recent_openings: string; feedback: string };
+  variables: { brief_json: string; post_types: string; promo: string; allowed_numbers: string; recent_openings: string; feedback: string };
   recent_openings: string[];
   feedback_text: string;
   type_labels_vi: Record<string, string>;
@@ -360,11 +361,13 @@ export function buildDraftsContext(input: DraftsContextInput): DraftsContext {
   const openings = recentOpenings({ history: input.history, fanpages: input.fanpages, days: input.days, now: input.now });
   const feedback_text = contentFeedback(input.sku, input.feedback);
   const promo = text(input.promo);
+  const allowedNumbers = userBriefTexts(input.brief).filter((item) => /\d/u.test(item));
   return {
     variables: {
       brief_json: JSON.stringify(briefForAi(input.brief)),
       post_types: input.types.map((type, index) => `${index + 1}. ${type} (${labelOf(type)})`).join("; "),
       promo: promo === "" ? NO_PROMO_VI : promo,
+      allowed_numbers: allowedNumbers.length > 0 ? allowedNumbers.join("; ") : NO_ALLOWED_NUMBERS_VI,
       recent_openings: openings.length > 0 ? openings.map((line) => `- ${line}`).join("\n") : NO_RECENT_OPENINGS_VI,
       feedback: feedback_text === "" ? NO_FEEDBACK_VI : feedback_text,
     },

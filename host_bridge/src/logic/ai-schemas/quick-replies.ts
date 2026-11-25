@@ -16,6 +16,10 @@ export const OFFER_PLACEHOLDERS: readonly string[] = [PLACEHOLDER_PROMO, PLACEHO
 /** Shipping fees are worked out by the staff, never written in /SKU (TXT-2, amend 2026-11-25). */
 export const SHIPPING_FEE_PATTERN =
   /ph[íi]\s*(giao|v[ậa]n\s*chuy[ểe]n|ship)|free\s*-?\s*ship|mi[ễe]n\s*(ph[íi]\s*)?(giao|v[ậa]n\s*chuy[ểe]n|ship)|(giao\s*h[àa]ng|v[ậa]n\s*chuy[ểe]n|ship)\s*(mi[ễe]n\s*ph[íi]|free)|bao\s*ship/iu;
+/** The intro tells the customer they may check the goods before paying (true for every fanpage; amend 2026-11-25, content standard). */
+export const INSPECTION_PATTERN = /ki[ểe]m\s*(tra\s*)?h[àa]ng/iu;
+/** "Only {PRICE} left" and "save" wording suggests an original price; there is one price only (amend 2026-11-25). */
+export const DISCOUNT_WORDING_PATTERN = /ch[ỉi]\s*c[òo]n|ti[ếe]t\s*ki[ệe]m/iu;
 const NUMBER = /\p{N}/u;
 
 const count = (items: readonly string[], name: string): number => items.filter((item) => item === name).length;
@@ -66,6 +70,9 @@ export function validateQuickReplies(payload: unknown, context: QuickRepliesCont
     }
     checkPlaceholders("intro_vi", found, INTRO_PLACEHOLDERS, issues);
     checkWording("intro_vi", payload.intro_vi, issues);
+    if (!INSPECTION_PATTERN.test(normaliseDigits(payload.intro_vi))) {
+      issues.push(issue("INSPECTION_MISSING", "intro_vi", "intro_vi phải nói khách được kiểm hàng trước khi thanh toán (có cụm \"kiểm hàng\" hoặc \"kiểm tra hàng\")."));
+    }
   }
   if (!isText(payload.offer_vi)) {
     issues.push(issue("OFFER_INVALID", "offer_vi", "offer_vi phải là chữ không rỗng."));
@@ -77,6 +84,9 @@ export function validateQuickReplies(payload: unknown, context: QuickRepliesCont
     checkOptional(PLACEHOLDER_PROMO, context.has_promo === true, found, "PROMO_PLACEHOLDER", issues);
     checkPlaceholders("offer_vi", found, OFFER_PLACEHOLDERS, issues);
     checkWording("offer_vi", payload.offer_vi, issues);
+    if (DISCOUNT_WORDING_PATTERN.test(normaliseDigits(payload.offer_vi))) {
+      issues.push(issue("DISCOUNT_WORDING", "offer_vi", "offer_vi không được dùng \"chỉ còn\" hay \"tiết kiệm\": chỉ có một giá, hãy viết \"giá chỉ {PRICE}\"."));
+    }
   }
   return issues;
 }

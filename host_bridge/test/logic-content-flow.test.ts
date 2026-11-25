@@ -249,6 +249,11 @@ describe("buildDraftsContext", () => {
     ],
   };
 
+  it("lists the numbers a person wrote in the brief as the only digits the AI may use", () => {
+    const brief = { ...BRIEF, material: { value: "da bò 350g", source: "user" }, shape: { value: "3 ngăn", source: "ai" }, sizes: { value: ["M"], source: "user" } };
+    expect(buildDraftsContext({ ...base, brief }).variables.allowed_numbers).toBe("da bò 350g");
+  });
+
   it("gives the prompt variables of sop/prompts/write_drafts.md, never money nor fanpages in the brief", () => {
     const result = buildDraftsContext(base);
     const brief = JSON.parse(result.variables.brief_json) as Record<string, unknown>;
@@ -256,6 +261,7 @@ describe("buildDraftsContext", () => {
     expect(result.variables.brief_json).not.toMatch(/sell_price|budget|promo|fanpages|29/u);
     expect(result.variables.post_types).toBe("1. scarcity (khan hiếm: số lượng hoặc hạn chót có thật); 2. feature (giới thiệu tính năng); 3. pain_solution (nỗi đau và giải pháp)");
     expect(result.variables.promo).toBe("Giảm 30% cho 50 khách đầu tiên");
+    expect(result.variables.allowed_numbers).toBe("không có");
     expect(result.variables.recent_openings).toBe("- Bạn đã từng mệt mỏi?");
     expect(result.recent_openings).toEqual(["Bạn đã từng mệt mỏi?"]);
   });

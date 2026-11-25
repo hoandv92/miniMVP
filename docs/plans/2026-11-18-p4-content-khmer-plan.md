@@ -141,7 +141,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(logic): check the short post format of the content standard`
 
-### [ ] Task 13: Writing SOP, prompts and quick reply wording
+### [x] Task 13: Writing SOP, prompts and quick reply wording
 - **Criteria:** `TXT-1`, `TXT-2` (amend 2026-11-25, tiêu chuẩn nội dung)
 - **Tier:** standard
 - **Check:** TDD (phép kiểm mẫu trả lời), Verify (SOP, prompt)

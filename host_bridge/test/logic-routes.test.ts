@@ -334,7 +334,7 @@ describe("logic routes", () => {
   });
 
   it("validate-ai checks quick_replies and translation with their context", async () => {
-    const quick = { intro_vi: "Chào #{FULL_NAME}! Túi da mềm.", offer_vi: "{PROMO}\nGiá {PRICE}. Chị chọn màu nào?" };
+    const quick = { intro_vi: "Chào #{FULL_NAME}! Túi da mềm, được kiểm hàng trước khi thanh toán.", offer_vi: "{PROMO}\nGiá {PRICE}. Chị chọn màu nào?" };
     expect(await (await post("/logic/validate-ai", { schema: "quick_replies", payload: quick, has_promo: true })).json()).toEqual({ ok: true, errors: [] });
     const noPromo = (await (await post("/logic/validate-ai", { schema: "quick_replies", payload: quick, has_promo: false })).json()) as { ok: boolean };
     expect(noPromo.ok).toBe(false);

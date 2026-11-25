@@ -3,12 +3,78 @@
 - **Branch:** `feat/p4-content-khmer`
 - **Cần Bắp Đại Ca:** nội dung cam kết (VI và KM) của từng fanpage trong `sop/fanpages.json` (M6); một nhân viên Campuchia đọc thử ở Task 4.
 
-- **Làm trước mọi task dưới đây (quyết định 0008, 2026-11-25):** chuyển luật nghiệp vụ còn nằm trong Code node n8n của P3 sang `host_bridge/src/logic/` kèm test. Chạy `/amend` rồi `/steps` để thêm task này vào đầu plan.
+- **Task 1–6 làm trước mọi task nội dung (quyết định 0008, amend 2026-11-25, `LOGIC-1`):** chuyển luật nghiệp vụ còn nằm trong Code node n8n của P3 sang `host_bridge/src/logic/` kèm test; mỗi task một nhóm luật, một commit.
 
 ## Tasks
 Each task is small enough for one focused commit. `Tier` decides which model runs it: `light` (Haiku), `standard` (Sonnet), `deep` (Opus). `Check` is `TDD` (logic, API, query, bug) or `Verify` (scaffolding, wiring, DDL, static UI).
 
-### [ ] Task 1: Content gates: post check, opening check, post types
+### [ ] Task 1: Command routing and /retry rules
+- **Criteria:** `LOGIC-1`, `OPS-1`
+- **Tier:** standard
+- **Check:** TDD
+- **Files:** `host_bridge/src/logic/commands.ts`, `host_bridge/src/routes/logic.ts`, tests; `n8n/workflows/telegram_poller.json` (node `Route updates`)
+- **Config / constants:** danh sách lệnh đã biết, mẫu callback `a:<id>:<choice>`, mẫu SKU từ `settings.sku_pattern`.
+- **Red / verification step:** hàm thuần nhận danh sách lệnh, trạng thái SKU và `status_before_block`, trả đường đi (`intake`, `retry` theo bước đã blocked, `not_blocked`, `unsupported`, `bad_syntax`, `unknown`) và thông điệp; mọi nhánh của node hiện tại có test; hành vi giống hệt node cũ.
+- **Green implementation:** `POST /logic/route-command`; node `Route updates` chỉ gom dữ liệu rồi gọi, giữ phần chống chạy trùng lượt duyệt.
+- **How to see:** gõ `/ping`, `/retry` với SKU không blocked và `/intake` sai cú pháp trên Telegram, nhận đúng các câu trả lời như trước.
+- **Planned commit:** `refactor(logic): move telegram command routing out of the n8n code node`
+
+### [ ] Task 2: Image round counting and next-step decision
+- **Criteria:** `LOGIC-1`, `IMG-2`
+- **Tier:** standard
+- **Check:** TDD
+- **Files:** `host_bridge/src/logic/rounds.ts`, `host_bridge/src/routes/logic.ts`, tests; `n8n/workflows/image_generation.json` (nodes `Check rounds left`, `Init round loop state`, `Validate input and settings`)
+- **Config / constants:** `max_image_rounds`, `images_per_set`, `quick_reply_images`, giới hạn từng cấu hình.
+- **Red / verification step:** còn vòng hay hết; làm lại cả bộ hay một phần theo danh sách ảnh; vòng bắt đầu từ `start_round`; cấu hình ngoài khoảng bị chặn kèm thông điệp.
+- **Green implementation:** `POST /logic/next-round`, `POST /logic/image-settings`.
+- **How to see:** `/retry` một SKU blocked ở `images_review` đi đúng vòng; góp ý vòng cuối báo hết vòng.
+- **Planned commit:** `refactor(logic): move image round counting out of the n8n code node`
+
+### [ ] Task 3: Round context (recent scenes, brief filter, file matching)
+- **Criteria:** `LOGIC-1`, `IMG-1`, `IMG-2`
+- **Tier:** deep
+- **Check:** TDD
+- **Files:** `host_bridge/src/logic/round-context.ts`, `host_bridge/src/routes/logic.ts`, tests; `n8n/workflows/image_round.json` (nodes `Build round context`, `Collect round images`)
+- **Config / constants:** `recent_scene_window`, danh sách trường brief cho phép (không có giá, khuyến mãi, ngân sách).
+- **Red / verification step:** cửa sổ bối cảnh gần đây theo ngành và vòng; trường tiền bị loại khỏi brief gửi AI; ghép file ảnh theo số ảnh gồm cả ảnh giữ lại và ảnh mới (`image_S<n>` và `image_<n>`); thiếu ảnh thì lỗi rõ.
+- **Green implementation:** `POST /logic/round-context`, `POST /logic/match-round-files`.
+- **How to see:** chạy một vòng ảnh thật trên một SKU nhỏ, kết quả giống trước.
+- **Planned commit:** `refactor(logic): move round context rules out of the n8n code node`
+
+### [ ] Task 4: Input and config validation, category CSV
+- **Criteria:** `LOGIC-1`, `INT-1`
+- **Tier:** standard
+- **Check:** TDD
+- **Files:** `host_bridge/src/logic/inputs.ts`, `host_bridge/src/routes/logic.ts`, tests; `n8n/workflows/sku_intake.json` (node `Check input and SOP`), `n8n/workflows/image_round.json` (node `Validate input and config`)
+- **Config / constants:** mẫu SKU mặc định thành hằng số có tên; đọc CSV ngành dùng cùng bộ đọc với `scenes_seed`.
+- **Red / verification step:** SKU sai mẫu, thiếu `telegram_chat_id`, thiếu model, ngành lấy từ CSV (có dấu ngoặc kép, dấu chấm phẩy), giá trị mặc định đúng; cùng thông điệp lỗi như node cũ.
+- **Green implementation:** `POST /logic/check-intake-input`, `POST /logic/check-round-input`.
+- **How to see:** `/intake` với SKU sai và với SKU đúng, nhận thông điệp như trước.
+- **Planned commit:** `refactor(logic): move input and config checks out of the n8n code nodes`
+
+### [ ] Task 5: Flow job polling decision
+- **Criteria:** `LOGIC-1`, `IMG-2`
+- **Tier:** standard
+- **Check:** TDD
+- **Files:** `host_bridge/src/logic/flow-poll.ts`, `host_bridge/src/routes/logic.ts`, tests; `n8n/workflows/image_round.json` (node `Check Flow status`)
+- **Config / constants:** số lần hỏi tối đa (`MAX_POLLS`, nay là hằng số có tên, 90 lần mỗi 20 giây), chu kỳ hỏi.
+- **Red / verification step:** `queued`/`running` thì chờ tiếp, quá số lần hỏi thì lỗi quá hạn; `paused`/`failed`/`cancelled` thì lỗi kèm lý do; `completed` thì ghép ảnh theo cảnh và báo cảnh hỏng; manifest thiếu thì lỗi rõ.
+- **Green implementation:** `POST /logic/flow-poll-decision`.
+- **How to see:** chạy một vòng ảnh thật; làm cầu dao mở thử để thấy lỗi có lý do.
+- **Planned commit:** `refactor(logic): move flow polling decisions out of the n8n code node`
+
+### [ ] Task 6: AI reply parsing and retry prompt
+- **Criteria:** `LOGIC-1`, `INT-2`, `IMG-2`
+- **Tier:** standard
+- **Check:** TDD
+- **Files:** `host_bridge/src/logic/ai-reply.ts`, `host_bridge/src/routes/logic.ts`, tests; `n8n/workflows/sku_intake.json`, `n8n/workflows/image_round.json` (các node `Parse Gemini`, `Build Gemini request` bản lặp)
+- **Config / constants:** số lần gọi lại khi sai schema (một lần); khung lời nhắc lại.
+- **Red / verification step:** tách JSON khỏi phản hồi Gemini (kể cả bị bọc hoặc có phần suy nghĩ), kiểm schema qua `validate-ai`, dựng lời nhắc lại liệt kê lỗi; dùng các phản hồi mẫu trong `host_bridge/test/fixtures/gemini/`.
+- **Green implementation:** `POST /logic/parse-ai-reply`, `POST /logic/build-retry-prompt`; các bản lặp trong workflow thay bằng một lời gọi; ghi lại số dòng Code node còn lại và đóng quyết định 0008.
+- **How to see:** chạy `/intake` một SKU nhỏ; nếu AI sai schema, thấy lời nhắc lại rồi kết quả đúng.
+- **Planned commit:** `refactor(logic): move AI reply parsing out of the n8n code nodes`
+
+### [ ] Task 7: Content gates: post check, opening check, post types
 - **Criteria:** `TXT-1`
 - **Tier:** deep
 - **Check:** TDD
@@ -19,7 +85,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(logic): add post, opening and post type gates`
 
-### [ ] Task 2: Template filling, Khmer check and quick reply, translation schemas
+### [ ] Task 8: Template filling, Khmer check and quick reply, translation schemas
 - **Criteria:** `TXT-2`, `KM-1`
 - **Tier:** deep
 - **Check:** TDD
@@ -30,7 +96,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(logic): fill templates and check khmer output`
 
-### [ ] Task 3: content_writing workflow with draft choice
+### [ ] Task 9: content_writing workflow with draft choice
 - **Criteria:** `TXT-1`, `TXT-2`
 - **Tier:** standard
 - **Check:** Verify
@@ -41,7 +107,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** SKU đã duyệt ảnh → nhận 3 bài trên Telegram, bấm chọn → `/status` báo `translating`.
 - **Planned commit:** `feat(n8n): add content writing workflow with draft choice`
 
-### [ ] Task 4: khmer_translation workflow with checks
+### [ ] Task 10: khmer_translation workflow with checks
 - **Criteria:** `KM-1`
 - **Tier:** standard
 - **Check:** Verify

@@ -9,11 +9,15 @@ Workflow đưa nguyên file này vào prompt viết kịch bản ảnh và promp
 - Ánh sáng tự nhiên, màu thật; không lọc màu quá đà.
 - Tỉ lệ khung 3:4. Bộ 6 ảnh: 1 ảnh chính toàn cảnh, 2 ảnh đang dùng, 1 ảnh cận chi tiết, 1 ảnh kích thước hoặc so sánh tay người, 1 ảnh bối cảnh rộng.
 - Người trong ảnh (nếu có): người Đông Nam Á, trang phục kín đáo, tay và ngón tay tự nhiên.
+- Tập trung vào sản phẩm: mắt người xem phải rơi vào sản phẩm đầu tiên.
+- Trong ảnh không có ai ngoài người mẫu: không người đi đường, không người đứng phía sau, không đám đông, không bóng người ở nền.
+- Bối cảnh gọn: ít chi tiết nhỏ, nền đơn giản, không biển hiệu, đồ đạc hay vật dụng lặt vặt gây rối mắt hoặc làm mất tập trung vào sản phẩm; nền có thể mờ nhẹ.
 
 ## Tránh
 - Cận cảnh bàn tay phức tạp khi sản phẩm nhỏ.
 - Phản chiếu, kính, gương làm méo sản phẩm.
 - Bối cảnh xa hoa không hợp giá bán.
+- Nền đông đúc, nhiều người, nhiều chi tiết nhỏ (phố đông, quán xá, chợ).
 
 ## Bài học đã duyệt
 (Thêm dòng ở đây sau mỗi tuần, mỗi dòng ghi ngày duyệt.)

@@ -256,3 +256,32 @@ describe("error_handler alert throttle (poller spam)", () => {
     assert.deepEqual(later, [true, true]);
   });
 });
+
+describe("image_generation approval prompt wording", () => {
+  it("says what the percentage means and accepts plain-sentence feedback", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const wf = JSON.parse(readFileSync(fileURLToPath(new URL("../../workflows/image_generation.json", import.meta.url)), "utf8"));
+    const node = wf.nodes.find((n) => n.name === "Build approval prompt");
+    const fn = new Function("$", "$input", node.parameters.jsCode);
+    const out = fn(
+      () => ({}),
+      {
+        first: () => ({
+          json: {
+            sku: "GF393",
+            round: 1,
+            max_image_rounds: 3,
+            images_per_set: 2,
+            round_result: { scene_id: "s1", scores: { images: [{ image_no: 1, pass: true, issues: [], confidence: 0.75 }, { image_no: 2, pass: false, issues: ["thừa nút"], confidence: 0.6 }] } },
+          },
+        }),
+      },
+    );
+    const { text } = out[0].json;
+    assert.match(text, /Ảnh 1: ĐẠT · AI tự tin 75%/);
+    assert.match(text, /Ảnh 2: CẦN XEM · AI tự tin 60% — thừa nút/);
+    assert.match(text, /không phải % giống sản phẩm/);
+    assert.match(text, /viết thường/);
+  });
+});

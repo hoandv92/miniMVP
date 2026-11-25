@@ -3,7 +3,7 @@
 - **Branch:** `feat/p4-content-khmer`
 - **Cần Bắp Đại Ca:** nội dung cam kết (VI và KM) của từng fanpage trong `sop/fanpages.json` (M6); một nhân viên Campuchia đọc thử ở Task 4.
 
-- **Task 1–6 làm trước mọi task nội dung (quyết định 0008, amend 2026-11-25, `LOGIC-1`):** chuyển luật nghiệp vụ còn nằm trong Code node n8n của P3 sang `host_bridge/src/logic/` kèm test; mỗi task một nhóm luật, một commit.
+- **Task 1–7 làm trước mọi task nội dung (quyết định 0008, amend 2026-11-25, `LOGIC-1`):** chuyển luật nghiệp vụ còn nằm trong Code node n8n của P3 sang `host_bridge/src/logic/` kèm test; mỗi task một nhóm luật, một commit.
 
 ## Tasks
 Each task is small enough for one focused commit. `Tier` decides which model runs it: `light` (Haiku), `standard` (Sonnet), `deep` (Opus). `Check` is `TDD` (logic, API, query, bug) or `Verify` (scaffolding, wiring, DDL, static UI).
@@ -63,18 +63,29 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** chạy một vòng ảnh thật; làm cầu dao mở thử để thấy lỗi có lý do.
 - **Planned commit:** `refactor(logic): move flow polling decisions out of the n8n code node`
 
-### [ ] Task 6: AI reply parsing and retry prompt
-- **Criteria:** `LOGIC-1`, `INT-2`, `IMG-2`
+### [ ] Task 6: AI reply parsing and retry prompt (adapter and sku_intake)
+- **Criteria:** `LOGIC-1`, `INT-2`
 - **Tier:** standard
 - **Check:** TDD
-- **Files:** `host_bridge/src/logic/ai-reply.ts`, `host_bridge/src/routes/logic.ts`, tests; `n8n/workflows/sku_intake.json`, `n8n/workflows/image_round.json` (các node `Parse Gemini`, `Build Gemini request` bản lặp)
+- **Files:** `host_bridge/src/logic/ai-reply.ts`, `host_bridge/src/routes/logic.ts`, tests; `n8n/workflows/sku_intake.json` (các node `Parse Gemini` và `Build Gemini request` bản lặp)
 - **Config / constants:** số lần gọi lại khi sai schema (một lần); khung lời nhắc lại.
 - **Red / verification step:** tách JSON khỏi phản hồi Gemini (kể cả bị bọc hoặc có phần suy nghĩ), kiểm schema qua `validate-ai`, dựng lời nhắc lại liệt kê lỗi; dùng các phản hồi mẫu trong `host_bridge/test/fixtures/gemini/`.
-- **Green implementation:** `POST /logic/parse-ai-reply`, `POST /logic/build-retry-prompt`; các bản lặp trong workflow thay bằng một lời gọi; ghi lại số dòng Code node còn lại và đóng quyết định 0008.
+- **Green implementation:** `POST /logic/parse-ai-reply`, `POST /logic/build-retry-prompt`; hai bản lặp trong `sku_intake` thay bằng một lời gọi.
 - **How to see:** chạy `/intake` một SKU nhỏ; nếu AI sai schema, thấy lời nhắc lại rồi kết quả đúng.
-- **Planned commit:** `refactor(logic): move AI reply parsing out of the n8n code nodes`
+- **Planned commit:** `refactor(logic): move AI reply parsing out of the sku_intake code nodes`
 
-### [ ] Task 7: Content gates: post check, opening check, post types
+### [ ] Task 7: AI reply parsing in image_round and close decision 0008
+- **Criteria:** `LOGIC-1`, `IMG-2`
+- **Tier:** standard
+- **Check:** Verify
+- **Files:** `n8n/workflows/image_round.json` (các node `Parse Gemini` bản lặp, `Build Gemini request`), `docs/decisions/0008-n8n-code-node-logic-exception.md`
+- **Config / constants:** dùng lại hai đường của Task 6; không thêm luật mới vào Code node.
+- **Red / verification step:** chạy một vòng ảnh thật trên một SKU nhỏ, kết quả giống trước; đếm số dòng Code node còn lại của P3 và ghi vào quyết định.
+- **Green implementation:** thay các bản `Parse Gemini` và dựng lời nhắc lại của `image_round` bằng lời gọi Task 6; đổi `Status` của quyết định 0008 thành `CLOSED` kèm số dòng còn lại.
+- **How to see:** `/retry` một SKU ở bước ảnh, nhận album vòng mới như trước.
+- **Planned commit:** `refactor(logic): move AI reply parsing out of image_round and close decision 0008`
+
+### [ ] Task 8: Content gates: post check, opening check, post types
 - **Criteria:** `TXT-1`
 - **Tier:** deep
 - **Check:** TDD
@@ -85,7 +96,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(logic): add post, opening and post type gates`
 
-### [ ] Task 8: Template filling, Khmer check and quick reply, translation schemas
+### [ ] Task 9: Template filling, Khmer check and quick reply, translation schemas
 - **Criteria:** `TXT-2`, `KM-1`
 - **Tier:** deep
 - **Check:** TDD
@@ -96,7 +107,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(logic): fill templates and check khmer output`
 
-### [ ] Task 9: content_writing workflow with draft choice
+### [ ] Task 10: content_writing workflow with draft choice
 - **Criteria:** `TXT-1`, `TXT-2`
 - **Tier:** standard
 - **Check:** Verify
@@ -107,7 +118,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** SKU đã duyệt ảnh → nhận 3 bài trên Telegram, bấm chọn → `/status` báo `translating`.
 - **Planned commit:** `feat(n8n): add content writing workflow with draft choice`
 
-### [ ] Task 10: khmer_translation workflow with checks
+### [ ] Task 11: khmer_translation workflow with checks
 - **Criteria:** `KM-1`
 - **Tier:** standard
 - **Check:** Verify

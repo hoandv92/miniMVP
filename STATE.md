@@ -1,17 +1,17 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/start`, `/steps`, `/code`, `/fix`, `/tweak`, `/ship`, `/pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-11-25 10:30` (`/ship`)
-- **Active Branch:** `main`
-- **Current Phase:** `IDLE`
+- **Updated At:** `2026-11-25 11:00` (`/steps`)
+- **Active Branch:** `feat/p4-content-khmer`
+- **Current Phase:** `READY_TO_BUILD`
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-11-25 — do not run `/spec`)
-- **Active Plan File:** none (P3 shipped)
-- **Task Progress:** `-` (P3 12/12 shipped)
-- **Last Commit:** `83d31aa chore(release): merge feat/p3-intake-images`
+- **Active Plan File:** `docs/plans/2026-11-18-p4-content-khmer-plan.md`
+- **Task Progress:** `0/11`
+- **Last Commit:** `e149317 docs(spec): amend p4 to move n8n code-node rules into host_bridge (LOGIC-1)`
 
 ## Next Action
-- Start P4 (`feat/p4-content-khmer`, plan `docs/plans/2026-11-18-p4-content-khmer-plan.md`). FIRST task, before any content task (decision 0008): move the business logic that still sits in n8n Code nodes into `host_bridge/src/logic/` with tests. Run `/amend` then `/steps`, or `/start` then `/steps`.
-- Open items carried from the P3 review: copy 2K rules into the contract (approve-round replaces `approved/` including `2k/`; hand-placed images have no 2K copy); lock `/telegram/send-media-group` `chat_id` to the configured chat; hard-coded values in workflows (`max_total_bytes`, `MAX_POLLS`, default `sku_pattern`); Gemini error text does not tell a 503 overload from a 429 quota; 2K upscale failed twice on one image (timeout, unreadable file) then passed, cause unknown (failed downloads are kept in the `2k_rejected` folder); image 2K files can be large PNGs (up to ~11 MB) so compress before posting; `settings.flow_model` must be filled in n8n; `validate-ai` does not block prompts naming real people.
+- `/code all` (or `/code` one task at a time). Tasks 1–7 first (decision 0008, `LOGIC-1`): move the business rules still in n8n Code nodes into `host_bridge/src/logic/` with tests, one group per task; after each group check with tests and one real run on a small SKU. Tasks 8–11 are the content and Khmer work (needs `sop/fanpages.json` pledges in VI and KM, M6, and a Cambodian reader for Task 9).
+- Open items carried from the P3 review: copy the 2K rules into the contract (approve-round replaces `approved/` including `2k/`; hand-placed images have no 2K copy); lock `/telegram/send-media-group` `chat_id` to the configured chat; hard-coded values in workflows (fixed in Tasks 4–5 where they sit); Gemini error text does not tell a 503 overload from a 429 quota; 2K upscale failed twice on one image then passed, cause unknown (failed downloads are kept in the `2k_rejected` folder); 2K files can be large PNGs (up to ~11 MB), compress before posting; `settings.flow_model` must be filled in n8n; `validate-ai` does not block prompts naming real people.
 - Gemini models in n8n settings are `gemini-3.5-flash` (3.8-flash was overloaded on 2026-11-25). Keys are in `GEMINI_API_KEYS` (several Google Cloud projects, risk accepted by Bắp Đại Ca).
 - Chrome: module profile `D:\camflow-chrome-2`, port 9555; do not touch the old tool's Chrome (port 9229).
 - Remote `origin` = https://github.com/hoandv92/miniMVP.git (`main` pushed through P3 on 2026-11-25).

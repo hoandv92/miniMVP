@@ -1,4 +1,4 @@
-<!-- 2 tin của mẫu /SKU → schema `quick_replies` (ai_calls.md mục 5, amend 2026-11-25). Biến: {{chosen_post}}, {{brief_json}}, {{has_promo}}, {{closing_rule}} -->
+<!-- 2 tin của mẫu /SKU → schema `quick_replies` (ai_calls.md mục 5, amend 2026-11-25). Biến (viết không có ngoặc nhọn để workflow không thay vào chú thích): chosen_post, brief_json, has_promo, closing_rule -->
 Viết 2 tin nhắn trả lời nhanh bằng tiếng Việt cho nhân viên gửi khách khi khách nhắn tin hỏi sản phẩm. Xưng "em", gọi khách "anh/chị".
 
 Bài đăng đã chọn: {{chosen_post}}

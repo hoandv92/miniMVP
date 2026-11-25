@@ -1,4 +1,4 @@
-<!-- Chấm ảnh → schema `scores` (ai_calls.md mục 3). Biến: {{fragile_details}}, {{image_rules}}. Đính kèm: ảnh tham chiếu trước, ảnh vừa sinh sau, theo thứ tự image_no -->
+<!-- Chấm ảnh → schema `scores` (ai_calls.md mục 3). Biến (viết không có ngoặc nhọn để workflow không thay vào chú thích): fragile_details, image_rules. Đính kèm: ảnh tham chiếu trước, ảnh vừa sinh sau, theo thứ tự image_no -->
 Compare every generated image against the attached product reference images.
 The attached parts are labeled in order:
 - First: Reference product image(s) (the real product to match).

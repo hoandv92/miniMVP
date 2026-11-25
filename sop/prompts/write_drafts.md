@@ -1,4 +1,4 @@
-<!-- 3 bài nháp → schema `drafts` (ai_calls.md mục 4). Biến: {{brief_json}}, {{writing_rules}}, {{post_types}}, {{promo}}, {{allowed_numbers}}, {{recent_openings}}, {{feedback}} -->
+<!-- 3 bài nháp → schema `drafts` (ai_calls.md mục 4). Biến (viết không có ngoặc nhọn để workflow không thay vào chú thích): brief_json, writing_rules, post_types, promo, allowed_numbers, recent_openings, feedback -->
 Bạn viết bài đăng Facebook bán hàng bằng tiếng Việt cho thị trường Campuchia (bài sẽ được dịch sang tiếng Khmer sau khi duyệt). Khách đọc trên điện thoại, nên bài phải ngắn, ngắt dòng, dễ lướt.
 
 Thông tin sản phẩm: {{brief_json}}

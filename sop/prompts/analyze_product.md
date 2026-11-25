@@ -1,4 +1,4 @@
-<!-- Phân tích sản phẩm → schema `brief` (docs/contracts/ai_calls.md mục 1). Biến: {{product_info_text}}, {{source_file_names}}, {{categories}} -->
+<!-- Phân tích sản phẩm → schema `brief` (docs/contracts/ai_calls.md mục 1). Biến (viết không có ngoặc nhọn để workflow không thay vào chú thích): product_info_text, source_file_names, categories -->
 You are a product analyst for an online shop selling to Cambodia.
 Look at the attached product photos and the seller notes below. Describe ONLY what you can see or what the notes state.
 

@@ -1,4 +1,4 @@
-<!-- Dịch Khmer → schema `translation` (ai_calls.md mục 6, KM-1, amend 2026-11-25). Biến: {{post_vi}}, {{intro_vi}}, {{offer_vi}}, {{promo_vi}} -->
+<!-- Dịch Khmer → schema `translation` (ai_calls.md mục 6, KM-1, amend 2026-11-25). Biến (viết không có ngoặc nhọn để workflow không thay vào chú thích): post_vi, intro_vi, offer_vi, promo_vi -->
 Translate the following Vietnamese sales texts into natural, friendly Khmer for Cambodian Facebook customers.
 
 Rules:

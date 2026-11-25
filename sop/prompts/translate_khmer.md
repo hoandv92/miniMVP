@@ -9,6 +9,7 @@ Rules:
 - Do not write a shop name or a product code (SKU); code adds the product code at the end of the post.
 - Do not mention a shipping fee.
 - post_vi has several lines: keep EXACTLY the same number of lines in post_km, one Khmer line for each Vietnamese line, with the same line breaks. Keep each emoji at the start of its line, unchanged.
+- End Khmer sentences with the Khmer full stop "។" (never the Chinese/Japanese "。" and never a Latin ".").
 - Keep the friendly seller voice: a Vietnamese "em" speaking to "anh/chị" becomes a polite Khmer seller speaking to a customer (បង is fine).
 - No Vietnamese words may remain.
 - If promo_vi is empty, return promo_km as an empty string.

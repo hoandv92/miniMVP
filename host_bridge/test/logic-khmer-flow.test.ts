@@ -161,6 +161,13 @@ describe("khmerFanpageInputs", () => {
     expect(items[0]?.check_base).toEqual({ sku: "GF393", price: 29, allowed_numbers: [PROMO_VI, "da bò 350g"], post_vi: "🎒 Một\n✨ Hai\n💬 Ba" });
   });
 
+  it("turns the CJK full stop of a translation into the Khmer full stop in every text, as plain punctuation", () => {
+    const translation = { post_km: "កាបូបស្អាត。\nម៉ូដទាន់សម័យ。", intro_km: "សួស្តី #{FULL_NAME}。", offer_km: "តម្លៃ {PRICE}。", promo_km: "" };
+    const { items } = khmerFanpageInputs(baseInputs({ translation, has_promo: false, promo_vi: "" }));
+    expect(items[0]?.fill_body.texts).toEqual({ post_km: "កាបូបស្អាត។\nម៉ូដទាន់សម័យ។", intro_km: "សួស្តី #{FULL_NAME}។", offer_km: "តម្លៃ {PRICE}។" });
+    expect(JSON.stringify(items)).not.toContain("。");
+  });
+
   it("the allowed numbers come from the Vietnamese promo of product_info, never from the AI's promo_km", () => {
     const { items } = khmerFanpageInputs(baseInputs({ translation: { ...TRANSLATION, promo_km: "បញ្ចុះ 70%" } }));
     expect(items[0]?.check_base.allowed_numbers).toEqual([PROMO_VI]);

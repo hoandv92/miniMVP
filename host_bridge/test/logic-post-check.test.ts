@@ -236,4 +236,37 @@ describe("checkPost", () => {
       expect(error.action_vi).not.toBe("");
     }
   });
+
+  describe("hook line: no personal pronoun (amend 2026-11-25, câu hook)", () => {
+    const hook = (line: string) => BODY.replace("🎒 Túi đeo chéo gọn nhẹ cho buổi sáng đi làm.", line);
+
+    it.each([
+      "🎒 Túi dáng hộp cùng anh dạo phố cuối tuần.",
+      "🎒 Chị sẽ mê chiếc túi dáng hộp cá tính này.",
+      "🎒 Em tặng bạn chiếc túi dáng hộp cứng cáp.",
+      "🎒 Chúng tôi giới thiệu túi dáng hộp cá tính.",
+      "🎒 Túi dáng hộp dành cho các bạn trẻ năng động.",
+      "🎒 Quý khách sẽ thích túi dáng hộp cá tính.",
+      "🎒 Nàng sẽ mê túi dáng hộp cá tính này.",
+      "🎒 Tôi mê túi dáng hộp cá tính này.",
+    ])("blocks a pronoun in the hook: %s", (line) => {
+      expect(codes(hook(line))).toEqual(["HOOK_PRONOUN"]);
+    });
+
+    it("accepts a hook on one standout point, and ignores 'em bé', 'thân mình' and 'chị em'", () => {
+      expect(codes(hook("🎒 Túi đeo chéo dáng hộp vuông vức, cá tính nổi bật."))).toEqual([]);
+      expect(codes(hook("🎒 Bình sữa cho em bé giữ nhiệt tốt cả ngày."))).toEqual([]);
+      expect(codes(hook("🎒 Túi đeo chéo ôm sát thân mình, gọn nhẹ."))).toEqual([]);
+      expect(codes(hook("🎒 Túi hợp gu chị em văn phòng, gọn nhẹ."))).toEqual([]);
+    });
+
+    it("does not match a pronoun hidden inside a longer word", () => {
+      expect(codes(hook("🎒 Túi tranh họa tiết nổi bật, mặt da mịn, nhẹ."))).toEqual([]);
+    });
+
+    it("allows pronouns after the first line (the call to message)", () => {
+      expect(codes(BODY.replace("nhé!", "nhé! Em tư vấn anh/chị ngay."))).toEqual([]);
+      expect(codes(BODY.replace("hợp với bạn nhé!", "hợp với anh/chị nhé!"))).toEqual([]);
+    });
+  });
 });

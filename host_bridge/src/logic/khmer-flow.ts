@@ -154,6 +154,11 @@ export interface KhmerTranslation {
   promo_km: string;
 }
 
+/** Gemini sometimes ends Khmer lines with the CJK full stop; the Khmer one is "។" (amend 2026-11-25, câu hook). */
+export const CJK_FULL_STOP = "。";
+export const KHMER_FULL_STOP = "។";
+const khmerStops = (value: string): string => value.split(CJK_FULL_STOP).join(KHMER_FULL_STOP);
+
 export interface KhmerFanpageInputsInput {
   sku: string;
   sku_pattern?: string;
@@ -190,14 +195,15 @@ export interface KhmerFanpageItem {
  */
 export function khmerFanpageInputs(input: KhmerFanpageInputsInput): { items: KhmerFanpageItem[] } {
   const promo_vi = text(input.promo_vi);
-  const promo_km = input.has_promo ? input.translation.promo_km.trim() : "";
+  const promo_km = input.has_promo ? khmerStops(input.translation.promo_km.trim()) : "";
+  const texts = { post_km: khmerStops(input.translation.post_km), intro_km: khmerStops(input.translation.intro_km), offer_km: khmerStops(input.translation.offer_km) };
   const allowed_numbers = [...(promo_vi === "" ? [] : [promo_vi]), ...(input.user_numbers ?? [])];
   const items = input.fanpages.map((page): KhmerFanpageItem => {
     const values: KhmerFanpageItem["fill_body"]["values"] = { PRICE: input.price };
     if (promo_km !== "") values.PROMO = promo_km;
     return {
       fanpage: page.fanpage,
-      fill_body: { texts: { post_km: input.translation.post_km, intro_km: input.translation.intro_km, offer_km: input.translation.offer_km }, values },
+      fill_body: { texts, values },
       append_base: { sku: input.sku, sku_pattern: text(input.sku_pattern) || DEFAULT_SKU_PATTERN_SOURCE },
       check_base: { sku: input.sku, price: input.price, allowed_numbers, post_vi: text(input.post_vi) },
       promo_km,

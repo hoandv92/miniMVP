@@ -290,7 +290,7 @@ describe("buildDraftsContext", () => {
 
 describe("checkDrafts", () => {
   const types = ["feature", "pain_solution", "offer_message"];
-  const history = [{ fanpage: "golden_home", opening_line: "Bạn đã từng mệt mỏi vì túi nặng?", posted_at: daysAgo(3) }];
+  const history = [{ fanpage: "golden_home", opening_line: "Túi nặng làm mỏi vai mỗi ngày?", posted_at: daysAgo(3) }];
   const good = [draft("feature", "Túi nhỏ mà chứa được cả thế giới."), draft("pain_solution", "Vai mỏi vì túi to?"), draft("offer_message", "Nhắn tin để nhận ưu đãi hôm nay.")];
   const base = { allowed_types: types, promo: "Giảm 30% cho 50 khách đầu tiên", fanpages: ["golden_home", "homehub"], history, days: 60, now: NOW };
 
@@ -307,7 +307,7 @@ describe("checkDrafts", () => {
     const bad = [
       draft("feature", "Túi nhỏ mà chứa được cả thế giới.", `${BODY} Chỉ $29.`),
       good[1],
-      draft("offer_message", "Bạn đã từng mệt mỏi vì túi nặng?"),
+      draft("offer_message", "Túi nặng làm mỏi vai mỗi ngày?"),
     ];
     const result = checkDrafts({ ...base, drafts: { drafts: bad } });
     expect(result.ok).toBe(false);

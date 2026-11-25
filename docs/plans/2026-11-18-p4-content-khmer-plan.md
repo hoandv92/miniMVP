@@ -174,7 +174,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** Telegram nhận 3 bài ngắn có emoji đầu dòng; `D:\camflow\sku\GF393\03_content\post_km.txt` kết thúc bằng `(GF393)`.
 - **Planned commit:** `docs(runbook): record the content standard run on GF393`
 
-### [ ] Task 16: Hook line rules and Khmer full stop
+### [x] Task 16: Hook line rules and Khmer full stop
 - **Criteria:** `TXT-1`, `KM-1` (amend 2026-11-25, câu hook)
 - **Tier:** standard
 - **Check:** TDD (phép kiểm, đổi dấu), Verify (SOP, prompt, chạy thật)

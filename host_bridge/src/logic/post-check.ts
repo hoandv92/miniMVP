@@ -32,6 +32,10 @@ export const CLICHE_PHRASES: readonly string[] = [
   "rẻ vô địch",
   "số 1",
 ];
+/** The first line is a hook on one standout point of the product: no personal pronoun (amend 2026-11-25, câu hook). */
+export const HOOK_PRONOUNS: readonly string[] = ["anh", "chị", "em", "bạn", "mình", "tôi", "nàng", "chàng", "quý khách"];
+/** Phrases that hold a pronoun word but are not addressing anyone ("em bé", "thân mình", "chị em"). */
+export const HOOK_PRONOUN_EXCEPTIONS: readonly string[] = ["em bé", "thân mình", "chị em"];
 /** The inspection promise belongs to the /SKU quick reply only, never to a post. */
 export const INSPECTION_PHRASES: readonly string[] = ["kiểm hàng", "kiểm tra hàng", "đồng kiểm"];
 
@@ -121,6 +125,13 @@ function lineEmoji(line: string): { emoji: string[]; misplaced: number } {
   return { emoji, misplaced };
 }
 
+/** Pronouns left in the hook line once the phrases of HOOK_PRONOUN_EXCEPTIONS are taken out. */
+function hookPronouns(line: string): string[] {
+  let text = line.toLowerCase();
+  for (const phrase of HOOK_PRONOUN_EXCEPTIONS) text = text.split(phrase).join(" ");
+  return HOOK_PRONOUNS.filter((pronoun) => inText(text, pronoun));
+}
+
 const inText = (haystack: string, phrase: string): boolean => new RegExp(`(?<![\\p{L}\\p{N}])${phrase.replace(/ /gu, "\\s+")}(?![\\p{L}\\p{N}])`, "iu").test(haystack);
 
 function issue(code: string, message_vi: string, action_vi: string): LogicIssue {
@@ -190,6 +201,17 @@ export function checkPost(text: string, options: PostCheckOptions = {}): PostChe
         "PAGE_FORMULA_LINES",
         `Bài theo cấu trúc page có ${lines.length} dòng, cần đúng ${PAGE_FORMULA_LINES} dòng.`,
         "Viết đúng 4 dòng: mở đầu có tên sản phẩm và tình huống dùng, lợi ích 1, lợi ích 2, lời mời nhắn tin.",
+      ),
+    );
+  }
+
+  const pronouns = lines[0] === undefined ? [] : hookPronouns(lines[0]);
+  if (pronouns.length > 0) {
+    errors.push(
+      issue(
+        "HOOK_PRONOUN",
+        `Dòng đầu (câu hook) có đại từ nhân xưng: ${pronouns.join(", ")}.`,
+        "Viết lại dòng đầu thành câu khái quát về một điểm nổi bật của sản phẩm (thiết kế, chất liệu, chi tiết, công năng), không dùng đại từ.",
       ),
     );
   }

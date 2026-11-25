@@ -1,0 +1,187 @@
+/**
+ * Round context rules (LOGIC-1, decision 0008): what of the brief the AI may see (never money), which scenes to avoid,
+ * how scene rows are normalised for the picker, and how the round's files are put in image order for scoring.
+ * Moved out of the image_round Code nodes; pure.
+ */
+import { DEFAULT_PICK_COUNT } from "./scenes.js";
+
+/** Brief fields that may go to the AI. Prices, promotions, budgets and fanpages never do (spec: AI does not set numbers). */
+export const ALLOWED_BRIEF_KEYS = ["name", "category", "colors", "sizes", "gender", "age_min", "age_max", "selling_points", "material", "shape", "fragile_details"] as const;
+const NO_FRAGILE_DETAILS_VI = "không có";
+const FIRST_IMAGE_NO = 1;
+/** Byte budget of the images sent to the scorer in one call (reference photos plus the round's images, inline base64). */
+export const SCORING_MAX_IMAGE_BYTES = 18_000_000;
+
+export interface ContextError {
+  code: string;
+  message_vi: string;
+  action_vi: string;
+}
+
+type Row = Record<string, unknown>;
+
+export interface RoundContextInput {
+  sku: string;
+  round: number;
+  keep: readonly number[];
+  recent_scene_window: number;
+  explore_ratio: number;
+  /** Row of this SKU in `skus` (category, scene_ids). */
+  sku_row: Row;
+  /** Parsed `01_analysis/brief.json`: fields are `{value, source}` items or plain values. */
+  brief: Row;
+  /** Every `skus` row. */
+  skus: readonly Row[];
+  /** Every `scenes` row. */
+  scenes: readonly Row[];
+}
+
+export interface RoundContext {
+  reference_files: string[];
+  sanitized_brief: Row;
+  category: string;
+  fragile_details_text: string;
+  recent_scene_ids: string[];
+  scenes_for_pick: { scene_id: string; categories: unknown; uses: number; wins: number; active: boolean; last_used_at: string | null }[];
+  pick_scenes_body: { category: string; scenes: RoundContext["scenes_for_pick"]; recent_scene_ids: string[]; n: number; explore_ratio: number; seed: string };
+}
+
+export type RoundContextResult = { ok: true; context: RoundContext } | { ok: false; error: ContextError };
+
+const fail = (code: string, message_vi: string, action_vi: string): { ok: false; error: ContextError } => ({ ok: false, error: { code, message_vi, action_vi } });
+
+/** A brief item is `{value, source}`; older files hold the bare value. */
+function itemValue(entry: unknown): unknown {
+  return entry !== null && typeof entry === "object" && "value" in (entry as Row) ? (entry as Row).value : entry;
+}
+
+/** Scene ids stored as a JSON array string, an array, or nothing. */
+function idList(raw: unknown): string[] {
+  if (Array.isArray(raw)) {
+    return raw.map(String).filter(Boolean);
+  }
+  if (typeof raw !== "string" || raw.trim() === "") {
+    return [];
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.map(String).filter(Boolean) : [];
+  } catch {
+    return [];
+  }
+}
+
+function count(raw: unknown): number {
+  return raw === null || raw === undefined || raw === "" ? 0 : Math.max(0, Number(raw) || 0);
+}
+
+function recentSceneIds(input: RoundContextInput, category: string): string[] {
+  const sameCategory = input.skus
+    .filter((row) => row.sku && row.sku !== input.sku && String(row.category ?? "").trim() === category && idList(row.scene_ids).length > 0)
+    .sort((a, b) => (Date.parse(String(b.created_at ?? "")) || 0) - (Date.parse(String(a.created_at ?? "")) || 0))
+    .slice(0, input.recent_scene_window);
+  const recent = new Set<string>();
+  for (const row of sameCategory) {
+    for (const id of idList(row.scene_ids)) {
+      recent.add(id);
+    }
+  }
+  // Redoing the whole set must not repeat the scenes this SKU already used.
+  if (input.round >= 2 && input.keep.length === 0) {
+    for (const id of idList(input.sku_row.scene_ids)) {
+      recent.add(id);
+    }
+  }
+  return [...recent];
+}
+
+/** Everything the round needs from brief, SKU rows and scenes; errors carry the Vietnamese message the Code node throws. */
+export function buildRoundContext(input: RoundContextInput): RoundContextResult {
+  const rawRefs = itemValue(input.brief.reference_files);
+  if (!Array.isArray(rawRefs) || rawRefs.length === 0) {
+    return fail("BRIEF_NO_REFERENCES", "Thiếu reference_files trong 01_analysis/brief.json.", "Hãy xác nhận lại thông tin SKU hoặc kiểm thư mục 01_analysis/reference/.");
+  }
+  const reference_files = rawRefs.map((path) => String(path).replace(/\\/g, "/")).filter(Boolean);
+  if (reference_files.length === 0) {
+    return fail("BRIEF_NO_REFERENCES", "Danh sách reference_files trong brief.json rỗng.", "Xác nhận lại thông tin SKU để chọn lại ảnh tham chiếu.");
+  }
+
+  const sanitized_brief: Row = {};
+  for (const key of ALLOWED_BRIEF_KEYS) {
+    if (input.brief[key] !== undefined) {
+      const value = itemValue(input.brief[key]);
+      if (value !== undefined) {
+        sanitized_brief[key] = value;
+      }
+    }
+  }
+
+  const category = String(sanitized_brief.category ?? input.sku_row.category ?? "").trim();
+  if (category === "") {
+    return fail("CATEGORY_MISSING", "Thiếu category trong brief.json và bảng skus.", "Xác nhận lại thông tin SKU và chọn ngành hàng.");
+  }
+
+  const fragile = sanitized_brief.fragile_details;
+  const fragileList = Array.isArray(fragile) ? fragile.filter(Boolean) : fragile ? [String(fragile)] : [];
+  const fragile_details_text = fragileList.length > 0 ? fragileList.join(", ") : NO_FRAGILE_DETAILS_VI;
+
+  const scenes_for_pick = input.scenes
+    .filter((row) => row.scene_id)
+    .map((row) => ({
+      scene_id: String(row.scene_id),
+      categories: row.categories ?? "[]",
+      uses: count(row.uses),
+      wins: count(row.wins),
+      active: row.active === undefined || row.active === null ? true : Boolean(row.active),
+      last_used_at: row.last_used_at ? String(row.last_used_at) : null,
+    }));
+  if (scenes_for_pick.filter((scene) => scene.active).length === 0) {
+    return fail("NO_ACTIVE_SCENES", "Bảng scenes trên n8n chưa có bối cảnh nào hoạt động.", "Chạy n8n/scripts/import-scenes.mjs để nhập bối cảnh trước.");
+  }
+
+  const recent_scene_ids = recentSceneIds(input, category);
+  return {
+    ok: true,
+    context: {
+      reference_files,
+      sanitized_brief,
+      category,
+      fragile_details_text,
+      recent_scene_ids,
+      scenes_for_pick,
+      pick_scenes_body: { category, scenes: scenes_for_pick, recent_scene_ids, n: DEFAULT_PICK_COUNT, explore_ratio: input.explore_ratio, seed: `${input.sku}-r${input.round}` },
+    },
+  };
+}
+
+export interface MatchFilesInput {
+  sku: string;
+  round: number;
+  images_per_set: number;
+  reference_files: readonly string[];
+  /** New images from the Flow job, by image number (as text). */
+  generated_by_shot: Record<string, string | null | undefined>;
+  /** Images kept from the previous round, copied into this round's folder. */
+  kept_files: readonly string[];
+}
+
+export type MatchFilesResult =
+  | { ok: true; ordered_round_files: string[]; all_image_paths: string[]; max_total_bytes: number }
+  | { ok: false; error: ContextError };
+
+/** Puts the round's images in image order (new from Flow, otherwise kept) and lists the files the scorer must read. */
+export function matchRoundFiles(input: MatchFilesInput): MatchFilesResult {
+  const ordered: string[] = [];
+  for (let n = FIRST_IMAGE_NO; n <= input.images_per_set; n += 1) {
+    let path: string | null = input.generated_by_shot[String(n)] ?? null;
+    if (!path) {
+      const pattern = new RegExp(`/image_s?${n}\\.[^/]+$`, "i");
+      path = input.kept_files.find((file) => pattern.test(file.replace(/\\/g, "/"))) ?? null;
+    }
+    if (!path) {
+      return fail("ROUND_IMAGE_MISSING", `Thiếu ảnh số ${n} trong bộ ảnh vòng ${input.round} sau khi Flow hoàn tất.`, "Kiểm thư mục vòng ảnh và gõ /retry sau khi sửa.");
+    }
+    ordered.push(path.replace(/\\/g, "/"));
+  }
+  return { ok: true, ordered_round_files: ordered, all_image_paths: [...input.reference_files, ...ordered], max_total_bytes: SCORING_MAX_IMAGE_BYTES };
+}

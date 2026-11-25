@@ -432,3 +432,60 @@ describe("image_generation round rules come from host_bridge (LOGIC-1)", () => {
     assert.throws(run, /\[sku=GF393\] settings\.max_image_rounds không hợp lệ/);
   });
 });
+
+describe("image_round context rules come from host_bridge (LOGIC-1)", () => {
+  async function node(name) {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const wf = JSON.parse(readFileSync(fileURLToPath(new URL("../../workflows/image_round.json", import.meta.url)), "utf8"));
+    return { wf, node: wf.nodes.find((n) => n.name === name) };
+  }
+
+  it("Build round context keeps no brief filter, recent-scene window or scene normalisation", async () => {
+    const { node: n } = await node("Build round context");
+    assert.doesNotMatch(n.parameters.jsCode, /ALLOWED_BRIEF_KEYS|recent_scene_window|sameCatSkus|fragileList|parseJsonArr/);
+    assert.ok(n.parameters.jsCode.split("\n").length < 60);
+  });
+
+  it("Build round context uses the /logic/round-context answer and carries prev_script through", async () => {
+    const { wf, node: n } = await node("Build round context");
+    assert.ok(wf.nodes.some((x) => x.name === "Resolve round context"));
+    const cfg = { sku: "A0123", round: 2, keep: [], images_per_set: 6, sku_pattern: "p", sku_row: {} };
+    const rc = { category: "bag", reference_files: ["r.jpg"], sanitized_brief: { name: "x" }, fragile_details_text: "không có", recent_scene_ids: ["s9"], pick_scenes_body: { category: "bag", n: 5 } };
+    const out = new Function("$", "$input", n.parameters.jsCode)(
+      (name) => {
+        if (name === "Validate input and config") return { first: () => ({ json: cfg }) };
+        if (name === "Read brief") return { first: () => ({ json: { statusCode: 200, body: { content: { x: 1 } } } }) };
+        return { all: () => [{ json: { scene_id: "s1" } }] };
+      },
+      { first: () => ({ json: { statusCode: 200, body: { ok: true, context: rc, carry: { prev_script: { scene_id: "old" } } } } }) },
+    );
+    assert.deepEqual(out[0].json.prev_script, { scene_id: "old" });
+    assert.deepEqual(out[0].json.recent_scene_ids, ["s9"]);
+    assert.deepEqual(out[0].json.pick_scenes_body, rc.pick_scenes_body);
+    assert.equal(out[0].json.raw_scenes.length, 1);
+  });
+
+  it("a rejected context stops with the SKU tag and the host_bridge message", async () => {
+    const { node: n } = await node("Build round context");
+    const run = () =>
+      new Function("$", "$input", n.parameters.jsCode)(
+        (name) => {
+          if (name === "Validate input and config") return { first: () => ({ json: { sku: "A0123" } }) };
+          return { first: () => ({ json: { statusCode: 200, body: { content: {} } } }), all: () => [] };
+        },
+        { first: () => ({ json: { statusCode: 200, body: { ok: false, error: { message_vi: "Thiếu reference_files.", action_vi: "Xác nhận lại." } } } }) },
+      );
+    assert.throws(run, /\[sku=A0123\] Thiếu reference_files\. Xác nhận lại\./);
+  });
+
+  it("Collect round images reads the file order from /logic/match-round-files", async () => {
+    const { node: n } = await node("Collect round images");
+    assert.doesNotMatch(n.parameters.jsCode, /RegExp|keptFiles|18000000/);
+    const out = new Function("$", "$input", n.parameters.jsCode)(
+      () => ({ first: () => ({ json: { sku: "A0123", round: 1, sku_pattern: "p" } }) }),
+      { first: () => ({ json: { statusCode: 200, body: { ok: true, ordered_round_files: ["a"], all_image_paths: ["r", "a"], max_total_bytes: 123 } } }) },
+    );
+    assert.deepEqual(out[0].json.read_images_body, { sku: "A0123", paths: ["r", "a"], max_total_bytes: 123, sku_pattern: "p" });
+  });
+});

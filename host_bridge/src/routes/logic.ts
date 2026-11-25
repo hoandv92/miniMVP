@@ -6,6 +6,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
 import { readJsonObject } from "../http/body.js";
 import { ApiError, ErrorCode, HttpStatus, sendJson } from "../http/errors.js";
+import { MAX_SKU_LENGTH } from "../http/schemas.js";
 import { parseEdits } from "../logic/edits.js";
 import { parseFeedback } from "../logic/feedback.js";
 import { parseProductInfo } from "../logic/product-info.js";
@@ -13,6 +14,7 @@ import { validateAi } from "../logic/ai-schemas/index.js";
 import { mergeBrief } from "../logic/brief.js";
 import { routeCommand } from "../logic/commands.js";
 import { nextRound, resolveImageSettings, restoreRound } from "../logic/image-rounds.js";
+import { buildRoundContext, matchRoundFiles } from "../logic/round-context.js";
 import { pickScenes } from "../logic/scenes.js";
 
 export const ROUTE_LOGIC_PARSE_FEEDBACK = "/logic/parse-feedback";
@@ -25,6 +27,8 @@ export const ROUTE_LOGIC_ROUTE_COMMAND = "/logic/route-command";
 export const ROUTE_LOGIC_IMAGE_SETTINGS = "/logic/image-settings";
 export const ROUTE_LOGIC_NEXT_ROUND = "/logic/next-round";
 export const ROUTE_LOGIC_RESTORE_ROUND = "/logic/restore-round";
+export const ROUTE_LOGIC_ROUND_CONTEXT = "/logic/round-context";
+export const ROUTE_LOGIC_MATCH_ROUND_FILES = "/logic/match-round-files";
 
 /** A SKU album has 6 images (IMG-1); the caller may pass another count. */
 const DEFAULT_IMAGE_COUNT = 6;
@@ -120,6 +124,30 @@ const restoreRoundBody = z.strictObject({
   feedback: z.record(z.string(), z.unknown()).nullable(),
 });
 
+const MAX_ROWS = 2_000;
+const rowObject = z.object({}).passthrough();
+const roundContextBody = z.strictObject({
+  sku: z.string().max(MAX_SKU_LENGTH),
+  round: z.number().int().min(1).max(MAX_ROUNDS),
+  keep: z.array(z.number().int().min(1).max(MAX_IMAGE_COUNT)).max(MAX_IMAGE_COUNT),
+  recent_scene_window: z.number().int().min(0).max(MAX_ROWS),
+  explore_ratio: z.number().min(0).max(1),
+  sku_row: rowObject,
+  brief: rowObject,
+  skus: z.array(rowObject).max(MAX_ROWS),
+  scenes: z.array(rowObject).max(MAX_ROWS),
+  /** Returned untouched, so a workflow can carry a value across the call. */
+  carry: z.record(z.string(), z.unknown()).optional(),
+});
+const matchRoundFilesBody = z.strictObject({
+  sku: z.string().max(MAX_SKU_LENGTH),
+  round: z.number().int().min(1).max(MAX_ROUNDS),
+  images_per_set: z.number().int().min(1).max(MAX_IMAGE_COUNT),
+  reference_files: z.array(z.string().max(MAX_NAME_LENGTH)).max(MAX_FILE_LIST),
+  generated_by_shot: z.record(z.string(), z.string().nullable()),
+  kept_files: z.array(z.string().max(MAX_NAME_LENGTH)).max(MAX_FILE_LIST),
+});
+
 function bodyShapeError(error: z.ZodError): ApiError {
   const detail = error.issues.map((issue) => `${issue.path.join(".") || "thân"}: ${issue.message}`).join("; ");
   return new ApiError(
@@ -213,6 +241,23 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
       throw bodyShapeError(body.error);
     }
     sendJson(res, HttpStatus.Ok, restoreRound(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_ROUND_CONTEXT) {
+    const body = roundContextBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    const { carry, ...input } = body.data;
+    sendJson(res, HttpStatus.Ok, { ...buildRoundContext(input), carry: carry ?? {} });
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_MATCH_ROUND_FILES) {
+    const body = matchRoundFilesBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, matchRoundFiles(body.data));
     return true;
   }
   return false;

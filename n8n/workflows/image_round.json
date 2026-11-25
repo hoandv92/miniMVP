@@ -362,7 +362,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Filters commercial/money fields out of brief.json and builds inputs for prepare-round and pick-scenes.\nconst cfg = $('Validate input and config').first().json;\nconst tag = '[sku=' + cfg.sku + '] ';\nconst briefRes = $('Read brief').first().json ?? {};\nif (briefRes.error || briefRes.statusCode !== 200 || !briefRes.body?.content) {\n  const errObj = briefRes.body?.error;\n  if (errObj?.message_vi) {\n    throw new Error(tag + JSON.stringify({ code: errObj.code, message_vi: String(errObj.message_vi).replace(/\"/g, \"'\"), action_vi: String(errObj.action_vi || '').replace(/\"/g, \"'\") }));\n  }\n  throw new Error(tag + 'Không đọc được 01_analysis/brief.json: ' + (briefRes.error?.message || ('HTTP ' + (briefRes.statusCode ?? 'ERR'))));\n}\n\nconst brief = briefRes.body.content;\nconst val = (entry) => (entry && typeof entry === 'object' && 'value' in entry ? entry.value : entry);\nconst refFilesRaw = val(brief.reference_files);\nif (!Array.isArray(refFilesRaw) || refFilesRaw.length === 0) {\n  throw new Error(tag + 'Thiếu reference_files trong 01_analysis/brief.json. Hãy xác nhận lại thông tin SKU hoặc kiểm thư mục 01_analysis/reference/.');\n}\nconst referenceFiles = refFilesRaw.map((p) => String(p).replace(/\\\\/g, '/')).filter(Boolean);\nif (referenceFiles.length === 0) {\n  throw new Error(tag + 'Danh sách reference_files trong brief.json rỗng.');\n}\n\nconst ALLOWED_BRIEF_KEYS = [\n  'name',\n  'category',\n  'colors',\n  'sizes',\n  'gender',\n  'age_min',\n  'age_max',\n  'selling_points',\n  'material',\n  'shape',\n  'fragile_details',\n];\nconst sanitizedBrief = {};\nfor (const key of ALLOWED_BRIEF_KEYS) {\n  if (brief[key] !== undefined) {\n    const v = val(brief[key]);\n    if (v !== undefined) sanitizedBrief[key] = v;\n  }\n}\n\nconst category = String(sanitizedBrief.category ?? cfg.sku_row.category ?? '').trim();\nif (category === '') {\n  throw new Error(tag + 'Thiếu category trong brief.json và bảng skus.');\n}\n\nconst fragileList = Array.isArray(sanitizedBrief.fragile_details)\n  ? sanitizedBrief.fragile_details.filter(Boolean)\n  : (sanitizedBrief.fragile_details ? [String(sanitizedBrief.fragile_details)] : []);\nconst fragileDetailsText = fragileList.length > 0 ? fragileList.join(', ') : 'không có';\n\nconst parseJsonArr = (raw) => {\n  if (Array.isArray(raw)) return raw.map(String).filter(Boolean);\n  if (typeof raw !== 'string' || raw.trim() === '') return [];\n  try {\n    const parsed = JSON.parse(raw);\n    return Array.isArray(parsed) ? parsed.map(String).filter(Boolean) : [];\n  } catch {\n    return [];\n  }\n};\n\nconst allSkus = $('Load skus').all().map((i) => i.json).filter((r) => r.sku);\nconst sameCatSkus = allSkus\n  .filter((r) => r.sku !== cfg.sku && String(r.category ?? '').trim() === category && parseJsonArr(r.scene_ids).length > 0)\n  .sort((a, b) => (Date.parse(String(b.created_at ?? '')) || 0) - (Date.parse(String(a.created_at ?? '')) || 0))\n  .slice(0, cfg.recent_scene_window);\n\nconst recentSceneSet = new Set();\nfor (const row of sameCatSkus) {\n  for (const sid of parseJsonArr(row.scene_ids)) recentSceneSet.add(sid);\n}\nif (cfg.round >= 2 && cfg.keep.length === 0) {\n  for (const sid of parseJsonArr(cfg.sku_row.scene_ids)) recentSceneSet.add(sid);\n}\nconst recentSceneIds = [...recentSceneSet];\n\nconst rawScenes = $('Load scenes').all().map((i) => i.json).filter((r) => r.scene_id);\nconst scenesForPick = rawScenes.map((r) => ({\n  scene_id: String(r.scene_id),\n  categories: r.categories ?? '[]',\n  uses: r.uses === null || r.uses === undefined || r.uses === '' ? 0 : Math.max(0, Number(r.uses) || 0),\n  wins: r.wins === null || r.wins === undefined || r.wins === '' ? 0 : Math.max(0, Number(r.wins) || 0),\n  active: r.active === undefined || r.active === null ? true : Boolean(r.active),\n  last_used_at: r.last_used_at ? String(r.last_used_at) : null,\n}));\nif (scenesForPick.filter((s) => s.active !== false).length === 0) {\n  throw new Error(tag + 'Bảng scenes trên n8n chưa có bối cảnh nào hoạt động (chạy import-scenes.mjs trước).');\n}\n\nconst prevScript = $input.first().json?.prev_script ?? null;\n\nreturn [{\n  json: {\n    ...cfg,\n    category,\n    reference_files: referenceFiles,\n    sanitized_brief: sanitizedBrief,\n    fragile_details_text: fragileDetailsText,\n    recent_scene_ids: recentSceneIds,\n    raw_scenes: rawScenes,\n    prev_script: prevScript,\n    prepare_round_body: {\n      sku: cfg.sku,\n      round: cfg.round,\n      keep: cfg.keep,\n      images_per_set: cfg.images_per_set,\n      sku_pattern: cfg.sku_pattern,\n    },\n    pick_scenes_body: {\n      category,\n      scenes: scenesForPick,\n      recent_scene_ids: recentSceneIds,\n      n: 5,\n      explore_ratio: cfg.explore_ratio,\n      seed: cfg.sku + '-r' + cfg.round,\n    },\n  },\n}];"
+        "jsCode": "// Filters commercial/money fields out of brief.json and builds inputs for prepare-round and pick-scenes.\nconst cfg = $('Validate input and config').first().json;\nconst tag = '[sku=' + cfg.sku + '] ';\nconst briefRes = $('Read brief').first().json ?? {};\nif (briefRes.error || briefRes.statusCode !== 200 || !briefRes.body?.content) {\n  const errObj = briefRes.body?.error;\n  if (errObj?.message_vi) {\n    throw new Error(tag + JSON.stringify({ code: errObj.code, message_vi: String(errObj.message_vi).replace(/\"/g, \"'\"), action_vi: String(errObj.action_vi || '').replace(/\"/g, \"'\") }));\n  }\n  throw new Error(tag + 'Không đọc được 01_analysis/brief.json: ' + (briefRes.error?.message || ('HTTP ' + (briefRes.statusCode ?? 'ERR'))));\n}\n\n// Brief filter, reference files, recent scenes and the scene list for the picker are decided by host_bridge (POST /logic/round-context).\nconst resolved = $input.first().json ?? {};\nif (resolved.error || resolved.statusCode !== 200 || !resolved.body) {\n  throw new Error(tag + 'Lỗi gọi /logic/round-context: ' + (resolved.error?.message || ('HTTP ' + (resolved.statusCode ?? 'ERR'))));\n}\nif (resolved.body.ok !== true) {\n  throw new Error(tag + resolved.body.error.message_vi + ' ' + resolved.body.error.action_vi);\n}\nconst rc = resolved.body.context;\nconst rawScenes = $('Load scenes').all().map((i) => i.json).filter((r) => r.scene_id);\nconst prevScript = resolved.body.carry?.prev_script ?? null;\n\nreturn [{\n  json: {\n    ...cfg,\n    category: rc.category,\n    reference_files: rc.reference_files,\n    sanitized_brief: rc.sanitized_brief,\n    fragile_details_text: rc.fragile_details_text,\n    recent_scene_ids: rc.recent_scene_ids,\n    raw_scenes: rawScenes,\n    prev_script: prevScript,\n    prepare_round_body: {\n      sku: cfg.sku,\n      round: cfg.round,\n      keep: cfg.keep,\n      images_per_set: cfg.images_per_set,\n      sku_pattern: cfg.sku_pattern,\n    },\n    pick_scenes_body: rc.pick_scenes_body,\n  },\n}];\n"
       }
     },
     {
@@ -1081,7 +1081,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const ctx = $('Build round context').first().json;\nconst prep = $('Verify prepare round').first().json;\nconst flowDone = $('Save flow done').first().json;\nconst tag = '[sku=' + ctx.sku + '] ';\nconst keptFiles = prep.kept_files ?? [];\nconst generatedByShot = flowDone.generated_by_shot ?? {};\n\nconst orderedRoundFiles = [];\nfor (let n = 1; n <= ctx.images_per_set; n += 1) {\n  let filePath = generatedByShot[String(n)] ?? null;\n  if (!filePath) {\n    const re = new RegExp('/image_s?' + n + '\\\\.[^/]+$', 'i');\n    filePath = keptFiles.find((f) => re.test(f)) ?? null;\n  }\n  if (!filePath) {\n    throw new Error(tag + 'Thiếu ảnh số ' + n + ' trong bộ ảnh vòng ' + ctx.round + ' sau khi Flow hoàn tất.');\n  }\n  orderedRoundFiles.push(filePath.replace(/\\\\/g, '/'));\n}\n\nconst allPaths = [...ctx.reference_files, ...orderedRoundFiles];\nreturn [{\n  json: {\n    sku: ctx.sku,\n    round: ctx.round,\n    ordered_round_files: orderedRoundFiles,\n    all_image_paths: allPaths,\n    read_images_body: {\n      sku: ctx.sku,\n      paths: allPaths,\n      max_total_bytes: 18000000,\n      sku_pattern: ctx.sku_pattern,\n    },\n  },\n}];"
+        "jsCode": "const ctx = $('Build round context').first().json;\nconst tag = '[sku=' + ctx.sku + '] ';\n// Putting the round's images in image order is decided by host_bridge (POST /logic/match-round-files).\nconst matched = $input.first().json ?? {};\nif (matched.error || matched.statusCode !== 200 || !matched.body) {\n  throw new Error(tag + 'Lỗi gọi /logic/match-round-files: ' + (matched.error?.message || ('HTTP ' + (matched.statusCode ?? 'ERR'))));\n}\nif (matched.body.ok !== true) {\n  throw new Error(tag + matched.body.error.message_vi + ' ' + matched.body.error.action_vi);\n}\nreturn [{\n  json: {\n    sku: ctx.sku,\n    round: ctx.round,\n    ordered_round_files: matched.body.ordered_round_files,\n    all_image_paths: matched.body.all_image_paths,\n    read_images_body: {\n      sku: ctx.sku,\n      paths: matched.body.all_image_paths,\n      max_total_bytes: matched.body.max_total_bytes,\n      sku_pattern: ctx.sku_pattern,\n    },\n  },\n}];\n"
       }
     },
     {
@@ -1472,6 +1472,76 @@
         "mode": "runOnceForAllItems",
         "jsCode": "return [{ json: $input.first().json }];"
       }
+    },
+    {
+      "id": "58b8d834-f780-5057-979e-df383a3c7a17",
+      "name": "Resolve round context",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2420,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/round-context",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify((() => { const cfg = $('Validate input and config').first().json; const briefRes = $('Read brief').first().json ?? {}; return { sku: cfg.sku, round: cfg.round, keep: cfg.keep, recent_scene_window: cfg.recent_scene_window, explore_ratio: cfg.explore_ratio, sku_row: cfg.sku_row, brief: briefRes.body?.content ?? {}, skus: $('Load skus').all().map((i) => i.json).filter((r) => r.sku), scenes: $('Load scenes').all().map((i) => i.json).filter((r) => r.scene_id), carry: { prev_script: $json.prev_script ?? null } }; })()) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "ee7170db-c4fe-5a73-affb-08c9838ffff1",
+      "name": "Match round files",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        8580,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/match-round-files",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $('Build round context').first().json.sku, round: $('Build round context').first().json.round, images_per_set: $('Build round context').first().json.images_per_set, reference_files: $('Build round context').first().json.reference_files, generated_by_shot: $('Save flow done').first().json.generated_by_shot ?? {}, kept_files: $('Verify prepare round').first().json.kept_files ?? [] }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true
     }
   ],
   "connections": {
@@ -1607,7 +1677,7 @@
       "main": [
         [
           {
-            "node": "Build round context",
+            "node": "Resolve round context",
             "type": "main",
             "index": 0
           }
@@ -1618,7 +1688,7 @@
       "main": [
         [
           {
-            "node": "Build round context",
+            "node": "Resolve round context",
             "type": "main",
             "index": 0
           }
@@ -1885,7 +1955,7 @@
       "main": [
         [
           {
-            "node": "Collect round images",
+            "node": "Match round files",
             "type": "main",
             "index": 0
           }
@@ -2164,6 +2234,28 @@
         [
           {
             "node": "If scene row exists",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve round context": {
+      "main": [
+        [
+          {
+            "node": "Build round context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match round files": {
+      "main": [
+        [
+          {
+            "node": "Collect round images",
             "type": "main",
             "index": 0
           }

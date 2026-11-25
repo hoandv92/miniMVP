@@ -30,7 +30,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** `/retry` một SKU blocked ở `images_review` đi đúng vòng; góp ý vòng cuối báo hết vòng.
 - **Planned commit:** `refactor(logic): move image round counting out of the n8n code node`
 
-### [ ] Task 3: Round context (recent scenes, brief filter, file matching)
+### [x] Task 3: Round context (recent scenes, brief filter, file matching)
 - **Criteria:** `LOGIC-1`, `IMG-1`, `IMG-2`
 - **Tier:** deep
 - **Check:** TDD

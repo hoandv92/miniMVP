@@ -48,6 +48,28 @@ describe("logic routes", () => {
     expect((await post("/logic/next-round", { round: 0 })).status).toBe(400);
   });
 
+  it("round-context echoes carry, and match-round-files orders the files", async () => {
+    const ctx = await post("/logic/round-context", {
+      sku: "A0123",
+      round: 1,
+      keep: [],
+      recent_scene_window: 10,
+      explore_ratio: 0.3,
+      sku_row: { category: "bag" },
+      brief: { reference_files: ["a.jpg"], category: "bag", sell_price_usd: 9 },
+      skus: [],
+      scenes: [{ scene_id: "s1", categories: "all" }],
+      carry: { prev_script: null },
+    });
+    const json = (await ctx.json()) as { ok: boolean; carry: unknown; context: { sanitized_brief: Record<string, unknown> } };
+    expect(json.ok).toBe(true);
+    expect(json.carry).toEqual({ prev_script: null });
+    expect(json.context.sanitized_brief).toEqual({ category: "bag" });
+    const match = await post("/logic/match-round-files", { sku: "A0123", round: 1, images_per_set: 1, reference_files: ["a.jpg"], generated_by_shot: { "1": "02_images/round_1/image_S1.jpg" }, kept_files: [] });
+    expect(await match.json()).toMatchObject({ ok: true, ordered_round_files: ["02_images/round_1/image_S1.jpg"] });
+    expect((await post("/logic/round-context", { sku: "A0123" })).status).toBe(400);
+  });
+
   it("parse-feedback returns items and redo, image_count defaults to 6", async () => {
     const res = await post("/logic/parse-feedback", { text: "2,4: tay méo; 4: sai màu nắp" });
     expect(res.status).toBe(200);

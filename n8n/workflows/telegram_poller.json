@@ -321,6 +321,30 @@
               },
               "renamedOutput": true,
               "outputKey": "retry_content"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "4406d380-96de-51b5-90f1-ec30be316ef5",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "retry_translation",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "retry_translation"
             }
           ]
         },
@@ -935,7 +959,7 @@
       ],
       "parameters": {
         "mode": "append",
-        "numberInputs": 10
+        "numberInputs": 11
       }
     },
     {
@@ -1167,6 +1191,104 @@
         }
       },
       "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "3fue6piiRntYFHx5"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sku",
+              "condition": "eq",
+              "keyValue": "={{ $json.sku }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "translating",
+            "last_error": ""
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "31fd9804-d34b-508e-b5f3-409889c2843e",
+      "name": "Reset SKU for translation retry",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        1560,
+        1280
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $('Merge command route').item.json;\nconst escape = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n// kind retry_translation comes from host_bridge (/logic/route-command): the SKU was blocked while translating.\nreturn {\n  json: {\n    sku: String(item.sku ?? ''),\n    chat_id: String(item.chat_id ?? '').trim(),\n    notice_text: escape('🔄 Đang chạy lại bước dịch Khmer cho SKU ' + item.sku + '...'),\n  },\n};\n",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "0f2852b1-be91-5d13-8e76-a337b4907e13",
+      "name": "Build translation retry input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1780,
+        1280
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "0iksNDDEKilG4RGz"
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        },
+        "mode": "each"
+      },
+      "id": "d2485276-b281-5e38-acba-0d939a602da2",
+      "name": "Start khmer translation (retry)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        2000,
+        1280
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Build translation retry input').item.json.chat_id }}",
+        "text": "={{ $('Build translation retry input').item.json.notice_text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "7426f69b-e12e-5eb3-bd57-06cb8aad1e4f",
+      "name": "Send translation retry notice",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2220,
+        1280
+      ],
+      "credentials": {
+        "telegramApi": {
+          "name": "telegram_bot"
+        }
+      },
+      "onError": "continueRegularOutput"
     }
   ],
   "connections": {
@@ -1272,6 +1394,13 @@
         [
           {
             "node": "Reset SKU for content retry",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reset SKU for translation retry",
             "type": "main",
             "index": 0
           }
@@ -1643,6 +1772,50 @@
             "node": "All processed",
             "type": "main",
             "index": 9
+          }
+        ]
+      ]
+    },
+    "Reset SKU for translation retry": {
+      "main": [
+        [
+          {
+            "node": "Build translation retry input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build translation retry input": {
+      "main": [
+        [
+          {
+            "node": "Start khmer translation (retry)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start khmer translation (retry)": {
+      "main": [
+        [
+          {
+            "node": "Send translation retry notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send translation retry notice": {
+      "main": [
+        [
+          {
+            "node": "All processed",
+            "type": "main",
+            "index": 10
           }
         ]
       ]

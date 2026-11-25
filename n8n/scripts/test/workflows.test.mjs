@@ -1191,3 +1191,368 @@ describe("content_writing is started after the images and by /retry (P4 Task 10)
     assert.match(press("images").question, /theo từng ảnh/);
   });
 });
+
+describe("khmer_translation workflow (P4 Task 11, KM-1)", () => {
+  async function load(name) {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    return JSON.parse(readFileSync(fileURLToPath(new URL(`../../workflows/${name}.json`, import.meta.url)), "utf8"));
+  }
+  const nodeOf = (wf, name) => {
+    const found = wf.nodes.find((n) => n.name === name);
+    assert.ok(found, `node ${name} exists`);
+    return found;
+  };
+  /** Fake `$`: an array value is the list of items of that node, anything else its single item. */
+  const fake = (refs) => (name) => {
+    if (!(name in refs)) throw new Error(`unexpected $('${name}')`);
+    const list = Array.isArray(refs[name]) ? refs[name] : [refs[name]];
+    return { first: () => ({ json: list[0] }), all: () => list.map((json) => ({ json })), item: { json: list[0] } };
+  };
+  const input = (json) => {
+    const list = Array.isArray(json) ? json : [json];
+    return { first: () => ({ json: list[0] }), all: () => list.map((j) => ({ json: j })), item: { json: list[0] } };
+  };
+  const run = (node, refs, json) => new Function("$", "$input", node.parameters.jsCode)(fake(refs), input(json));
+  const body = (node, refs, json) => {
+    const expr = node.parameters.jsonBody;
+    assert.ok(expr.startsWith("={{") && expr.endsWith("}}"), node.name);
+    return JSON.parse(new Function("$", "$json", `return (${expr.slice(3, -2)});`)(fake(refs), json));
+  };
+  const ok = (b) => ({ statusCode: 200, body: b });
+  const targets = (wf, name) => (wf.connections[name]?.main ?? []).map((out) => out.map((t) => t.node));
+
+  const PATTERN = "^[A-Z][A-Z0-9]{2,15}$";
+  const cfg = {
+    sku: "GF393",
+    sku_pattern: PATTERN,
+    chat_id: "77",
+    text_model: "gemini-text",
+    fanpages: [
+      { fanpage: "golden_home", policy_km: "ប្តូរ ៧ ថ្ងៃ" },
+      { fanpage: "homehub", policy_km: "" },
+    ],
+    price: 29,
+    price_text: "$29",
+    promo_vi: "Giảm 30% cho 50 khách đầu tiên",
+    has_promo: true,
+    source_files: { post_vi: "03_content/post_vi.txt", intro_vi: "03_content/quick_reply_1_vi.txt", offer_vi: "03_content/quick_reply_2_vi.txt" },
+  };
+  const source_vi = { post_vi: "Túi gọn nhẹ.", intro_vi: "Chào #{FULL_NAME}", offer_vi: "{POLICY} {PROMO} {PRICE} nhắn ngay", promo_vi: cfg.promo_vi };
+  const st = { ...cfg, translate_prompt: "P={{post_vi}} I={{intro_vi}} O={{offer_vi}} R={{promo_vi}}", source_vi };
+  const pages = [
+    { fanpage: "golden_home", fill_body: { texts: {}, values: { PRICE: 29 } }, append_base: { sku: "GF393", sku_pattern: PATTERN }, check_base: { sku: "GF393", price: 29, allowed_numbers: [cfg.promo_vi], expect_policy_km: "ប្តូរ ៧ ថ្ងៃ" }, promo_km: "បញ្ចុះ 30%" },
+    { fanpage: "homehub", fill_body: { texts: {}, values: { PRICE: 29 } }, append_base: { sku: "GF393", sku_pattern: PATTERN }, check_base: { sku: "GF393", price: 29, allowed_numbers: [cfg.promo_vi], expect_policy_km: null }, promo_km: "បញ្ចុះ 30%" },
+  ];
+  const filled = { post_km: "កាបូប", intro_km: "សួស្តី #{FULL_NAME}", offer_km: "តម្លៃ $29" };
+
+  it("is wired like the other workflows: error handler, host_bridge credential, settings model, routes", async () => {
+    const wf = await load("khmer_translation");
+    const imageGeneration = await load("image_generation");
+    assert.equal(wf.name, "khmer_translation");
+    assert.equal(wf.settings.errorWorkflow, imageGeneration.settings.errorWorkflow);
+    assert.equal(nodeOf(wf, "When called").type, "n8n-nodes-base.executeWorkflowTrigger");
+    assert.equal(new Set(wf.nodes.map((n) => n.id)).size, wf.nodes.length, "node ids are unique");
+    for (const n of wf.nodes.filter((x) => x.type === "n8n-nodes-base.httpRequest")) {
+      assert.ok(n.parameters.url.startsWith("http://host.docker.internal:8790/"), n.name);
+      assert.equal(n.credentials?.httpHeaderAuth?.name, "host_bridge_secret", n.name);
+    }
+    for (const n of wf.nodes.filter((x) => x.type === "n8n-nodes-base.telegram")) {
+      assert.equal(n.credentials?.telegramApi?.name, "telegram_bot", n.name);
+      assert.equal(n.parameters.additionalFields.parse_mode, "HTML", n.name);
+    }
+    const gemini = wf.nodes.filter((x) => x.parameters.url?.endsWith("/gemini/generate"));
+    assert.equal(gemini.length, 2, "one translation call and one retry");
+    for (const n of gemini) assert.match(n.parameters.jsonBody, /model: \$json\.text_model/, n.name);
+    assert.equal(nodeOf(wf, "Read translate prompt").parameters.jsonBody, '={"path":"prompts/translate_khmer.md"}');
+    assert.equal(nodeOf(wf, "Read fanpages").parameters.jsonBody, '={"path":"fanpages.json"}');
+    const urls = new Set(wf.nodes.map((n) => n.parameters.url).filter(Boolean).map((url) => url.replace("http://host.docker.internal:8790", "")));
+    for (const route of [
+      "/files/read-sop",
+      "/files/read-json",
+      "/files/read-text",
+      "/logic/check-khmer-input",
+      "/logic/parse-ai-reply",
+      "/logic/validate-ai",
+      "/logic/build-retry-prompt",
+      "/logic/khmer-fanpage-inputs",
+      "/logic/fill-templates",
+      "/logic/append-sku",
+      "/logic/check-khmer",
+      "/logic/khmer-results",
+      "/files/write-text",
+    ]) {
+      assert.ok(urls.has(route), route);
+    }
+  });
+
+  it("keeps no business rule in its Code nodes (decision 0008)", async () => {
+    const wf = await load("khmer_translation");
+    for (const n of wf.nodes.filter((x) => x.type === "n8n-nodes-base.code")) {
+      assert.doesNotMatch(n.parameters.jsCode, /policy_km \?|policy_vi|sell_price|new RegExp|normali[sz]e|\$29|\{PRICE\}|\{POLICY\}|\{PROMO\}|layout ===|fanpages\.length [<>=]/, n.name);
+      assert.ok(n.parameters.jsCode.split("\n").length < 60, n.name);
+    }
+  });
+
+  it("Check Khmer input sends the SKU row, the brief and fanpages.json; a refusal from host_bridge is thrown untagged, other errors tagged", async () => {
+    const wf = await load("khmer_translation");
+    const refs = {
+      "Load settings": [{ key: "telegram_chat_id", value: "77" }],
+      "When called": { sku: "gf393" },
+      "Load skus": [{ sku: "H018" }, { sku: "GF393", status: "translating" }],
+      "Read brief": ok({ content: { sell_price_usd: { value: 29 } } }),
+      "Read fanpages": ok({ text: "{}" }),
+    };
+    assert.deepEqual(body(nodeOf(wf, "Check Khmer input"), refs, {}), {
+      sku: "gf393",
+      settings: { telegram_chat_id: "77" },
+      sku_row: { sku: "GF393", status: "translating" },
+      brief: { sell_price_usd: { value: 29 } },
+      fanpages_json_text: "{}",
+    });
+    const missing = body(nodeOf(wf, "Check Khmer input"), { ...refs, "Read brief": { statusCode: 404 } }, {});
+    assert.equal(missing.brief, null);
+
+    const node = nodeOf(wf, "Validate input and config");
+    const vrefs = { "When called": { sku: "gf393" }, "Read translate prompt": ok({ text: "PROMPT" }) };
+    const out = run(node, vrefs, ok({ ok: true, config: cfg }))[0].json;
+    assert.deepEqual(out, { ...cfg, translate_prompt: "PROMPT" });
+    const refusal = { ok: false, error: { code: "STATUS_NOT_TRANSLATING", message_vi: "SKU GF393 đang ở trạng thái waiting_video, chỉ dịch Khmer khi trạng thái là translating.", action_vi: "" } };
+    assert.throws(
+      () => run(node, vrefs, ok(refusal)),
+      (error) => !error.message.includes("[sku=") && error.message.includes("waiting_video"),
+    );
+    assert.throws(() => run(node, vrefs, ok({ ok: false, error: { code: "CHAT_MISSING", message_vi: "[sku=GF393] Thiếu chat", action_vi: "" } })), /^Error: \[sku=GF393\] Thiếu chat$/);
+    assert.throws(() => run(node, vrefs, { statusCode: 502 }), /\[sku=GF393\] Lỗi gọi \/logic\/check-khmer-input: HTTP 502/);
+    assert.throws(() => run(node, { ...vrefs, "Read translate prompt": { statusCode: 404, body: { error: { message_vi: "thiếu" } } } }, ok({ ok: true, config: cfg })), /\[sku=GF393\] Không đọc được file SOP prompts\/translate_khmer\.md: thiếu/);
+  });
+
+  it("reads the three Vietnamese files content_writing saved; a missing or empty file is a tagged error", async () => {
+    const wf = await load("khmer_translation");
+    assert.deepEqual(body(nodeOf(wf, "Read quick_reply_2_vi.txt"), { "Validate input and config": cfg }, {}), { sku: "GF393", path: "03_content/quick_reply_2_vi.txt", sku_pattern: PATTERN });
+    assert.deepEqual(targets(wf, "Validate input and config"), [["Read post_vi.txt"]]);
+    const node = nodeOf(wf, "Collect Vietnamese texts");
+    const refs = (third) => ({
+      "Validate input and config": st,
+      "Read post_vi.txt": ok({ text: source_vi.post_vi }),
+      "Read quick_reply_1_vi.txt": ok({ text: source_vi.intro_vi }),
+      "Read quick_reply_2_vi.txt": third,
+    });
+    assert.deepEqual(run(node, refs(ok({ text: source_vi.offer_vi })), {})[0].json.source_vi, source_vi);
+    assert.throws(() => run(node, refs({ statusCode: 404, body: { error: { message_vi: "Không thấy file" } } }), {}), /\[sku=GF393\] Không đọc được 03_content\/quick_reply_2_vi\.txt: Không thấy file/);
+    assert.throws(() => run(node, refs(ok({ text: "  " })), {}), /\[sku=GF393\] File 03_content\/quick_reply_2_vi\.txt đang trống/);
+  });
+
+  it("translates once: the prompt holds the 4 Vietnamese texts, validation gets source_vi and has_promo, one retry then a tagged block", async () => {
+    const wf = await load("khmer_translation");
+    const req = run(nodeOf(wf, "Build translation Gemini request"), { "Collect Vietnamese texts": st }, {})[0].json;
+    assert.equal(req.prompt_base, `P=${source_vi.post_vi} I=${source_vi.intro_vi} O=${source_vi.offer_vi} R=${cfg.promo_vi}`);
+    assert.deepEqual(req.gemini_body.generationConfig.responseSchema.required, ["post_km", "intro_km", "offer_km", "promo_km"]);
+    const vbody = body(nodeOf(wf, "Validate translation (try 1)"), { "Build translation Gemini request": req }, { ai_payload: { post_km: "x" } });
+    assert.deepEqual(vbody, { schema: "translation", payload: { post_km: "x" }, source_vi, has_promo: true });
+    assert.deepEqual(body(nodeOf(wf, "Validate translation (try 2)"), { "Build translation Gemini request": req }, { ai_payload: null }).source_vi, source_vi);
+    const pbody = body(nodeOf(wf, "Parse AI reply translation (try 1)"), { "Build translation Gemini request": req }, { statusCode: 200, body: { candidates: [] } });
+    assert.deepEqual(pbody, { relay: { statusCode: 200, body: { candidates: [] }, error: null }, sku: "GF393", step: "translate_khmer", try_num: 1 });
+
+    const parse = nodeOf(wf, "Parse Gemini translation (try 1)");
+    const usage = { key_index: 1, pool: 2, prompt_tokens: 1, candidate_tokens: 1, thought_tokens: 0, total_tokens: 2 };
+    assert.deepEqual(run(parse, { "Build translation Gemini request": req }, ok({ ok: true, payload: { a: 1 }, finish_reason: "STOP", usage }))[0].json, { sku: "GF393", ai_payload: { a: 1 }, finish_reason: "STOP" });
+    assert.throws(() => run(parse, { "Build translation Gemini request": req }, { statusCode: 500 }), /\[sku=GF393\] Lỗi gọi \/logic\/parse-ai-reply: HTTP 500/);
+    assert.throws(() => run(parse, { "Build translation Gemini request": req }, ok({ ok: false, error: { code: "GEMINI_RELAY_FAILED" } })), /\[sku=GF393\] .*GEMINI_RELAY_FAILED/);
+
+    assert.deepEqual(targets(wf, "If translation valid"), [["Pass valid translation (try 1)"], ["Build retry translation prompt"]]);
+    assert.deepEqual(targets(wf, "Pass valid translation (try 1)"), [["Khmer fanpage inputs"]]);
+    assert.deepEqual(targets(wf, "Require valid translation"), [["Khmer fanpage inputs"]]);
+    const retry = body(nodeOf(wf, "Build retry translation prompt"), {
+      "Build translation Gemini request": req,
+      "Parse Gemini translation (try 1)": { sku: "GF393", ai_payload: null, finish_reason: "MAX_TOKENS" },
+      "Check translation valid (try 1)": { ok: false, errors: [{ code: "FIELD_INVALID", path: "post_km", message_vi: "rỗng" }] },
+    }, {});
+    assert.equal(retry.previous_finish_reason, "MAX_TOKENS");
+    assert.match(retry.intro, /schema translation/);
+    const require = nodeOf(wf, "Require valid translation");
+    const parsed2 = { "Parse Gemini translation (try 2)": { sku: "GF393", ai_payload: { post_km: "x" } } };
+    assert.deepEqual(run(require, parsed2, ok({ ok: true, errors: [] }))[0].json, { ai_payload: { post_km: "x" } });
+    assert.throws(() => run(require, parsed2, ok({ ok: false, errors: [{ path: "offer_km", message_vi: "thiếu {PRICE}" }] })), /\[sku=GF393\] Bản dịch Khmer AI trả về sai định dạng sau 2 lần gọi: offer_km: thiếu \{PRICE\}/);
+    assert.throws(() => run(require, parsed2, { statusCode: 502 }), /\[sku=GF393\] Lỗi gọi \/logic\/validate-ai cho bản dịch Khmer \(lần 2\)/);
+  });
+
+  it("fills, appends (SKU) and checks once per fanpage, pairing every answer with its fanpage", async () => {
+    const wf = await load("khmer_translation");
+    const translation = { post_km: "កាបូប", intro_km: "សួស្តី #{FULL_NAME}", offer_km: "{POLICY} {PROMO} {PRICE}", promo_km: "បញ្ចុះ 30%" };
+    assert.deepEqual(body(nodeOf(wf, "Khmer fanpage inputs"), { "Collect Vietnamese texts": st }, { ai_payload: translation }), {
+      sku: "GF393",
+      sku_pattern: PATTERN,
+      translation,
+      fanpages: cfg.fanpages,
+      price: 29,
+      promo_vi: cfg.promo_vi,
+      has_promo: true,
+    });
+    const split = nodeOf(wf, "Split fanpages");
+    assert.deepEqual(run(split, { "Collect Vietnamese texts": st }, ok({ items: pages })).map((i) => i.json.fanpage), ["golden_home", "homehub"]);
+    assert.throws(() => run(split, { "Collect Vietnamese texts": st }, ok({ items: [] })), /\[sku=GF393\] Lỗi gọi \/logic\/khmer-fanpage-inputs/);
+    for (const name of ["Fill templates", "Append SKU", "Check Khmer", "Write Khmer files"]) {
+      assert.notEqual(nodeOf(wf, name).executeOnce, true, `${name} runs once per item`);
+    }
+    assert.deepEqual(nodeOf(wf, "Write Khmer files").parameters.options.batching, { batch: { batchSize: 1, batchInterval: 0 } }, "files are written one by one, checks.json last");
+
+    const fills = [ok({ ok: true, filled, unfilled_placeholders: [], errors: [] }), ok({ ok: false, filled: { ...filled, offer_km: "{POLICY} តម្លៃ $29" }, errors: [{ code: "PLACEHOLDER_UNFILLED" }] })];
+    const appendItems = run(nodeOf(wf, "Prepare append SKU"), { "Collect Vietnamese texts": st, "Split fanpages": pages }, fills).map((i) => i.json);
+    assert.deepEqual(appendItems.map((i) => i.append_body), [
+      { text: "កាបូប", sku: "GF393", sku_pattern: PATTERN },
+      { text: "កាបូប", sku: "GF393", sku_pattern: PATTERN },
+    ]);
+    assert.throws(() => run(nodeOf(wf, "Prepare append SKU"), { "Collect Vietnamese texts": st, "Split fanpages": pages }, [fills[0], { statusCode: 500 }]), /\[sku=GF393\] Lỗi gọi \/logic\/fill-templates cho fanpage homehub: HTTP 500/);
+
+    const appends = [ok({ ok: true, text: "កាបូប\n\n(GF393)", errors: [] }), ok({ ok: true, text: "កាបូប\n\n(GF393)", errors: [] })];
+    const checkItems = run(nodeOf(wf, "Prepare Khmer check"), { "Collect Vietnamese texts": st, "Split fanpages": pages, "Prepare append SKU": appendItems }, appends).map((i) => i.json);
+    assert.deepEqual(checkItems[0].check_body, {
+      sku: "GF393",
+      price: 29,
+      allowed_numbers: [cfg.promo_vi],
+      expect_policy_km: "ប្តូរ ៧ ថ្ងៃ",
+      texts: { post_km: "កាបូប\n\n(GF393)", intro_km: filled.intro_km, offer_km: filled.offer_km, promo_km: "បញ្ចុះ 30%" },
+    });
+    assert.equal(checkItems[1].check_body.expect_policy_km, null);
+    assert.throws(() => run(nodeOf(wf, "Prepare Khmer check"), { "Collect Vietnamese texts": st, "Split fanpages": pages, "Prepare append SKU": appendItems }, [appends[0]]), /append-sku cho fanpage homehub/);
+
+    const wrong = { ok: false, errors: [{ code: "KHMER_NUMBER_NOT_ALLOWED", text: "post_km", message_vi: "số lạ 2027", action_vi: "dịch lại" }] };
+    const collected = run(nodeOf(wf, "Collect Khmer checks"), { "Collect Vietnamese texts": st, "Prepare Khmer check": checkItems }, [ok({ ok: true, errors: [] }), ok(wrong)])[0].json.results_body;
+    assert.equal(collected.sku, "GF393");
+    assert.equal(collected.price, 29);
+    assert.deepEqual(collected.expected_fanpages, ["golden_home", "homehub"]);
+    assert.ok(!Number.isNaN(Date.parse(collected.now)));
+    assert.deepEqual(collected.results.map((r) => [r.fanpage, r.check.ok]), [["golden_home", true], ["homehub", false]]);
+    assert.equal(collected.results[1].fill.ok, false);
+    assert.throws(() => run(nodeOf(wf, "Collect Khmer checks"), { "Collect Vietnamese texts": st, "Prepare Khmer check": checkItems }, [ok({ ok: true, errors: [] }), { statusCode: 401 }]), /check-khmer cho fanpage homehub: HTTP 401/);
+  });
+
+  it("a failing check (a deliberately wrong number) blocks the SKU before any write: the node throws and no write node is reachable without passing it", async () => {
+    const wf = await load("khmer_translation");
+    const node = nodeOf(wf, "Require Khmer checks pass");
+    const refs = { "Collect Vietnamese texts": st };
+    const blocked = {
+      ok: false,
+      layout: "per_fanpage",
+      files: [],
+      checks: { fanpages: [{ fanpage: "homehub", ok: false, errors: [{ code: "KHMER_NUMBER_NOT_ALLOWED" }] }] },
+      message_vi: "[sku=GF393] Bản dịch Khmer không qua kiểm tra KM-2, chưa ghi file nào. homehub: KHMER_NUMBER_NOT_ALLOWED (post_km) số lạ 2027",
+      action_vi: "Gõ /retry GF393.",
+    };
+    assert.throws(() => run(node, refs, ok(blocked)), /^Error: \[sku=GF393\] Bản dịch Khmer không qua kiểm tra KM-2, chưa ghi file nào\. homehub: KHMER_NUMBER_NOT_ALLOWED .*\/retry GF393/);
+    assert.throws(() => run(node, refs, ok({ ...blocked, message_vi: "không đạt", action_vi: "" })), /^Error: \[sku=GF393\] không đạt$/, "an untagged message is still tagged so the SKU is blocked");
+    assert.throws(() => run(node, refs, { statusCode: 500 }), /\[sku=GF393\] Lỗi gọi \/logic\/khmer-results: HTTP 500/);
+    assert.throws(() => run(node, refs, ok({ ok: true, files: [] })), /\[sku=GF393\] host_bridge không trả file Khmer nào/);
+    const files = [
+      { path: "03_content/post_km.txt", content: "a\n\n(GF393)" },
+      { path: "03_content/checks.json", content: "{}\n" },
+    ];
+    const writes = run(node, refs, ok({ ok: true, layout: "single", files, checks: { fanpages: [] } })).map((i) => i.json);
+    assert.deepEqual(writes, files.map((f) => ({ path: f.path, write_body: { sku: "GF393", path: f.path, content: f.content, sku_pattern: PATTERN } })));
+
+    // Graph: from the trigger, nothing that writes a file or changes the SKU row is reachable without going through the gate.
+    const gate = "Require Khmer checks pass";
+    const seen = new Set();
+    const queue = ["When called"];
+    while (queue.length > 0) {
+      const name = queue.shift();
+      if (seen.has(name) || name === gate) continue;
+      seen.add(name);
+      for (const out of targets(wf, name)) queue.push(...out);
+    }
+    const writers = wf.nodes.filter((n) => /\/files\/write-/.test(n.parameters.url ?? "") || (n.type === "n8n-nodes-base.dataTable" && n.parameters.operation !== "get") || n.type === "n8n-nodes-base.telegram");
+    assert.ok(writers.length >= 3);
+    for (const n of writers) assert.ok(!seen.has(n.name), `${n.name} is only reachable after ${gate}`);
+    assert.ok(seen.has("Check Khmer") && seen.has("Khmer results"), "the checks run before the gate");
+    assert.deepEqual(targets(wf, gate), [["Write Khmer files"]]);
+  });
+
+  it("after the writes the SKU goes to waiting_video (the video check is P5) and a Vietnamese notice is sent; a failed write is a tagged error", async () => {
+    const wf = await load("khmer_translation");
+    const node = nodeOf(wf, "Verify Khmer files written");
+    const writes = [{ path: "03_content/golden_home/post_km.txt" }, { path: "03_content/checks.json" }];
+    const refs = { "Collect Vietnamese texts": st, "Require Khmer checks pass": writes };
+    const done = run(node, refs, [ok({}), ok({})])[0].json;
+    assert.equal(done.sku, "GF393");
+    assert.equal(done.chat_id, "77");
+    assert.match(done.notice_text, /SKU GF393: đã dịch Khmer và qua kiểm tra KM-2 cho fanpage golden_home, homehub/);
+    assert.match(done.notice_text, /03_content\/golden_home\/post_km\.txt, 03_content\/checks\.json/);
+    assert.match(done.notice_text, /Trạng thái: waiting_video\..*P5.*ready/);
+    assert.throws(() => run(node, refs, [ok({}), { statusCode: 500, body: { error: { message_vi: "đĩa đầy" } } }]), /\[sku=GF393\] Không ghi được 03_content\/checks\.json: đĩa đầy/);
+    assert.deepEqual(targets(wf, "Verify Khmer files written"), [["Mark SKU waiting_video"]]);
+    assert.deepEqual(nodeOf(wf, "Mark SKU waiting_video").parameters.columns.value, { status: "waiting_video", last_error: "" });
+    assert.deepEqual(targets(wf, "Mark SKU waiting_video"), [["Send Khmer done notice"]]);
+    assert.deepEqual(targets(wf, "Send Khmer done notice"), []);
+  });
+});
+
+describe("khmer_translation is started after content_writing and by /retry (P4 Task 11)", () => {
+  async function load(name) {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    return JSON.parse(readFileSync(fileURLToPath(new URL(`../../workflows/${name}.json`, import.meta.url)), "utf8"));
+  }
+  const nodeOf = (wf, name) => {
+    const found = wf.nodes.find((n) => n.name === name);
+    assert.ok(found, `node ${name} exists`);
+    return found;
+  };
+  const targets = (wf, name) => (wf.connections[name]?.main ?? []).map((out) => out.map((t) => t.node));
+
+  it("content_writing starts khmer_translation for the SKU once it is marked translating and the notice is sent, without waiting for it", async () => {
+    const wf = await load("content_writing");
+    const khmer = await load("khmer_translation");
+    assert.ok(typeof khmer.id === "string" && khmer.id !== "");
+    assert.deepEqual(targets(wf, "Mark SKU translating"), [["Send content done notice"]]);
+    assert.deepEqual(targets(wf, "Send content done notice"), [["Prepare khmer_translation input"]]);
+    assert.deepEqual(targets(wf, "Prepare khmer_translation input"), [["Start khmer translation"]]);
+    const start = nodeOf(wf, "Start khmer translation");
+    assert.equal(start.parameters.workflowId.value, khmer.id);
+    assert.equal(start.parameters.options.waitForSubWorkflow, false);
+    const prep = nodeOf(wf, "Prepare khmer_translation input");
+    const out = new Function("$", "$input", prep.parameters.jsCode)(
+      (name) => {
+        assert.equal(name, "Verify quick replies written");
+        return { first: () => ({ json: { sku: "GF393", chat_id: "1", notice_text: "x" } }) };
+      },
+      { first: () => ({ json: {} }) },
+    );
+    assert.deepEqual(out, [{ json: { sku: "GF393" } }]);
+  });
+
+  it("telegram_poller sends kind retry_translation to a reset to translating and a fresh khmer_translation run", async () => {
+    const wf = await load("telegram_poller");
+    const khmer = await load("khmer_translation");
+    const routeKind = nodeOf(wf, "Route kind");
+    const keys = routeKind.parameters.rules.values.map((r) => r.outputKey);
+    const index = keys.indexOf("retry_translation");
+    assert.ok(index >= 0);
+    const outs = targets(wf, "Route kind");
+    assert.equal(outs.length, keys.length + 1, "one output per rule plus the fallback");
+    assert.deepEqual(outs[index], ["Reset SKU for translation retry"]);
+    assert.deepEqual(outs[keys.indexOf("retry_content")], ["Reset SKU for content retry"], "the content retry keeps its branch");
+    assert.deepEqual(outs[keys.length], ["All processed"], "the fallback output still ends the update");
+    assert.deepEqual(nodeOf(wf, "Reset SKU for translation retry").parameters.columns.value, { status: "translating", last_error: "" });
+    assert.deepEqual(targets(wf, "Reset SKU for translation retry"), [["Build translation retry input"]]);
+    assert.deepEqual(targets(wf, "Build translation retry input"), [["Start khmer translation (retry)"]]);
+    const start = nodeOf(wf, "Start khmer translation (retry)");
+    assert.equal(start.parameters.workflowId.value, khmer.id);
+    assert.equal(start.parameters.mode, "each");
+    assert.equal(start.parameters.options.waitForSubWorkflow, false);
+    assert.deepEqual(targets(wf, "Start khmer translation (retry)"), [["Send translation retry notice"]]);
+    assert.deepEqual(targets(wf, "Send translation retry notice"), [["All processed"]]);
+    const inputs = Object.values(wf.connections).flatMap((c) => c.main.flat()).filter((t) => t.node === "All processed").map((t) => t.index);
+    assert.equal(new Set(inputs).size, inputs.length, "every branch has its own input of All processed");
+    assert.equal(nodeOf(wf, "All processed").parameters.numberInputs, Math.max(...inputs) + 1);
+    const build = nodeOf(wf, "Build translation retry input");
+    const out = new Function("$", "$input", build.parameters.jsCode)(
+      (name) => {
+        assert.equal(name, "Merge command route");
+        return { item: { json: { kind: "retry_translation", sku: "GF393", chat_id: " 7 " } } };
+      },
+      { item: { json: {} } },
+    );
+    assert.deepEqual(out.json, { sku: "GF393", chat_id: "7", notice_text: "🔄 Đang chạy lại bước dịch Khmer cho SKU GF393..." });
+  });
+});

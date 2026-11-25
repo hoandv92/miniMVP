@@ -181,6 +181,33 @@ function fanpageList(raw: unknown): string[] {
     .filter((key) => key !== "");
 }
 
+export type SkuFanpagesResult = { ok: true; pages: Row; fanpages: string[] } | { ok: false; error: ContentError };
+
+/**
+ * The SKU's fanpages (`skus.fanpages`) checked against sop/fanpages.json; every refusal carries `[sku=...]`.
+ * Shared by content_writing and khmer_translation (P4 Task 11).
+ */
+export function skuFanpages(row: Row, fanpagesJsonText: string, sku: string): SkuFanpagesResult {
+  const tag = `[sku=${sku}] `;
+  let pages: Row;
+  try {
+    const parsed: unknown = JSON.parse(fanpagesJsonText);
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("not an object");
+    pages = parsed as Row;
+  } catch {
+    return failure("FANPAGES_INVALID", `${tag}File sop/fanpages.json không phải JSON hợp lệ.`, "Sửa sop/fanpages.json theo sop/fanpages.example.json.");
+  }
+  const fanpages = fanpageList(row.fanpages);
+  if (fanpages.length === 0) {
+    return failure("FANPAGES_MISSING", `${tag}Hàng skus của ${sku} chưa có fanpage nào.`, `Kiểm dòng fanpages trong product_info.txt rồi gõ /retry ${sku}.`);
+  }
+  const unknown = fanpages.filter((key) => key.startsWith("_") || pages[key] === null || typeof pages[key] !== "object");
+  if (unknown.length > 0) {
+    return failure("FANPAGE_UNKNOWN", `${tag}Fanpage ${unknown.join(", ")} không có trong sop/fanpages.json.`, "Thêm fanpage vào sop/fanpages.json hoặc sửa dòng fanpages của SKU.");
+  }
+  return { ok: true, pages, fanpages };
+}
+
 /** Checks a content_writing start: SKU, row and status, chat, model, settings, fanpages and the brief facts. */
 export function checkContentInput(input: ContentInput): ContentInputResult {
   const { settings } = input;
@@ -212,22 +239,11 @@ export function checkContentInput(input: ContentInput): ContentInputResult {
     return failure(resolved.error.code, tag + resolved.error.message_vi, resolved.error.action_vi);
   }
 
-  let pages: Row;
-  try {
-    const parsed: unknown = JSON.parse(input.fanpages_json_text);
-    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("not an object");
-    pages = parsed as Row;
-  } catch {
-    return failure("FANPAGES_INVALID", `${tag}File sop/fanpages.json không phải JSON hợp lệ.`, "Sửa sop/fanpages.json theo sop/fanpages.example.json.");
+  const resolvedPages = skuFanpages(row, input.fanpages_json_text, sku);
+  if (!resolvedPages.ok) {
+    return resolvedPages;
   }
-  const fanpages = fanpageList(row.fanpages);
-  if (fanpages.length === 0) {
-    return failure("FANPAGES_MISSING", `${tag}Hàng skus của ${sku} chưa có fanpage nào.`, `Kiểm dòng fanpages trong product_info.txt rồi gõ /retry ${sku}.`);
-  }
-  const unknown = fanpages.filter((key) => key.startsWith("_") || pages[key] === null || typeof pages[key] !== "object");
-  if (unknown.length > 0) {
-    return failure("FANPAGE_UNKNOWN", `${tag}Fanpage ${unknown.join(", ")} không có trong sop/fanpages.json.`, "Thêm fanpage vào sop/fanpages.json hoặc sửa dòng fanpages của SKU.");
-  }
+  const { pages, fanpages } = resolvedPages;
 
   const brief = input.brief;
   if (brief === null || typeof brief !== "object" || Array.isArray(brief)) {

@@ -24,6 +24,8 @@ const INTAKE_STEPS: readonly string[] = ["intake", "analyzing", "info_review"];
 const IMAGE_STEPS: readonly string[] = ["images", "images_review"];
 /** `status_before_block` values whose retry restarts content writing at the current content round. */
 const CONTENT_STEPS: readonly string[] = ["content", "content_review"];
+/** `status_before_block` whose retry runs the Khmer translation again (P4 Task 11, KM-1). */
+const TRANSLATION_STEP = "translating";
 
 export interface SkuRow {
   sku?: string;
@@ -44,7 +46,7 @@ export interface RouteCommandInput {
   sku_row?: SkuRow | null;
 }
 
-/** Fields the Code node merges into its item; `kind` picks the branch of the `Route kind` switch. */
+/** Fields the Code node merges into its item; `kind` picks the branch of the `Route kind` switch (retry_translation since P4 Task 11). */
 export type RouteCommandResult = { kind: string } & Record<string, unknown>;
 
 const reply = (command: string, extra: Record<string, unknown>): RouteCommandResult => ({ kind: "reply", command, ...extra, supported: true, known: true });
@@ -78,6 +80,9 @@ function routeRetry(arg: string, pattern: RegExp, row: SkuRow | null | undefined
   if (CONTENT_STEPS.includes(before)) {
     const contentRound = Math.floor(Number(row.content_round || 0));
     return { kind: "retry_content", sku, start_round: Number.isFinite(contentRound) && contentRound >= FIRST_ROUND ? contentRound : FIRST_ROUND };
+  }
+  if (before === TRANSLATION_STEP) {
+    return { kind: "retry_translation", sku };
   }
   return reply("retry_unsupported", { arg: sku, status_before_block: before || STATUS_UNKNOWN_VI });
 }

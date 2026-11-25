@@ -137,6 +137,32 @@ export async function readSkuJson(dataRoot: string, sku: string, rel: string, op
   }
 }
 
+/** Text files `/files/read-text` may read (P4 Task 11: the Vietnamese content the Khmer translation starts from). */
+export const READABLE_TEXT_EXTENSIONS: readonly string[] = [".txt", ".md"];
+
+export interface SkuTextResult {
+  sku: string;
+  path: string;
+  text: string;
+}
+
+/** Reads a `.txt` or `.md` file inside `<dataRoot>/sku/<sku>/` (UTF-8 BOM removed). */
+export async function readSkuText(dataRoot: string, sku: string, rel: string, options: { skuPattern?: RegExp } = {}): Promise<SkuTextResult> {
+  const target = resolveSkuPath(dataRoot, sku, rel, { area: DataArea.Sku, skuPattern: options.skuPattern });
+  const normalized = rel.replace(/\\/g, "/");
+  if (!READABLE_TEXT_EXTENSIONS.includes(extname(target).toLowerCase())) {
+    throw new FilesError(FilesErrorCode.ExtensionNotAllowed, `Chỉ đọc chữ cho file ${READABLE_TEXT_EXTENSIONS.join(", ")} (nhận "${normalized}").`, "Truyền đường dẫn có đuôi .txt như 03_content/post_vi.txt; file .json đọc bằng /files/read-json.");
+  }
+  try {
+    return { sku, path: normalized, text: stripBom(await readFile(target, "utf8")) };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      throw new FilesError(FilesErrorCode.SkuFileNotFound, `Không thấy file ${normalized} trong SKU ${sku}.`, "Kiểm bước trước đã tạo file này chưa rồi chạy lại.");
+    }
+    throw error;
+  }
+}
+
 function sourcePriorityTier(relPath: string): number {
   return AUXILIARY_SOURCE_PATH.test(relPath) ? 1 : 0;
 }

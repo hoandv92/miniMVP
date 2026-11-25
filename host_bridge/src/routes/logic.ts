@@ -25,6 +25,7 @@ import { POST_TYPES, pickPostTypes } from "../logic/post-types.js";
 import { appendSku, fillTemplates } from "../logic/templates.js";
 import { checkKhmer } from "../logic/khmer-check.js";
 import { buildDraftsContext, checkContentInput, checkDrafts, nextContentRound } from "../logic/content-flow.js";
+import { buildKhmerResults, checkKhmerInput, khmerFanpageInputs } from "../logic/khmer-flow.js";
 
 export const ROUTE_LOGIC_PARSE_FEEDBACK = "/logic/parse-feedback";
 export const ROUTE_LOGIC_PARSE_EDITS = "/logic/parse-edits";
@@ -53,6 +54,9 @@ export const ROUTE_LOGIC_CHECK_CONTENT_INPUT = "/logic/check-content-input";
 export const ROUTE_LOGIC_NEXT_CONTENT_ROUND = "/logic/next-content-round";
 export const ROUTE_LOGIC_DRAFTS_CONTEXT = "/logic/drafts-context";
 export const ROUTE_LOGIC_CHECK_DRAFTS = "/logic/check-drafts";
+export const ROUTE_LOGIC_CHECK_KHMER_INPUT = "/logic/check-khmer-input";
+export const ROUTE_LOGIC_KHMER_FANPAGE_INPUTS = "/logic/khmer-fanpage-inputs";
+export const ROUTE_LOGIC_KHMER_RESULTS = "/logic/khmer-results";
 
 /** A SKU album has 6 images (IMG-1); the caller may pass another count. */
 const DEFAULT_IMAGE_COUNT = 6;
@@ -332,6 +336,47 @@ const checkDraftsBody = z.strictObject({
   now: isoDateTime.optional(),
 });
 
+const checkKhmerInputBody = z.strictObject({
+  sku: z.unknown(),
+  settings: settingsRecord,
+  sku_row: rowObject.nullable(),
+  brief: rowObject.nullable(),
+  fanpages_json_text: z.string().max(MAX_SOP_TEXT),
+});
+const khmerFanpages = z.array(z.strictObject({ fanpage: z.string().min(1).max(MAX_FANPAGE_KEY_LENGTH), policy_km: z.string().max(MAX_TEXT_LENGTH) })).min(1).max(MAX_FANPAGE_KEYS);
+const khmerFanpageInputsBody = z.strictObject({
+  sku: z.string().min(1).max(MAX_SKU_LENGTH),
+  sku_pattern: skuPatternSource.optional(),
+  translation: z.strictObject({
+    post_km: z.string().max(MAX_TEXT_LENGTH),
+    intro_km: z.string().max(MAX_TEXT_LENGTH),
+    offer_km: z.string().max(MAX_TEXT_LENGTH),
+    promo_km: z.string().max(MAX_TEXT_LENGTH),
+  }),
+  fanpages: khmerFanpages,
+  price: priceValue,
+  promo_vi: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
+  has_promo: z.boolean(),
+});
+const stepIssue = z.object({ code: z.string().max(100), text: z.string().max(MAX_TEXT_KEY_LENGTH).optional(), message_vi: z.string().max(MAX_TEXT_LENGTH).optional(), action_vi: z.string().max(MAX_TEXT_LENGTH).optional() }).passthrough();
+const stepIssues = z.array(stepIssue).max(MAX_RETRY_ERRORS).optional();
+const khmerResultsBody = z.strictObject({
+  sku: z.string().min(1).max(MAX_SKU_LENGTH),
+  now: isoDateTime,
+  price: priceValue,
+  expected_fanpages: z.array(z.string().min(1).max(MAX_FANPAGE_KEY_LENGTH)).max(MAX_FANPAGE_KEYS),
+  results: z
+    .array(
+      z.object({
+        fanpage: z.string().min(1).max(MAX_FANPAGE_KEY_LENGTH),
+        fill: z.object({ ok: z.boolean(), filled: templateTexts.optional(), errors: stepIssues }).passthrough(),
+        append: z.object({ ok: z.boolean(), text: z.string().max(MAX_TEXT_LENGTH).optional(), errors: stepIssues }).passthrough(),
+        check: z.object({ ok: z.boolean(), errors: stepIssues }).passthrough(),
+      }),
+    )
+    .max(MAX_FANPAGE_KEYS),
+});
+
 function bodyShapeError(error: z.ZodError): ApiError {
   const detail = error.issues.map((issue) => `${issue.path.join(".") || "thân"}: ${issue.message}`).join("; ");
   return new ApiError(
@@ -555,6 +600,30 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
       throw bodyShapeError(body.error);
     }
     sendJson(res, HttpStatus.Ok, checkDrafts(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_CHECK_KHMER_INPUT) {
+    const body = checkKhmerInputBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, checkKhmerInput(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_KHMER_FANPAGE_INPUTS) {
+    const body = khmerFanpageInputsBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, khmerFanpageInputs(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_KHMER_RESULTS) {
+    const body = khmerResultsBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, buildKhmerResults(body.data));
     return true;
   }
   if (ctx.path === ROUTE_LOGIC_APPEND_SKU) {

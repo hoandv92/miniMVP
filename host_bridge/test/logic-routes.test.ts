@@ -398,6 +398,50 @@ describe("logic routes", () => {
     expect((await post("/logic/check-drafts", { ...body, fanpages: [] })).status).toBe(400);
   });
 
+  it("check-khmer-input, khmer-fanpage-inputs and khmer-results drive the Khmer translation (P4 Task 11)", async () => {
+    const input = {
+      sku: "gf393",
+      settings: { telegram_chat_id: "7", gemini_model_text: "m" },
+      sku_row: { sku: "GF393", status: "translating", fanpages: '["golden_home"]' },
+      brief: { sell_price_usd: { value: 29, source: "user" }, promo: { value: "Giảm 30%", source: "user" } },
+      fanpages_json_text: JSON.stringify({ golden_home: { policy_km: "" } }),
+    };
+    const cfg = (await (await post("/logic/check-khmer-input", input)).json()) as { ok: boolean; config: Record<string, unknown> };
+    expect(cfg).toMatchObject({ ok: true, config: { sku: "GF393", price: 29, price_text: "$29", promo_vi: "Giảm 30%", has_promo: true, fanpages: [{ fanpage: "golden_home", policy_km: "" }] } });
+    const refused = (await (await post("/logic/check-khmer-input", { ...input, sku_row: { ...input.sku_row, status: "content" } })).json()) as { error: { code: string } };
+    expect(refused.error.code).toBe("STATUS_NOT_TRANSLATING");
+    expect((await post("/logic/check-khmer-input", { ...input, extra: 1 })).status).toBe(400);
+
+    const translation = { post_km: "កាបូប", intro_km: "សួស្តី #{FULL_NAME}", offer_km: "{PROMO} តម្លៃ {PRICE}", promo_km: "បញ្ចុះ 30%" };
+    const inputs = (await (
+      await post("/logic/khmer-fanpage-inputs", { sku: "GF393", sku_pattern: "^[A-Z][A-Z0-9]{2,15}$", translation, fanpages: [{ fanpage: "golden_home", policy_km: "" }], price: 29, promo_vi: "Giảm 30%", has_promo: true })
+    ).json()) as { items: { fill_body: unknown; check_base: unknown }[] };
+    expect(inputs.items[0]?.check_base).toEqual({ sku: "GF393", price: 29, allowed_numbers: ["Giảm 30%"], expect_policy_km: null });
+    expect((await post("/logic/khmer-fanpage-inputs", { sku: "GF393", translation, fanpages: [], price: 29, has_promo: true })).status).toBe(400);
+
+    const result = {
+      fanpage: "golden_home",
+      fill: { ok: true, filled: { post_km: "កាបូប", intro_km: "សួស្តី #{FULL_NAME}", offer_km: "បញ្ចុះ 30% តម្លៃ $29" }, unfilled_placeholders: [], errors: [] },
+      append: { ok: true, text: "កាបូប\n\n(GF393)", errors: [] },
+      check: { ok: true, errors: [] },
+    };
+    const done = (await (await post("/logic/khmer-results", { sku: "GF393", now: "2026-11-25T12:00:00.000Z", price: 29, expected_fanpages: ["golden_home"], results: [result] })).json()) as {
+      ok: boolean;
+      files: { path: string }[];
+    };
+    expect(done.ok).toBe(true);
+    expect(done.files.map((f) => f.path)).toEqual(["03_content/post_km.txt", "03_content/quick_reply_1_km.txt", "03_content/quick_reply_2_km.txt", "03_content/checks.json"]);
+    const failed = { ...result, check: { ok: false, errors: [{ code: "KHMER_NUMBER_NOT_ALLOWED", text: "post_km", message_vi: "số lạ 7", action_vi: "dịch lại" }] } };
+    const blocked = (await (await post("/logic/khmer-results", { sku: "GF393", now: "2026-11-25T12:00:00.000Z", price: 29, expected_fanpages: ["golden_home"], results: [failed] })).json()) as {
+      ok: boolean;
+      files: unknown[];
+      message_vi: string;
+    };
+    expect(blocked).toMatchObject({ ok: false, files: [] });
+    expect(blocked.message_vi).toContain("KHMER_NUMBER_NOT_ALLOWED");
+    expect((await post("/logic/khmer-results", { sku: "GF393", now: "not a date", price: 29, expected_fanpages: [], results: [] })).status).toBe(400);
+  });
+
   it("answers 401 without the secret", async () => {
     const res = await post("/logic/parse-edits", { text: "a: b" }, { "content-type": "application/json" });
     expect(res.status).toBe(401);

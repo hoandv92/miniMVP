@@ -63,8 +63,12 @@ describe("routeCommand: /retry", () => {
     expect(retry(row({ status: "blocked", status_before_block: "content_review", content_round: null }))).toMatchObject({ kind: "retry_content", start_round: 1 });
     expect(retry(row({ status: "blocked", status_before_block: "content", content_round: "2" }))).toMatchObject({ kind: "retry_content", start_round: 2 });
   });
+  it("blocked at the Khmer translation restarts the translation (P4 Task 11)", () => {
+    expect(retry(row({ status: "blocked", status_before_block: "translating", content_round: 2 }))).toEqual({ kind: "retry_translation", sku: "A0123" });
+    expect(retry(row({ status: "translating", status_before_block: "" }))).toMatchObject({ kind: "reply", command: "retry_not_blocked", current_status: "translating" });
+  });
   it("blocked at a later step is not supported yet and names the step", () => {
-    expect(retry(row({ status: "blocked", status_before_block: "translating" }))).toEqual({ kind: "reply", command: "retry_unsupported", arg: "A0123", status_before_block: "translating", supported: true, known: true });
+    expect(retry(row({ status: "blocked", status_before_block: "waiting_video" }))).toEqual({ kind: "reply", command: "retry_unsupported", arg: "A0123", status_before_block: "waiting_video", supported: true, known: true });
     expect(retry(row({ status: "blocked", status_before_block: "video", image_round: 0 }))).toMatchObject({ status_before_block: "video" });
   });
 });

@@ -1,0 +1,40 @@
+# Đọc duyệt bản Khmer (P4 Task 11, KM-1)
+
+Mục tiêu (giai đoạn 5 của spec chi tiết): một nhân viên Campuchia đọc **5 bài** và **5 mẫu trả lời nhanh** bản Khmer do `khmer_translation` tạo, xác nhận **không có lỗi làm khách hiểu sai**. Phép kiểm tự động (KM-2) đã chặn số lạ, tiền sai, chữ Việt và chỗ trống; bảng này kiểm phần máy không kiểm được: nghĩa, giọng văn, câu tự nhiên.
+
+**Trạng thái:** chưa đọc. Mục này còn mở cho tới khi bảng dưới có đủ 10 dòng do người đọc ghi. Không điền thay người đọc.
+
+## Cách làm
+
+1. Chọn 5 SKU đã qua `khmer_translation` (trạng thái `waiting_video` trở đi). Nên có ít nhất một SKU có khuyến mãi, một SKU có fanpage có cam kết (`policy_km`), một SKU lên nhiều fanpage.
+2. Với mỗi SKU, mở `sku\<SKU>\03_content\`:
+   - một fanpage: `post_km.txt`, `quick_reply_1_km.txt`, `quick_reply_2_km.txt`;
+   - nhiều fanpage: các file đó trong `03_content\<fanpage>\` (đọc fanpage đầu tiên, ghi mã fanpage vào bảng).
+   Bản tiếng Việt để so: `post_vi.txt`, `quick_reply_1_vi.txt`, `quick_reply_2_vi.txt` cùng thư mục; giá và khuyến mãi gốc ở `00_source\product_info.txt`.
+3. Mỗi SKU ghi 2 dòng: dòng bài (`post_km`) và dòng mẫu trả lời (`quick_reply_1_km` + `quick_reply_2_km` đọc liền theo thứ tự gửi khách: ảnh → giới thiệu → giá).
+4. Người đọc kiểm:
+   - nghĩa đúng bản tiếng Việt, không thêm hứa hẹn hay ưu đãi nào;
+   - giá đúng `sell_price_usd`, số khuyến mãi đúng `product_info.txt`, không có phí giao hàng;
+   - bài kết thúc bằng `(SKU)`; mẫu trả lời không có mã SKU, không có tên shop;
+   - `#{FULL_NAME}` còn nguyên (Pancake điền tên khách);
+   - câu tự nhiên với khách Campuchia, không gượng, không sai chính tả.
+5. Kết luận mỗi dòng: `đạt`, `sửa nhẹ` (hiểu đúng nhưng nên đổi chữ) hoặc `sai nghĩa` (khách có thể hiểu sai). Có `sai nghĩa` thì ghi rõ câu sai và câu đúng vào cột ghi chú, rồi báo Bắp Đại Ca để sửa `sop/prompts/translate_khmer.md` hoặc `policy_km` trong `sop/fanpages.json`.
+
+Đạt khi cả 10 dòng không có `sai nghĩa`.
+
+## Kết quả
+
+Ngày đọc: ____  Người đọc: ____
+
+| # | SKU | Fanpage | Mã tin | Người đọc | Kết luận | Ghi chú |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | | | `post_km` | | | |
+| 2 | | | `post_km` | | | |
+| 3 | | | `post_km` | | | |
+| 4 | | | `post_km` | | | |
+| 5 | | | `post_km` | | | |
+| 6 | | | `quick_reply_1_km` + `quick_reply_2_km` | | | |
+| 7 | | | `quick_reply_1_km` + `quick_reply_2_km` | | | |
+| 8 | | | `quick_reply_1_km` + `quick_reply_2_km` | | | |
+| 9 | | | `quick_reply_1_km` + `quick_reply_2_km` | | | |
+| 10 | | | `quick_reply_1_km` + `quick_reply_2_km` | | | |

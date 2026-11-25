@@ -1,0 +1,1536 @@
+{
+  "id": "0iksNDDEKilG4RGz",
+  "name": "khmer_translation",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "4cbe5737-eb99-517c-a2ca-cf5a48bb8923",
+      "name": "When called",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ypqrUvm6vQ2RuXtF"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "options": {}
+      },
+      "id": "94f7c8d6-18f8-516a-be33-1e56f15c9723",
+      "name": "Load settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        220,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "3fue6piiRntYFHx5"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "options": {}
+      },
+      "id": "2be459ac-eac7-547c-8e5f-51b633d19ee9",
+      "name": "Load skus",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        440,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/read-sop",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"path\":\"fanpages.json\"}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "78c3fb82-4473-574a-b118-c9f85db5f18f",
+      "name": "Read fanpages",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/read-sop",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"path\":\"prompts/translate_khmer.md\"}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "fa8d5ad8-886b-511a-85f2-5bf1fe9de85e",
+      "name": "Read translate prompt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/read-json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify((() => { const s = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value])); return { sku: String(($('When called').first().json ?? {}).sku ?? '').trim().toUpperCase(), path: '01_analysis/brief.json', sku_pattern: String(s.sku_pattern ?? '').trim() || undefined }; })()) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "d291c59a-a110-5236-ae42-3cbc2da8b652",
+      "name": "Read brief",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/check-khmer-input",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify((() => { const s = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value])); const input = $('When called').first().json ?? {}; const sku = String(($('When called').first().json ?? {}).sku ?? '').trim().toUpperCase(); const brief = $('Read brief').first().json ?? {}; const fanpages = $('Read fanpages').first().json ?? {}; return { sku: input.sku ?? null, settings: s, sku_row: $('Load skus').all().map((i) => i.json).find((r) => r.sku === sku) ?? null, brief: brief.statusCode === 200 && brief.body && typeof brief.body.content === 'object' ? brief.body.content : null, fanpages_json_text: fanpages.statusCode === 200 && typeof fanpages.body?.text === 'string' ? fanpages.body.text : '' }; })()) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "ab2931de-4523-55fe-8966-b34347b371bf",
+      "name": "Check Khmer input",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Input, status, settings, fanpage, price and promo rules are decided by host_bridge (POST /logic/check-khmer-input); this node only unwraps.\nconst input = $('When called').first().json ?? {};\nconst res = $input.first().json ?? {};\nconst rawSku = String(input.sku ?? '').trim().toUpperCase();\nif (res.error || res.statusCode !== 200 || !res.body) {\n  throw new Error('[sku=' + rawSku + '] Lỗi gọi /logic/check-khmer-input: ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nif (res.body.ok !== true) {\n  // Thrown as is: the message carries [sku=...] only when host_bridge says the row may be blocked (not for a SKU outside translating).\n  const err = res.body.error ?? {};\n  throw new Error([err.message_vi, err.action_vi].filter(Boolean).join(' '));\n}\nconst cfg = res.body.config;\nconst prompt = $('Read translate prompt').first().json ?? {};\nif (prompt.error || prompt.statusCode !== 200 || typeof prompt.body?.text !== 'string' || prompt.body.text.trim() === '') {\n  throw new Error('[sku=' + cfg.sku + '] Không đọc được file SOP prompts/translate_khmer.md: ' + (prompt.body?.error?.message_vi || prompt.error?.message || ('HTTP ' + (prompt.statusCode ?? 'ERR'))));\n}\nreturn [{ json: { ...cfg, translate_prompt: prompt.body.text } }];\n"
+      },
+      "id": "6a68ad21-3c83-5e5f-9fe0-f1d2c69202a4",
+      "name": "Validate input and config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/read-text",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $('Validate input and config').first().json.sku, path: $('Validate input and config').first().json.source_files.post_vi, sku_pattern: $('Validate input and config').first().json.sku_pattern }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "4bf959ce-be94-59fc-a3de-adf14e642fb0",
+      "name": "Read post_vi.txt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/read-text",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $('Validate input and config').first().json.sku, path: $('Validate input and config').first().json.source_files.intro_vi, sku_pattern: $('Validate input and config').first().json.sku_pattern }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "ccaf0280-d7e9-50c2-a6a4-f66d37d8ebbc",
+      "name": "Read quick_reply_1_vi.txt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/read-text",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $('Validate input and config').first().json.sku, path: $('Validate input and config').first().json.source_files.offer_vi, sku_pattern: $('Validate input and config').first().json.sku_pattern }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "f7d41f7c-ad1d-5ba6-ba7d-293cc957067e",
+      "name": "Read quick_reply_2_vi.txt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2200,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const cfg = $('Validate input and config').first().json;\nconst tag = '[sku=' + cfg.sku + '] ';\n// File read checks only: the approved Vietnamese texts are passed on untouched, placeholders included.\nconst read = (name, path) => {\n  const r = $(name).first().json ?? {};\n  if (r.error || r.statusCode !== 200 || typeof r.body?.text !== 'string') {\n    throw new Error(tag + 'Không đọc được ' + path + ': ' + (r.body?.error?.message_vi || r.error?.message || ('HTTP ' + (r.statusCode ?? 'ERR'))));\n  }\n  if (r.body.text.trim() === '') {\n    throw new Error(tag + 'File ' + path + ' đang trống, bước viết bài chưa lưu đủ.');\n  }\n  return r.body.text;\n};\nconst source_vi = {\n  post_vi: read('Read post_vi.txt', cfg.source_files.post_vi),\n  intro_vi: read('Read quick_reply_1_vi.txt', cfg.source_files.intro_vi),\n  offer_vi: read('Read quick_reply_2_vi.txt', cfg.source_files.offer_vi),\n  promo_vi: cfg.promo_vi,\n};\nreturn [{ json: { ...cfg, source_vi } }];\n"
+      },
+      "id": "6e92635f-56a3-53c2-8a02-2d8971ebbab2",
+      "name": "Collect Vietnamese texts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const st = $('Collect Vietnamese texts').first().json;\nconst src = st.source_vi;\nconst fill = (tpl, map) => Object.entries(map).reduce((acc, [k, val]) => acc.split(k).join(val), tpl);\n// One translation for every fanpage (KM-1): placeholders stay, code fills them per fanpage afterwards.\nconst prompt = fill(st.translate_prompt, {\n  '{{post_vi}}': src.post_vi,\n  '{{intro_vi}}': src.intro_vi,\n  '{{offer_vi}}': src.offer_vi,\n  '{{promo_vi}}': src.promo_vi,\n});\nconst responseSchema = {\n  type: 'OBJECT',\n  required: ['post_km', 'intro_km', 'offer_km', 'promo_km'],\n  properties: { post_km: { type: 'STRING' }, intro_km: { type: 'STRING' }, offer_km: { type: 'STRING' }, promo_km: { type: 'STRING' } },\n};\nreturn [{\n  json: {\n    sku: st.sku,\n    text_model: st.text_model,\n    source_vi: src,\n    has_promo: st.has_promo,\n    prompt_base: prompt,\n    response_schema: responseSchema,\n    gemini_body: { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json', responseSchema } },\n    started_ms: Date.now(),\n  },\n}];\n"
+      },
+      "id": "a90cedfa-6240-55ca-baa4-d9832312a153",
+      "name": "Build translation Gemini request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/gemini/generate",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $json.sku, model: $json.text_model, contents: $json.gemini_body.contents, generationConfig: $json.gemini_body.generationConfig }) }}",
+        "options": {
+          "timeout": 240000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "4c228cc6-fa97-5664-ac48-4243fb4978ef",
+      "name": "Call Gemini translation (try 1)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2860,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/parse-ai-reply",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ relay: { statusCode: $json.statusCode ?? null, body: $json.body, error: $json.error ?? null }, sku: $('Build translation Gemini request').first().json.sku, step: 'translate_khmer', try_num: 1 }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "9687217f-5ad4-550b-87c4-9c625a8dc4ac",
+      "name": "Parse AI reply translation (try 1)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3080,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Build translation Gemini request').first().json;\n// Reading the Gemini answer (relay errors, thinking parts, JSON or text) is done by host_bridge (POST /logic/parse-ai-reply).\nconst parsed = $input.first().json ?? {};\nif (parsed.error || parsed.statusCode !== 200 || !parsed.body) {\n  throw new Error('[sku=' + ctx.sku + '] Lỗi gọi /logic/parse-ai-reply: ' + (parsed.error?.message || ('HTTP ' + (parsed.statusCode ?? 'ERR'))));\n}\nif (parsed.body.ok !== true) {\n  throw new Error('[sku=' + ctx.sku + '] ' + JSON.stringify(parsed.body.error));\n}\nconst usage = parsed.body.usage;\nconsole.log(JSON.stringify({ sku: ctx.sku, step: 'translate_khmer', try: 1, model: ctx.text_model, key_index: usage.key_index, pool: usage.pool, duration_ms: Date.now() - ctx.started_ms, prompt_tokens: usage.prompt_tokens, candidate_tokens: usage.candidate_tokens, thought_tokens: usage.thought_tokens, total_tokens: usage.total_tokens, finish_reason: parsed.body.finish_reason }));\nreturn [{ json: { sku: ctx.sku, ai_payload: parsed.body.payload, finish_reason: parsed.body.finish_reason } }];\n"
+      },
+      "id": "cf0aefbe-2150-519c-a298-4a76b6ecd1b8",
+      "name": "Parse Gemini translation (try 1)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3300,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/validate-ai",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ schema: 'translation', payload: $json.ai_payload, source_vi: $('Build translation Gemini request').first().json.source_vi, has_promo: $('Build translation Gemini request').first().json.has_promo }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "f01871d0-6f22-5d42-abe5-77972d1c1892",
+      "name": "Validate translation (try 1)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3520,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const parsed = $('Parse Gemini translation (try 1)').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + parsed.sku + '] ';\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n  throw new Error(tag + 'Lỗi gọi /logic/validate-ai cho bản dịch Khmer (lần 1): ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconsole.log(JSON.stringify({ sku: parsed.sku, step: 'translate_khmer_validate', try: 1, ok: res.body.ok, error_count: (res.body.errors ?? []).length }));\nreturn [{ json: { ok: res.body.ok, errors: res.body.errors ?? [] } }];\n"
+      },
+      "id": "c685ec4a-2609-5729-b9fe-48bc2384d8de",
+      "name": "Check translation valid (try 1)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3740,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "a4e2554f-c105-5249-9eb0-f3a85048ba08",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "0a8a6553-1d09-54f4-8604-6a5c0e683848",
+      "name": "If translation valid",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3960,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { ai_payload: $('Parse Gemini translation (try 1)').first().json.ai_payload } }];\n"
+      },
+      "id": "6f836c5c-aa9f-50f6-a90c-ebbd0e4cdddc",
+      "name": "Pass valid translation (try 1)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4180,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/build-retry-prompt",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ prompt_base: $('Build translation Gemini request').first().json.prompt_base, intro: 'Lần trả lời trước sai schema translation, hãy sửa hết các lỗi sau rồi trả lại JSON đúng chuẩn:', previous_finish_reason: $('Parse Gemini translation (try 1)').first().json.ai_payload === null ? $('Parse Gemini translation (try 1)').first().json.finish_reason : null, errors: $('Check translation valid (try 1)').first().json.errors ?? [] }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "e7f46479-cbcc-50f7-a200-fd721dd4eaa2",
+      "name": "Build retry translation prompt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4180,
+        140
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const build = $('Build translation Gemini request').first().json;\n// The retry prompt (original prompt, intro, reason the last answer was empty, every error) is written by host_bridge (POST /logic/build-retry-prompt).\nconst built = $input.first().json ?? {};\nif (built.error || built.statusCode !== 200 || typeof built.body?.prompt !== 'string') {\n  throw new Error('[sku=' + build.sku + '] Lỗi gọi /logic/build-retry-prompt: ' + (built.error?.message || ('HTTP ' + (built.statusCode ?? 'ERR'))));\n}\nconst geminiBody = {\n  contents: [{ role: 'user', parts: [{ text: built.body.prompt }] }],\n  generationConfig: { responseMimeType: 'application/json', responseSchema: build.response_schema },\n};\nreturn [{ json: { ...build, gemini_body: geminiBody, started_ms: Date.now() } }];\n"
+      },
+      "id": "1e064449-2535-5ace-8d58-4a8583586161",
+      "name": "Build retry Gemini translation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4400,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/gemini/generate",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $json.sku, model: $json.text_model, contents: $json.gemini_body.contents, generationConfig: $json.gemini_body.generationConfig }) }}",
+        "options": {
+          "timeout": 240000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "2a8949d1-7bbc-5692-bdae-581ca5fab85b",
+      "name": "Call Gemini translation (try 2)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4620,
+        140
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/parse-ai-reply",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ relay: { statusCode: $json.statusCode ?? null, body: $json.body, error: $json.error ?? null }, sku: $('Build retry Gemini translation').first().json.sku, step: 'translate_khmer', try_num: 2 }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "77408148-0ed7-5306-9047-e3067e9810ac",
+      "name": "Parse AI reply translation (try 2)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4840,
+        140
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Build retry Gemini translation').first().json;\n// Reading the Gemini answer (relay errors, thinking parts, JSON or text) is done by host_bridge (POST /logic/parse-ai-reply).\nconst parsed = $input.first().json ?? {};\nif (parsed.error || parsed.statusCode !== 200 || !parsed.body) {\n  throw new Error('[sku=' + ctx.sku + '] Lỗi gọi /logic/parse-ai-reply: ' + (parsed.error?.message || ('HTTP ' + (parsed.statusCode ?? 'ERR'))));\n}\nif (parsed.body.ok !== true) {\n  throw new Error('[sku=' + ctx.sku + '] ' + JSON.stringify(parsed.body.error));\n}\nconst usage = parsed.body.usage;\nconsole.log(JSON.stringify({ sku: ctx.sku, step: 'translate_khmer', try: 2, model: ctx.text_model, key_index: usage.key_index, pool: usage.pool, duration_ms: Date.now() - ctx.started_ms, prompt_tokens: usage.prompt_tokens, candidate_tokens: usage.candidate_tokens, thought_tokens: usage.thought_tokens, total_tokens: usage.total_tokens, finish_reason: parsed.body.finish_reason }));\nreturn [{ json: { sku: ctx.sku, ai_payload: parsed.body.payload, finish_reason: parsed.body.finish_reason } }];\n"
+      },
+      "id": "8a5ffdb7-ac0d-5826-9885-167d5ab71da8",
+      "name": "Parse Gemini translation (try 2)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5060,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/validate-ai",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ schema: 'translation', payload: $json.ai_payload, source_vi: $('Build translation Gemini request').first().json.source_vi, has_promo: $('Build translation Gemini request').first().json.has_promo }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "a5052852-bd19-56fd-9bba-172b0dea5d6f",
+      "name": "Validate translation (try 2)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5280,
+        140
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const parsed = $('Parse Gemini translation (try 2)').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + parsed.sku + '] ';\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n  throw new Error(tag + 'Lỗi gọi /logic/validate-ai cho bản dịch Khmer (lần 2): ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconsole.log(JSON.stringify({ sku: parsed.sku, step: 'translate_khmer_validate', try: 2, ok: res.body.ok, error_count: (res.body.errors ?? []).length }));\nif (!res.body.ok) {\n  const msg = (res.body.errors ?? []).map((e) => (e.path || 'translation') + ': ' + e.message_vi).join('; ');\n  throw new Error(tag + 'Bản dịch Khmer AI trả về sai định dạng sau 2 lần gọi: ' + msg);\n}\nreturn [{ json: { ai_payload: parsed.ai_payload } }];\n"
+      },
+      "id": "176a3c46-d874-5849-8dd5-901adc1ec8a3",
+      "name": "Require valid translation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5500,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/khmer-fanpage-inputs",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify((() => { const st = $('Collect Vietnamese texts').first().json; return { sku: st.sku, sku_pattern: st.sku_pattern, translation: $json.ai_payload, fanpages: st.fanpages, price: st.price, promo_vi: st.promo_vi, has_promo: st.has_promo }; })()) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "05dc75e3-38d6-531a-a717-6efb4b745004",
+      "name": "Khmer fanpage inputs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5720,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const st = $('Collect Vietnamese texts').first().json;\nconst res = $input.first().json ?? {};\nif (res.error || res.statusCode !== 200 || !Array.isArray(res.body?.items) || res.body.items.length === 0) {\n  throw new Error('[sku=' + st.sku + '] Lỗi gọi /logic/khmer-fanpage-inputs: ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\n// One item per fanpage of the SKU: fill-templates, append-sku and check-khmer then run once per item, in this order.\nreturn res.body.items.map((item) => ({ json: item }));\n"
+      },
+      "id": "b6717821-ca41-58f1-a766-e0d4eb0ce2bc",
+      "name": "Split fanpages",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5940,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/fill-templates",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.fill_body) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "076a2e11-7782-5dad-b49c-5642e78e5eda",
+      "name": "Fill templates",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        6160,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const st = $('Collect Vietnamese texts').first().json;\nconst tag = '[sku=' + st.sku + '] ';\nconst pages = $('Split fanpages').all().map((i) => i.json);\nconst answers = $input.all().map((i) => i.json ?? {});\n// Pairs each fanpage with its fill-templates answer (same order); whether it passes is decided by POST /logic/khmer-results.\nreturn pages.map((page, index) => {\n  const res = answers[index] ?? {};\n  if (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n    throw new Error(tag + 'Lỗi gọi /logic/fill-templates cho fanpage ' + page.fanpage + ': ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n  }\n  const fill = res.body;\n  return { json: { fanpage: page.fanpage, fill, append_body: { text: fill.filled?.post_km ?? '', ...page.append_base } } };\n});\n"
+      },
+      "id": "f91f8cfa-f1f0-57c5-841d-9e4497e4d8ed",
+      "name": "Prepare append SKU",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6380,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/append-sku",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.append_body) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "6903ebb4-4c4d-58a8-b8b4-90e9f2ba8a4f",
+      "name": "Append SKU",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        6600,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const st = $('Collect Vietnamese texts').first().json;\nconst tag = '[sku=' + st.sku + '] ';\nconst pages = $('Split fanpages').all().map((i) => i.json);\nconst prev = $('Prepare append SKU').all().map((i) => i.json);\nconst answers = $input.all().map((i) => i.json ?? {});\n// The final texts of each fanpage: post_km with (SKU) from append-sku, the two filled quick replies, the translated promo.\nreturn prev.map((p, index) => {\n  const res = answers[index] ?? {};\n  if (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n    throw new Error(tag + 'Lỗi gọi /logic/append-sku cho fanpage ' + p.fanpage + ': ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n  }\n  const page = pages[index];\n  const append = res.body;\n  const filled = p.fill.filled ?? {};\n  return {\n    json: {\n      fanpage: p.fanpage,\n      fill: p.fill,\n      append,\n      check_body: { ...page.check_base, texts: { post_km: append.text ?? '', intro_km: filled.intro_km ?? '', offer_km: filled.offer_km ?? '', promo_km: page.promo_km } },\n    },\n  };\n});\n"
+      },
+      "id": "8d63320f-6e64-5e04-965d-740e87e5dfde",
+      "name": "Prepare Khmer check",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6820,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/check-khmer",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.check_body) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "1392e126-7da0-5b70-9d22-10f4f2f2eb37",
+      "name": "Check Khmer",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        7040,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const st = $('Collect Vietnamese texts').first().json;\nconst tag = '[sku=' + st.sku + '] ';\nconst prev = $('Prepare Khmer check').all().map((i) => i.json);\nconst answers = $input.all().map((i) => i.json ?? {});\nconst results = prev.map((p, index) => {\n  const res = answers[index] ?? {};\n  if (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n    throw new Error(tag + 'Lỗi gọi /logic/check-khmer cho fanpage ' + p.fanpage + ': ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n  }\n  return { fanpage: p.fanpage, fill: p.fill, append: p.append, check: res.body };\n});\nreturn [{ json: { results_body: { sku: st.sku, now: new Date().toISOString(), price: st.price, expected_fanpages: st.fanpages.map((f) => f.fanpage), results } } }];\n"
+      },
+      "id": "189d770a-b23c-554b-9575-ee703c010b3b",
+      "name": "Collect Khmer checks",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/khmer-results",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.results_body) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "c2101e25-47a0-51fe-b067-550ced90e3ab",
+      "name": "Khmer results",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        7480,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const st = $('Collect Vietnamese texts').first().json;\nconst tag = '[sku=' + st.sku + '] ';\nconst res = $input.first().json ?? {};\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n  throw new Error(tag + 'Lỗi gọi /logic/khmer-results: ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconst out = res.body;\nconsole.log(JSON.stringify({ sku: st.sku, step: 'check_khmer', ok: out.ok, layout: out.layout, fanpages: (out.checks?.fanpages ?? []).map((f) => ({ fanpage: f.fanpage, ok: f.ok, codes: (f.errors ?? []).map((e) => e.code) })) }));\nif (out.ok !== true) {\n  // KM-1: one fanpage failing blocks the SKU. Every write node comes after this one, so nothing is written and nothing is posted.\n  const msg = [out.message_vi, out.action_vi].filter(Boolean).join(' ') || 'Bản dịch Khmer không qua kiểm tra KM-2.';\n  throw new Error(msg.includes('[sku=') ? msg : tag + msg);\n}\nif (!Array.isArray(out.files) || out.files.length === 0) {\n  throw new Error(tag + 'host_bridge không trả file Khmer nào để ghi (/logic/khmer-results).');\n}\nreturn out.files.map((file) => ({ json: { path: file.path, write_body: { sku: st.sku, path: file.path, content: file.content, sku_pattern: st.sku_pattern } } }));\n"
+      },
+      "id": "f05b5966-5300-5300-aece-50f09d7eccaf",
+      "name": "Require Khmer checks pass",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7700,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/write-text",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.write_body) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 0
+            }
+          }
+        }
+      },
+      "id": "f3e51a32-bece-5936-aeb1-82fc8e3aa3b6",
+      "name": "Write Khmer files",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        7920,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const st = $('Collect Vietnamese texts').first().json;\nconst tag = '[sku=' + st.sku + '] ';\nconst files = $('Require Khmer checks pass').all().map((i) => i.json.path);\nconst answers = $input.all().map((i) => i.json ?? {});\nfiles.forEach((path, index) => {\n  const res = answers[index] ?? {};\n  if (res.error || res.statusCode !== 200) {\n    const errMsg = res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'));\n    throw new Error(tag + 'Không ghi được ' + path + ': ' + errMsg);\n  }\n});\nconst escape = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst pages = st.fanpages.map((f) => f.fanpage).join(', ');\n// The video step is P5 (VID-1): this workflow does not look for a video; P5 moves the SKU from waiting_video to ready.\nconst msg = '✅ SKU ' + st.sku + ': đã dịch Khmer và qua kiểm tra KM-2 cho fanpage ' + pages + '.\\nĐã lưu ' + files.join(', ') + '.\\nTrạng thái: waiting_video. Bước tìm video (VID-1) làm ở P5: khi SKU có video, P5 sẽ chuyển sang ready.';\nreturn [{ json: { sku: st.sku, chat_id: st.chat_id, notice_text: escape(msg) } }];\n"
+      },
+      "id": "1dcfd9bb-d1cc-5a04-9751-d1a2525e427b",
+      "name": "Verify Khmer files written",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8140,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "3fue6piiRntYFHx5"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sku",
+              "condition": "eq",
+              "keyValue": "={{ $json.sku }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "waiting_video",
+            "last_error": ""
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "dbf47442-99c0-5ef5-84fd-a07f8436f76b",
+      "name": "Mark SKU waiting_video",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        8360,
+        0
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Verify Khmer files written').first().json.chat_id }}",
+        "text": "={{ $('Verify Khmer files written').first().json.notice_text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "e9aaea42-501a-52b3-994b-f9c7e21d8be7",
+      "name": "Send Khmer done notice",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        8580,
+        0
+      ],
+      "credentials": {
+        "telegramApi": {
+          "name": "telegram_bot"
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "When called": {
+      "main": [
+        [
+          {
+            "node": "Load settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load settings": {
+      "main": [
+        [
+          {
+            "node": "Load skus",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load skus": {
+      "main": [
+        [
+          {
+            "node": "Read fanpages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read fanpages": {
+      "main": [
+        [
+          {
+            "node": "Read translate prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read translate prompt": {
+      "main": [
+        [
+          {
+            "node": "Read brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read brief": {
+      "main": [
+        [
+          {
+            "node": "Check Khmer input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Khmer input": {
+      "main": [
+        [
+          {
+            "node": "Validate input and config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate input and config": {
+      "main": [
+        [
+          {
+            "node": "Read post_vi.txt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read post_vi.txt": {
+      "main": [
+        [
+          {
+            "node": "Read quick_reply_1_vi.txt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read quick_reply_1_vi.txt": {
+      "main": [
+        [
+          {
+            "node": "Read quick_reply_2_vi.txt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read quick_reply_2_vi.txt": {
+      "main": [
+        [
+          {
+            "node": "Collect Vietnamese texts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect Vietnamese texts": {
+      "main": [
+        [
+          {
+            "node": "Build translation Gemini request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build translation Gemini request": {
+      "main": [
+        [
+          {
+            "node": "Call Gemini translation (try 1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Gemini translation (try 1)": {
+      "main": [
+        [
+          {
+            "node": "Parse AI reply translation (try 1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI reply translation (try 1)": {
+      "main": [
+        [
+          {
+            "node": "Parse Gemini translation (try 1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Gemini translation (try 1)": {
+      "main": [
+        [
+          {
+            "node": "Validate translation (try 1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate translation (try 1)": {
+      "main": [
+        [
+          {
+            "node": "Check translation valid (try 1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check translation valid (try 1)": {
+      "main": [
+        [
+          {
+            "node": "If translation valid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If translation valid": {
+      "main": [
+        [
+          {
+            "node": "Pass valid translation (try 1)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build retry translation prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build retry translation prompt": {
+      "main": [
+        [
+          {
+            "node": "Build retry Gemini translation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build retry Gemini translation": {
+      "main": [
+        [
+          {
+            "node": "Call Gemini translation (try 2)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Gemini translation (try 2)": {
+      "main": [
+        [
+          {
+            "node": "Parse AI reply translation (try 2)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI reply translation (try 2)": {
+      "main": [
+        [
+          {
+            "node": "Parse Gemini translation (try 2)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Gemini translation (try 2)": {
+      "main": [
+        [
+          {
+            "node": "Validate translation (try 2)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate translation (try 2)": {
+      "main": [
+        [
+          {
+            "node": "Require valid translation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pass valid translation (try 1)": {
+      "main": [
+        [
+          {
+            "node": "Khmer fanpage inputs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Require valid translation": {
+      "main": [
+        [
+          {
+            "node": "Khmer fanpage inputs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Khmer fanpage inputs": {
+      "main": [
+        [
+          {
+            "node": "Split fanpages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split fanpages": {
+      "main": [
+        [
+          {
+            "node": "Fill templates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fill templates": {
+      "main": [
+        [
+          {
+            "node": "Prepare append SKU",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare append SKU": {
+      "main": [
+        [
+          {
+            "node": "Append SKU",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append SKU": {
+      "main": [
+        [
+          {
+            "node": "Prepare Khmer check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Khmer check": {
+      "main": [
+        [
+          {
+            "node": "Check Khmer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Khmer": {
+      "main": [
+        [
+          {
+            "node": "Collect Khmer checks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect Khmer checks": {
+      "main": [
+        [
+          {
+            "node": "Khmer results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Khmer results": {
+      "main": [
+        [
+          {
+            "node": "Require Khmer checks pass",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Require Khmer checks pass": {
+      "main": [
+        [
+          {
+            "node": "Write Khmer files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Khmer files": {
+      "main": [
+        [
+          {
+            "node": "Verify Khmer files written",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Khmer files written": {
+      "main": [
+        [
+          {
+            "node": "Mark SKU waiting_video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark SKU waiting_video": {
+      "main": [
+        [
+          {
+            "node": "Send Khmer done notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "y6By28m847mwyJwJ"
+  }
+}

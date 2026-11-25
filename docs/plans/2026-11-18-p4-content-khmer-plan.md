@@ -118,7 +118,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** SKU đã duyệt ảnh → nhận 3 bài trên Telegram, bấm chọn → `/status` báo `translating`.
 - **Planned commit:** `feat(n8n): add content writing workflow with draft choice`
 
-### [ ] Task 11: khmer_translation workflow with checks
+### [x] Task 11: khmer_translation workflow with checks
 - **Criteria:** `KM-1`
 - **Tier:** standard
 - **Check:** Verify
@@ -127,4 +127,5 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **Red / verification step:** cài cố ý một con số sai vào bản dịch (chế độ thử) → `blocked`, không đi tiếp; bản đạt → `post_km.txt`, `quick_reply_1_km.txt`, `quick_reply_2_km.txt`, `checks.json`; nhân viên Campuchia đọc 5 bài + 5 mẫu, ghi kết quả vào `docs/runbook/khmer-review.md`.
 - **Green implementation:** dịch một lần, điền theo từng fanpage, kiểm theo từng fanpage.
 - **How to see:** `03_content\` có đủ file Khmer; `/status` báo `waiting_video` hoặc `ready`.
+- **Ghi chú (lúc làm):** `khmer_translation` luôn đặt `waiting_video` sau khi qua kiểm; workflow không tìm video. Chuyển `waiting_video` → `ready` khi SKU có video là việc của P5 (`VID-1`, `video_watch` và `/video`). Nhiều fanpage ghi `03_content\<fanpage>\...`, một `checks.json` chung (`ai_calls.md` mục 6). Mục nhân viên Campuchia đọc 5 bài + 5 mẫu (`docs/runbook/khmer-review.md`) còn mở, chưa có kết quả.
 - **Planned commit:** `feat(n8n): add khmer translation workflow with checks`

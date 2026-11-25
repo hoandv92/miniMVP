@@ -1,9 +1,12 @@
-<!-- Dịch Khmer → schema `translation` (ai_calls.md mục 6). Biến: {{post_vi}}, {{intro_vi}}, {{offer_vi}}, {{promo_vi}} -->
+<!-- Dịch Khmer → schema `translation` (ai_calls.md mục 6, KM-1, amend 2026-11-25). Biến: {{post_vi}}, {{intro_vi}}, {{offer_vi}}, {{promo_vi}} -->
 Translate the following Vietnamese sales texts into natural, friendly Khmer for Cambodian Facebook customers.
 
 Rules:
-- Keep every placeholder EXACTLY as written: #{FULL_NAME}, {POLICY}, {PROMO}, {PRICE}. Do not translate, move outside the sentence, or remove them.
-- Keep every number in the promotion text exactly the same. Do not add any number.
+- Keep every placeholder EXACTLY as written: #{FULL_NAME}, {POLICY}, {PROMO}, {PRICE}. Do not translate, move outside the sentence, or remove them. Do not add a placeholder that the Vietnamese text does not have.
+- Code fills the placeholders after translation: {PRICE} becomes the one price, {PROMO} the promotion, {POLICY} the fanpage commitment. Never write a price, an amount of money, a currency sign or a currency word yourself.
+- Keep every number in the promotion text exactly the same. Do not add any other number anywhere.
+- Do not write a shop name or a product code (SKU); code adds the product code at the end of the post.
+- Do not mention a shipping fee.
 - No Vietnamese words may remain.
 - If promo_vi is empty, return promo_km as an empty string.
 

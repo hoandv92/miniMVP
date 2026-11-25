@@ -2270,6 +2270,39 @@
         11000,
         1300
       ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// khmer_translation starts on its own (status translating) and is not awaited.\nconst done = $('Verify quick replies written').first().json;\nreturn [{ json: { sku: done.sku } }];\n"
+      },
+      "id": "9323a255-34f3-54c1-a298-5149eee405ef",
+      "name": "Prepare khmer_translation input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        16060,
+        -400
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "0iksNDDEKilG4RGz"
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "id": "197cb196-0990-5f2a-9037-6afdc9d13bad",
+      "name": "Start khmer translation",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        16280,
+        -400
+      ]
     }
   ],
   "connections": {
@@ -3221,6 +3254,28 @@
         [
           {
             "node": "Send content fallback notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send content done notice": {
+      "main": [
+        [
+          {
+            "node": "Prepare khmer_translation input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare khmer_translation input": {
+      "main": [
+        [
+          {
+            "node": "Start khmer translation",
             "type": "main",
             "index": 0
           }

@@ -1,7 +1,8 @@
 # Implementation Plan: P2 — Telegram, chờ duyệt, báo lỗi
 - **Spec:** `docs/specs/2026-11-18-mini-mvp.md`; hợp đồng `docs/contracts/telegram.md`, `docs/decisions/0004-telegram-polling.md`
 - **Branch:** `feat/p2-telegram`
-- **Cần Bắp Đại Ca trước:** M4 (tạo bot, credential `telegram_bot` trong n8n, `telegram_chat_id`, `TELEGRAM_BOT_TOKEN` trong `.env`). Đã xong 2026-11-19.`n- **Rà plan 2026-11-19 (/steps):** 4 task phủ TG-1, TG-2; OPS-1 chỉ phủ một phần (error_handler, Task 4). `/retry`, `/pause`, `/resume`, `/resume_flow`, `/today` chưa có task: trả "chưa hỗ trợ" ở P2, làm đủ ở P8 (OPS-1). Task 1 chạm 3-4 file production, chấp nhận vì chung một hợp đồng. Task 3 và 4 cần M4 (bot + credential) xong mới kiểm thật được.
+- **Cần Bắp Đại Ca trước:** M4 (tạo bot, credential `telegram_bot` trong n8n, `telegram_chat_id`, `TELEGRAM_BOT_TOKEN` trong `.env`). Đã xong 2026-11-19.
+- **Rà plan 2026-11-19 (/steps):** 4 task phủ TG-1, TG-2; OPS-1 chỉ phủ một phần (error_handler, Task 4). `/retry`, `/pause`, `/resume`, `/resume_flow`, `/today` chưa có task: trả "chưa hỗ trợ" ở P2, làm đủ ở P8 (OPS-1). Task 1 chạm 3-4 file production, chấp nhận vì chung một hợp đồng. Task 3 và 4 cần M4 (bot + credential) xong mới kiểm thật được.
 
 ## Tasks
 Each task is small enough for one focused commit. `Tier` decides which model runs it: `light` (Haiku), `standard` (Sonnet), `deep` (Opus). `Check` is `TDD` (logic, API, query, bug) or `Verify` (scaffolding, wiring, DDL, static UI).

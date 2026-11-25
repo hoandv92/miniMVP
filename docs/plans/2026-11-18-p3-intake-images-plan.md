@@ -13,7 +13,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **Tier:** deep
 - **Check:** Verify
 - **Files:** `docs/contracts/ai_calls.md` (rà theo tài liệu Gemini hiện hành), `host_bridge/test/fixtures/gemini/*.json` (phản hồi mẫu đã che), `docs/runbook/gemini.md`
-- **Config / constants:** `settings.gemini_model_text`, `settings.gemini_model_vision` (Bắp Đại Ca điền sau M5; không ghi cứng tên model); khóa API chỉ trong credential n8n.
+- **Config / constants:** `settings.gemini_model_text`, `settings.gemini_model_vision` (Bắp Đại Ca điền sau M5; không ghi cứng tên model); khóa API Gemini trong `GEMINI_API_KEYS` ở `.env` (relay `POST /gemini/generate`, amend 2026-11-20), không ghi cứng trong workflow.
 - **Red / verification step:** Tra tài liệu Gemini hiện hành (đúng đường gọi từ n8n, cách gửi ảnh, `responseSchema`/JSON mode, định dạng lỗi và hạn mức) và ghi chênh lệch với `ai_calls.md`; một lần gọi thật qua node n8n với credential (sau M5) trả JSON đúng dạng; lưu phản hồi mẫu làm fixture.
 - **Green implementation:** Cập nhật `ai_calls.md` nếu có chênh lệch; fixture dùng cho test schema ở Task 4 và 8; runbook ghi cách đổi model và cách xử lý hết hạn mức.
 - **How to see:** không nhìn thấy được.

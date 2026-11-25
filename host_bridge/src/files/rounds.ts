@@ -53,7 +53,7 @@ async function isDirectory(path: string): Promise<boolean> {
 
 /**
  * Finds the image for shot `shotNo` (1..imagesPerSet) inside a round directory.
- * Flow Agent Mode writes `image_S<shotNo>.<ext>`; Direct Canvas writes `image_<shotNo>.<ext>`.
+ * Flow job shots are named `S<shotNo>` (workflow image_round), so both modes write `image_S<shotNo>.<ext>`; the plain `image_<shotNo>` form is kept for hand-placed files.
  */
 async function findShotFile(roundDir: string, shotNo: number): Promise<{ name: string; ext: string } | null> {
   const entries = await readdir(roundDir, { withFileTypes: true });

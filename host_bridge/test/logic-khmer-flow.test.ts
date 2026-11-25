@@ -46,6 +46,7 @@ describe("checkKhmerInput", () => {
         price: 29,
         price_text: "$29",
         promo_vi: PROMO_VI,
+        user_numbers: [],
         has_promo: true,
         source_files: KHMER_SOURCE_FILES,
       },
@@ -129,7 +130,7 @@ describe("khmerFanpageInputs", () => {
       fanpage,
       fill_body: { texts: { post_km: TRANSLATION.post_km, intro_km: TRANSLATION.intro_km, offer_km: TRANSLATION.offer_km }, values: { PRICE: 29, PROMO: TRANSLATION.promo_km } },
       append_base: { sku: "GF393", sku_pattern: PATTERN },
-      check_base: { sku: "GF393", price: 29, allowed_numbers: [PROMO_VI] },
+      check_base: { sku: "GF393", price: 29, allowed_numbers: [PROMO_VI], post_vi: "" },
       promo_km: TRANSLATION.promo_km,
     });
     expect(items).toEqual([item("golden_home"), item("homehub")]);
@@ -140,7 +141,7 @@ describe("khmerFanpageInputs", () => {
       baseInputs({ translation: { ...TRANSLATION, offer_km: "តម្លៃ {PRICE}", promo_km: "" }, has_promo: false, promo_vi: "" }),
     );
     expect(items[0]?.fill_body.values).toEqual({ PRICE: 29 });
-    expect(items[0]?.check_base).toEqual({ sku: "GF393", price: 29, allowed_numbers: [] });
+    expect(items[0]?.check_base).toEqual({ sku: "GF393", price: 29, allowed_numbers: [], post_vi: "" });
     expect(items[0]?.promo_km).toBe("");
   });
 
@@ -153,6 +154,11 @@ describe("khmerFanpageInputs", () => {
     const results = items.map(runFanpage);
     expect(results.map((result) => result.fill.ok)).toEqual([false, false]);
     expect(results.map((result) => (result.check.errors ?? []).map((error) => error.code))).toEqual([["KHMER_PLACEHOLDER_LEFT"], ["KHMER_PLACEHOLDER_LEFT"]]);
+  });
+
+  it("passes the Vietnamese post (to keep its lines) and the texts a person wrote (their numbers stay allowed)", () => {
+    const { items } = khmerFanpageInputs(baseInputs({ post_vi: "🎒 Một\n✨ Hai\n💬 Ba", user_numbers: ["da bò 350g"] }));
+    expect(items[0]?.check_base).toEqual({ sku: "GF393", price: 29, allowed_numbers: [PROMO_VI, "da bò 350g"], post_vi: "🎒 Một\n✨ Hai\n💬 Ba" });
   });
 
   it("the allowed numbers come from the Vietnamese promo of product_info, never from the AI's promo_km", () => {

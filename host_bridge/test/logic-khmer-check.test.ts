@@ -157,4 +157,24 @@ describe("checkKhmer", () => {
   it("refuses an invalid price", () => {
     expect(codes(input({ price: 0 }))).toEqual(["PRICE_INVALID"]);
   });
+
+  describe("lines of the post (content standard, amend 2026-11-25)", () => {
+    const POST_VI = "🎒 Túi gọn nhẹ.\n✨ Da mềm.\n🔥 Màu đen.\n💬 Nhắn tin ngay!";
+    const KM_4 = "🎒 កាបូបស្រាល\n✨ ស្បែករលោង\n🔥 ពណ៌ខ្មៅ\n💬 ផ្ញើសារមកឥឡូវ!";
+    const withPost = (post_km: string) => input({ post_vi: POST_VI, texts: texts({ post_km: `${post_km}${SUFFIX}` }) });
+
+    it("accepts a Khmer post on the same lines, the (SKU) line not counted", () => {
+      expect(checkKhmer(withPost(KM_4)).ok).toBe(true);
+    });
+
+    it("blocks a Khmer post whose lines were merged or split", () => {
+      expect(textsOf(withPost(KM_4.replace(/\n/gu, " ")), "KHMER_LINES_MISMATCH")).toEqual(["post_km"]);
+      expect(codes(withPost(`${KM_4}\n🌿 បន្ថែម`))).toEqual(["KHMER_LINES_MISMATCH"]);
+    });
+
+    it("does not count blank lines, and skips the rule without post_vi", () => {
+      expect(checkKhmer(withPost(KM_4.replace(/\n/gu, "\n\n"))).ok).toBe(true);
+      expect(checkKhmer(input({ texts: texts({ post_km: `${KM_4.replace(/\n/gu, " ")}${SUFFIX}` }) })).ok).toBe(true);
+    });
+  });
 });

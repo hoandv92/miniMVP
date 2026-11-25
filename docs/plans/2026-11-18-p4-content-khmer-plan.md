@@ -152,7 +152,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** mở `sop/writing_rules.md` thấy khung bài ngắn và danh sách từ cấm.
 - **Planned commit:** `feat(sop): apply the content standard to the writing rules and prompts`
 
-### [ ] Task 14: Khmer line check and workflow wiring
+### [x] Task 14: Khmer line check and workflow wiring
 - **Criteria:** `KM-1`, `TXT-1` (amend 2026-11-25, tiêu chuẩn nội dung)
 - **Tier:** standard
 - **Check:** TDD (phép kiểm), Verify (workflow)

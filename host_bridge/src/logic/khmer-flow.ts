@@ -3,7 +3,7 @@
  * bodies of fill-templates / append-sku / check-khmer, and the verdict that decides whether any file is written. Pure; n8n only
  * reshapes data and calls these through POST /logic/...
  */
-import { type ContentError, skuFanpages } from "./content-flow.js";
+import { type ContentError, skuFanpages, userBriefTexts } from "./content-flow.js";
 import { DEFAULT_SKU_PATTERN_SOURCE } from "./inputs.js";
 import type { LogicIssue } from "./issue.js";
 import { itemValue } from "./round-context.js";
@@ -68,6 +68,8 @@ export interface KhmerConfig {
   price_text: string;
   /** The promo paragraph of product_info.txt, or "" when there is none; the only source of allowed numbers. */
   promo_vi: string;
+  /** Texts of the brief fields a person wrote: their numbers may stay in the translated post (TXT-1, amend 2026-11-25). */
+  user_numbers: string[];
   has_promo: boolean;
   source_files: typeof KHMER_SOURCE_FILES;
 }
@@ -136,6 +138,7 @@ export function checkKhmerInput(input: KhmerInput): KhmerInputResult {
       price,
       price_text,
       promo_vi,
+      user_numbers: userBriefTexts(brief as Record<string, unknown>),
       has_promo: promo_vi !== "",
       source_files: KHMER_SOURCE_FILES,
     },
@@ -161,6 +164,10 @@ export interface KhmerFanpageInputsInput {
   price: unknown;
   /** The Vietnamese promo paragraph of product_info.txt (brief.json), or "". */
   promo_vi?: string | null;
+  /** The approved Vietnamese post: the Khmer post keeps its lines. */
+  post_vi?: string | null;
+  /** Texts of the brief fields a person wrote (`KhmerConfig.user_numbers`). */
+  user_numbers?: readonly string[] | null;
   has_promo: boolean;
 }
 
@@ -171,7 +178,7 @@ export interface KhmerFanpageItem {
   /** Fields of POST /logic/append-sku besides `text` (the filled post_km). */
   append_base: { sku: string; sku_pattern: string };
   /** Fields of POST /logic/check-khmer besides `texts`. */
-  check_base: { sku: string; price: unknown; allowed_numbers: string[] };
+  check_base: { sku: string; price: unknown; allowed_numbers: string[]; post_vi: string };
   /** The translated promo; checked with the other texts (its numbers must come from the Vietnamese promo). */
   promo_km: string;
 }
@@ -184,6 +191,7 @@ export interface KhmerFanpageItem {
 export function khmerFanpageInputs(input: KhmerFanpageInputsInput): { items: KhmerFanpageItem[] } {
   const promo_vi = text(input.promo_vi);
   const promo_km = input.has_promo ? input.translation.promo_km.trim() : "";
+  const allowed_numbers = [...(promo_vi === "" ? [] : [promo_vi]), ...(input.user_numbers ?? [])];
   const items = input.fanpages.map((page): KhmerFanpageItem => {
     const values: KhmerFanpageItem["fill_body"]["values"] = { PRICE: input.price };
     if (promo_km !== "") values.PROMO = promo_km;
@@ -191,7 +199,7 @@ export function khmerFanpageInputs(input: KhmerFanpageInputsInput): { items: Khm
       fanpage: page.fanpage,
       fill_body: { texts: { post_km: input.translation.post_km, intro_km: input.translation.intro_km, offer_km: input.translation.offer_km }, values },
       append_base: { sku: input.sku, sku_pattern: text(input.sku_pattern) || DEFAULT_SKU_PATTERN_SOURCE },
-      check_base: { sku: input.sku, price: input.price, allowed_numbers: promo_vi === "" ? [] : [promo_vi] },
+      check_base: { sku: input.sku, price: input.price, allowed_numbers, post_vi: text(input.post_vi) },
       promo_km,
     };
   });

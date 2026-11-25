@@ -1,5 +1,5 @@
 import type { LogicIssue } from "./issue.js";
-import { findMoney, normaliseDigits, numberTokens } from "./post-check.js";
+import { countTextLines, findMoney, normaliseDigits, numberTokens } from "./post-check.js";
 import { PANCAKE_VARIABLES, formatPrice, placeholdersIn } from "./templates.js";
 
 /** Final Khmer texts that may never be empty (promo_km is empty when there is no promo). */
@@ -32,6 +32,8 @@ export interface KhmerCheckInput {
   price: unknown;
   /** Allowed numbers; each entry is read for its digit runs, so the promo text itself may be passed. */
   allowed_numbers: readonly string[];
+  /** The approved Vietnamese post: `post_km` must keep its number of lines (content standard, amend 2026-11-25). Empty or missing skips the rule. */
+  post_vi?: string | null;
 }
 
 export interface KhmerIssue extends LogicIssue {
@@ -116,6 +118,14 @@ export function checkKhmer(input: KhmerCheckInput): KhmerCheckResult {
       push("KHMER_SKU_SUFFIX_MISSING", `Bản Khmer ${key} không kết thúc bằng mã ${skuSuffix}.`, "Gắn mã SKU vào cuối bài bằng /logic/append-sku sau khi dịch rồi kiểm lại.");
     } else if (key !== KHMER_POST_TEXT && hasSku) {
       push("KHMER_SKU_NOT_ALLOWED", `Bản Khmer ${key} có mã SKU ${sku}; mẫu trả lời nhanh không có mã SKU.`, "Bỏ mã SKU khỏi tin này; chỉ bài đăng fanpage kết thúc bằng (SKU).");
+    }
+
+    const sourceLines = key === KHMER_POST_TEXT ? countTextLines(input.post_vi ?? "") : 0;
+    if (sourceLines > 0) {
+      const lines = countTextLines(withoutSku);
+      if (lines !== sourceLines) {
+        push("KHMER_LINES_MISMATCH", `Bản Khmer ${key} có ${lines} dòng, bài tiếng Việt có ${sourceLines} dòng.`, "Gọi lại bước dịch Khmer kèm lỗi này: mỗi dòng tiếng Việt dịch thành đúng một dòng Khmer, giữ nguyên chỗ xuống dòng.");
+      }
     }
 
     if (key === KHMER_OFFER_TEXT && !hasPrice) {

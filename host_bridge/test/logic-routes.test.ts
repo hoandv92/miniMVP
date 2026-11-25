@@ -431,7 +431,7 @@ describe("logic routes", () => {
     const inputs = (await (
       await post("/logic/khmer-fanpage-inputs", { sku: "GF393", sku_pattern: "^[A-Z][A-Z0-9]{2,15}$", translation, fanpages: [{ fanpage: "golden_home" }], price: 29, promo_vi: "Giảm 30%", has_promo: true })
     ).json()) as { items: { fill_body: unknown; check_base: unknown }[] };
-    expect(inputs.items[0]?.check_base).toEqual({ sku: "GF393", price: 29, allowed_numbers: ["Giảm 30%"] });
+    expect(inputs.items[0]?.check_base).toEqual({ sku: "GF393", price: 29, allowed_numbers: ["Giảm 30%"], post_vi: "" });
     expect((await post("/logic/khmer-fanpage-inputs", { sku: "GF393", translation, fanpages: [{ fanpage: "golden_home", policy_km: "" }], price: 29, has_promo: true })).status).toBe(400);
     expect((await post("/logic/khmer-fanpage-inputs", { sku: "GF393", translation, fanpages: [], price: 29, has_promo: true })).status).toBe(400);
 

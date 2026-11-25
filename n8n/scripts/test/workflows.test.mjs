@@ -922,6 +922,7 @@ describe("content_writing workflow (P4 Task 10, TXT-1, TXT-2)", () => {
       drafts: { drafts },
       allowed_types: build.types,
       promo: st.promo,
+      brief: st.brief,
       fanpages: ["golden_home"],
       history: [{ fanpage: null, opening_line: null, posted_at: null }],
       days: 60,
@@ -1384,6 +1385,8 @@ describe("khmer_translation workflow (P4 Task 11, KM-1)", () => {
       fanpages: cfg.fanpages,
       price: 29,
       promo_vi: cfg.promo_vi,
+      post_vi: st.source_vi.post_vi,
+      user_numbers: [],
       has_promo: true,
     });
     const split = nodeOf(wf, "Split fanpages");

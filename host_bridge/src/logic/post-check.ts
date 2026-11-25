@@ -100,6 +100,11 @@ function textLines(text: string): string[] {
     .filter((line) => WORD.test(line) || [...graphemes.segment(line)].some(({ segment }) => isPictographic(segment)));
 }
 
+/** Number of lines with a letter, a digit or an emoji; used to keep a translation on the same lines as its source. */
+export function countTextLines(text: string): number {
+  return textLines(text).length;
+}
+
 function countWords(text: string): number {
   return text.split(/\s+/u).filter((token) => WORD.test(token)).length;
 }

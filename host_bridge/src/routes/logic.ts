@@ -281,6 +281,7 @@ const checkKhmerBody = z.strictObject({
   sku: z.string().max(MAX_SKU_LENGTH).nullable().optional(),
   price: priceValue,
   allowed_numbers: z.array(z.string().max(MAX_TEXT_LENGTH)).max(MAX_ALLOWED_NUMBER_ENTRIES),
+  post_vi: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
 });
 const appendSkuBody = z.strictObject({
   text: z.string().max(MAX_TEXT_LENGTH),
@@ -359,6 +360,8 @@ const khmerFanpageInputsBody = z.strictObject({
   fanpages: khmerFanpages,
   price: priceValue,
   promo_vi: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
+  post_vi: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
+  user_numbers: z.array(z.string().max(MAX_TEXT_LENGTH)).max(MAX_ALLOWED_NUMBER_ENTRIES).nullable().optional(),
   has_promo: z.boolean(),
 });
 const stepIssue = z.object({ code: z.string().max(100), text: z.string().max(MAX_TEXT_KEY_LENGTH).optional(), message_vi: z.string().max(MAX_TEXT_LENGTH).optional(), action_vi: z.string().max(MAX_TEXT_LENGTH).optional() }).passthrough();

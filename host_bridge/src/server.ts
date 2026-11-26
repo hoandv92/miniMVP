@@ -55,6 +55,8 @@ interface RequestContext {
   sku: string | null;
   /** Gemini model that answered (gemini/generate only). */
   model?: string;
+  /** Summary of every Gemini try (gemini/generate only). */
+  attempts?: string;
 }
 
 async function route(req: IncomingMessage, ctx: RequestContext, res: ServerResponse, deps: RouteDeps): Promise<void> {
@@ -88,6 +90,7 @@ function attachRequestLog(res: ServerResponse, ctx: RequestContext, logger: Requ
       path: ctx.path,
       sku: ctx.sku,
       ...(ctx.model ? { model: ctx.model } : {}),
+      ...(ctx.attempts ? { attempts: ctx.attempts } : {}),
       status: res.statusCode,
       duration_ms: Math.round(performance.now() - startedAt),
     };

@@ -15,6 +15,8 @@ export interface RequestLogEntry {
   sku: string | null;
   /** Gemini model that answered (gemini/generate only). */
   model?: string;
+  /** Every Gemini try of the call: model, key number (never the key), outcome, seconds. */
+  attempts?: string;
   status: number;
   duration_ms: number;
 }
@@ -76,6 +78,7 @@ export function createRequestLogger(options: RequestLoggerOptions): RequestLogge
           path: redact(entry.path, secret),
           sku: entry.sku === null ? null : redact(entry.sku, secret),
           ...(entry.model ? { model: redact(entry.model, secret) } : {}),
+          ...(entry.attempts ? { attempts: redact(entry.attempts, secret) } : {}),
           status: entry.status,
           duration_ms: entry.duration_ms,
         };

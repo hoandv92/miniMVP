@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { createGeminiKeyPool, GeminiError, GeminiErrorCode } from "../src/gemini/client.js";
+import { createGeminiKeyPool, GeminiError, GeminiErrorCode, summariseAttempts } from "../src/gemini/client.js";
 
 const KEY_1 = `AIza${"1".repeat(35)}`;
 const KEY_2 = `AIza${"2".repeat(35)}`;
@@ -433,6 +433,44 @@ describe("createGeminiKeyPool", () => {
       expect(caught.code).toBe(GeminiErrorCode.Overloaded);
       expect(caught.message_vi).toContain("gemini-3.8-flash, gemini-b");
       assertNoKeyLeaked({ message_vi: caught.message_vi, action_vi: caught.action_vi });
+    });
+  });
+
+  describe("attempt log (exp/gemini-model-fallback)", () => {
+    it("lists every try with model, key number and outcome, on success", async () => {
+      const pool = createGeminiKeyPool({
+        keys: [KEY_1, KEY_2, KEY_3],
+        now: () => 5_000_000,
+        fallbackModels: ["gemini-b"],
+        fetchImpl: async (url) => {
+          const model = String(url).split("/").pop()?.split(":")[0];
+          if (model === "gemini-3.8-flash") return jsonResponse(503, { error: { code: 503, status: "UNAVAILABLE", message: "busy" } });
+          return jsonResponse(200, { candidates: [], usageMetadata: {} });
+        },
+      });
+      const res = await pool.generate(SAMPLE_REQ);
+      expect(res.attempts.map(({ model, key_index, outcome }) => ({ model, key_index, outcome }))).toEqual([
+        { model: "gemini-3.8-flash", key_index: 1, outcome: "503" },
+        { model: "gemini-3.8-flash", key_index: 2, outcome: "503" },
+        { model: "gemini-b", key_index: 3, outcome: "200" },
+      ]);
+      expect(res.attempts.every((attempt) => typeof attempt.ms === "number")).toBe(true);
+      assertNoKeyLeaked(res.attempts);
+    });
+
+    it("carries the tries on the error too, timeouts included", async () => {
+      const pool = createGeminiKeyPool({
+        keys: [KEY_1, KEY_2],
+        now: () => 5_000_000,
+        fetchImpl: async (_, init) => {
+          const key = new Headers(init?.headers).get("x-goog-api-key");
+          if (key === KEY_1) throw new DOMException("timeout", "TimeoutError");
+          return jsonResponse(429, { error: { code: 429, status: "RESOURCE_EXHAUSTED", message: "Quota exceeded. Please retry in 30s." } });
+        },
+      });
+      const caught = (await pool.generate(SAMPLE_REQ).catch((error: unknown) => error)) as GeminiError;
+      expect(caught.attempts?.map((attempt) => attempt.outcome)).toEqual(["timeout", "429"]);
+      expect(summariseAttempts(caught.attempts ?? [])).toMatch(/^gemini-3\.8-flash k1 timeout \d+(\.\d)?s; gemini-3\.8-flash k2 429 \d+(\.\d)?s$/u);
     });
   });
 });

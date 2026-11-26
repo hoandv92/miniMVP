@@ -2,11 +2,11 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { copySkuReferences, readSkuImages, readSkuJson, readSopFile } from "../src/files/analysis.js";
+import { copySkuReferences, readSkuImages, readSkuJson, readSkuText, readSopFile } from "../src/files/analysis.js";
 import { FilesError, FilesErrorCode } from "../src/files/errors.js";
 import { intakeSku } from "../src/files/intake.js";
 import { PathGuardError } from "../src/files/paths.js";
-import { writeSkuJson } from "../src/files/write.js";
+import { writeSkuJson, writeSkuText } from "../src/files/write.js";
 
 let root: string;
 let sopRoot: string;
@@ -66,6 +66,17 @@ describe("readSkuJson", () => {
     expect(((await failureOf(readSkuJson(root, "A0123", "00_source/product_info.txt"))) as FilesError).code).toBe(FilesErrorCode.ExtensionNotAllowed);
     writeFileSync(join(root, "sku", "A0123", "01_analysis", "bad.json"), "{not-json");
     expect(((await failureOf(readSkuJson(root, "A0123", "01_analysis/bad.json"))) as FilesError).code).toBe(FilesErrorCode.JsonCorrupt);
+  });
+});
+
+describe("readSkuText", () => {
+  it("reads back a written .txt or .md without BOM and rejects missing or other extensions (P4 Task 11)", async () => {
+    await writeSkuText(root, "A0123", "03_content/post_vi.txt", "﻿Bài viết {PRICE}\n");
+    expect(await readSkuText(root, "A0123", "03_content\\post_vi.txt")).toEqual({ sku: "A0123", path: "03_content/post_vi.txt", text: "Bài viết {PRICE}\n" });
+    expect((await readSkuText(root, "A0123", "00_source/product_info.txt")).text).toContain("sell_price_usd");
+    expect(((await failureOf(readSkuText(root, "A0123", "03_content/nope.txt"))) as FilesError).code).toBe(FilesErrorCode.SkuFileNotFound);
+    expect(((await failureOf(readSkuText(root, "A0123", "01_analysis/brief.json"))) as FilesError).code).toBe(FilesErrorCode.ExtensionNotAllowed);
+    expect(await failureOf(readSkuText(root, "A0123", "../x.txt"))).toBeInstanceOf(PathGuardError);
   });
 });
 

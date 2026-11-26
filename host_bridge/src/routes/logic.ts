@@ -6,12 +6,26 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
 import { readJsonObject } from "../http/body.js";
 import { ApiError, ErrorCode, HttpStatus, sendJson } from "../http/errors.js";
+import { MAX_SKU_LENGTH } from "../http/schemas.js";
 import { parseEdits } from "../logic/edits.js";
 import { parseFeedback } from "../logic/feedback.js";
 import { parseProductInfo } from "../logic/product-info.js";
 import { validateAi } from "../logic/ai-schemas/index.js";
 import { mergeBrief } from "../logic/brief.js";
+import { routeCommand } from "../logic/commands.js";
+import { nextRound, resolveImageSettings, restoreRound } from "../logic/image-rounds.js";
+import { buildRetryPrompt, parseAiReply } from "../logic/ai-reply.js";
+import { decideFlowPoll } from "../logic/flow-poll.js";
+import { checkIntakeInput, checkRoundInput } from "../logic/inputs.js";
+import { buildRoundContext, matchRoundFiles } from "../logic/round-context.js";
 import { pickScenes } from "../logic/scenes.js";
+import { PostLayout, checkPost } from "../logic/post-check.js";
+import { OPENING_HISTORY_DAYS, checkOpening } from "../logic/opening.js";
+import { POST_TYPES, pickPostTypes } from "../logic/post-types.js";
+import { appendSku, fillTemplates } from "../logic/templates.js";
+import { checkKhmer } from "../logic/khmer-check.js";
+import { buildDraftsContext, checkContentInput, checkDrafts, nextContentRound } from "../logic/content-flow.js";
+import { buildKhmerResults, checkKhmerInput, khmerFanpageInputs } from "../logic/khmer-flow.js";
 
 export const ROUTE_LOGIC_PARSE_FEEDBACK = "/logic/parse-feedback";
 export const ROUTE_LOGIC_PARSE_EDITS = "/logic/parse-edits";
@@ -19,6 +33,30 @@ export const ROUTE_LOGIC_PARSE_PRODUCT_INFO = "/logic/parse-product-info";
 export const ROUTE_LOGIC_MERGE_BRIEF = "/logic/merge-brief";
 export const ROUTE_LOGIC_VALIDATE_AI = "/logic/validate-ai";
 export const ROUTE_LOGIC_PICK_SCENES = "/logic/pick-scenes";
+export const ROUTE_LOGIC_ROUTE_COMMAND = "/logic/route-command";
+export const ROUTE_LOGIC_IMAGE_SETTINGS = "/logic/image-settings";
+export const ROUTE_LOGIC_NEXT_ROUND = "/logic/next-round";
+export const ROUTE_LOGIC_RESTORE_ROUND = "/logic/restore-round";
+export const ROUTE_LOGIC_ROUND_CONTEXT = "/logic/round-context";
+export const ROUTE_LOGIC_CHECK_INTAKE_INPUT = "/logic/check-intake-input";
+export const ROUTE_LOGIC_FLOW_POLL_DECISION = "/logic/flow-poll-decision";
+export const ROUTE_LOGIC_PARSE_AI_REPLY = "/logic/parse-ai-reply";
+export const ROUTE_LOGIC_BUILD_RETRY_PROMPT = "/logic/build-retry-prompt";
+export const ROUTE_LOGIC_CHECK_ROUND_INPUT = "/logic/check-round-input";
+export const ROUTE_LOGIC_MATCH_ROUND_FILES = "/logic/match-round-files";
+export const ROUTE_LOGIC_CHECK_POST = "/logic/check-post";
+export const ROUTE_LOGIC_CHECK_OPENING = "/logic/check-opening";
+export const ROUTE_LOGIC_PICK_POST_TYPES = "/logic/pick-post-types";
+export const ROUTE_LOGIC_FILL_TEMPLATES = "/logic/fill-templates";
+export const ROUTE_LOGIC_CHECK_KHMER = "/logic/check-khmer";
+export const ROUTE_LOGIC_APPEND_SKU = "/logic/append-sku";
+export const ROUTE_LOGIC_CHECK_CONTENT_INPUT = "/logic/check-content-input";
+export const ROUTE_LOGIC_NEXT_CONTENT_ROUND = "/logic/next-content-round";
+export const ROUTE_LOGIC_DRAFTS_CONTEXT = "/logic/drafts-context";
+export const ROUTE_LOGIC_CHECK_DRAFTS = "/logic/check-drafts";
+export const ROUTE_LOGIC_CHECK_KHMER_INPUT = "/logic/check-khmer-input";
+export const ROUTE_LOGIC_KHMER_FANPAGE_INPUTS = "/logic/khmer-fanpage-inputs";
+export const ROUTE_LOGIC_KHMER_RESULTS = "/logic/khmer-results";
 
 /** A SKU album has 6 images (IMG-1); the caller may pass another count. */
 const DEFAULT_IMAGE_COUNT = 6;
@@ -45,6 +83,16 @@ const aiContext = {
   expected_shots: z.array(z.number().int().min(1).max(MAX_IMAGE_COUNT)).max(MAX_IMAGE_COUNT).optional(),
   images_per_set: z.number().int().min(1).max(MAX_IMAGE_COUNT).optional(),
   flow_mode: z.enum(FLOW_MODES).optional(),
+  allowed_types: z.array(z.enum(POST_TYPES as [string, ...string[]])).max(POST_TYPES.length).optional(),
+  has_promo: z.boolean().optional(),
+  source_vi: z
+    .strictObject({
+      post_vi: z.string().max(MAX_TEXT_LENGTH).optional(),
+      intro_vi: z.string().max(MAX_TEXT_LENGTH).optional(),
+      offer_vi: z.string().max(MAX_TEXT_LENGTH).optional(),
+      promo_vi: z.string().max(MAX_TEXT_LENGTH).optional(),
+    })
+    .optional(),
 };
 const validateAiBody = z.strictObject({ schema: z.string().max(64), payload: z.unknown(), ...aiContext });
 const mergeBriefBody = z.strictObject({
@@ -70,6 +118,269 @@ const pickScenesBody = z.strictObject({
   n: z.number().int().min(1).max(50).optional(),
   explore_ratio: z.number().min(0).max(1).optional(),
   seed: z.union([z.string().max(200), z.number()]).optional(),
+});
+
+const MAX_COMMAND_LENGTH = 32;
+const MAX_PATTERN_LENGTH = 200;
+/** `settings.sku_pattern`: a regular expression source that must compile. */
+const skuPatternSource = z
+  .string()
+  .min(1)
+  .max(MAX_PATTERN_LENGTH)
+  .refine((source) => {
+    try {
+      new RegExp(source);
+      return true;
+    } catch {
+      return false;
+    }
+  }, { message: "sku_pattern không phải biểu thức chính quy hợp lệ" });
+const routeCommandBody = z.strictObject({
+  command: z.string().min(1).max(MAX_COMMAND_LENGTH),
+  arg: z.string().max(MAX_TEXT_LENGTH),
+  sku_pattern: skuPatternSource,
+  sku_row: z.object({}).passthrough().nullable().optional(),
+});
+
+const imageSettingsBody = z.strictObject({
+  images_per_set: z.unknown().optional(),
+  max_image_rounds: z.unknown().optional(),
+  quick_reply_images: z.unknown().optional(),
+  start_round: z.unknown().optional(),
+});
+const feedbackLine = z.strictObject({ image_no: z.number().int().min(1).max(MAX_IMAGE_COUNT), note: z.string().max(MAX_TEXT_LENGTH) });
+const MAX_ROUNDS = 20;
+const nextRoundBody = z.strictObject({
+  round: z.number().int().min(1).max(MAX_ROUNDS + 1),
+  max_image_rounds: z.number().int().min(1).max(MAX_ROUNDS),
+  images_per_set: z.number().int().min(1).max(MAX_IMAGE_COUNT),
+  full_redo: z.boolean().optional(),
+  redo: z.array(z.number().int().min(1).max(MAX_IMAGE_COUNT)).max(MAX_IMAGE_COUNT).optional(),
+  items: z.array(feedbackLine).max(MAX_FILE_LIST).optional(),
+});
+const restoreRoundBody = z.strictObject({
+  start_round: z.number().int().min(1).max(MAX_ROUNDS),
+  images_per_set: z.number().int().min(1).max(MAX_IMAGE_COUNT),
+  feedback: z.record(z.string(), z.unknown()).nullable(),
+});
+
+const MAX_ROWS = 2_000;
+const rowObject = z.object({}).passthrough();
+const roundContextBody = z.strictObject({
+  sku: z.string().max(MAX_SKU_LENGTH),
+  round: z.number().int().min(1).max(MAX_ROUNDS),
+  keep: z.array(z.number().int().min(1).max(MAX_IMAGE_COUNT)).max(MAX_IMAGE_COUNT),
+  recent_scene_window: z.number().int().min(0).max(MAX_ROWS),
+  explore_ratio: z.number().min(0).max(1),
+  sku_row: rowObject,
+  brief: rowObject,
+  skus: z.array(rowObject).max(MAX_ROWS),
+  scenes: z.array(rowObject).max(MAX_ROWS),
+  /** Returned untouched, so a workflow can carry a value across the call. */
+  carry: z.record(z.string(), z.unknown()).optional(),
+});
+const matchRoundFilesBody = z.strictObject({
+  sku: z.string().max(MAX_SKU_LENGTH),
+  round: z.number().int().min(1).max(MAX_ROUNDS),
+  images_per_set: z.number().int().min(1).max(MAX_IMAGE_COUNT),
+  reference_files: z.array(z.string().max(MAX_NAME_LENGTH)).max(MAX_FILE_LIST),
+  generated_by_shot: z.record(z.string(), z.string().nullable()),
+  kept_files: z.array(z.string().max(MAX_NAME_LENGTH)).max(MAX_FILE_LIST),
+});
+
+const MAX_SOP_TEXT = 200_000;
+const settingsRecord = z.record(z.string(), z.unknown());
+const checkIntakeInputBody = z.strictObject({
+  sku: z.unknown(),
+  retry: z.unknown().optional(),
+  settings: settingsRecord,
+  sku_row_exists: z.boolean(),
+  fanpages_json_text: z.string().max(MAX_SOP_TEXT),
+  scenes_csv_text: z.string().max(MAX_SOP_TEXT),
+});
+const checkRoundInputBody = z.strictObject({
+  sku: z.unknown(),
+  round: z.unknown(),
+  redo_images: z.unknown().optional(),
+  feedback: z.unknown().optional(),
+  feedback_text: z.unknown().optional(),
+  settings: settingsRecord,
+  sku_row_exists: z.boolean(),
+});
+
+const MAX_POLLS_CEILING = 1_000;
+const flowPollBody = z.strictObject({
+  sku: z.string().max(MAX_SKU_LENGTH),
+  round: z.number().int().min(1).max(MAX_ROUNDS),
+  job_id: z.string().max(200),
+  shots_to_make: z.array(z.number().int().min(1).max(MAX_IMAGE_COUNT)).max(MAX_IMAGE_COUNT),
+  poll_count: z.number().int().min(1).max(MAX_POLLS_CEILING),
+  max_polls: z.number().int().min(1).max(MAX_POLLS_CEILING).optional(),
+  job: z.object({}).passthrough(),
+});
+
+const MAX_AI_REPLY_BODY_BYTES = 5_000_000;
+const parseAiReplyBody = z.strictObject({
+  relay: z.object({ statusCode: z.number().nullable().optional(), body: z.unknown().optional(), error: z.object({}).passthrough().nullable().optional() }),
+  sku: z.string().max(MAX_SKU_LENGTH),
+  step: z.string().min(1).max(64),
+  try_num: z.number().int().min(1).max(10),
+  reject_empty: z.boolean().optional(),
+});
+const MAX_RETRY_ERRORS = 100;
+const buildRetryPromptBody = z.strictObject({
+  prompt_base: z.string().max(MAX_TEXT_LENGTH * 50),
+  intro: z.string().max(MAX_TEXT_LENGTH),
+  note: z.string().max(MAX_TEXT_LENGTH).optional(),
+  previous_finish_reason: z.string().max(100).nullable().optional(),
+  errors: z.array(z.object({ path: z.string().max(200).optional(), code: z.string().max(100), message_vi: z.string().max(MAX_TEXT_LENGTH) })).max(MAX_RETRY_ERRORS),
+});
+
+const MAX_FANPAGE_KEY_LENGTH = 64;
+const MAX_OPENING_HISTORY = 5_000;
+const MAX_OPENING_DAYS = 3_650;
+const isoDateTime = z.string().max(64).refine((value) => !Number.isNaN(Date.parse(value)), { message: "không phải ngày giờ ISO" });
+const checkPostBody = z.strictObject({
+  text_vi: z.string().max(MAX_TEXT_LENGTH),
+  promo: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
+  allowed_numbers: z.array(z.string().max(MAX_TEXT_LENGTH)).max(MAX_ROWS).optional(),
+  layout: z.enum([PostLayout.Free, PostLayout.PageFormula]).optional(),
+});
+const checkOpeningBody = z.strictObject({
+  opening_line: z.string().max(MAX_TEXT_LENGTH),
+  fanpage: z.string().min(1).max(MAX_FANPAGE_KEY_LENGTH),
+  history: z
+    .array(z.object({ fanpage: z.string().max(MAX_FANPAGE_KEY_LENGTH), opening_line: z.string().max(MAX_TEXT_LENGTH), posted_at: z.string().max(64) }).passthrough())
+    .max(MAX_OPENING_HISTORY),
+  now: isoDateTime.optional(),
+  days: z.number().int().min(1).max(MAX_OPENING_DAYS).default(OPENING_HISTORY_DAYS),
+});
+const pickPostTypesBody = z.strictObject({
+  promo: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
+  restock: z.union([z.boolean(), z.string().max(16)]).nullable().optional(),
+  seed: z.union([z.string().max(200), z.number()]).optional(),
+});
+
+const MAX_TEMPLATE_TEXTS = 20;
+const MAX_TEXT_KEY_LENGTH = 64;
+const MAX_PRICE_TEXT_LENGTH = 32;
+const MAX_ALLOWED_NUMBER_ENTRIES = 50;
+const templateTexts = z
+  .record(z.string().max(MAX_TEXT_KEY_LENGTH), z.string().max(MAX_TEXT_LENGTH))
+  .refine((value) => Object.keys(value).length <= MAX_TEMPLATE_TEXTS, { message: "quá nhiều tin" });
+const priceValue = z.union([z.number(), z.string().max(MAX_PRICE_TEXT_LENGTH)]);
+const fillTemplatesBody = z.strictObject({
+  texts: templateTexts,
+  values: z.strictObject({
+    PRICE: priceValue,
+    PROMO: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
+  }),
+});
+const checkKhmerBody = z.strictObject({
+  texts: templateTexts,
+  sku: z.string().max(MAX_SKU_LENGTH).nullable().optional(),
+  price: priceValue,
+  allowed_numbers: z.array(z.string().max(MAX_TEXT_LENGTH)).max(MAX_ALLOWED_NUMBER_ENTRIES),
+  post_vi: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
+});
+const appendSkuBody = z.strictObject({
+  text: z.string().max(MAX_TEXT_LENGTH),
+  sku: z.string().max(MAX_SKU_LENGTH),
+  sku_pattern: skuPatternSource.optional(),
+});
+
+const MAX_CONTENT_ROUNDS = 20;
+/** `post_history` rows as n8n returns them: a date column may be null, other columns pass through. */
+const postHistoryRows = z
+  .array(
+    z
+      .object({
+        fanpage: z.string().max(MAX_FANPAGE_KEY_LENGTH).nullable().optional(),
+        opening_line: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
+        posted_at: z.string().max(64).nullable().optional(),
+      })
+      .passthrough(),
+  )
+  .max(MAX_OPENING_HISTORY);
+const contentFanpages = z.array(z.string().min(1).max(MAX_FANPAGE_KEY_LENGTH)).min(1).max(MAX_FANPAGE_KEYS);
+const postTypeList = z.array(z.enum(POST_TYPES as [string, ...string[]])).min(1).max(POST_TYPES.length);
+const openingDays = z.number().int().min(1).max(MAX_OPENING_DAYS).default(OPENING_HISTORY_DAYS);
+const checkContentInputBody = z.strictObject({
+  sku: z.unknown(),
+  start_round: z.unknown().optional(),
+  settings: settingsRecord,
+  sku_row: rowObject.nullable(),
+  brief: rowObject.nullable(),
+  fanpages_json_text: z.string().max(MAX_SOP_TEXT),
+});
+const nextContentRoundBody = z.strictObject({
+  round: z.number().int().min(1).max(MAX_CONTENT_ROUNDS + 1),
+  max_content_rounds: z.number().int().min(1).max(MAX_CONTENT_ROUNDS),
+});
+const draftsContextBody = z.strictObject({
+  sku: z.string().max(MAX_SKU_LENGTH),
+  types: postTypeList,
+  brief: rowObject,
+  promo: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
+  fanpages: contentFanpages,
+  history: postHistoryRows,
+  days: openingDays,
+  now: isoDateTime.optional(),
+  feedback: z.array(rowObject).max(MAX_ROWS),
+});
+const checkDraftsBody = z.strictObject({
+  drafts: z.unknown(),
+  rewritten: z.unknown().optional(),
+  allowed_types: postTypeList,
+  promo: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
+  brief: rowObject.nullable().optional(),
+  fanpages: contentFanpages,
+  history: postHistoryRows,
+  days: openingDays,
+  now: isoDateTime.optional(),
+});
+
+const checkKhmerInputBody = z.strictObject({
+  sku: z.unknown(),
+  settings: settingsRecord,
+  sku_row: rowObject.nullable(),
+  brief: rowObject.nullable(),
+  fanpages_json_text: z.string().max(MAX_SOP_TEXT),
+});
+const khmerFanpages = z.array(z.strictObject({ fanpage: z.string().min(1).max(MAX_FANPAGE_KEY_LENGTH) })).min(1).max(MAX_FANPAGE_KEYS);
+const khmerFanpageInputsBody = z.strictObject({
+  sku: z.string().min(1).max(MAX_SKU_LENGTH),
+  sku_pattern: skuPatternSource.optional(),
+  translation: z.strictObject({
+    post_km: z.string().max(MAX_TEXT_LENGTH),
+    intro_km: z.string().max(MAX_TEXT_LENGTH),
+    offer_km: z.string().max(MAX_TEXT_LENGTH),
+    promo_km: z.string().max(MAX_TEXT_LENGTH),
+  }),
+  fanpages: khmerFanpages,
+  price: priceValue,
+  promo_vi: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
+  post_vi: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
+  user_numbers: z.array(z.string().max(MAX_TEXT_LENGTH)).max(MAX_ALLOWED_NUMBER_ENTRIES).nullable().optional(),
+  has_promo: z.boolean(),
+});
+const stepIssue = z.object({ code: z.string().max(100), text: z.string().max(MAX_TEXT_KEY_LENGTH).optional(), message_vi: z.string().max(MAX_TEXT_LENGTH).optional(), action_vi: z.string().max(MAX_TEXT_LENGTH).optional() }).passthrough();
+const stepIssues = z.array(stepIssue).max(MAX_RETRY_ERRORS).optional();
+const khmerResultsBody = z.strictObject({
+  sku: z.string().min(1).max(MAX_SKU_LENGTH),
+  now: isoDateTime,
+  price: priceValue,
+  expected_fanpages: z.array(z.string().min(1).max(MAX_FANPAGE_KEY_LENGTH)).max(MAX_FANPAGE_KEYS),
+  results: z
+    .array(
+      z.object({
+        fanpage: z.string().min(1).max(MAX_FANPAGE_KEY_LENGTH),
+        fill: z.object({ ok: z.boolean(), filled: templateTexts.optional(), errors: stepIssues }).passthrough(),
+        append: z.object({ ok: z.boolean(), text: z.string().max(MAX_TEXT_LENGTH).optional(), errors: stepIssues }).passthrough(),
+        check: z.object({ ok: z.boolean(), errors: stepIssues }).passthrough(),
+      }),
+    )
+    .max(MAX_FANPAGE_KEYS),
 });
 
 function bodyShapeError(error: z.ZodError): ApiError {
@@ -133,6 +444,200 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
       throw bodyShapeError(body.error);
     }
     sendJson(res, HttpStatus.Ok, pickScenes(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_ROUTE_COMMAND) {
+    const body = routeCommandBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, { item: routeCommand(body.data) });
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_IMAGE_SETTINGS) {
+    const body = imageSettingsBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, resolveImageSettings(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_NEXT_ROUND) {
+    const body = nextRoundBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, nextRound(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_RESTORE_ROUND) {
+    const body = restoreRoundBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, restoreRound(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_ROUND_CONTEXT) {
+    const body = roundContextBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    const { carry, ...input } = body.data;
+    sendJson(res, HttpStatus.Ok, { ...buildRoundContext(input), carry: carry ?? {} });
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_MATCH_ROUND_FILES) {
+    const body = matchRoundFilesBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, matchRoundFiles(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_CHECK_INTAKE_INPUT) {
+    const body = checkIntakeInputBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, checkIntakeInput(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_CHECK_ROUND_INPUT) {
+    const body = checkRoundInputBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, checkRoundInput(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_FLOW_POLL_DECISION) {
+    const body = flowPollBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, decideFlowPoll(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_PARSE_AI_REPLY) {
+    const body = parseAiReplyBody.safeParse(await readJsonObject(req, { limitBytes: MAX_AI_REPLY_BODY_BYTES }));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, parseAiReply(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_BUILD_RETRY_PROMPT) {
+    const body = buildRetryPromptBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, { prompt: buildRetryPrompt(body.data) });
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_CHECK_POST) {
+    const body = checkPostBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, checkPost(body.data.text_vi, { promo: body.data.promo, allowed_numbers: body.data.allowed_numbers, layout: body.data.layout }));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_CHECK_OPENING) {
+    const body = checkOpeningBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    const { opening_line, history, ...options } = body.data;
+    sendJson(res, HttpStatus.Ok, checkOpening(opening_line, history, options));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_PICK_POST_TYPES) {
+    const body = pickPostTypesBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, pickPostTypes(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_FILL_TEMPLATES) {
+    const body = fillTemplatesBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, fillTemplates(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_CHECK_KHMER) {
+    const body = checkKhmerBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, checkKhmer(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_CHECK_CONTENT_INPUT) {
+    const body = checkContentInputBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, checkContentInput(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_NEXT_CONTENT_ROUND) {
+    const body = nextContentRoundBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, nextContentRound(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_DRAFTS_CONTEXT) {
+    const body = draftsContextBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, buildDraftsContext(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_CHECK_DRAFTS) {
+    const body = checkDraftsBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, checkDrafts(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_CHECK_KHMER_INPUT) {
+    const body = checkKhmerInputBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, checkKhmerInput(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_KHMER_FANPAGE_INPUTS) {
+    const body = khmerFanpageInputsBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, khmerFanpageInputs(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_KHMER_RESULTS) {
+    const body = khmerResultsBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, buildKhmerResults(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_APPEND_SKU) {
+    const body = appendSkuBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, appendSku(body.data.text, body.data.sku, { skuPattern: body.data.sku_pattern }));
     return true;
   }
   return false;

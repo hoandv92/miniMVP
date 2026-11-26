@@ -1,0 +1,458 @@
+import { describe, expect, it } from "vitest";
+import {
+  DEFAULT_MAX_CONTENT_ROUNDS,
+  NO_FEEDBACK_VI,
+  NO_RECENT_OPENINGS_VI,
+  buildDraftsContext,
+  checkContentInput,
+  checkDrafts,
+  closingRule,
+  nextContentRound,
+  recentOpenings,
+  resolveContentSettings,
+  userBriefTexts,
+} from "../src/logic/content-flow.js";
+
+const NOW = "2026-11-25T12:00:00.000Z";
+const DAY_MS = 24 * 60 * 60 * 1000;
+const daysAgo = (days: number) => new Date(Date.parse(NOW) - days * DAY_MS).toISOString();
+
+/** Three body lines of the short format; a draft adds its opening as the first line (4 lines, 4 distinct emoji, 150-280 characters). */
+const BODY = [
+  "✨ Da mềm, đường may chắc, đeo cả ngày không mỏi vai.",
+  "🔥 Màu đen dễ phối với áo sơ mi hay quần jean.",
+  "💬 Nhắn tin ngay để chọn màu hợp với bạn nhé!",
+].join("\n");
+
+const draft = (type: string, opening: string, rest = BODY) => ({ type, text_vi: `🎒 ${opening}\n${rest}`, opening_line: opening });
+
+const FANPAGES_JSON = JSON.stringify({
+  _note: "x",
+  golden_home: { display_name: "Golden Home", policy_vi: "Đổi trả trong bảy ngày", policy_km: "" },
+  homehub: { display_name: "HomeHub", policy_vi: "", policy_km: "" },
+});
+
+const BRIEF = {
+  name: { value: "Túi đeo chéo", source: "ai" },
+  category: { value: "bag", source: "ai" },
+  colors: { value: ["đen", "nâu"], source: "ai" },
+  sizes: { value: [], source: "ai" },
+  selling_points: { value: ["gọn nhẹ", "da mềm", "khóa chắc"], source: "ai" },
+  sell_price_usd: { value: 29, source: "user" },
+  promo: { value: "Giảm 30% cho 50 khách đầu tiên", source: "user" },
+  restock: { value: false, source: "user" },
+  budget_vnd: { value: 300000, source: "user" },
+  fanpages: { value: ["golden_home"], source: "user" },
+};
+
+describe("resolveContentSettings", () => {
+  it("fills the defaults when the settings are empty", () => {
+    expect(resolveContentSettings({})).toEqual({ ok: true, settings: { max_content_rounds: DEFAULT_MAX_CONTENT_ROUNDS, opening_history_days: 60, start_round: 1 } });
+    expect(DEFAULT_MAX_CONTENT_ROUNDS).toBe(3);
+  });
+
+  it("reads numbers and numeric strings", () => {
+    expect(resolveContentSettings({ max_content_rounds: "5", opening_history_days: "90", start_round: 2 })).toEqual({
+      ok: true,
+      settings: { max_content_rounds: 5, opening_history_days: 90, start_round: 2 },
+    });
+  });
+
+  it("refuses max_content_rounds outside 1..20 and opening_history_days outside 1..365, naming the setting", () => {
+    for (const bad of [0, 21, 2.5, "abc", -1]) {
+      const result = resolveContentSettings({ max_content_rounds: bad });
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe("SETTING_INVALID");
+        expect(result.error.message_vi).toContain("max_content_rounds");
+        expect(result.error.action_vi).toContain("20");
+      }
+    }
+    for (const bad of [0, 366, "x"]) {
+      const result = resolveContentSettings({ opening_history_days: bad });
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.message_vi).toContain("opening_history_days");
+        expect(result.error.action_vi).toContain("365");
+      }
+    }
+    expect(resolveContentSettings({ opening_history_days: 365 })).toMatchObject({ ok: true });
+  });
+
+  it("start_round is at least 1 and never above max_content_rounds", () => {
+    expect(resolveContentSettings({ max_content_rounds: 3, start_round: 9 })).toMatchObject({ settings: { start_round: 3 } });
+    expect(resolveContentSettings({ start_round: 0 })).toMatchObject({ settings: { start_round: 1 } });
+    expect(resolveContentSettings({ start_round: "x" })).toMatchObject({ settings: { start_round: 1 } });
+    expect(resolveContentSettings({ start_round: 2.9 })).toMatchObject({ settings: { start_round: 2 } });
+    expect(resolveContentSettings({ start_round: null })).toMatchObject({ settings: { start_round: 1 } });
+  });
+});
+
+describe("nextContentRound", () => {
+  it("has a next round while round < max_content_rounds", () => {
+    expect(nextContentRound({ round: 1, max_content_rounds: 3 })).toEqual({ has_more: true, next_round: 2 });
+    expect(nextContentRound({ round: 2, max_content_rounds: 3 })).toEqual({ has_more: true, next_round: 3 });
+  });
+
+  it("the last round (or a round past it, after /retry) has none", () => {
+    expect(nextContentRound({ round: 3, max_content_rounds: 3 })).toEqual({ has_more: false, next_round: 4 });
+    expect(nextContentRound({ round: 4, max_content_rounds: 3 }).has_more).toBe(false);
+  });
+});
+
+describe("closingRule", () => {
+  it("follows sop/writing_rules.md: colours win over sizes, nothing means phone and address", () => {
+    expect(closingRule(["đen", "nâu"], [])).toContain("màu");
+    expect(closingRule(["đen", "nâu"], ["S", "M"])).toContain("màu");
+    expect(closingRule(["đen", "nâu"], ["S", "M"])).not.toContain("cân nặng");
+    expect(closingRule(["đen"], ["S", "M"])).toContain("chiều cao và cân nặng");
+    expect(closingRule(["đen"], [])).toContain("số điện thoại và địa chỉ");
+    expect(closingRule(undefined, undefined)).toContain("số điện thoại và địa chỉ");
+    expect(closingRule("đen, nâu", "")).toContain("màu");
+  });
+
+  it("never mentions a shipping fee", () => {
+    for (const rule of [closingRule(["a", "b"], []), closingRule([], ["S", "M"]), closingRule([], [])]) {
+      expect(rule).not.toMatch(/phí|miễn phí|ship/iu);
+    }
+  });
+});
+
+describe("checkContentInput", () => {
+  const settings = { telegram_chat_id: "77", gemini_model_text: "gemini-x", max_content_rounds: "3", opening_history_days: "60" };
+  const row = { sku: "GF393", status: "content", fanpages: '["golden_home"]', content_round: 0 };
+  const input = (over: Record<string, unknown> = {}) => ({ sku: "gf393", settings, sku_row: row, brief: BRIEF, fanpages_json_text: FANPAGES_JSON, ...over });
+
+  it("returns the config of a SKU ready for content", () => {
+    const result = checkContentInput(input());
+    expect(result).toEqual({
+      ok: true,
+      config: {
+        sku: "GF393",
+        sku_pattern: "^[A-Z][A-Z0-9]{2,15}$",
+        chat_id: "77",
+        text_model: "gemini-x",
+        max_content_rounds: 3,
+        opening_history_days: 60,
+        start_round: 1,
+        fanpages: ["golden_home"],
+        promo: "Giảm 30% cho 50 khách đầu tiên",
+        restock: false,
+        has_promo: true,
+        quick_reply_variables: { has_promo: "có", closing_rule: closingRule(["đen", "nâu"], []) },
+      },
+    });
+  });
+
+  it("ignores old policy fields of fanpages.json: no has_policy at all (amend 2026-11-25)", () => {
+    const both = checkContentInput(input({ sku_row: { ...row, fanpages: '["golden_home","homehub"]' } }));
+    expect(both.ok).toBe(true);
+    if (!both.ok) return;
+    expect(both.config).not.toHaveProperty("has_policy");
+    expect(both.config.quick_reply_variables).toEqual({ has_promo: "có", closing_rule: closingRule(["đen", "nâu"], []) });
+  });
+
+  it("no promo and restock yes: has_promo false and restock true", () => {
+    const brief = { ...BRIEF, promo: undefined, restock: { value: true, source: "user" } };
+    const result = checkContentInput(input({ brief }));
+    expect(result).toMatchObject({ ok: true, config: { promo: null, has_promo: false, restock: true, quick_reply_variables: { has_promo: "không" } } });
+    const blank = checkContentInput(input({ brief: { ...BRIEF, promo: { value: "   ", source: "user" }, restock: { value: "yes", source: "user" } } }));
+    expect(blank).toMatchObject({ ok: true, config: { promo: null, has_promo: false, restock: true } });
+  });
+
+  it("start_round comes from the call and is capped by max_content_rounds", () => {
+    expect(checkContentInput(input({ start_round: 2 }))).toMatchObject({ config: { start_round: 2 } });
+    expect(checkContentInput(input({ start_round: 7 }))).toMatchObject({ config: { start_round: 3 } });
+  });
+
+  const errorOf = (over: Record<string, unknown>) => {
+    const result = checkContentInput(input(over));
+    if (result.ok) throw new Error("expected a refusal");
+    return result.error;
+  };
+
+  it("a SKU that does not match the pattern is refused without a tag", () => {
+    const error = errorOf({ sku: "??" });
+    expect(error.code).toBe("SKU_PATTERN");
+    expect(error.message_vi).not.toContain("[sku=");
+  });
+
+  it("a missing row, chat id, text model, brief or fanpage is refused with the SKU tag", () => {
+    expect(errorOf({ sku_row: null })).toMatchObject({ code: "SKU_NOT_FOUND" });
+    expect(errorOf({ settings: { ...settings, telegram_chat_id: "" } })).toMatchObject({ code: "CHAT_MISSING" });
+    expect(errorOf({ settings: { ...settings, gemini_model_text: " " } })).toMatchObject({ code: "TEXT_MODEL_MISSING" });
+    expect(errorOf({ brief: null })).toMatchObject({ code: "BRIEF_MISSING" });
+    expect(errorOf({ sku_row: { ...row, fanpages: "" } })).toMatchObject({ code: "FANPAGES_MISSING" });
+    expect(errorOf({ sku_row: { ...row, fanpages: '["nope"]' } })).toMatchObject({ code: "FANPAGE_UNKNOWN" });
+    expect(errorOf({ fanpages_json_text: "{not json" })).toMatchObject({ code: "FANPAGES_INVALID" });
+    for (const over of [{ sku_row: null }, { brief: null }, { sku_row: { ...row, fanpages: '["nope"]' } }]) {
+      expect(errorOf(over).message_vi.startsWith("[sku=GF393] ")).toBe(true);
+    }
+  });
+
+  it("an invalid setting is refused with the setting name and the SKU tag", () => {
+    const error = errorOf({ settings: { ...settings, max_content_rounds: "0" } });
+    expect(error.code).toBe("SETTING_INVALID");
+    expect(error.message_vi).toMatch(/^\[sku=GF393\] .*max_content_rounds/);
+  });
+
+  it("a SKU that is not in status content is refused without a tag, so a healthy row is never blocked", () => {
+    const error = errorOf({ sku_row: { ...row, status: "translating" } });
+    expect(error.code).toBe("STATUS_NOT_CONTENT");
+    expect(error.message_vi).toContain("translating");
+    expect(error.message_vi).not.toContain("[sku=");
+  });
+});
+
+describe("recentOpenings", () => {
+  const history = [
+    { fanpage: "golden_home", sku: "A1", opening_line: "Bạn đã từng mệt mỏi?", posted_at: daysAgo(10) },
+    { fanpage: "Golden_Home", sku: "A2", opening_line: "BẠN ĐÃ TỪNG mệt mỏi!!", posted_at: daysAgo(5) },
+    { fanpage: "golden_home", sku: "A3", opening_line: "Câu cũ quá rồi", posted_at: daysAgo(61) },
+    { fanpage: "other", sku: "A4", opening_line: "Trang khác", posted_at: daysAgo(1) },
+    { fanpage: "homehub", sku: "A5", opening_line: "Mùa đông này mặc gì?", posted_at: daysAgo(60) },
+    { fanpage: "homehub", sku: "A6", opening_line: "Chưa đăng nhưng đã hẹn", posted_at: null },
+    { fanpage: "golden_home", sku: "A7", opening_line: "", posted_at: daysAgo(1) },
+  ];
+
+  it("lists the openings of the SKU's fanpages inside the window, newest first, without normalised duplicates", () => {
+    expect(recentOpenings({ history, fanpages: ["golden_home", "homehub"], days: 60, now: NOW })).toEqual([
+      "BẠN ĐÃ TỪNG mệt mỏi!!",
+      "Mùa đông này mặc gì?",
+      "Chưa đăng nhưng đã hẹn",
+    ]);
+  });
+
+  it("only counts the fanpages asked for, and a wider window brings older posts back", () => {
+    expect(recentOpenings({ history, fanpages: ["other"], days: 60, now: NOW })).toEqual(["Trang khác"]);
+    expect(recentOpenings({ history, fanpages: ["golden_home"], days: 90, now: NOW })).toContain("Câu cũ quá rồi");
+    expect(recentOpenings({ history: [], fanpages: ["golden_home"], days: 60, now: NOW })).toEqual([]);
+  });
+});
+
+describe("buildDraftsContext", () => {
+  const base = {
+    sku: "GF393",
+    types: ["scarcity", "feature", "pain_solution"],
+    brief: BRIEF,
+    promo: "Giảm 30% cho 50 khách đầu tiên",
+    fanpages: ["golden_home"],
+    history: [{ fanpage: "golden_home", opening_line: "Bạn đã từng mệt mỏi?", posted_at: daysAgo(3) }],
+    days: 60,
+    now: NOW,
+    feedback: [
+      { sku: "GF393", stage: "content", round: 2, text: "ngắn hơn", created_at: "2026-11-25T10:00:00Z" },
+      { sku: "GF393", stage: "images", round: 1, text: "tay méo", created_at: "2026-11-24T10:00:00Z" },
+      { sku: "GF393", stage: "content", round: 1, text: "mở đầu bằng câu hỏi", created_at: "2026-11-25T09:00:00Z" },
+      { sku: "OTHER", stage: "content", round: 1, text: "không phải SKU này", created_at: "2026-11-25T09:00:00Z" },
+      { sku: "GF393", stage: "content", round: 1, text: "  ", created_at: "2026-11-25T09:00:00Z" },
+    ],
+  };
+
+  it("leaves the image-only fields shape and fragile_details out of the writing brief, keeps material", () => {
+    const brief = {
+      ...BRIEF,
+      material: { value: "da PU", source: "ai" },
+      shape: { value: "Hình hộp chữ nhật đứng", source: "ai" },
+      fragile_details: { value: ["2 khóa cài kim loại mặt trước"], source: "ai" },
+    };
+    const sent = JSON.parse(buildDraftsContext({ ...base, brief }).variables.brief_json) as Record<string, unknown>;
+    expect(sent.material).toBe("da PU");
+    expect(sent).not.toHaveProperty("shape");
+    expect(sent).not.toHaveProperty("fragile_details");
+  });
+
+  it("lists the numbers a person wrote in the brief as the only digits the AI may use", () => {
+    const brief = { ...BRIEF, material: { value: "da bò 350g", source: "user" }, shape: { value: "3 ngăn", source: "ai" }, sizes: { value: ["M"], source: "user" } };
+    expect(buildDraftsContext({ ...base, brief }).variables.allowed_numbers).toBe("350");
+    const many = { ...BRIEF, material: { value: "da 350g, 2 lớp", source: "user" }, shape: { value: "dài 120cm", source: "user" } };
+    expect(buildDraftsContext({ ...base, brief: many }).variables.allowed_numbers).toBe("350; 2; 120");
+    expect(buildDraftsContext({ ...base, brief: many }).variables.allowed_numbers).not.toMatch(/da|dài/u);
+  });
+
+  it("gives the prompt variables of sop/prompts/write_drafts.md, never money nor fanpages in the brief", () => {
+    const result = buildDraftsContext(base);
+    const brief = JSON.parse(result.variables.brief_json) as Record<string, unknown>;
+    expect(brief).toEqual({ name: "Túi đeo chéo", category: "bag", colors: ["đen", "nâu"], sizes: [], selling_points: ["gọn nhẹ", "da mềm", "khóa chắc"] });
+    expect(result.variables.brief_json).not.toMatch(/sell_price|budget|promo|fanpages|29/u);
+    expect(result.variables.post_types).toBe("1. scarcity (khan hiếm: số lượng hoặc hạn chót có thật); 2. feature (giới thiệu tính năng); 3. pain_solution (nỗi đau và giải pháp)");
+    expect(result.variables.promo).toBe("Giảm 30% cho 50 khách đầu tiên");
+    expect(result.variables.allowed_numbers).toBe("không có");
+    expect(result.variables.recent_openings).toBe("- Bạn đã từng mệt mỏi?");
+    expect(result.recent_openings).toEqual(["Bạn đã từng mệt mỏi?"]);
+  });
+
+  it("joins every content feedback of this SKU in round order", () => {
+    const result = buildDraftsContext(base);
+    expect(result.feedback_text).toBe("Vòng 1: mở đầu bằng câu hỏi\nVòng 2: ngắn hơn");
+    expect(result.variables.feedback).toBe(result.feedback_text);
+  });
+
+  it("says so when there is no promo, no recent opening and no feedback", () => {
+    const result = buildDraftsContext({ ...base, promo: null, history: [], feedback: [] });
+    expect(result.variables.promo).toBe("không có");
+    expect(result.variables.recent_openings).toBe(NO_RECENT_OPENINGS_VI);
+    expect(result.variables.feedback).toBe(NO_FEEDBACK_VI);
+  });
+
+  it("returns a Vietnamese label for every picked type", () => {
+    expect(buildDraftsContext(base).type_labels_vi).toEqual({
+      scarcity: "khan hiếm: số lượng hoặc hạn chót có thật",
+      feature: "giới thiệu tính năng",
+      pain_solution: "nỗi đau và giải pháp",
+    });
+  });
+});
+
+describe("checkDrafts", () => {
+  const types = ["feature", "pain_solution", "offer_message"];
+  const history = [{ fanpage: "golden_home", opening_line: "Túi nặng làm mỏi vai mỗi ngày?", posted_at: daysAgo(3) }];
+  const good = [draft("feature", "Túi nhỏ mà chứa được cả thế giới."), draft("pain_solution", "Vai mỏi vì túi to?"), draft("offer_message", "Nhắn tin để nhận ưu đãi hôm nay.")];
+  const base = { allowed_types: types, promo: "Giảm 30% cho 50 khách đầu tiên", fanpages: ["golden_home", "homehub"], history, days: 60, now: NOW };
+
+  it("passes three clean drafts", () => {
+    const result = checkDrafts({ ...base, drafts: { drafts: good } });
+    expect(result.ok).toBe(true);
+    expect(result.drafts).toEqual(good);
+    expect(result.checks.map((check) => check.ok)).toEqual([true, true, true]);
+    expect(result.schema_errors).toEqual([]);
+    expect(result.rewrite).toEqual({ types: [], intro: "", errors: [] });
+  });
+
+  it("reports per draft: money in one, an opening used by one of the fanpages in another", () => {
+    const bad = [
+      draft("feature", "Túi nhỏ mà chứa được cả thế giới.", `${BODY} Chỉ $29.`),
+      good[1],
+      draft("offer_message", "Túi nặng làm mỏi vai mỗi ngày?"),
+    ];
+    const result = checkDrafts({ ...base, drafts: { drafts: bad } });
+    expect(result.ok).toBe(false);
+    expect(result.checks[0]).toMatchObject({ index: 0, type: "feature", ok: false });
+    expect(result.checks[0]?.errors.map((error) => error.code)).toContain("MONEY_IN_POST");
+    expect(result.checks[1]).toMatchObject({ ok: true, errors: [] });
+    expect(result.checks[2]?.errors.map((error) => error.code)).toEqual(["OPENING_DUPLICATE"]);
+    expect(result.rewrite.types).toEqual(["feature", "offer_message"]);
+    expect(result.rewrite.intro).toContain("feature, offer_message");
+    expect(result.rewrite.errors[0]?.path).toBe("drafts[0] (feature)");
+    expect(result.rewrite.errors.at(-1)?.path).toBe("drafts[2] (offer_message)");
+    expect(result.rewrite.errors.every((error) => error.path.startsWith("drafts[0]") || error.path.startsWith("drafts[2]"))).toBe(true);
+    expect(result.rewrite.errors.find((error) => error.code === "OPENING_DUPLICATE")?.message_vi).toContain("golden_home");
+  });
+
+  it("the promo numbers are allowed in a post", () => {
+    const withPromo = [draft("feature", "Túi nhỏ mà chứa được cả thế giới.", `${BODY} Giảm 30% cho 50 khách đầu tiên.`), good[1], good[2]];
+    expect(checkDrafts({ ...base, drafts: { drafts: withPromo } }).ok).toBe(true);
+    expect(checkDrafts({ ...base, promo: null, drafts: { drafts: withPromo } }).ok).toBe(false);
+  });
+
+  it("an opening used by two fanpages of the SKU is reported for each fanpage; an empty opening is a schema error", () => {
+    const both = [...history, { fanpage: "homehub", opening_line: "Vai mỏi vì túi to?", posted_at: daysAgo(2) }, { fanpage: "golden_home", opening_line: "vai mỏi vì túi to", posted_at: daysAgo(1) }];
+    const result = checkDrafts({ ...base, history: both, drafts: { drafts: good } });
+    const messages = result.checks[1]?.errors.map((error) => error.message_vi) ?? [];
+    expect(messages).toHaveLength(2);
+    expect(messages[0]).toContain("golden_home");
+    expect(messages[1]).toContain("homehub");
+    const empty = checkDrafts({ ...base, drafts: { drafts: [{ type: "feature", text_vi: BODY, opening_line: "🔥🔥" }, good[1], good[2]] } });
+    expect(empty.schema_errors.map((error) => error.code)).toContain("OPENING_LINE_INVALID");
+  });
+
+  it("merges a rewrite into the failing draft only, then passes", () => {
+    const bad = [draft("feature", "Túi nhỏ mà chứa được cả thế giới.", `${BODY} Chỉ $29.`), good[1], good[2]];
+    const rewritten = { drafts: [good[0], draft("pain_solution", "Câu này không được thay vì bài này đã đạt.")] };
+    const result = checkDrafts({ ...base, drafts: { drafts: bad }, rewritten });
+    expect(result.ok).toBe(true);
+    expect(result.drafts).toEqual(good);
+  });
+
+  it("a rewrite that still fails, or misses the failing type, keeps failing", () => {
+    const bad = [draft("feature", "Túi nhỏ mà chứa được cả thế giới.", `${BODY} Chỉ $29.`), good[1], good[2]];
+    const stillBad = checkDrafts({ ...base, drafts: { drafts: bad }, rewritten: { drafts: [draft("feature", "Mới.", `${BODY} Giá 29 đô.`)] } });
+    expect(stillBad.ok).toBe(false);
+    expect(stillBad.checks[0]?.errors.map((error) => error.code)).toContain("MONEY_IN_POST");
+    const missing = checkDrafts({ ...base, drafts: { drafts: bad }, rewritten: { drafts: [] } });
+    expect(missing.ok).toBe(false);
+    expect(missing.rewrite.types).toEqual(["feature"]);
+  });
+
+  it("a rewrite that is not a drafts object is a schema error", () => {
+    const bad = [draft("feature", "Túi nhỏ mà chứa được cả thế giới.", `${BODY} Chỉ $29.`), good[1], good[2]];
+    const result = checkDrafts({ ...base, drafts: { drafts: bad }, rewritten: "oops" });
+    expect(result.ok).toBe(false);
+    expect(result.schema_errors.map((error) => error.code)).toContain("REWRITE_INVALID");
+  });
+
+  it("drafts that break the schema are reported as schema errors and not checked further", () => {
+    const result = checkDrafts({ ...base, drafts: { drafts: [good[0], good[0], good[2]] } });
+    expect(result.ok).toBe(false);
+    expect(result.schema_errors.map((error) => error.code)).toContain("DRAFT_TYPE_DUPLICATE");
+    expect(result.checks).toEqual([]);
+    const wrongType = checkDrafts({ ...base, allowed_types: ["feature", "pain_solution", "restock"], drafts: { drafts: good } });
+    expect(wrongType.schema_errors.map((error) => error.code)).toContain("DRAFT_TYPE_NOT_ALLOWED");
+  });
+  it("says whether another rewrite can help: failing valid drafts yes; a pass, or a schema error, no", () => {
+    const failing = checkDrafts({ ...base, drafts: { drafts: [draft("feature", "Túi nhỏ mà chứa được cả thế giới.", `${BODY} Chỉ $29.`), good[1], good[2]] } });
+    expect(failing.can_rewrite).toBe(true);
+    expect(checkDrafts({ ...base, drafts: { drafts: good } }).can_rewrite).toBe(false);
+    expect(checkDrafts({ ...base, drafts: { drafts: [good[0], good[0], good[2]] } }).can_rewrite).toBe(false);
+    expect(checkDrafts({ ...base, drafts: { drafts: good }, rewritten: "oops" }).can_rewrite).toBe(false);
+  });
+
+  it("the rewrite request quotes each failing draft and asks to fix only the faulty lines (fix 2026-11-26)", () => {
+    const tooLong = draft("feature", "Túi nhỏ mà chứa được cả thế giới.", `${BODY} Chỉ $29.`);
+    const result = checkDrafts({ ...base, drafts: { drafts: [tooLong, good[1], good[2]] } });
+    expect(result.rewrite.intro).toContain(tooLong.text_vi);
+    expect(result.rewrite.intro).not.toContain(good[1]?.text_vi ?? "missing");
+    expect(result.rewrite.intro).toMatch(/chỉ sửa đúng chỗ bị lỗi/iu);
+    expect(result.rewrite.intro).toMatch(/giữ nguyên/u);
+    expect(result.rewrite.intro.length).toBeLessThan(4000);
+  });
+
+  it("a second opening too close to the first is rewritten, the first one stays (amend 2026-11-26)", () => {
+    const close = [
+      draft("feature", "Chiếc túi khiến bộ đồ ngày thường trông có gu hẳn."),
+      draft("pain_solution", "Chiếc túi khiến bộ đồ ngày thường bỗng gọn gàng và có gu hơn hẳn."),
+      good[2],
+    ];
+    const result = checkDrafts({ ...base, drafts: { drafts: close } });
+    expect(result.checks[0]?.ok).toBe(true);
+    expect(result.checks[1]?.errors.map((error) => error.code)).toEqual(["OPENING_SIMILAR_IN_ROUND"]);
+    expect(result.rewrite.types).toEqual(["pain_solution"]);
+    const fixed = checkDrafts({ ...base, drafts: { drafts: close }, rewritten: { drafts: [good[1]] } });
+    expect(fixed.ok).toBe(true);
+  });
+
+  it("the first draft follows the page structure (4 lines), the others may use up to 6", () => {
+    const five = `${BODY}
+🌿 Khóa kéo trơn tru, dùng lâu vẫn đẹp.`;
+    const first = checkDrafts({ ...base, drafts: { drafts: [draft("feature", "Túi nhỏ mà chứa được cả thế giới.", five), good[1], good[2]] } });
+    expect(first.checks[0]?.errors.map((error) => error.code)).toEqual(["PAGE_FORMULA_LINES"]);
+    expect(first.rewrite.types).toEqual(["feature"]);
+    const later = checkDrafts({ ...base, drafts: { drafts: [good[0], draft("pain_solution", "Vai mỏi vì túi to?", five), good[2]] } });
+    expect(later.ok).toBe(true);
+  });
+
+  it("numbers of brief fields a person wrote are allowed, those the AI suggested are not", () => {
+    const extra = `${BODY} Nhẹ chỉ 350g.`;
+    const withNumber = [draft("feature", "Túi nhỏ mà chứa được cả thế giới.", extra), good[1], good[2]];
+    const user = { material: { value: "da bò 350g", source: "user" } };
+    const ai = { material: { value: "da bò 350g", source: "ai" } };
+    expect(checkDrafts({ ...base, brief: user, drafts: { drafts: withNumber } }).ok).toBe(true);
+    expect(checkDrafts({ ...base, brief: ai, drafts: { drafts: withNumber } }).ok).toBe(false);
+    expect(checkDrafts({ ...base, drafts: { drafts: withNumber } }).ok).toBe(false);
+  });
+});
+
+describe("userBriefTexts", () => {
+  it("returns only user-written fields that may carry product facts", () => {
+    const brief = {
+      name: { value: "Túi 3 ngăn", source: "user" },
+      colors: { value: ["đen", "nâu 2"], source: "user" },
+      material: { value: "da", source: "ai" },
+      age_min: { value: 18, source: "user" },
+      sell_price_usd: { value: 29, source: "user" },
+      promo: { value: "Giảm 30%", source: "user" },
+    };
+    expect(userBriefTexts(brief)).toEqual(["Túi 3 ngăn", "đen", "nâu 2"]);
+    expect(userBriefTexts(null)).toEqual([]);
+  });
+});

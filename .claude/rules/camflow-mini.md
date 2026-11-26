@@ -11,7 +11,7 @@
 ## Con số và AI
 - Giá, % giảm, khuyến mãi, ngân sách, số lượng tồn, hạn chót: **chỉ** đến từ `product_info.txt`, `settings` hoặc `fanpages.json`. AI không bao giờ tạo, sửa hay đề xuất các con số này.
 - AI viết với chỗ trống; code (`/logic/fill-templates`) điền số. Mọi đầu ra AI qua `/logic/validate-ai`.
-- Không tạo phản hồi khách hàng giả, ảnh feedback giả, cam kết không có trong `fanpages.json`.
+- Không tạo phản hồi khách hàng giả, ảnh feedback giả, cam kết cụ thể (số ngày, số tiền, thời hạn) không có trong `product_info.txt`. Từ ngữ kích cầu và trấn an chung (ưu đãi, khuyến mãi, cam kết chất lượng) thì được dùng; bài đăng fanpage không chứa nội dung cam kết (Bắp Đại Ca duyệt 2026-11-25).
 
 ## Luật cứng ở đâu
 - Mọi luật cứng (xếp giờ, đặt tên, ngân sách, kiểm số, kiểm Khmer, chọn bối cảnh, dòng báo cáo, chống trùng) viết ở `host_bridge/src/logic/`, là hàm thuần, có test. Node Code trong n8n chỉ đổi dạng dữ liệu.

@@ -1,0 +1,115 @@
+import { describe, expect, it } from "vitest";
+import { buildRoundContext, matchRoundFiles, SCORING_MAX_IMAGE_BYTES } from "../src/logic/round-context.js";
+
+const baseInput = () => ({
+  sku: "A0123",
+  round: 1,
+  keep: [] as number[],
+  recent_scene_window: 10,
+  explore_ratio: 0.3,
+  sku_row: { category: "bag", scene_ids: "[]" },
+  brief: {
+    reference_files: { value: ["01_analysis\\reference\\ref_1.jpg", "01_analysis/reference/ref_2.jpg"], source: "ai" },
+    name: { value: "Túi", source: "user" },
+    category: { value: "bag", source: "user" },
+    fragile_details: { value: ["khóa", "", "quai"], source: "ai" },
+    sell_price_usd: { value: 9, source: "user" },
+    promo: { value: "giảm 10%", source: "user" },
+    fanpages: { value: ["koko"], source: "user" },
+  } as Record<string, unknown>,
+  skus: [] as Record<string, unknown>[],
+  scenes: [{ scene_id: "s1", categories: '["bag","all"]', uses: "2", wins: null, active: true }, { scene_id: "s2", categories: "all" }] as Record<string, unknown>[],
+});
+
+describe("buildRoundContext", () => {
+  it("never passes money fields to the AI: only the allowed brief keys survive", () => {
+    const result = buildRoundContext(baseInput());
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(Object.keys(result.context.sanitized_brief).sort()).toEqual(["category", "fragile_details", "name"]);
+      expect(JSON.stringify(result.context)).not.toMatch(/sell_price_usd|promo|fanpages|giảm/);
+    }
+  });
+
+  it("normalises reference paths to forward slashes and writes the fragile details text", () => {
+    const result = buildRoundContext(baseInput());
+    expect(result).toMatchObject({ ok: true, context: { reference_files: ["01_analysis/reference/ref_1.jpg", "01_analysis/reference/ref_2.jpg"], fragile_details_text: "khóa, quai", category: "bag" } });
+    const noFragile = buildRoundContext({ ...baseInput(), brief: { ...baseInput().brief, fragile_details: { value: [] } } });
+    expect(noFragile).toMatchObject({ context: { fragile_details_text: "không có" } });
+  });
+
+  it("refuses a brief without reference files or a category, with a Vietnamese message", () => {
+    const noRefs = baseInput();
+    delete noRefs.brief.reference_files;
+    expect(buildRoundContext(noRefs)).toMatchObject({ ok: false, error: { message_vi: expect.stringContaining("reference_files") } });
+    const noCategory = { ...baseInput(), brief: { ...baseInput().brief, category: undefined }, sku_row: { category: "", scene_ids: "[]" } };
+    expect(buildRoundContext(noCategory)).toMatchObject({ ok: false, error: { message_vi: expect.stringContaining("category") } });
+  });
+
+  it("falls back to the skus row category when the brief has none", () => {
+    const input = { ...baseInput(), brief: { ...baseInput().brief, category: undefined }, sku_row: { category: " shoes ", scene_ids: "[]" } };
+    expect(buildRoundContext(input)).toMatchObject({ ok: true, context: { category: "shoes" } });
+  });
+
+  it("recent scenes: the latest SKUs of the same category, newest first, capped by the window", () => {
+    const skus = [
+      { sku: "A0123", category: "bag", scene_ids: '["own"]', created_at: "2026-01-09T00:00:00Z" },
+      { sku: "B1", category: "bag", scene_ids: '["s_old"]', created_at: "2026-01-01T00:00:00Z" },
+      { sku: "B2", category: "bag", scene_ids: '["s_new"]', created_at: "2026-01-05T00:00:00Z" },
+      { sku: "B3", category: "shoes", scene_ids: '["s_other"]', created_at: "2026-01-06T00:00:00Z" },
+      { sku: "B4", category: "bag", scene_ids: "[]", created_at: "2026-01-07T00:00:00Z" },
+    ];
+    const result = buildRoundContext({ ...baseInput(), skus, recent_scene_window: 1 });
+    expect(result).toMatchObject({ ok: true, context: { recent_scene_ids: ["s_new"] } });
+    const wide = buildRoundContext({ ...baseInput(), skus, recent_scene_window: 10 });
+    expect(wide).toMatchObject({ context: { recent_scene_ids: ["s_new", "s_old"] } });
+  });
+
+  it("a later round that redoes the whole set also avoids the scenes this SKU already used", () => {
+    const skuRow = { category: "bag", scene_ids: '["own1","own2"]' };
+    expect(buildRoundContext({ ...baseInput(), round: 2, keep: [], sku_row: skuRow })).toMatchObject({ context: { recent_scene_ids: ["own1", "own2"] } });
+    expect(buildRoundContext({ ...baseInput(), round: 2, keep: [1, 3], sku_row: skuRow })).toMatchObject({ context: { recent_scene_ids: [] } });
+    expect(buildRoundContext({ ...baseInput(), round: 1, keep: [], sku_row: skuRow })).toMatchObject({ context: { recent_scene_ids: [] } });
+  });
+
+  it("scenes are normalised for the picker and the pick body is built (seed per SKU and round)", () => {
+    const result = buildRoundContext({ ...baseInput(), round: 2 });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.context.scenes_for_pick[0]).toEqual({ scene_id: "s1", categories: '["bag","all"]', uses: 2, wins: 0, active: true, last_used_at: null });
+      expect(result.context.pick_scenes_body).toMatchObject({ category: "bag", n: 5, explore_ratio: 0.3, seed: "A0123-r2" });
+    }
+  });
+
+  it("stops when no scene is active", () => {
+    const input = { ...baseInput(), scenes: [{ scene_id: "s1", categories: "all", active: false }] };
+    expect(buildRoundContext(input)).toMatchObject({ ok: false, error: { message_vi: expect.stringContaining("bối cảnh") } });
+  });
+});
+
+describe("matchRoundFiles", () => {
+  const files = { sku: "A0123", round: 2, images_per_set: 3, reference_files: ["01_analysis/reference/ref_1.jpg"] };
+
+  it("takes new images from the Flow result and kept images from the previous round, in image order", () => {
+    const result = matchRoundFiles({
+      ...files,
+      generated_by_shot: { "2": "02_images\\round_2\\image_S2.jpg" },
+      kept_files: ["02_images/round_2/image_S1.png", "02_images/round_2/image_3.jpg"],
+    });
+    expect(result).toEqual({
+      ok: true,
+      ordered_round_files: ["02_images/round_2/image_S1.png", "02_images/round_2/image_S2.jpg", "02_images/round_2/image_3.jpg"],
+      all_image_paths: ["01_analysis/reference/ref_1.jpg", "02_images/round_2/image_S1.png", "02_images/round_2/image_S2.jpg", "02_images/round_2/image_3.jpg"],
+      max_total_bytes: SCORING_MAX_IMAGE_BYTES,
+    });
+  });
+
+  it("does not mistake image_S10 for image_S1", () => {
+    const result = matchRoundFiles({ ...files, images_per_set: 1, generated_by_shot: {}, kept_files: ["02_images/round_2/image_S10.jpg", "02_images/round_2/image_S1.jpg"] });
+    expect(result).toMatchObject({ ok: true, ordered_round_files: ["02_images/round_2/image_S1.jpg"] });
+  });
+
+  it("names the missing image number", () => {
+    expect(matchRoundFiles({ ...files, generated_by_shot: { "1": "a.jpg" }, kept_files: [] })).toMatchObject({ ok: false, error: { message_vi: expect.stringContaining("số 2") } });
+  });
+});

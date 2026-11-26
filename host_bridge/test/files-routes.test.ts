@@ -91,6 +91,15 @@ describe("files routes", () => {
     expect(brief.status).toBe(200);
     expect(((await brief.json()) as { content: unknown }).content).toEqual({ ok: 1 });
 
+    await post("/files/write-text", { sku: "R0001", path: "03_content/post_vi.txt", content: "Bài {PRICE}" });
+    const post_vi = await post("/files/read-text", { sku: "R0001", path: "03_content/post_vi.txt" });
+    expect(post_vi.status).toBe(200);
+    expect(await post_vi.json()).toEqual({ sku: "R0001", path: "03_content/post_vi.txt", text: "Bài {PRICE}" });
+    expect((await post("/files/read-text", { sku: "R0001", path: "03_content/missing.txt" })).status).toBe(404);
+    expect((await post("/files/read-text", { sku: "R0001", path: "01_analysis/brief.json" })).status).toBe(400);
+    expect((await post("/files/read-text", { sku: "R0001", path: "../x.txt" })).status).toBe(400);
+    expect((await post("/files/read-text", { sku: "R0001" })).status).toBe(400);
+
     const imgs = await post("/files/read-images", { sku: "R0001", pick_source: true });
     expect(imgs.status).toBe(200);
     expect(((await imgs.json()) as { images: { path: string }[] }).images.map((i) => i.path)).toEqual(["b.png", "a.jpg"]);

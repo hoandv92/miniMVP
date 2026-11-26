@@ -35,7 +35,7 @@ interface NormalizedScene {
 }
 
 /** Deterministic 32-bit PRNG (Mulberry32) hashed from an arbitrary string/number seed. */
-function makeRng(seed: string | number | undefined): () => number {
+export function makeRng(seed: string | number | undefined): () => number {
   if (seed === undefined) {
     return Math.random;
   }

@@ -1,4 +1,4 @@
-<!-- Kịch bản bộ ảnh → schema `script` (ai_calls.md mục 2). Biến: {{brief_json}}, {{image_rules}}, {{candidate_scenes}}, {{recent_scenes}}, {{feedback}}, {{shots_to_make}} -->
+<!-- Kịch bản bộ ảnh → schema `script` (ai_calls.md mục 2). Biến (viết không có ngoặc nhọn để workflow không thay vào chú thích): brief_json, image_rules, candidate_scenes, recent_scenes, feedback, shots_to_make -->
 You write prompts for an image generator that must keep the product IDENTICAL to the reference photos.
 
 Product brief: {{brief_json}}

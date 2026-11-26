@@ -1,11 +1,11 @@
 /**
- * files/* routes (docs/contracts/host_bridge_api.md): intake, SOP/JSON/image readers, reference copier, and atomic writers.
+ * files/* routes (docs/contracts/host_bridge_api.md): intake, SOP/JSON/text/image readers, reference copier, and atomic writers.
  * Authentication already ran in server.ts. Business decisions live in src/files/*; this file only parses and validates the body shape and maps results to HTTP.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { copySkuReferences, readSkuImages, readSkuJson, readSopFile } from "../files/analysis.js";
+import { copySkuReferences, readSkuImages, readSkuJson, readSkuText, readSopFile } from "../files/analysis.js";
 import { intakeSku } from "../files/intake.js";
 import { approveRound, checkApprovedImages, prepareRound } from "../files/rounds.js";
 import { writeSkuJson, writeSkuText } from "../files/write.js";
@@ -18,6 +18,7 @@ export const ROUTE_FILES_WRITE_JSON = "/files/write-json";
 export const ROUTE_FILES_WRITE_TEXT = "/files/write-text";
 export const ROUTE_FILES_READ_SOP = "/files/read-sop";
 export const ROUTE_FILES_READ_JSON = "/files/read-json";
+export const ROUTE_FILES_READ_TEXT = "/files/read-text";
 export const ROUTE_FILES_READ_IMAGES = "/files/read-images";
 export const ROUTE_FILES_COPY_REFERENCES = "/files/copy-references";
 export const ROUTE_FILES_PREPARE_ROUND = "/files/prepare-round";
@@ -135,6 +136,12 @@ export async function handleFilesRoute(req: IncomingMessage, res: ServerResponse
     const body = parse(readJsonBody, await readJsonObject(req));
     ctx.sku = body.sku;
     sendJson(res, HttpStatus.Ok, await readSkuJson(deps.dataRoot, body.sku, body.path, { skuPattern: body.sku_pattern }));
+    return true;
+  }
+  if (ctx.path === ROUTE_FILES_READ_TEXT) {
+    const body = parse(readJsonBody, await readJsonObject(req));
+    ctx.sku = body.sku;
+    sendJson(res, HttpStatus.Ok, await readSkuText(deps.dataRoot, body.sku, body.path, { skuPattern: body.sku_pattern }));
     return true;
   }
   if (ctx.path === ROUTE_FILES_READ_IMAGES) {

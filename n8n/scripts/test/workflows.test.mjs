@@ -196,7 +196,7 @@ describe("P3 workflow runtime regressions", () => {
     const fn = new Function("$", "$input", replyNode.parameters.jsCode);
     const out = fn(
       (name) => {
-        if (name === "Route updates") return { item: { json: { command: "ping", chat_id: "123" } } };
+        if (name === "Merge command route") return { item: { json: { command: "ping", chat_id: "123" } } };
         if (name === "Load settings") return { all: () => [{ json: { key: "timezone", value: "Asia/Phnom_Penh" } }] };
         return { all: () => [] };
       },
@@ -330,5 +330,1278 @@ describe("error_handler alerts a SKU that is about to be blocked", () => {
     const [first, second] = await alertTwice("blocked");
     assert.equal(first.notify, true);
     assert.equal(second.notify, false);
+  });
+});
+
+describe("telegram_poller command routing through host_bridge (LOGIC-1)", () => {
+  async function loadPoller() {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    return JSON.parse(readFileSync(fileURLToPath(new URL("../../workflows/telegram_poller.json", import.meta.url)), "utf8"));
+  }
+
+  it("Route updates no longer holds command rules: a command item carries the row and the pattern to /logic/route-command", async () => {
+    const wf = await loadPoller();
+    const node = wf.nodes.find((n) => n.name === "Route updates");
+    assert.doesNotMatch(node.parameters.jsCode, /retry_images|retry_unsupported|intake_exists|status_before_block/);
+    const fn = new Function("$", "$input", node.parameters.jsCode);
+    const out = fn(
+      (name) => {
+        if (name === "Load settings") return { all: () => [{ json: { key: "telegram_chat_id", value: "7" } }, { json: { key: "sku_pattern", value: "^[A-Z][A-Z0-9]{2,15}$" } }] };
+        if (name === "Load skus") return { all: () => [{ json: { sku: "A0123", status: "blocked", status_before_block: "images_review", image_round: 2 } }] };
+        return { all: () => [] };
+      },
+      { first: () => ({ json: { updates: [{ update_id: 5, message: { chat: { id: 7 }, text: "/retry a0123" } }] } }) },
+    );
+    assert.equal(out.length, 1);
+    assert.deepEqual(out[0].json, {
+      update_id: 5,
+      next_offset: 6,
+      kind: "command",
+      chat_id: "7",
+      command: "retry",
+      arg: "a0123",
+      sku_pattern: "^[A-Z][A-Z0-9]{2,15}$",
+      sku_row: { sku: "A0123", status: "blocked", status_before_block: "images_review", image_round: 2 },
+    });
+  });
+
+  it("Merge command route puts the answer back, and turns a failed call into a plain reply", async () => {
+    const wf = await loadPoller();
+    const node = wf.nodes.find((n) => n.name === "Merge command route");
+    assert.equal(node.parameters.mode, "runOnceForEachItem");
+    const src = { update_id: 5, next_offset: 6, chat_id: "7", command: "retry", arg: "A0123" };
+    const run = (res) => new Function("$", "$input", node.parameters.jsCode)(() => ({ item: { json: src } }), { item: { json: res } });
+    const ok = run({ statusCode: 200, body: { item: { kind: "retry_images", sku: "A0123", start_round: 2 } } });
+    assert.deepEqual(ok.json, { update_id: 5, next_offset: 6, chat_id: "7", kind: "retry_images", sku: "A0123", start_round: 2 });
+    const failed = run({ statusCode: 502, body: null });
+    assert.equal(failed.json.kind, "reply");
+    assert.equal(failed.json.known, false);
+  });
+});
+
+describe("image_generation round rules come from host_bridge (LOGIC-1)", () => {
+  async function node(name) {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const wf = JSON.parse(readFileSync(fileURLToPath(new URL("../../workflows/image_generation.json", import.meta.url)), "utf8"));
+    return { wf, node: wf.nodes.find((n) => n.name === name) };
+  }
+
+  it("no round counting or settings limits are left in the Code nodes", async () => {
+    for (const name of ["Check rounds left (fb)", "Check rounds left (redo)", "Init round loop state", "Validate input and settings"]) {
+      const { node: n } = await node(name);
+      assert.doesNotMatch(n.parameters.jsCode, /\.round \+ 1|round < |posInt|Math\.min\(Math\.floor|full redo of all shots/, name);
+    }
+  });
+
+  it("Check rounds left (fb) takes the next round from the /logic/next-round answer and the write result from the write node", async () => {
+    const { wf, node: n } = await node("Check rounds left (fb)");
+    assert.ok(wf.nodes.some((x) => x.name === "Next round (fb)"));
+    const ap = { sku: "GF393", round: 1, sku_pattern: "p", chat_id: "1", images_per_set: 6, max_image_rounds: 3, quick_reply_images: 6 };
+    const out = new Function("$", "$input", n.parameters.jsCode)(
+      (name) => ({ first: () => ({ json: name === "Write fb feedback.json" ? { statusCode: 200 } : { ap, items: [{ image_no: 3, note: "x" }], redo: [3] } }) }),
+      { first: () => ({ json: { statusCode: 200, body: { has_more: true, next: { round: 2, redo_images: [3], feedback_text: "Ảnh 3: x" } } } }) },
+    );
+    assert.equal(out[0].json.has_more, true);
+    assert.deepEqual(out[0].json.next_round_state, { sku: "GF393", sku_pattern: "p", chat_id: "1", images_per_set: 6, max_image_rounds: 3, quick_reply_images: 6, round: 2, redo_images: [3], feedback_text: "Ảnh 3: x" });
+  });
+
+  it("a failed /logic/next-round call stops with the SKU tag instead of guessing", async () => {
+    const { node: n } = await node("Check rounds left (redo)");
+    const ap = { sku: "GF393", round: 3, sku_pattern: "p", chat_id: "1", images_per_set: 6, max_image_rounds: 3, quick_reply_images: 6 };
+    const run = () =>
+      new Function("$", "$input", n.parameters.jsCode)(
+        (name) => ({ first: () => ({ json: name === "Write redo feedback.json" ? { statusCode: 200 } : { ap, all_nums: [1, 2, 3, 4, 5, 6] } }) }),
+        { first: () => ({ json: { statusCode: 502, body: null } }) },
+      );
+    assert.throws(run, /\[sku=GF393\].*\/logic\/next-round/);
+  });
+
+  it("Validate input and settings stops on an invalid setting with the host_bridge message", async () => {
+    const { node: n } = await node("Validate input and settings");
+    const run = () =>
+      new Function("$", "$input", n.parameters.jsCode)(
+        (name) => {
+          if (name === "When called") return { first: () => ({ json: { sku: "gf393" } }) };
+          if (name === "Load settings") return { all: () => [{ json: { key: "telegram_chat_id", value: "1" } }] };
+          return { all: () => [{ json: { sku: "GF393", image_round: 1 } }] };
+        },
+        { first: () => ({ json: { statusCode: 200, body: { ok: false, error: { message_vi: 'settings.max_image_rounds không hợp lệ: "x".', action_vi: "Sửa lại." } } } }) },
+      );
+    assert.throws(run, /\[sku=GF393\] settings\.max_image_rounds không hợp lệ/);
+  });
+});
+
+describe("image_round context rules come from host_bridge (LOGIC-1)", () => {
+  async function node(name) {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const wf = JSON.parse(readFileSync(fileURLToPath(new URL("../../workflows/image_round.json", import.meta.url)), "utf8"));
+    return { wf, node: wf.nodes.find((n) => n.name === name) };
+  }
+
+  it("Build round context keeps no brief filter, recent-scene window or scene normalisation", async () => {
+    const { node: n } = await node("Build round context");
+    assert.doesNotMatch(n.parameters.jsCode, /ALLOWED_BRIEF_KEYS|recent_scene_window|sameCatSkus|fragileList|parseJsonArr/);
+    assert.ok(n.parameters.jsCode.split("\n").length < 60);
+  });
+
+  it("Build round context uses the /logic/round-context answer and carries prev_script through", async () => {
+    const { wf, node: n } = await node("Build round context");
+    assert.ok(wf.nodes.some((x) => x.name === "Resolve round context"));
+    const cfg = { sku: "A0123", round: 2, keep: [], images_per_set: 6, sku_pattern: "p", sku_row: {} };
+    const rc = { category: "bag", reference_files: ["r.jpg"], sanitized_brief: { name: "x" }, fragile_details_text: "không có", recent_scene_ids: ["s9"], pick_scenes_body: { category: "bag", n: 5 } };
+    const out = new Function("$", "$input", n.parameters.jsCode)(
+      (name) => {
+        if (name === "Validate input and config") return { first: () => ({ json: cfg }) };
+        if (name === "Read brief") return { first: () => ({ json: { statusCode: 200, body: { content: { x: 1 } } } }) };
+        return { all: () => [{ json: { scene_id: "s1" } }] };
+      },
+      { first: () => ({ json: { statusCode: 200, body: { ok: true, context: rc, carry: { prev_script: { scene_id: "old" } } } } }) },
+    );
+    assert.deepEqual(out[0].json.prev_script, { scene_id: "old" });
+    assert.deepEqual(out[0].json.recent_scene_ids, ["s9"]);
+    assert.deepEqual(out[0].json.pick_scenes_body, rc.pick_scenes_body);
+    assert.equal(out[0].json.raw_scenes.length, 1);
+  });
+
+  it("a rejected context stops with the SKU tag and the host_bridge message", async () => {
+    const { node: n } = await node("Build round context");
+    const run = () =>
+      new Function("$", "$input", n.parameters.jsCode)(
+        (name) => {
+          if (name === "Validate input and config") return { first: () => ({ json: { sku: "A0123" } }) };
+          return { first: () => ({ json: { statusCode: 200, body: { content: {} } } }), all: () => [] };
+        },
+        { first: () => ({ json: { statusCode: 200, body: { ok: false, error: { message_vi: "Thiếu reference_files.", action_vi: "Xác nhận lại." } } } }) },
+      );
+    assert.throws(run, /\[sku=A0123\] Thiếu reference_files\. Xác nhận lại\./);
+  });
+
+  it("Collect round images reads the file order from /logic/match-round-files", async () => {
+    const { node: n } = await node("Collect round images");
+    assert.doesNotMatch(n.parameters.jsCode, /RegExp|keptFiles|18000000/);
+    const out = new Function("$", "$input", n.parameters.jsCode)(
+      () => ({ first: () => ({ json: { sku: "A0123", round: 1, sku_pattern: "p" } }) }),
+      { first: () => ({ json: { statusCode: 200, body: { ok: true, ordered_round_files: ["a"], all_image_paths: ["r", "a"], max_total_bytes: 123 } } }) },
+    );
+    assert.deepEqual(out[0].json.read_images_body, { sku: "A0123", paths: ["r", "a"], max_total_bytes: 123, sku_pattern: "p" });
+  });
+});
+
+describe("input and config checks come from host_bridge (LOGIC-1)", () => {
+  async function node(file, name) {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const wf = JSON.parse(readFileSync(fileURLToPath(new URL(`../../workflows/${file}.json`, import.meta.url)), "utf8"));
+    return { wf, node: wf.nodes.find((n) => n.name === name) };
+  }
+
+  it("Check input and SOP keeps no CSV splitting, pattern test or settings rules", async () => {
+    const { wf, node: n } = await node("sku_intake", "Check input and SOP");
+    assert.ok(wf.nodes.some((x) => x.name === "Check intake input"));
+    assert.doesNotMatch(n.parameters.jsCode, /split\(','\)|RegExp|csvLines|startsWith\('_'\)/);
+    const out = new Function("$", "$input", n.parameters.jsCode)(
+      () => ({ first: () => ({ json: { text: "PROMPT" } }) }),
+      { first: () => ({ json: { statusCode: 200, body: { ok: true, config: { sku: "GM300", is_retry: false } } } }) },
+    );
+    assert.deepEqual(out[0].json, { sku: "GM300", is_retry: false, prompt_template: "PROMPT" });
+  });
+
+  it("a SKU refusal from host_bridge is thrown as is, so the untagged message cannot block a row", async () => {
+    const { node: n } = await node("sku_intake", "Check input and SOP");
+    const run = () =>
+      new Function("$", "$input", n.parameters.jsCode)(() => ({ first: () => ({ json: { text: "P" } }) }), {
+        first: () => ({ json: { statusCode: 200, body: { ok: false, error: { message_vi: "SKU GM300 đã có trong bảng skus, không nhập lại." } } } }),
+      });
+    assert.throws(run, (error) => error.message === "SKU GM300 đã có trong bảng skus, không nhập lại.");
+  });
+
+  it("Validate input and config takes its config from /logic/check-round-input and still reads the SOP files", async () => {
+    const { wf, node: n } = await node("image_round", "Validate input and config");
+    assert.ok(wf.nodes.some((x) => x.name === "Check round input"));
+    assert.doesNotMatch(n.parameters.jsCode, /flow_mode|numOr|posInt|uniqueRedo|18000000/);
+    const out = new Function("$", "$input", n.parameters.jsCode)(
+      (name) => {
+        if (name === "When called") return { first: () => ({ json: { sku: "a0123" } }) };
+        if (name === "Load skus") return { all: () => [{ json: { sku: "A0123", category: "bag" } }] };
+        return { first: () => ({ json: { statusCode: 200, body: { text: "T:" + name } } }) };
+      },
+      { first: () => ({ json: { statusCode: 200, body: { ok: true, config: { sku: "A0123", round: 1 } } } }) },
+    );
+    assert.equal(out[0].json.round, 1);
+    assert.equal(out[0].json.image_rules, "T:Read image rules");
+    assert.deepEqual(out[0].json.sku_row, { sku: "A0123", category: "bag" });
+  });
+});
+
+describe("Flow polling decisions come from host_bridge (LOGIC-1)", () => {
+  async function loadNode() {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const wf = JSON.parse(readFileSync(fileURLToPath(new URL("../../workflows/image_round.json", import.meta.url)), "utf8"));
+    return { wf, node: wf.nodes.find((n) => n.name === "Check Flow status") };
+  }
+  const poll = { statusCode: 200, body: { status: "running" } };
+  const run = (node, decision) =>
+    new Function("$", "$input", node.parameters.jsCode)(
+      (name) => (name === "Poll Flow job" ? { last: () => ({ json: poll }) } : { first: () => ({ json: { sku: "A0123", job_id: "j1" } }) }),
+      { first: () => ({ json: decision }) },
+    );
+
+  it("keeps no polling limit or status handling; the poll node sits before it", async () => {
+    const { wf, node } = await loadNode();
+    assert.ok(wf.nodes.some((n) => n.name === "Decide Flow poll"));
+    assert.doesNotMatch(node.parameters.jsCode, /MAX_POLLS|FLOW_SHOTS_FAILED|manifest|queued/);
+  });
+
+  it("passes a wait or finished decision on, without the ok flag", async () => {
+    const { node } = await loadNode();
+    assert.deepEqual(run(node, { statusCode: 200, body: { ok: true, done: false, status: "running", poll_count: 4 } })[0].json, { done: false, status: "running", poll_count: 4 });
+    assert.deepEqual(run(node, { statusCode: 200, body: { ok: true, done: true, status: "completed", poll_count: 5, generated_by_shot: { 1: "a.jpg" } } })[0].json.generated_by_shot, { 1: "a.jpg" });
+  });
+
+  it("an error decision is thrown with the SKU tag and the JSON the error handler reads", async () => {
+    const { node } = await loadNode();
+    const error = { code: "FLOW_SHOTS_FAILED", message_vi: "S2: lỗi", action_vi: "/retry A0123" };
+    assert.throws(() => run(node, { statusCode: 200, body: { ok: false, error } }), (e) => e.message === "[sku=A0123] " + JSON.stringify(error));
+    assert.throws(() => run(node, { statusCode: 502, body: null }), /\[sku=A0123\].*flow-poll-decision/);
+  });
+});
+
+describe("sku_intake reads Gemini answers through host_bridge (LOGIC-1)", () => {
+  async function load() {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    return JSON.parse(readFileSync(fileURLToPath(new URL("../../workflows/sku_intake.json", import.meta.url)), "utf8"));
+  }
+  const ctx = { sku: "GM300", chat_id: "1", vision_model: "m", product_info: {}, source_files: [], categories: [], started_ms: Date.now() };
+
+  it("Parse Gemini nodes keep no JSON or thinking-part handling and are fed by /logic/parse-ai-reply", async () => {
+    const wf = await load();
+    for (const [name, call] of [["Parse Gemini (try 1)", "Parse AI reply (try 1)"], ["Parse Gemini (try 2)", "Parse AI reply (try 2)"]]) {
+      const node = wf.nodes.find((n) => n.name === name);
+      assert.doesNotMatch(node.parameters.jsCode, /JSON\.parse|\.thought\b|throwRelayGeminiError|candidates/);
+      assert.ok(wf.nodes.some((n) => n.name === call));
+    }
+  });
+
+  it("a parsed payload goes on as ai_payload; a reply error is thrown with the SKU tag and its JSON", async () => {
+    const wf = await load();
+    const node = wf.nodes.find((n) => n.name === "Parse Gemini (try 1)");
+    const run = (decision) =>
+      new Function("$", "$input", node.parameters.jsCode)(() => ({ first: () => ({ json: ctx }) }), { first: () => ({ json: decision }) });
+    const usage = { key_index: 1, pool: null, prompt_tokens: 1, candidate_tokens: 2, thought_tokens: 0, total_tokens: 3 };
+    assert.deepEqual(run({ statusCode: 200, body: { ok: true, payload: { name: "x" }, finish_reason: "STOP", usage } })[0].json.ai_payload, { name: "x" });
+    const error = { code: "GEMINI_KEYS_EXHAUSTED", message_vi: "Hết khóa.", action_vi: "Thêm khóa." };
+    assert.throws(() => run({ statusCode: 200, body: { ok: false, error } }), (e) => e.message === "[sku=GM300] " + JSON.stringify(error));
+  });
+
+  it("the retry prompt is built by /logic/build-retry-prompt", async () => {
+    const wf = await load();
+    const node = wf.nodes.find((n) => n.name === "Build retry Gemini request");
+    assert.ok(wf.nodes.some((n) => n.name === "Build retry prompt"));
+    assert.doesNotMatch(node.parameters.jsCode, /errLines|Lần trả lời trước/);
+    const out = new Function("$", "$input", node.parameters.jsCode)(
+      () => ({ first: () => ({ json: { sku: "GM300", prompt_base: "B", image_parts: [{ inline: 1 }], response_schema: { type: "object" } } }) }),
+      { first: () => ({ json: { statusCode: 200, body: { prompt: "RETRY" } } }) },
+    );
+    assert.equal(out[0].json.gemini_body.contents[0].parts[0].text, "RETRY");
+    assert.equal(out[0].json.gemini_body.contents[0].parts.length, 2);
+  });
+});
+
+describe("image_round reads Gemini answers and writes retry prompts through host_bridge (LOGIC-1)", () => {
+  async function load() {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    return JSON.parse(readFileSync(fileURLToPath(new URL("../../workflows/image_round.json", import.meta.url)), "utf8"));
+  }
+
+  it("the four Parse Gemini nodes are small and fed by /logic/parse-ai-reply", async () => {
+    const wf = await load();
+    for (const name of ["Parse Gemini script (try 1)", "Parse Gemini script (try 2)", "Parse Gemini scores (try 1)", "Parse Gemini scores (try 2)"]) {
+      const node = wf.nodes.find((n) => n.name === name);
+      assert.doesNotMatch(node.parameters.jsCode, /JSON\.parse|\.thought\b|throwRelayGeminiError|candidates/, name);
+      assert.ok(node.parameters.jsCode.split("\n").length < 30, name); // was 66 lines each
+      assert.ok(wf.nodes.some((n) => n.name === "Parse AI reply" + name.slice("Parse Gemini".length)), name);
+    }
+  });
+
+  it("an empty answer reaches the schema check as a null payload with its finish reason (the retry tells the model why)", async () => {
+    const wf = await load();
+    const node = wf.nodes.find((n) => n.name === "Parse Gemini script (try 1)");
+    const ctx = { sku: "A0123", text_model: "m", flow_mode: "agent", images_per_set: 6, shots_to_make: [1], candidate_scene_ids: ["s1"], started_ms: Date.now() };
+    const usage = { key_index: 1, pool: null, prompt_tokens: 0, candidate_tokens: 0, thought_tokens: 0, total_tokens: 0 };
+    const out = new Function("$", "$input", node.parameters.jsCode)(() => ({ first: () => ({ json: ctx }) }), {
+      first: () => ({ json: { statusCode: 200, body: { ok: true, payload: null, finish_reason: "MAX_TOKENS", usage } } }),
+    });
+    assert.equal(out[0].json.ai_payload, null);
+    assert.equal(out[0].json.finish_reason, "MAX_TOKENS");
+  });
+
+  it("the retry builders take the prompt from /logic/build-retry-prompt and send the previous finish reason only for an empty answer", async () => {
+    const wf = await load();
+    for (const [name, call] of [["Build retry Gemini script", "Build retry script prompt"], ["Build retry Gemini scores", "Build retry scores prompt"]]) {
+      const node = wf.nodes.find((n) => n.name === name);
+      assert.doesNotMatch(node.parameters.jsCode, /errLines|Lần trả lời trước|Lần chấm điểm trước/, name);
+      const request = wf.nodes.find((n) => n.name === call);
+      assert.match(request.parameters.jsonBody, /previous_finish_reason: .*ai_payload === null/);
+    }
+    const scoreNode = wf.nodes.find((n) => n.name === "Build retry Gemini scores");
+    const out = new Function("$", "$input", scoreNode.parameters.jsCode)(
+      () => ({ first: () => ({ json: { sku: "A0123", vision_model: "m", images_per_set: 6, image_parts: [{ i: 1 }], response_schema: {} } }) }),
+      { first: () => ({ json: { statusCode: 200, body: { prompt: "RETRY" } } }) },
+    );
+    assert.equal(out[0].json.gemini_body.contents[0].parts[0].text, "RETRY");
+  });
+});
+
+describe("content_writing workflow (P4 Task 10, TXT-1, TXT-2)", () => {
+  async function load(name) {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    return JSON.parse(readFileSync(fileURLToPath(new URL(`../../workflows/${name}.json`, import.meta.url)), "utf8"));
+  }
+  const nodeOf = (wf, name) => {
+    const found = wf.nodes.find((n) => n.name === name);
+    assert.ok(found, `node ${name} exists`);
+    return found;
+  };
+  /** Fake `$`: an array value is a table (all rows), anything else is the single item of that node. */
+  const fake = (refs) => (name) => {
+    if (!(name in refs)) throw new Error(`unexpected $('${name}')`);
+    const list = Array.isArray(refs[name]) ? refs[name] : [refs[name]];
+    return { first: () => ({ json: list[0] }), all: () => list.map((json) => ({ json })), item: { json: list[0] } };
+  };
+  const input = (json) => ({ first: () => ({ json }), all: () => [{ json }], item: { json } });
+  const run = (node, refs, json) => new Function("$", "$input", node.parameters.jsCode)(fake(refs), input(json));
+  const body = (node, refs, json) => {
+    const expr = node.parameters.jsonBody;
+    assert.ok(expr.startsWith("={{") && expr.endsWith("}}"), node.name);
+    return JSON.parse(new Function("$", "$json", `return (${expr.slice(3, -2)});`)(fake(refs), json));
+  };
+  const ok = (b) => ({ statusCode: 200, body: b });
+
+  const words = "Chiếc túi gọn nhẹ, da mềm, khóa chắc, nhắn tin để được tư vấn màu.";
+  const drafts = [
+    { type: "feature", text_vi: `Túi nhỏ mà chứa nhiều. ${words}`, opening_line: "Túi nhỏ mà chứa nhiều." },
+    { type: "pain_solution", text_vi: `Vai mỏi vì túi to? <b>${words}`, opening_line: "Vai mỏi vì túi to?" },
+    { type: "offer_message", text_vi: `Nhắn tin nhận ưu đãi. ${words}`, opening_line: "Nhắn tin nhận ưu đãi." },
+  ];
+  const labels = { feature: "giới thiệu tính năng", pain_solution: "nỗi đau và giải pháp", offer_message: "ưu đãi, nhắn tin nhận giá" };
+  const st = {
+    sku: "GF393",
+    sku_pattern: "^[A-Z][A-Z0-9]{2,15}$",
+    chat_id: "77",
+    text_model: "gemini-text",
+    max_content_rounds: 3,
+    opening_history_days: 60,
+    start_round: 1,
+    round: 2,
+    fanpages: ["golden_home"],
+    promo: "Giảm 30% cho 50 khách đầu tiên",
+    restock: false,
+    has_promo: true,
+    quick_reply_variables: { has_promo: "có", closing_rule: "hỏi khách chọn màu nào" },
+    brief: { name: { value: "Túi", source: "ai" } },
+    drafts_prompt: "B={{brief_json}} R={{writing_rules}} T={{post_types}} P={{promo}} O={{recent_openings}} F={{feedback}}",
+    writing_rules: "RULES",
+    quick_reply_prompt: "C={{chosen_post}} B={{brief_json}} HP={{has_promo}} CR={{closing_rule}}",
+  };
+  const build = {
+    sku: "GF393",
+    text_model: "gemini-text",
+    round: 2,
+    types: ["feature", "pain_solution", "offer_message"],
+    type_labels_vi: labels,
+    brief_json: '{"name":"Túi"}',
+    prompt_base: "PROMPT",
+    response_schema: { type: "OBJECT" },
+  };
+
+  it("is wired like the other workflows: error handler, host_bridge credential, settings model, request_approval", async () => {
+    const wf = await load("content_writing");
+    const imageGeneration = await load("image_generation");
+    const requestApproval = await load("request_approval");
+    assert.equal(wf.name, "content_writing");
+    assert.equal(wf.settings.errorWorkflow, imageGeneration.settings.errorWorkflow);
+    assert.equal(nodeOf(wf, "When called").type, "n8n-nodes-base.executeWorkflowTrigger");
+    for (const n of wf.nodes.filter((x) => x.type === "n8n-nodes-base.httpRequest")) {
+      assert.ok(n.parameters.url.startsWith("http://host.docker.internal:8790/"), n.name);
+      assert.equal(n.credentials?.httpHeaderAuth?.name, "host_bridge_secret", n.name);
+    }
+    for (const n of wf.nodes.filter((x) => x.type === "n8n-nodes-base.telegram")) {
+      assert.equal(n.credentials?.telegramApi?.name, "telegram_bot", n.name);
+      assert.equal(n.parameters.additionalFields.parse_mode, "HTML", n.name);
+    }
+    for (const n of wf.nodes.filter((x) => x.parameters.url?.endsWith("/gemini/generate"))) {
+      assert.match(n.parameters.jsonBody, /model: \$json\.text_model/, n.name);
+    }
+    assert.equal(nodeOf(wf, "Ask draft choice").parameters.workflowId.value, requestApproval.id);
+    const urls = new Set(
+      wf.nodes
+        .map((n) => n.parameters.url)
+        .filter(Boolean)
+        .map((url) => url.replace("http://host.docker.internal:8790", "")),
+    );
+    for (const route of [
+      "/logic/check-content-input",
+      "/logic/pick-post-types",
+      "/logic/drafts-context",
+      "/logic/check-drafts",
+      "/logic/next-content-round",
+      "/logic/validate-ai",
+      "/logic/parse-ai-reply",
+      "/logic/build-retry-prompt",
+      "/files/write-json",
+      "/files/write-text",
+    ]) {
+      assert.ok(urls.has(route), route);
+    }
+  });
+
+  it("keeps no business rule in its Code nodes (decision 0008)", async () => {
+    const wf = await load("content_writing");
+    for (const n of wf.nodes.filter((x) => x.type === "n8n-nodes-base.code")) {
+      assert.doesNotMatch(
+        n.parameters.jsCode,
+        /policy_vi|sell_price|new RegExp|insideWindow|normali[sz]e|\.round \+ 1|round < |max_content_rounds \|\||opening_history_days \|\||Math\.min|Math\.max|POST_MIN|\$29/,
+        n.name,
+      );
+      assert.ok(n.parameters.jsCode.split("\n").length < 60, n.name);
+    }
+  });
+
+  it("Check content input sends the SKU row, the brief and fanpages.json; an unreadable brief goes as null", async () => {
+    const wf = await load("content_writing");
+    const refs = {
+      "Load settings": [
+        { key: "telegram_chat_id", value: "77" },
+        { key: "sku_pattern", value: "" },
+      ],
+      "When called": { sku: "gf393", start_round: 2 },
+      "Load skus": [{ sku: "H018" }, { sku: "GF393", status: "content" }],
+      "Read brief": ok({ content: { name: { value: "Túi" } } }),
+      "Read fanpages": ok({ text: "{}" }),
+    };
+    const sent = body(nodeOf(wf, "Check content input"), refs, {});
+    assert.deepEqual(sent, {
+      sku: "gf393",
+      start_round: 2,
+      settings: { telegram_chat_id: "77", sku_pattern: "" },
+      sku_row: { sku: "GF393", status: "content" },
+      brief: { name: { value: "Túi" } },
+      fanpages_json_text: "{}",
+    });
+    const missing = body(nodeOf(wf, "Check content input"), { ...refs, "Read brief": { statusCode: 404, body: { error: {} } }, "Read fanpages": { statusCode: 404 } }, {});
+    assert.equal(missing.brief, null);
+    assert.equal(missing.fanpages_json_text, "");
+    assert.deepEqual(body(nodeOf(wf, "Read brief"), refs, {}), { sku: "GF393", path: "01_analysis/brief.json" });
+  });
+
+  it("Validate input and config unwraps the config and the SOP texts", async () => {
+    const wf = await load("content_writing");
+    const cfg = { sku: "GF393", start_round: 2, max_content_rounds: 3 };
+    const refs = {
+      "When called": { sku: "gf393" },
+      "Read brief": ok({ content: { name: { value: "Túi" } } }),
+      "Read drafts prompt": ok({ text: "DRAFTS" }),
+      "Read writing rules": ok({ text: "RULES" }),
+      "Read quick reply prompt": ok({ text: "QR" }),
+    };
+    const out = run(nodeOf(wf, "Validate input and config"), refs, ok({ ok: true, config: cfg }));
+    assert.deepEqual(out[0].json, { ...cfg, round: 2, brief: { name: { value: "Túi" } }, drafts_prompt: "DRAFTS", writing_rules: "RULES", quick_reply_prompt: "QR" });
+  });
+
+  it("Validate input and config throws host_bridge refusals as they are, and tags call and SOP failures", async () => {
+    const wf = await load("content_writing");
+    const node = nodeOf(wf, "Validate input and config");
+    const refs = {
+      "When called": { sku: "gf393" },
+      "Read brief": ok({ content: {} }),
+      "Read drafts prompt": ok({ text: "D" }),
+      "Read writing rules": ok({ text: "" }),
+      "Read quick reply prompt": ok({ text: "Q" }),
+    };
+    const statusMessage = "SKU GF393 đang ở trạng thái translating, chỉ viết bài khi trạng thái là content.";
+    assert.throws(() => run(node, refs, ok({ ok: false, error: { code: "STATUS_NOT_CONTENT", message_vi: statusMessage, action_vi: "" } })), (e) => e.message === statusMessage);
+    assert.throws(
+      () => run(node, refs, ok({ ok: false, error: { message_vi: "[sku=GF393] Thiếu brief.", action_vi: "Xác nhận lại." } })),
+      (e) => e.message === "[sku=GF393] Thiếu brief. Xác nhận lại.",
+    );
+    assert.throws(() => run(node, refs, { statusCode: 502, body: null }), /^Error: \[sku=GF393\] Lỗi gọi \/logic\/check-content-input: HTTP 502/);
+    assert.throws(() => run(node, refs, ok({ ok: true, config: { sku: "GF393", start_round: 1 } })), /\[sku=GF393\] Không đọc được file SOP ở bước Read writing rules/);
+  });
+
+  it("Pick post types seeds with sku:round; Drafts context sends the picked types, the history and this SKU's feedback rows", async () => {
+    const wf = await load("content_writing");
+    assert.deepEqual(body(nodeOf(wf, "Pick post types"), { "Round loop state": st }, {}), { promo: st.promo, restock: false, seed: "GF393:2" });
+    const refs = {
+      "Round loop state": st,
+      "Load post history": [{ fanpage: "golden_home", sku: "A1", opening_line: "Câu cũ", post_id: "p", posted_at: "2026-11-20T00:00:00Z" }],
+      "Load feedback": [{}, { sku: "GF393", stage: "content", round: 1, image_no: 0, text: "ngắn hơn", created_at: "2026-11-25T00:00:00Z", id: 9 }],
+    };
+    assert.deepEqual(body(nodeOf(wf, "Drafts context"), refs, ok({ types: build.types })), {
+      sku: "GF393",
+      types: build.types,
+      brief: st.brief,
+      promo: st.promo,
+      fanpages: ["golden_home"],
+      history: [{ fanpage: "golden_home", opening_line: "Câu cũ", posted_at: "2026-11-20T00:00:00Z" }],
+      days: 60,
+      feedback: [{ sku: "GF393", stage: "content", round: 1, text: "ngắn hơn", created_at: "2026-11-25T00:00:00Z" }],
+    });
+    assert.deepEqual(
+      nodeOf(wf, "Load feedback").parameters.filters.conditions.map((c) => c.keyName),
+      ["sku", "stage"],
+    );
+  });
+
+  it("Build drafts Gemini request fills write_drafts.md from host_bridge values and limits the types to the picked ones", async () => {
+    const wf = await load("content_writing");
+    const node = nodeOf(wf, "Build drafts Gemini request");
+    const variables = { brief_json: '{"name":"Túi"}', post_types: "1. feature", promo: "Giảm 30%", recent_openings: "- Câu cũ", feedback: "Vòng 1: ngắn hơn" };
+    const out = run(node, { "Round loop state": st, "Pick post types": ok({ types: build.types }) }, ok({ variables, type_labels_vi: labels }))[0].json;
+    assert.equal(out.prompt_base, 'B={"name":"Túi"} R=RULES T=1. feature P=Giảm 30% O=- Câu cũ F=Vòng 1: ngắn hơn');
+    assert.deepEqual(out.gemini_body.generationConfig.responseSchema.properties.drafts.items.properties.type.enum, build.types);
+    assert.equal(out.text_model, "gemini-text");
+    assert.equal(out.brief_json, '{"name":"Túi"}');
+    assert.throws(
+      () => run(node, { "Round loop state": st, "Pick post types": { statusCode: 400, body: { error: { message_vi: "Thân sai" } } } }, ok({ variables })),
+      /\[sku=GF393\] Lỗi gọi \/logic\/pick-post-types: Thân sai/,
+    );
+    assert.throws(() => run(node, { "Round loop state": st, "Pick post types": ok({ types: build.types }) }, { statusCode: 502 }), /\[sku=GF393\] Lỗi gọi \/logic\/drafts-context: HTTP 502/);
+  });
+
+  it("the Gemini answers are read by host_bridge and validated with their context", async () => {
+    const wf = await load("content_writing");
+    const parse = nodeOf(wf, "Parse Gemini drafts (try 1)");
+    const usage = { key_index: 1, pool: null, prompt_tokens: 1, candidate_tokens: 2, thought_tokens: 0, total_tokens: 3 };
+    const out = run(parse, { "Build drafts Gemini request": { ...build, started_ms: Date.now() } }, ok({ ok: true, payload: { drafts }, finish_reason: "STOP", usage }));
+    assert.deepEqual(out[0].json.ai_payload, { drafts });
+    assert.equal(out[0].json.model, null);
+    const lite = run(parse, { "Build drafts Gemini request": { ...build, started_ms: Date.now() } }, ok({ ok: true, payload: { drafts }, finish_reason: "STOP", usage: { ...usage, model: "gemini-3.5-flash-lite" } }));
+    assert.equal(lite[0].json.model, "gemini-3.5-flash-lite");
+    const error = { code: "GEMINI_KEYS_EXHAUSTED", message_vi: "Hết khóa.", action_vi: "Thêm khóa." };
+    assert.throws(() => run(parse, { "Build drafts Gemini request": build }, ok({ ok: false, error })), (e) => e.message === `[sku=GF393] ${JSON.stringify(error)}`);
+    assert.throws(() => run(parse, { "Build drafts Gemini request": build }, { statusCode: 502 }), /\[sku=GF393\] Lỗi gọi \/logic\/parse-ai-reply/);
+    assert.deepEqual(body(nodeOf(wf, "Validate drafts (try 1)"), { "Build drafts Gemini request": build }, { ai_payload: { drafts } }), {
+      schema: "drafts",
+      payload: { drafts },
+      allowed_types: build.types,
+    });
+    const qrBuild = { sku: "GF393", has_promo: true };
+    for (const name of ["Validate quick reply (try 1)", "Validate quick reply (try 2)"]) {
+      assert.deepEqual(body(nodeOf(wf, name), { "Build quick reply Gemini request": qrBuild }, { ai_payload: { intro_vi: "a" } }), {
+        schema: "quick_replies",
+        payload: { intro_vi: "a" },
+        has_promo: true,
+      }, name);
+    }
+  });
+
+  it("a second invalid answer stops with the SKU tag; a valid one goes on", async () => {
+    const wf = await load("content_writing");
+    for (const [name, parseName, label] of [
+      ["Require valid drafts", "Parse Gemini drafts (try 2)", "Bài nháp"],
+      ["Require valid quick reply", "Parse Gemini quick reply (try 2)", "Mẫu trả lời"],
+    ]) {
+      const node = nodeOf(wf, name);
+      const refs = { [parseName]: { sku: "GF393", ai_payload: { x: 1 } } };
+      assert.throws(
+        () => run(node, refs, ok({ ok: false, errors: [{ path: "drafts", message_vi: "sai" }] })),
+        (e) => e.message === `[sku=GF393] ${label} AI trả về sai định dạng sau 2 lần gọi: drafts: sai`,
+      );
+      assert.deepEqual(run(node, refs, ok({ ok: true, errors: [] }))[0].json, { ai_payload: { x: 1 } });
+    }
+  });
+
+  it("Check drafts sends every gate input; Inspect draft checks passes the verdict and stops on a failed call", async () => {
+    const wf = await load("content_writing");
+    const refs = { "Round loop state": st, "Build drafts Gemini request": build, "Load post history": [{}] };
+    assert.deepEqual(body(nodeOf(wf, "Check drafts"), refs, { ai_payload: { drafts } }), {
+      drafts: { drafts },
+      allowed_types: build.types,
+      promo: st.promo,
+      brief: st.brief,
+      fanpages: ["golden_home"],
+      history: [{ fanpage: null, opening_line: null, posted_at: null }],
+      days: 60,
+    });
+    const inspect = nodeOf(wf, "Inspect draft checks");
+    const rewrite = { types: ["pain_solution"], intro: "I", errors: [] };
+    assert.deepEqual(run(inspect, { "Round loop state": st }, ok({ ok: false, drafts, checks: [], schema_errors: [], rewrite }))[0].json, { ok: false, drafts, rewrite });
+    assert.throws(() => run(inspect, { "Round loop state": st }, { statusCode: 400, body: { error: { message_vi: "Thân sai" } } }), /\[sku=GF393\] Lỗi gọi \/logic\/check-drafts: Thân sai/);
+    assert.throws(
+      () => run(inspect, { "Round loop state": st }, ok({ ok: false, drafts: [], checks: [], schema_errors: [{ path: "drafts", message_vi: "thiếu" }], rewrite })),
+      /\[sku=GF393\] Bài nháp sai schema khi kiểm: drafts: thiếu/,
+    );
+  });
+
+  it("only the failing drafts are rewritten, once: the rewrite asks for their types and the recheck merges them", async () => {
+    const wf = await load("content_writing");
+    const inspected = {
+      ok: false,
+      drafts,
+      rewrite: { types: ["pain_solution"], intro: "Chỉ viết lại", errors: [{ path: "drafts[1] (pain_solution)", code: "MONEY_IN_POST", message_vi: "Có tiền." }] },
+    };
+    assert.deepEqual(body(nodeOf(wf, "Build rewrite prompt"), { "Build drafts Gemini request": build }, inspected), {
+      prompt_base: "PROMPT",
+      intro: "Chỉ viết lại",
+      errors: inspected.rewrite.errors,
+    });
+    const rewriteNode = nodeOf(wf, "Build rewrite Gemini request");
+    const refs = { "Build drafts Gemini request": build, "Inspect draft checks": inspected };
+    const out = run(rewriteNode, refs, ok({ prompt: "REWRITE" }))[0].json;
+    assert.equal(out.gemini_body.contents[0].parts[0].text, "REWRITE");
+    assert.deepEqual(out.gemini_body.generationConfig.responseSchema.properties.drafts.items.properties.type.enum, ["pain_solution"]);
+    assert.throws(() => run(rewriteNode, refs, { statusCode: 502 }), /\[sku=GF393\] Lỗi gọi \/logic\/build-retry-prompt/);
+    const recheck = body(nodeOf(wf, "Recheck drafts"), { ...refs, "Round loop state": st, "Load post history": [{}] }, { ai_payload: { drafts: [drafts[1]] } });
+    assert.deepEqual(recheck.drafts, { drafts });
+    assert.deepEqual(recheck.rewritten, { drafts: [drafts[1]] });
+    assert.deepEqual(recheck.allowed_types, build.types);
+  });
+
+  it("Require drafts pass hands still-failing drafts to a second rewrite, stops when it cannot help, passes merged drafts on", async () => {
+    const wf = await load("content_writing");
+    const node = nodeOf(wf, "Require drafts pass");
+    const checks = [{ index: 1, type: "pain_solution", ok: false, errors: [{ message_vi: "Bài có số tiền." }] }];
+    const rewrite = { types: ["pain_solution"], intro: "I", errors: [] };
+    assert.deepEqual(run(node, { "Round loop state": st }, ok({ ok: false, drafts, schema_errors: [], checks, rewrite, can_rewrite: true }))[0].json, { ok: false, drafts, rewrite });
+    // The rule lives in host_bridge: without can_rewrite the node stops even if failing types are listed.
+    assert.throws(() => run(node, { "Round loop state": st }, ok({ ok: false, drafts, schema_errors: [], checks, rewrite, can_rewrite: false })), /Gõ \/retry GF393/);
+    assert.throws(
+      () => run(node, { "Round loop state": st }, ok({ ok: false, drafts, schema_errors: [], checks, rewrite: {} })),
+      (e) => /^\[sku=GF393\] Bài nháp vòng 2 vẫn không qua kiểm sau khi viết lại \(bài viết lại sai schema, không viết lại thêm được\)\. Bài 2 \(pain_solution\): Bài có số tiền\. Gõ \/retry GF393/.test(e.message),
+    );
+    assert.deepEqual(run(node, { "Round loop state": st }, ok({ ok: true, drafts, checks: [], schema_errors: [], rewrite: {} }))[0].json, { ok: true, drafts });
+    assert.throws(() => run(node, { "Round loop state": st }, { statusCode: 502 }), /\[sku=GF393\] Lỗi gọi \/logic\/check-drafts \(sau khi viết lại\)/);
+  });
+
+  it("the second rewrite uses the drafts and failing types left by the first one, and stops for good after it", async () => {
+    const wf = await load("content_writing");
+    const rewrite = { types: ["pain_solution"], intro: "I", errors: [] };
+    const required = { ok: false, drafts, rewrite };
+    const gemini2 = run(nodeOf(wf, "Build rewrite Gemini request 2"), { "Build drafts Gemini request": build, "Require drafts pass": required }, ok({ prompt: "P2" }))[0].json;
+    assert.deepEqual(gemini2.gemini_body.generationConfig.responseSchema.properties.drafts.items.properties.type.enum, ["pain_solution"]);
+    assert.equal(gemini2.gemini_body.contents[0].parts[0].text, "P2");
+    const recheck2 = body(nodeOf(wf, "Recheck drafts 2"), { "Round loop state": st, "Build drafts Gemini request": build, "Load post history": [{}], "Require drafts pass": required }, { ai_payload: { drafts: [drafts[1]] } });
+    assert.deepEqual(recheck2.drafts, { drafts });
+    assert.deepEqual(recheck2.rewritten, { drafts: [drafts[1]] });
+    const final = nodeOf(wf, "Require drafts pass 2");
+    const failing = ok({ ok: false, drafts, schema_errors: [], checks: [{ index: 1, type: "pain_solution", ok: false, errors: [{ message_vi: "Bài có số tiền." }] }], rewrite });
+    assert.throws(
+      () => run(final, { "Round loop state": st }, failing),
+      (e) => /^\[sku=GF393\] Bài nháp vòng 2 vẫn không qua kiểm sau khi viết lại hai lần\. Bài 2 \(pain_solution\): Bài có số tiền\. Gõ \/retry GF393/.test(e.message),
+    );
+    assert.deepEqual(run(final, { "Round loop state": st }, ok({ ok: true, drafts, checks: [], schema_errors: [], rewrite: {} }))[0].json, { ok: true, drafts });
+    const conn = wf.connections;
+    assert.deepEqual(conn["Require drafts pass"].main[0].map((c) => c.node), ["If rewrite pass"]);
+    assert.deepEqual(conn["If rewrite pass"].main.map((out) => out.map((c) => c.node)), [["Prepare drafts write"], ["Build rewrite prompt 2"]]);
+    assert.deepEqual(conn["Require drafts pass 2"].main[0].map((c) => c.node), ["Prepare drafts write"]);
+  });
+
+  it("drafts are saved per round and the write is checked", async () => {
+    const wf = await load("content_writing");
+    const prep = run(nodeOf(wf, "Prepare drafts write"), { "Round loop state": st, "Build drafts Gemini request": build }, { drafts })[0].json;
+    assert.equal(prep.write_body.path, "03_content/round_2/drafts.json");
+    assert.deepEqual(prep.write_body.content.drafts, drafts);
+    assert.deepEqual(prep.write_body.content.types, build.types);
+    const verify = nodeOf(wf, "Verify drafts written");
+    assert.deepEqual(run(verify, { "Prepare drafts write": prep }, { statusCode: 200 })[0].json, { sku: "GF393", round: 2, drafts });
+    assert.throws(
+      () => run(verify, { "Prepare drafts write": prep }, { statusCode: 400, body: { error: { message_vi: "Đường dẫn sai" } } }),
+      /\[sku=GF393\] Không ghi được 03_content\/round_2\/drafts\.json: Đường dẫn sai/,
+    );
+  });
+
+  it("drafts 1 and 2 go as escaped messages; draft 3 carries the Bài 1/2/3 and Viết lại buttons on stage content", async () => {
+    const wf = await load("content_writing");
+    const refs = { "Round loop state": st, "Build drafts Gemini request": build, "Verify drafts written": { drafts } };
+    const messages = run(nodeOf(wf, "Build draft messages"), refs, {});
+    assert.equal(messages.length, 2);
+    assert.match(messages[0].json.text, /^📝 SKU GF393 · vòng 2\/3 · Bài 1 \(giới thiệu tính năng\)\n\nTúi nhỏ/);
+    assert.match(messages[1].json.text, /&lt;b&gt;/);
+    assert.equal(messages[1].json.chat_id, "77");
+    const prompt = run(nodeOf(wf, "Build approval prompt"), refs, {})[0].json;
+    assert.equal(prompt.stage, "content");
+    assert.equal(prompt.sku, "GF393");
+    assert.deepEqual(prompt.buttons, [
+      { label: "Bài 1", choice: "d1" },
+      { label: "Bài 2", choice: "d2" },
+      { label: "Bài 3", choice: "d3" },
+      { label: "Viết lại", choice: "fb" },
+    ]);
+    assert.match(prompt.text, /Bài 3 \(ưu đãi, nhắn tin nhận giá\)\n\nNhắn tin nhận ưu đãi\./);
+    assert.match(prompt.text, /Viết lại rồi gõ góp ý/);
+    assert.doesNotMatch(prompt.text + messages.map((m) => m.json.text).join(""), /\$|đô|USD/);
+    assert.doesNotMatch(prompt.text, /model dự phòng/);
+  });
+
+  it("the draft choice names the fallback model when one wrote the drafts (AI-1, amend 2026-11-26)", async () => {
+    const wf = await load("content_writing");
+    const node = nodeOf(wf, "Build approval prompt");
+    const base = { "Round loop state": st, "Build drafts Gemini request": build, "Verify drafts written": { drafts } };
+    const same = run(node, { ...base, "Parse Gemini drafts (try 1)": { model: build.text_model, round: st.round } }, {})[0].json;
+    assert.doesNotMatch(same.text, /model dự phòng/);
+    // A rewrite node that ran only in an earlier round of the same run must not count (inspect 2026-11-26).
+    const stale = run(node, { ...base, "Parse Gemini drafts (try 1)": { model: build.text_model, round: st.round }, "Parse Gemini rewrite": { model: "gemini-3.5-flash-lite", round: st.round - 1 } }, {})[0].json;
+    assert.doesNotMatch(stale.text, /model dự phòng/);
+    const lite = run(node, { ...base, "Parse Gemini drafts (try 1)": { model: "gemini-3.5-flash-lite", round: st.round }, "Parse Gemini rewrite": { model: "gemini-3.5-flash-lite", round: st.round } }, {})[0].json;
+    assert.match(lite.text, new RegExp(`⚠️ Bài viết bằng model dự phòng gemini-3\\.5-flash-lite \\(model chính ${build.text_model.replace(/\./g, "\\.")} đang quá tải hoặc hết lượt\\)`));
+    assert.equal(lite.text.match(/gemini-3\.5-flash-lite/g)?.length, 1);
+  });
+
+  it("the choice switch sends Bài 1-3 to the chosen post, Viết lại to the feedback row, expired to a stop and anything else to an error", async () => {
+    const wf = await load("content_writing");
+    assert.deepEqual(
+      nodeOf(wf, "Route draft choice").parameters.rules.values.map((r) => r.outputKey),
+      ["d1", "d2", "d3", "fb", "expired"],
+    );
+    assert.deepEqual(
+      wf.connections["Route draft choice"].main.map((targets) => targets.map((t) => t.node)),
+      [["Prepare chosen post"], ["Prepare chosen post"], ["Prepare chosen post"], ["Insert content feedback"], ["Stop on expired"], ["Reject unknown choice"]],
+    );
+    assert.throws(() => run(nodeOf(wf, "Reject unknown choice"), { "Round loop state": st }, { choice: "zz" }), /\[sku=GF393\] Lựa chọn duyệt bài không hợp lệ: "zz"/);
+    const insert = nodeOf(wf, "Insert content feedback").parameters.columns.value;
+    assert.equal(insert.stage, "content");
+    assert.equal(insert.text, "={{ $json.answer_text }}");
+    assert.deepEqual(run(nodeOf(wf, "Unpack draft choice"), {}, { choice: "fb", text: "  ngắn hơn " })[0].json.answer_text, "ngắn hơn");
+  });
+
+  it("Bài 2 saves the second draft to 03_content/post_vi.txt without the (SKU) suffix", async () => {
+    const wf = await load("content_writing");
+    const node = nodeOf(wf, "Prepare chosen post");
+    const out = run(node, { "Round loop state": st, "Verify drafts written": { drafts } }, { choice: "d2" })[0].json;
+    assert.equal(out.chosen_no, 2);
+    assert.deepEqual(out.write_body, { sku: "GF393", path: "03_content/post_vi.txt", content: drafts[1].text_vi, sku_pattern: st.sku_pattern });
+    assert.doesNotMatch(out.write_body.content, /\(GF393\)/);
+    assert.throws(() => run(node, { "Round loop state": st, "Verify drafts written": { drafts } }, { choice: "d9" }), /\[sku=GF393\] Không thấy bài theo lựa chọn "d9"/);
+    assert.throws(
+      () => run(nodeOf(wf, "Verify post written"), { "Prepare chosen post": out }, { statusCode: 500, body: { error: { message_vi: "Ổ đầy" } } }),
+      /\[sku=GF393\] Không ghi được 03_content\/post_vi\.txt: Ổ đầy/,
+    );
+  });
+
+  it("the quick reply prompt takes the chosen post, the brief and the host_bridge flags; both files are written and checked", async () => {
+    const wf = await load("content_writing");
+    const chosen = { sku: "GF393", chosen_no: 2, chosen: drafts[1] };
+    const req = run(nodeOf(wf, "Build quick reply Gemini request"), { "Round loop state": st, "Build drafts Gemini request": build, "Prepare chosen post": chosen }, {})[0].json;
+    assert.equal(req.prompt_base, `C=${drafts[1].text_vi} B={"name":"Túi"} HP=có CR=hỏi khách chọn màu nào`);
+    assert.deepEqual(Object.keys(req.gemini_body.generationConfig.responseSchema.properties), ["intro_vi", "offer_vi"]);
+    assert.equal("has_policy" in req, false, "no policy flag (amend 2026-11-25)");
+    assert.equal(req.has_promo, true);
+    const writes = run(nodeOf(wf, "Prepare quick reply writes"), { "Round loop state": st }, { ai_payload: { intro_vi: "Chào #{FULL_NAME}", offer_vi: "{PROMO} {PRICE}" } })[0].json;
+    assert.deepEqual(writes.intro_body, { sku: "GF393", path: "03_content/quick_reply_1_vi.txt", content: "Chào #{FULL_NAME}", sku_pattern: st.sku_pattern });
+    assert.deepEqual(writes.offer_body, { sku: "GF393", path: "03_content/quick_reply_2_vi.txt", content: "{PROMO} {PRICE}", sku_pattern: st.sku_pattern });
+    const verify = nodeOf(wf, "Verify quick replies written");
+    const refs = (first) => ({ "Round loop state": st, "Prepare chosen post": chosen, "Build drafts Gemini request": build, "Write quick_reply_1_vi.txt": first });
+    const done = run(verify, refs({ statusCode: 200 }), { statusCode: 200 })[0].json;
+    assert.match(done.notice_text, /Bài 2 \(nỗi đau và giải pháp\)[\s\S]*Trạng thái: translating\./);
+    assert.throws(() => run(verify, refs({ statusCode: 500 }), { statusCode: 200 }), /\[sku=GF393\] Không ghi được 03_content\/quick_reply_1_vi\.txt/);
+    assert.throws(() => run(verify, refs({ statusCode: 200 }), { statusCode: 500 }), /\[sku=GF393\] Không ghi được 03_content\/quick_reply_2_vi\.txt/);
+    assert.equal(nodeOf(wf, "Mark SKU translating").parameters.columns.value.status, "translating");
+  });
+
+  it("Viết lại: host_bridge decides the next round; past max_content_rounds the SKU is blocked with a Vietnamese message", async () => {
+    const wf = await load("content_writing");
+    assert.deepEqual(body(nodeOf(wf, "Next content round"), { "Round loop state": st }, {}), { round: 2, max_content_rounds: 3 });
+    const node = nodeOf(wf, "Check content rounds left");
+    const refs = { "Round loop state": st, "Unpack draft choice": { choice: "fb", answer_text: "ngắn hơn <i>" } };
+    const more = run(node, refs, ok({ has_more: true, next_round: 3 }))[0].json;
+    assert.equal(more.has_more, true);
+    assert.equal(more.next_state.round, 3);
+    assert.equal(more.next_state.drafts_prompt, st.drafts_prompt);
+    assert.throws(() => run(node, refs, { statusCode: 502 }), /\[sku=GF393\] Lỗi gọi \/logic\/next-content-round: HTTP 502/);
+    const last = run(node, refs, ok({ has_more: false, next_round: 4 }))[0].json;
+    const alert = run(nodeOf(wf, "Build content fallback alert"), {}, last)[0].json;
+    assert.match(alert.notice_text, /SKU GF393 đã dùng hết 3 vòng viết bài/);
+    assert.match(alert.notice_text, /ngắn hơn &lt;i&gt;/);
+    assert.match(alert.notice_text, /\/retry GF393/);
+    assert.equal(alert.last_error, "Quá 3 vòng viết bài — chờ /retry");
+    assert.deepEqual(nodeOf(wf, "Block SKU max content rounds").parameters.columns.value, {
+      status: "blocked",
+      status_before_block: "content_review",
+      last_error: "={{ $json.last_error }}",
+    });
+    assert.deepEqual(
+      wf.connections["Advance content round"].main[0].map((t) => t.node),
+      ["Round loop state"],
+    );
+    assert.deepEqual(run(nodeOf(wf, "Advance content round"), {}, more)[0].json, more.next_state);
+  });
+
+  it("the SKU row follows content -> content_review -> translating with content_round", async () => {
+    const wf = await load("content_writing");
+    assert.deepEqual(nodeOf(wf, "Mark SKU content round").parameters.columns.value, { status: "content", content_round: "={{ $json.round }}", last_error: "" });
+    const review = nodeOf(wf, "Mark SKU content_review").parameters.columns.value;
+    assert.equal(review.status, "content_review");
+    assert.match(review.content_round, /Round loop state.*\.round/);
+  });
+});
+
+describe("content_writing is started after the images and by /retry (P4 Task 10)", () => {
+  async function load(name) {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    return JSON.parse(readFileSync(fileURLToPath(new URL(`../../workflows/${name}.json`, import.meta.url)), "utf8"));
+  }
+  const nodeOf = (wf, name) => {
+    const found = wf.nodes.find((n) => n.name === name);
+    assert.ok(found, `node ${name} exists`);
+    return found;
+  };
+  const targets = (wf, name) => (wf.connections[name]?.main ?? []).map((out) => out.map((t) => t.node));
+
+  it("image_generation starts content_writing for the SKU once it is marked content, without waiting for it", async () => {
+    const wf = await load("image_generation");
+    const content = await load("content_writing");
+    assert.ok(typeof content.id === "string" && content.id !== "");
+    assert.deepEqual(targets(wf, "Mark SKU content"), [["Send content ready notice"]]);
+    assert.deepEqual(targets(wf, "Send content ready notice"), [["Prepare content_writing input"]]);
+    assert.deepEqual(targets(wf, "Prepare content_writing input"), [["Start content writing"]]);
+    const start = nodeOf(wf, "Start content writing");
+    assert.equal(start.parameters.workflowId.value, content.id);
+    assert.equal(start.parameters.options.waitForSubWorkflow, false);
+    const prep = nodeOf(wf, "Prepare content_writing input");
+    const out = new Function("$", "$input", prep.parameters.jsCode)(
+      (name) => {
+        assert.equal(name, "Evaluate upscale response");
+        return { first: () => ({ json: { outcome: "ok", sku: "GF393", chat_id: "1", notice_text: "x" } }) };
+      },
+      { first: () => ({ json: { ok: true } }) },
+    );
+    assert.deepEqual(out, [{ json: { sku: "GF393" } }]);
+  });
+
+  it("telegram_poller sends kind retry_content to a reset to content and a fresh content_writing run", async () => {
+    const wf = await load("telegram_poller");
+    const content = await load("content_writing");
+    const routeKind = nodeOf(wf, "Route kind");
+    const keys = routeKind.parameters.rules.values.map((r) => r.outputKey);
+    const index = keys.indexOf("retry_content");
+    assert.ok(index >= 0);
+    const outs = targets(wf, "Route kind");
+    assert.deepEqual(outs[index], ["Reset SKU for content retry"]);
+    assert.deepEqual(outs[keys.length], ["All processed"], "the fallback output still ends the update");
+    assert.deepEqual(nodeOf(wf, "Reset SKU for content retry").parameters.columns.value, { status: "content", last_error: "" });
+    assert.deepEqual(targets(wf, "Reset SKU for content retry"), [["Build content retry input"]]);
+    assert.deepEqual(targets(wf, "Build content retry input"), [["Start content writing (retry)"]]);
+    const start = nodeOf(wf, "Start content writing (retry)");
+    assert.equal(start.parameters.workflowId.value, content.id);
+    assert.equal(start.parameters.mode, "each");
+    assert.equal(start.parameters.options.waitForSubWorkflow, false);
+    assert.deepEqual(targets(wf, "Send content retry notice"), [["All processed"]]);
+    const inputs = Object.values(wf.connections).flatMap((c) => c.main.flat()).filter((t) => t.node === "All processed").map((t) => t.index);
+    assert.equal(new Set(inputs).size, inputs.length, "every branch has its own input of All processed");
+    assert.equal(nodeOf(wf, "All processed").parameters.numberInputs, Math.max(...inputs) + 1);
+    const build = nodeOf(wf, "Build content retry input");
+    const out = new Function("$", "$input", build.parameters.jsCode)(
+      () => ({ item: { json: { kind: "retry_content", sku: "GF393", start_round: 2, chat_id: "7" } } }),
+      { item: { json: {} } },
+    );
+    assert.deepEqual(out.json, { sku: "GF393", start_round: 2, chat_id: "7", notice_text: "🔄 Đang chạy lại bước viết bài cho SKU GF393 (vòng 2)..." });
+  });
+
+  it("Route updates asks for rewrite notes when Viết lại (fb) is pressed on a content approval, per-image notes on images", async () => {
+    const wf = await load("telegram_poller");
+    const node = nodeOf(wf, "Route updates");
+    const press = (stage) =>
+      new Function("$", "$input", node.parameters.jsCode)(
+        (name) => {
+          if (name === "Load settings") return { all: () => [{ json: { key: "telegram_chat_id", value: "7" } }] };
+          if (name === "Load approvals") {
+            return { all: () => [{ json: { approval_id: "abc12345", sku: "GF393", stage, state: "waiting", resume_url: "http://n8n:5678/webhook-waiting/1?signature=s" } }] };
+          }
+          return { all: () => [] };
+        },
+        {
+          first: () => ({
+            json: {
+              updates: [
+                {
+                  update_id: 3,
+                  callback_query: { id: "q", data: "a:abc12345:fb", message: { chat: { id: 7 }, message_id: 9, text: "Bài 3", reply_markup: { inline_keyboard: [[{ text: "Viết lại", callback_data: "a:abc12345:fb" }]] } } },
+                },
+              ],
+            },
+          }),
+        },
+      )[0].json;
+    const content = press("content");
+    assert.equal(content.action, "ask");
+    assert.match(content.question, /Gõ góp ý cho lần viết lại/);
+    assert.equal(content.new_state, "awaiting_text:fb");
+    assert.match(press("images").question, /theo từng ảnh/);
+  });
+});
+
+describe("khmer_translation workflow (P4 Task 11, KM-1)", () => {
+  async function load(name) {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    return JSON.parse(readFileSync(fileURLToPath(new URL(`../../workflows/${name}.json`, import.meta.url)), "utf8"));
+  }
+  const nodeOf = (wf, name) => {
+    const found = wf.nodes.find((n) => n.name === name);
+    assert.ok(found, `node ${name} exists`);
+    return found;
+  };
+  /** Fake `$`: an array value is the list of items of that node, anything else its single item. */
+  const fake = (refs) => (name) => {
+    if (!(name in refs)) throw new Error(`unexpected $('${name}')`);
+    const list = Array.isArray(refs[name]) ? refs[name] : [refs[name]];
+    return { first: () => ({ json: list[0] }), all: () => list.map((json) => ({ json })), item: { json: list[0] } };
+  };
+  const input = (json) => {
+    const list = Array.isArray(json) ? json : [json];
+    return { first: () => ({ json: list[0] }), all: () => list.map((j) => ({ json: j })), item: { json: list[0] } };
+  };
+  const run = (node, refs, json) => new Function("$", "$input", node.parameters.jsCode)(fake(refs), input(json));
+  const body = (node, refs, json) => {
+    const expr = node.parameters.jsonBody;
+    assert.ok(expr.startsWith("={{") && expr.endsWith("}}"), node.name);
+    return JSON.parse(new Function("$", "$json", `return (${expr.slice(3, -2)});`)(fake(refs), json));
+  };
+  const ok = (b) => ({ statusCode: 200, body: b });
+  const targets = (wf, name) => (wf.connections[name]?.main ?? []).map((out) => out.map((t) => t.node));
+
+  const PATTERN = "^[A-Z][A-Z0-9]{2,15}$";
+  const cfg = {
+    sku: "GF393",
+    sku_pattern: PATTERN,
+    chat_id: "77",
+    text_model: "gemini-text",
+    fanpages: [{ fanpage: "golden_home" }, { fanpage: "homehub" }],
+    price: 29,
+    price_text: "$29",
+    promo_vi: "Giảm 30% cho 50 khách đầu tiên",
+    has_promo: true,
+    source_files: { post_vi: "03_content/post_vi.txt", intro_vi: "03_content/quick_reply_1_vi.txt", offer_vi: "03_content/quick_reply_2_vi.txt" },
+  };
+  const source_vi = { post_vi: "Túi gọn nhẹ.", intro_vi: "Chào #{FULL_NAME}", offer_vi: "{PROMO} {PRICE} nhắn ngay", promo_vi: cfg.promo_vi };
+  const st = { ...cfg, translate_prompt: "P={{post_vi}} I={{intro_vi}} O={{offer_vi}} R={{promo_vi}}", source_vi };
+  const pages = [
+    { fanpage: "golden_home", fill_body: { texts: {}, values: { PRICE: 29 } }, append_base: { sku: "GF393", sku_pattern: PATTERN }, check_base: { sku: "GF393", price: 29, allowed_numbers: [cfg.promo_vi] }, promo_km: "បញ្ចុះ 30%" },
+    { fanpage: "homehub", fill_body: { texts: {}, values: { PRICE: 29 } }, append_base: { sku: "GF393", sku_pattern: PATTERN }, check_base: { sku: "GF393", price: 29, allowed_numbers: [] }, promo_km: "បញ្ចុះ 30%" },
+  ];
+  const filled = { post_km: "កាបូប", intro_km: "សួស្តី #{FULL_NAME}", offer_km: "តម្លៃ $29" };
+
+  it("is wired like the other workflows: error handler, host_bridge credential, settings model, routes", async () => {
+    const wf = await load("khmer_translation");
+    const imageGeneration = await load("image_generation");
+    assert.equal(wf.name, "khmer_translation");
+    assert.equal(wf.settings.errorWorkflow, imageGeneration.settings.errorWorkflow);
+    assert.equal(nodeOf(wf, "When called").type, "n8n-nodes-base.executeWorkflowTrigger");
+    assert.equal(new Set(wf.nodes.map((n) => n.id)).size, wf.nodes.length, "node ids are unique");
+    for (const n of wf.nodes.filter((x) => x.type === "n8n-nodes-base.httpRequest")) {
+      assert.ok(n.parameters.url.startsWith("http://host.docker.internal:8790/"), n.name);
+      assert.equal(n.credentials?.httpHeaderAuth?.name, "host_bridge_secret", n.name);
+    }
+    for (const n of wf.nodes.filter((x) => x.type === "n8n-nodes-base.telegram")) {
+      assert.equal(n.credentials?.telegramApi?.name, "telegram_bot", n.name);
+      assert.equal(n.parameters.additionalFields.parse_mode, "HTML", n.name);
+    }
+    const gemini = wf.nodes.filter((x) => x.parameters.url?.endsWith("/gemini/generate"));
+    assert.equal(gemini.length, 2, "one translation call and one retry");
+    for (const n of gemini) assert.match(n.parameters.jsonBody, /model: \$json\.text_model/, n.name);
+    assert.equal(nodeOf(wf, "Read translate prompt").parameters.jsonBody, '={"path":"prompts/translate_khmer.md"}');
+    assert.equal(nodeOf(wf, "Read fanpages").parameters.jsonBody, '={"path":"fanpages.json"}');
+    const urls = new Set(wf.nodes.map((n) => n.parameters.url).filter(Boolean).map((url) => url.replace("http://host.docker.internal:8790", "")));
+    for (const route of [
+      "/files/read-sop",
+      "/files/read-json",
+      "/files/read-text",
+      "/logic/check-khmer-input",
+      "/logic/parse-ai-reply",
+      "/logic/validate-ai",
+      "/logic/build-retry-prompt",
+      "/logic/khmer-fanpage-inputs",
+      "/logic/fill-templates",
+      "/logic/append-sku",
+      "/logic/check-khmer",
+      "/logic/khmer-results",
+      "/files/write-text",
+    ]) {
+      assert.ok(urls.has(route), route);
+    }
+  });
+
+  it("keeps no business rule in its Code nodes (decision 0008)", async () => {
+    const wf = await load("khmer_translation");
+    for (const n of wf.nodes.filter((x) => x.type === "n8n-nodes-base.code")) {
+      assert.doesNotMatch(n.parameters.jsCode, /policy_km \?|policy_vi|sell_price|new RegExp|normali[sz]e|\$29|\{PRICE\}|\{POLICY\}|\{PROMO\}|layout ===|fanpages\.length [<>=]/, n.name);
+      assert.ok(n.parameters.jsCode.split("\n").length < 60, n.name);
+    }
+  });
+
+  it("Check Khmer input sends the SKU row, the brief and fanpages.json; a refusal from host_bridge is thrown untagged, other errors tagged", async () => {
+    const wf = await load("khmer_translation");
+    const refs = {
+      "Load settings": [{ key: "telegram_chat_id", value: "77" }],
+      "When called": { sku: "gf393" },
+      "Load skus": [{ sku: "H018" }, { sku: "GF393", status: "translating" }],
+      "Read brief": ok({ content: { sell_price_usd: { value: 29 } } }),
+      "Read fanpages": ok({ text: "{}" }),
+    };
+    assert.deepEqual(body(nodeOf(wf, "Check Khmer input"), refs, {}), {
+      sku: "gf393",
+      settings: { telegram_chat_id: "77" },
+      sku_row: { sku: "GF393", status: "translating" },
+      brief: { sell_price_usd: { value: 29 } },
+      fanpages_json_text: "{}",
+    });
+    const missing = body(nodeOf(wf, "Check Khmer input"), { ...refs, "Read brief": { statusCode: 404 } }, {});
+    assert.equal(missing.brief, null);
+
+    const node = nodeOf(wf, "Validate input and config");
+    const vrefs = { "When called": { sku: "gf393" }, "Read translate prompt": ok({ text: "PROMPT" }) };
+    const out = run(node, vrefs, ok({ ok: true, config: cfg }))[0].json;
+    assert.deepEqual(out, { ...cfg, translate_prompt: "PROMPT" });
+    const refusal = { ok: false, error: { code: "STATUS_NOT_TRANSLATING", message_vi: "SKU GF393 đang ở trạng thái waiting_video, chỉ dịch Khmer khi trạng thái là translating.", action_vi: "" } };
+    assert.throws(
+      () => run(node, vrefs, ok(refusal)),
+      (error) => !error.message.includes("[sku=") && error.message.includes("waiting_video"),
+    );
+    assert.throws(() => run(node, vrefs, ok({ ok: false, error: { code: "CHAT_MISSING", message_vi: "[sku=GF393] Thiếu chat", action_vi: "" } })), /^Error: \[sku=GF393\] Thiếu chat$/);
+    assert.throws(() => run(node, vrefs, { statusCode: 502 }), /\[sku=GF393\] Lỗi gọi \/logic\/check-khmer-input: HTTP 502/);
+    assert.throws(() => run(node, { ...vrefs, "Read translate prompt": { statusCode: 404, body: { error: { message_vi: "thiếu" } } } }, ok({ ok: true, config: cfg })), /\[sku=GF393\] Không đọc được file SOP prompts\/translate_khmer\.md: thiếu/);
+  });
+
+  it("reads the three Vietnamese files content_writing saved; a missing or empty file is a tagged error", async () => {
+    const wf = await load("khmer_translation");
+    assert.deepEqual(body(nodeOf(wf, "Read quick_reply_2_vi.txt"), { "Validate input and config": cfg }, {}), { sku: "GF393", path: "03_content/quick_reply_2_vi.txt", sku_pattern: PATTERN });
+    assert.deepEqual(targets(wf, "Validate input and config"), [["Read post_vi.txt"]]);
+    const node = nodeOf(wf, "Collect Vietnamese texts");
+    const refs = (third) => ({
+      "Validate input and config": st,
+      "Read post_vi.txt": ok({ text: source_vi.post_vi }),
+      "Read quick_reply_1_vi.txt": ok({ text: source_vi.intro_vi }),
+      "Read quick_reply_2_vi.txt": third,
+    });
+    assert.deepEqual(run(node, refs(ok({ text: source_vi.offer_vi })), {})[0].json.source_vi, source_vi);
+    assert.throws(() => run(node, refs({ statusCode: 404, body: { error: { message_vi: "Không thấy file" } } }), {}), /\[sku=GF393\] Không đọc được 03_content\/quick_reply_2_vi\.txt: Không thấy file/);
+    assert.throws(() => run(node, refs(ok({ text: "  " })), {}), /\[sku=GF393\] File 03_content\/quick_reply_2_vi\.txt đang trống/);
+  });
+
+  it("translates once: the prompt holds the 4 Vietnamese texts, validation gets source_vi and has_promo, one retry then a tagged block", async () => {
+    const wf = await load("khmer_translation");
+    const req = run(nodeOf(wf, "Build translation Gemini request"), { "Collect Vietnamese texts": st }, {})[0].json;
+    assert.equal(req.prompt_base, `P=${source_vi.post_vi} I=${source_vi.intro_vi} O=${source_vi.offer_vi} R=${cfg.promo_vi}`);
+    assert.deepEqual(req.gemini_body.generationConfig.responseSchema.required, ["post_km", "intro_km", "offer_km", "promo_km"]);
+    const vbody = body(nodeOf(wf, "Validate translation (try 1)"), { "Build translation Gemini request": req }, { ai_payload: { post_km: "x" } });
+    assert.deepEqual(vbody, { schema: "translation", payload: { post_km: "x" }, source_vi, has_promo: true });
+    assert.deepEqual(body(nodeOf(wf, "Validate translation (try 2)"), { "Build translation Gemini request": req }, { ai_payload: null }).source_vi, source_vi);
+    const pbody = body(nodeOf(wf, "Parse AI reply translation (try 1)"), { "Build translation Gemini request": req }, { statusCode: 200, body: { candidates: [] } });
+    assert.deepEqual(pbody, { relay: { statusCode: 200, body: { candidates: [] }, error: null }, sku: "GF393", step: "translate_khmer", try_num: 1 });
+
+    const parse = nodeOf(wf, "Parse Gemini translation (try 1)");
+    const usage = { key_index: 1, pool: 2, prompt_tokens: 1, candidate_tokens: 1, thought_tokens: 0, total_tokens: 2 };
+    assert.deepEqual(run(parse, { "Build translation Gemini request": req }, ok({ ok: true, payload: { a: 1 }, finish_reason: "STOP", usage }))[0].json, { sku: "GF393", ai_payload: { a: 1 }, finish_reason: "STOP", model: null });
+    assert.throws(() => run(parse, { "Build translation Gemini request": req }, { statusCode: 500 }), /\[sku=GF393\] Lỗi gọi \/logic\/parse-ai-reply: HTTP 500/);
+    assert.throws(() => run(parse, { "Build translation Gemini request": req }, ok({ ok: false, error: { code: "GEMINI_RELAY_FAILED" } })), /\[sku=GF393\] .*GEMINI_RELAY_FAILED/);
+
+    assert.deepEqual(targets(wf, "If translation valid"), [["Pass valid translation (try 1)"], ["Build retry translation prompt"]]);
+    assert.deepEqual(targets(wf, "Pass valid translation (try 1)"), [["Khmer fanpage inputs"]]);
+    assert.deepEqual(targets(wf, "Require valid translation"), [["Khmer fanpage inputs"]]);
+    const retry = body(nodeOf(wf, "Build retry translation prompt"), {
+      "Build translation Gemini request": req,
+      "Parse Gemini translation (try 1)": { sku: "GF393", ai_payload: null, finish_reason: "MAX_TOKENS" },
+      "Check translation valid (try 1)": { ok: false, errors: [{ code: "FIELD_INVALID", path: "post_km", message_vi: "rỗng" }] },
+    }, {});
+    assert.equal(retry.previous_finish_reason, "MAX_TOKENS");
+    assert.match(retry.intro, /schema translation/);
+    const require = nodeOf(wf, "Require valid translation");
+    const parsed2 = { "Parse Gemini translation (try 2)": { sku: "GF393", ai_payload: { post_km: "x" } } };
+    assert.deepEqual(run(require, parsed2, ok({ ok: true, errors: [] }))[0].json, { ai_payload: { post_km: "x" } });
+    assert.throws(() => run(require, parsed2, ok({ ok: false, errors: [{ path: "offer_km", message_vi: "thiếu {PRICE}" }] })), /\[sku=GF393\] Bản dịch Khmer AI trả về sai định dạng sau 2 lần gọi: offer_km: thiếu \{PRICE\}/);
+    assert.throws(() => run(require, parsed2, { statusCode: 502 }), /\[sku=GF393\] Lỗi gọi \/logic\/validate-ai cho bản dịch Khmer \(lần 2\)/);
+  });
+
+  it("fills, appends (SKU) and checks once per fanpage, pairing every answer with its fanpage", async () => {
+    const wf = await load("khmer_translation");
+    const translation = { post_km: "កាបូប", intro_km: "សួស្តី #{FULL_NAME}", offer_km: "{PROMO} {PRICE}", promo_km: "បញ្ចុះ 30%" };
+    assert.deepEqual(body(nodeOf(wf, "Khmer fanpage inputs"), { "Collect Vietnamese texts": st }, { ai_payload: translation }), {
+      sku: "GF393",
+      sku_pattern: PATTERN,
+      translation,
+      fanpages: cfg.fanpages,
+      price: 29,
+      promo_vi: cfg.promo_vi,
+      post_vi: st.source_vi.post_vi,
+      user_numbers: [],
+      has_promo: true,
+    });
+    const split = nodeOf(wf, "Split fanpages");
+    assert.deepEqual(run(split, { "Collect Vietnamese texts": st }, ok({ items: pages })).map((i) => i.json.fanpage), ["golden_home", "homehub"]);
+    assert.throws(() => run(split, { "Collect Vietnamese texts": st }, ok({ items: [] })), /\[sku=GF393\] Lỗi gọi \/logic\/khmer-fanpage-inputs/);
+    for (const name of ["Fill templates", "Append SKU", "Check Khmer", "Write Khmer files"]) {
+      assert.notEqual(nodeOf(wf, name).executeOnce, true, `${name} runs once per item`);
+    }
+    assert.deepEqual(nodeOf(wf, "Write Khmer files").parameters.options.batching, { batch: { batchSize: 1, batchInterval: 0 } }, "files are written one by one, checks.json last");
+
+    const fills = [ok({ ok: true, filled, unfilled_placeholders: [], errors: [] }), ok({ ok: false, filled: { ...filled, offer_km: "{PROMO} តម្លៃ $29" }, errors: [{ code: "PLACEHOLDER_UNFILLED" }] })];
+    const appendItems = run(nodeOf(wf, "Prepare append SKU"), { "Collect Vietnamese texts": st, "Split fanpages": pages }, fills).map((i) => i.json);
+    assert.deepEqual(appendItems.map((i) => i.append_body), [
+      { text: "កាបូប", sku: "GF393", sku_pattern: PATTERN },
+      { text: "កាបូប", sku: "GF393", sku_pattern: PATTERN },
+    ]);
+    assert.throws(() => run(nodeOf(wf, "Prepare append SKU"), { "Collect Vietnamese texts": st, "Split fanpages": pages }, [fills[0], { statusCode: 500 }]), /\[sku=GF393\] Lỗi gọi \/logic\/fill-templates cho fanpage homehub: HTTP 500/);
+
+    const appends = [ok({ ok: true, text: "កាបូប\n\n(GF393)", errors: [] }), ok({ ok: true, text: "កាបូប\n\n(GF393)", errors: [] })];
+    const checkItems = run(nodeOf(wf, "Prepare Khmer check"), { "Collect Vietnamese texts": st, "Split fanpages": pages, "Prepare append SKU": appendItems }, appends).map((i) => i.json);
+    assert.deepEqual(checkItems[0].check_body, {
+      sku: "GF393",
+      price: 29,
+      allowed_numbers: [cfg.promo_vi],
+      texts: { post_km: "កាបូប\n\n(GF393)", intro_km: filled.intro_km, offer_km: filled.offer_km, promo_km: "បញ្ចុះ 30%" },
+    });
+    assert.deepEqual(checkItems[1].check_body.allowed_numbers, [], "each fanpage keeps its own check_base");
+    assert.throws(() => run(nodeOf(wf, "Prepare Khmer check"), { "Collect Vietnamese texts": st, "Split fanpages": pages, "Prepare append SKU": appendItems }, [appends[0]]), /append-sku cho fanpage homehub/);
+
+    const wrong = { ok: false, errors: [{ code: "KHMER_NUMBER_NOT_ALLOWED", text: "post_km", message_vi: "số lạ 2027", action_vi: "dịch lại" }] };
+    const collected = run(nodeOf(wf, "Collect Khmer checks"), { "Collect Vietnamese texts": st, "Prepare Khmer check": checkItems }, [ok({ ok: true, errors: [] }), ok(wrong)])[0].json.results_body;
+    assert.equal(collected.sku, "GF393");
+    assert.equal(collected.price, 29);
+    assert.deepEqual(collected.expected_fanpages, ["golden_home", "homehub"]);
+    assert.ok(!Number.isNaN(Date.parse(collected.now)));
+    assert.deepEqual(collected.results.map((r) => [r.fanpage, r.check.ok]), [["golden_home", true], ["homehub", false]]);
+    assert.equal(collected.results[1].fill.ok, false);
+    assert.throws(() => run(nodeOf(wf, "Collect Khmer checks"), { "Collect Vietnamese texts": st, "Prepare Khmer check": checkItems }, [ok({ ok: true, errors: [] }), { statusCode: 401 }]), /check-khmer cho fanpage homehub: HTTP 401/);
+  });
+
+  it("a failing check (a deliberately wrong number) blocks the SKU before any write: the node throws and no write node is reachable without passing it", async () => {
+    const wf = await load("khmer_translation");
+    const node = nodeOf(wf, "Require Khmer checks pass");
+    const refs = { "Collect Vietnamese texts": st };
+    const blocked = {
+      ok: false,
+      layout: "per_fanpage",
+      files: [],
+      checks: { fanpages: [{ fanpage: "homehub", ok: false, errors: [{ code: "KHMER_NUMBER_NOT_ALLOWED" }] }] },
+      message_vi: "[sku=GF393] Bản dịch Khmer không qua kiểm tra KM-2, chưa ghi file nào. homehub: KHMER_NUMBER_NOT_ALLOWED (post_km) số lạ 2027",
+      action_vi: "Gõ /retry GF393.",
+    };
+    assert.throws(() => run(node, refs, ok(blocked)), /^Error: \[sku=GF393\] Bản dịch Khmer không qua kiểm tra KM-2, chưa ghi file nào\. homehub: KHMER_NUMBER_NOT_ALLOWED .*\/retry GF393/);
+    assert.throws(() => run(node, refs, ok({ ...blocked, message_vi: "không đạt", action_vi: "" })), /^Error: \[sku=GF393\] không đạt$/, "an untagged message is still tagged so the SKU is blocked");
+    assert.throws(() => run(node, refs, { statusCode: 500 }), /\[sku=GF393\] Lỗi gọi \/logic\/khmer-results: HTTP 500/);
+    assert.throws(() => run(node, refs, ok({ ok: true, files: [] })), /\[sku=GF393\] host_bridge không trả file Khmer nào/);
+    const files = [
+      { path: "03_content/post_km.txt", content: "a\n\n(GF393)" },
+      { path: "03_content/checks.json", content: "{}\n" },
+    ];
+    const writes = run(node, refs, ok({ ok: true, layout: "single", files, checks: { fanpages: [] } })).map((i) => i.json);
+    assert.deepEqual(writes, files.map((f) => ({ path: f.path, write_body: { sku: "GF393", path: f.path, content: f.content, sku_pattern: PATTERN } })));
+
+    // Graph: from the trigger, nothing that writes a file or changes the SKU row is reachable without going through the gate.
+    const gate = "Require Khmer checks pass";
+    const seen = new Set();
+    const queue = ["When called"];
+    while (queue.length > 0) {
+      const name = queue.shift();
+      if (seen.has(name) || name === gate) continue;
+      seen.add(name);
+      for (const out of targets(wf, name)) queue.push(...out);
+    }
+    const writers = wf.nodes.filter((n) => /\/files\/write-/.test(n.parameters.url ?? "") || (n.type === "n8n-nodes-base.dataTable" && n.parameters.operation !== "get") || n.type === "n8n-nodes-base.telegram");
+    assert.ok(writers.length >= 3);
+    for (const n of writers) assert.ok(!seen.has(n.name), `${n.name} is only reachable after ${gate}`);
+    assert.ok(seen.has("Check Khmer") && seen.has("Khmer results"), "the checks run before the gate");
+    assert.deepEqual(targets(wf, gate), [["Write Khmer files"]]);
+  });
+
+  it("after the writes the SKU goes to waiting_video (the video check is P5) and a Vietnamese notice is sent; a failed write is a tagged error", async () => {
+    const wf = await load("khmer_translation");
+    const node = nodeOf(wf, "Verify Khmer files written");
+    const writes = [{ path: "03_content/golden_home/post_km.txt" }, { path: "03_content/checks.json" }];
+    const refs = { "Collect Vietnamese texts": st, "Require Khmer checks pass": writes };
+    const done = run(node, refs, [ok({}), ok({})])[0].json;
+    assert.equal(done.sku, "GF393");
+    assert.equal(done.chat_id, "77");
+    assert.match(done.notice_text, /SKU GF393: đã dịch Khmer và qua kiểm tra KM-2 cho fanpage golden_home, homehub/);
+    assert.match(done.notice_text, /03_content\/golden_home\/post_km\.txt, 03_content\/checks\.json/);
+    assert.match(done.notice_text, /Trạng thái: waiting_video\..*P5.*ready/);
+    assert.doesNotMatch(done.notice_text, /model dự phòng/);
+    const lite = run(node, { ...refs, "Parse Gemini translation (try 1)": { model: "gemini-3.5-flash-lite" } }, [ok({}), ok({})])[0].json;
+    assert.match(lite.notice_text, /⚠️ Bản Khmer dịch bằng model dự phòng gemini-3\.5-flash-lite/);
+    const same = run(node, { ...refs, "Parse Gemini translation (try 1)": { model: st.text_model } }, [ok({}), ok({})])[0].json;
+    assert.doesNotMatch(same.notice_text, /model dự phòng/);
+    assert.throws(() => run(node, refs, [ok({}), { statusCode: 500, body: { error: { message_vi: "đĩa đầy" } } }]), /\[sku=GF393\] Không ghi được 03_content\/checks\.json: đĩa đầy/);
+    assert.deepEqual(targets(wf, "Verify Khmer files written"), [["Mark SKU waiting_video"]]);
+    assert.deepEqual(nodeOf(wf, "Mark SKU waiting_video").parameters.columns.value, { status: "waiting_video", last_error: "" });
+    assert.deepEqual(targets(wf, "Mark SKU waiting_video"), [["Send Khmer done notice"]]);
+    assert.deepEqual(targets(wf, "Send Khmer done notice"), []);
+  });
+});
+
+describe("khmer_translation is started after content_writing and by /retry (P4 Task 11)", () => {
+  async function load(name) {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    return JSON.parse(readFileSync(fileURLToPath(new URL(`../../workflows/${name}.json`, import.meta.url)), "utf8"));
+  }
+  const nodeOf = (wf, name) => {
+    const found = wf.nodes.find((n) => n.name === name);
+    assert.ok(found, `node ${name} exists`);
+    return found;
+  };
+  const targets = (wf, name) => (wf.connections[name]?.main ?? []).map((out) => out.map((t) => t.node));
+
+  it("content_writing starts khmer_translation for the SKU once it is marked translating and the notice is sent, without waiting for it", async () => {
+    const wf = await load("content_writing");
+    const khmer = await load("khmer_translation");
+    assert.ok(typeof khmer.id === "string" && khmer.id !== "");
+    assert.deepEqual(targets(wf, "Mark SKU translating"), [["Send content done notice"]]);
+    assert.deepEqual(targets(wf, "Send content done notice"), [["Prepare khmer_translation input"]]);
+    assert.deepEqual(targets(wf, "Prepare khmer_translation input"), [["Start khmer translation"]]);
+    const start = nodeOf(wf, "Start khmer translation");
+    assert.equal(start.parameters.workflowId.value, khmer.id);
+    assert.equal(start.parameters.options.waitForSubWorkflow, false);
+    const prep = nodeOf(wf, "Prepare khmer_translation input");
+    const out = new Function("$", "$input", prep.parameters.jsCode)(
+      (name) => {
+        assert.equal(name, "Verify quick replies written");
+        return { first: () => ({ json: { sku: "GF393", chat_id: "1", notice_text: "x" } }) };
+      },
+      { first: () => ({ json: {} }) },
+    );
+    assert.deepEqual(out, [{ json: { sku: "GF393" } }]);
+  });
+
+  it("telegram_poller sends kind retry_translation to a reset to translating and a fresh khmer_translation run", async () => {
+    const wf = await load("telegram_poller");
+    const khmer = await load("khmer_translation");
+    const routeKind = nodeOf(wf, "Route kind");
+    const keys = routeKind.parameters.rules.values.map((r) => r.outputKey);
+    const index = keys.indexOf("retry_translation");
+    assert.ok(index >= 0);
+    const outs = targets(wf, "Route kind");
+    assert.equal(outs.length, keys.length + 1, "one output per rule plus the fallback");
+    assert.deepEqual(outs[index], ["Reset SKU for translation retry"]);
+    assert.deepEqual(outs[keys.indexOf("retry_content")], ["Reset SKU for content retry"], "the content retry keeps its branch");
+    assert.deepEqual(outs[keys.length], ["All processed"], "the fallback output still ends the update");
+    assert.deepEqual(nodeOf(wf, "Reset SKU for translation retry").parameters.columns.value, { status: "translating", last_error: "" });
+    assert.deepEqual(targets(wf, "Reset SKU for translation retry"), [["Build translation retry input"]]);
+    assert.deepEqual(targets(wf, "Build translation retry input"), [["Start khmer translation (retry)"]]);
+    const start = nodeOf(wf, "Start khmer translation (retry)");
+    assert.equal(start.parameters.workflowId.value, khmer.id);
+    assert.equal(start.parameters.mode, "each");
+    assert.equal(start.parameters.options.waitForSubWorkflow, false);
+    assert.deepEqual(targets(wf, "Start khmer translation (retry)"), [["Send translation retry notice"]]);
+    assert.deepEqual(targets(wf, "Send translation retry notice"), [["All processed"]]);
+    const inputs = Object.values(wf.connections).flatMap((c) => c.main.flat()).filter((t) => t.node === "All processed").map((t) => t.index);
+    assert.equal(new Set(inputs).size, inputs.length, "every branch has its own input of All processed");
+    assert.equal(nodeOf(wf, "All processed").parameters.numberInputs, Math.max(...inputs) + 1);
+    const build = nodeOf(wf, "Build translation retry input");
+    const out = new Function("$", "$input", build.parameters.jsCode)(
+      (name) => {
+        assert.equal(name, "Merge command route");
+        return { item: { json: { kind: "retry_translation", sku: "GF393", chat_id: " 7 " } } };
+      },
+      { item: { json: {} } },
+    );
+    assert.deepEqual(out.json, { sku: "GF393", chat_id: "7", notice_text: "🔄 Đang chạy lại bước dịch Khmer cho SKU GF393..." });
   });
 });

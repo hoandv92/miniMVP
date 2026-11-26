@@ -1,0 +1,3599 @@
+{
+  "id": "QAIz90Uu7FqTvyXn",
+  "name": "content_writing",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "1cc425fd-8214-57e2-a3ac-5746276cd86d",
+      "name": "When called",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ypqrUvm6vQ2RuXtF"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "options": {}
+      },
+      "id": "e9c9cccc-1047-53f4-9410-54dc8b8ff4dd",
+      "name": "Load settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        220,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "3fue6piiRntYFHx5"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "options": {}
+      },
+      "id": "24de6f44-8228-5172-aaf3-e5906978700b",
+      "name": "Load skus",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        440,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/read-sop",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"path\":\"fanpages.json\"}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "9a6e73b5-8fa6-5156-a641-ca3638fdd9ae",
+      "name": "Read fanpages",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/read-sop",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"path\":\"prompts/write_drafts.md\"}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "6fd3efde-ee6a-5959-9684-bf6b285d9870",
+      "name": "Read drafts prompt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/read-sop",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"path\":\"writing_rules.md\"}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "108fabaf-1cd2-5481-ab29-58e741728deb",
+      "name": "Read writing rules",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/read-sop",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"path\":\"prompts/write_quick_reply.md\"}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "b4776f48-836c-5ef7-ae81-dfa9ffd9f50a",
+      "name": "Read quick reply prompt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/read-json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify((() => { const s = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value])); return { sku: String(($('When called').first().json ?? {}).sku ?? '').trim().toUpperCase(), path: '01_analysis/brief.json', sku_pattern: String(s.sku_pattern ?? '').trim() || undefined }; })()) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "768ab702-0893-5839-afc1-769ae93e2e4c",
+      "name": "Read brief",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/check-content-input",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify((() => { const s = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value])); const input = $('When called').first().json ?? {}; const sku = String(($('When called').first().json ?? {}).sku ?? '').trim().toUpperCase(); const brief = $('Read brief').first().json ?? {}; const fanpages = $('Read fanpages').first().json ?? {}; return { sku: input.sku ?? null, start_round: input.start_round ?? null, settings: s, sku_row: $('Load skus').all().map((i) => i.json).find((r) => r.sku === sku) ?? null, brief: brief.statusCode === 200 && brief.body && typeof brief.body.content === 'object' ? brief.body.content : null, fanpages_json_text: fanpages.statusCode === 200 && typeof fanpages.body?.text === 'string' ? fanpages.body.text : '' }; })()) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "3a8fb3dd-e340-5cbf-be9c-130d6828155b",
+      "name": "Check content input",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Input, settings, fanpage and brief rules are decided by host_bridge (POST /logic/check-content-input); this node only unwraps.\nconst input = $('When called').first().json ?? {};\nconst res = $input.first().json ?? {};\nconst rawSku = String(input.sku ?? '').trim().toUpperCase();\nif (res.error || res.statusCode !== 200 || !res.body) {\n  throw new Error('[sku=' + rawSku + '] Lỗi gọi /logic/check-content-input: ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nif (res.body.ok !== true) {\n  // Thrown as is: the message carries [sku=...] only when host_bridge says the row may be blocked.\n  const err = res.body.error ?? {};\n  throw new Error([err.message_vi, err.action_vi].filter(Boolean).join(' '));\n}\nconst cfg = res.body.config;\nconst tag = '[sku=' + cfg.sku + '] ';\nconst sopText = (name) => {\n  const r = $(name).first().json ?? {};\n  if (r.error || r.statusCode !== 200 || typeof r.body?.text !== 'string' || r.body.text.trim() === '') {\n    throw new Error(tag + 'Không đọc được file SOP ở bước ' + name + ': ' + (r.body?.error?.message_vi || r.error?.message || ('HTTP ' + (r.statusCode ?? 'ERR'))));\n  }\n  return r.body.text;\n};\nreturn [{\n  json: {\n    ...cfg,\n    round: cfg.start_round,\n    brief: $('Read brief').first().json.body.content,\n    drafts_prompt: sopText('Read drafts prompt'),\n    writing_rules: sopText('Read writing rules'),\n    quick_reply_prompt: sopText('Read quick reply prompt'),\n  },\n}];\n"
+      },
+      "id": "7f5af697-7f9f-5941-9159-ed52550186f9",
+      "name": "Validate input and config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Loop entry: each round (first, or after \"Viết lại\") starts here with the config and its round number.\nreturn [{ json: $input.first().json }];\n"
+      },
+      "id": "7fb55c01-0a03-57a1-b2ce-516ca270414a",
+      "name": "Round loop state",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "3fue6piiRntYFHx5"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sku",
+              "condition": "eq",
+              "keyValue": "={{ $json.sku }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "content",
+            "content_round": "={{ $json.round }}",
+            "last_error": ""
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "fb7479b2-6254-5eab-bea2-55451015060d",
+      "name": "Mark SKU content round",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        2420,
+        0
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ITVSck1WPSr3IA4m"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sku",
+              "condition": "eq",
+              "keyValue": "={{ $('Round loop state').first().json.sku }}"
+            },
+            {
+              "keyName": "stage",
+              "condition": "eq",
+              "keyValue": "content"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c634f224-8bba-522b-9daa-55d512956860",
+      "name": "Load feedback",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        2640,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "CRLeZ3sOLoi8b19Y"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "options": {}
+      },
+      "id": "b3c8219a-5489-5471-be1c-d1825c0423bb",
+      "name": "Load post history",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        2860,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/pick-post-types",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify((() => { const st = $('Round loop state').first().json; return { promo: st.promo, restock: st.restock, seed: st.sku + ':' + st.round }; })()) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "60ad481b-e340-57b3-be14-973e2ab72f0b",
+      "name": "Pick post types",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3080,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/drafts-context",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify((() => { const st = $('Round loop state').first().json; return { sku: st.sku, types: $json.body?.types ?? [], brief: st.brief, promo: st.promo, fanpages: st.fanpages, history: $('Load post history').all().map((i) => ({ fanpage: i.json.fanpage ?? null, opening_line: i.json.opening_line ?? null, posted_at: i.json.posted_at ?? null })), days: st.opening_history_days, feedback: $('Load feedback').all().map((i) => i.json).filter((r) => r.sku).map((r) => ({ sku: r.sku, stage: r.stage, round: r.round, text: r.text, created_at: r.created_at })) }; })()) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "cc6afbba-43b1-57fa-b65d-5e5a7175325d",
+      "name": "Drafts context",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3300,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const st = $('Round loop state').first().json;\nconst tag = '[sku=' + st.sku + '] ';\nconst unwrap = (res, route) => {\n  if (res.error || res.statusCode !== 200 || !res.body) {\n    throw new Error(tag + 'Lỗi gọi ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n  }\n  return res.body;\n};\n// The 3 types (TXT-2) and every prompt value (brief without money, recent openings, feedback) come from host_bridge.\nconst picked = unwrap($('Pick post types').first().json ?? {}, '/logic/pick-post-types');\nconst context = unwrap($input.first().json ?? {}, '/logic/drafts-context');\nconst v = context.variables;\nconst fill = (tpl, map) => Object.entries(map).reduce((acc, [k, val]) => acc.split(k).join(val), tpl);\nconst prompt = fill(st.drafts_prompt, {\n  '{{brief_json}}': v.brief_json,\n  '{{writing_rules}}': st.writing_rules,\n  '{{post_types}}': v.post_types,\n  '{{promo}}': v.promo,\n  '{{allowed_numbers}}': v.allowed_numbers,\n  '{{recent_openings}}': v.recent_openings,\n  '{{feedback}}': v.feedback,\n});\nconst responseSchema = {\n  type: 'OBJECT',\n  required: ['drafts'],\n  properties: {\n    drafts: {\n      type: 'ARRAY',\n      items: {\n        type: 'OBJECT',\n        required: ['type', 'text_vi', 'opening_line'],\n        properties: { type: { type: 'STRING', enum: picked.types }, text_vi: { type: 'STRING' }, opening_line: { type: 'STRING' } },\n      },\n    },\n  },\n};\nreturn [{\n  json: {\n    sku: st.sku,\n    text_model: st.text_model,\n    round: st.round,\n    types: picked.types,\n    type_labels_vi: context.type_labels_vi,\n    brief_json: v.brief_json,\n    prompt_base: prompt,\n    response_schema: responseSchema,\n    gemini_body: { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json', responseSchema } },\n    started_ms: Date.now(),\n  },\n}];\n"
+      },
+      "id": "562f730d-81aa-5df4-9f85-e2b4afbc69dd",
+      "name": "Build drafts Gemini request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/gemini/generate",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $json.sku, model: $json.text_model, contents: $json.gemini_body.contents, generationConfig: $json.gemini_body.generationConfig }) }}",
+        "options": {
+          "timeout": 240000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "2d131747-15f7-59ad-a306-2b16726bafaf",
+      "name": "Call Gemini drafts (try 1)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3740,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/parse-ai-reply",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ relay: { statusCode: $json.statusCode ?? null, body: $json.body, error: $json.error ?? null }, sku: $('Build drafts Gemini request').first().json.sku, step: 'write_drafts', try_num: 1 }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "81c436f2-f55f-5d3a-8fff-f9f1035c5690",
+      "name": "Parse AI reply drafts (try 1)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3960,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Build drafts Gemini request').first().json;\n// Reading the Gemini answer (relay errors, thinking parts, JSON or text) is done by host_bridge (POST /logic/parse-ai-reply).\nconst parsed = $input.first().json ?? {};\nif (parsed.error || parsed.statusCode !== 200 || !parsed.body) {\n  throw new Error('[sku=' + ctx.sku + '] Lỗi gọi /logic/parse-ai-reply: ' + (parsed.error?.message || ('HTTP ' + (parsed.statusCode ?? 'ERR'))));\n}\nif (parsed.body.ok !== true) {\n  throw new Error('[sku=' + ctx.sku + '] ' + JSON.stringify(parsed.body.error));\n}\nconst usage = parsed.body.usage;\n// The round lets the draft choice tell this round's model from an earlier round of the same run (inspect 2026-11-26).\nconst roundNow = (() => { try { return $('Round loop state').first().json.round ?? null; } catch { return null; } })();\nconsole.log(JSON.stringify({ sku: ctx.sku, step: 'write_drafts', try: 1, model: ctx.text_model, model_used: usage.model ?? null, key_index: usage.key_index, pool: usage.pool, duration_ms: Date.now() - ctx.started_ms, prompt_tokens: usage.prompt_tokens, candidate_tokens: usage.candidate_tokens, thought_tokens: usage.thought_tokens, total_tokens: usage.total_tokens, finish_reason: parsed.body.finish_reason }));\nreturn [{ json: { sku: ctx.sku, ai_payload: parsed.body.payload, finish_reason: parsed.body.finish_reason, model: usage.model ?? null, round: roundNow } }];\n"
+      },
+      "id": "c055c2a4-1865-51c0-acef-f0d88b708d45",
+      "name": "Parse Gemini drafts (try 1)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4180,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/validate-ai",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ schema: 'drafts', payload: $json.ai_payload, allowed_types: $('Build drafts Gemini request').first().json.types }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "781ce56c-7007-5442-991a-b71a760aff14",
+      "name": "Validate drafts (try 1)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4400,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const parsed = $('Parse Gemini drafts (try 1)').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + parsed.sku + '] ';\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n  throw new Error(tag + 'Lỗi gọi /logic/validate-ai cho bài nháp (lần 1): ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconsole.log(JSON.stringify({ sku: parsed.sku, step: 'write_drafts_validate', try: 1, ok: res.body.ok, error_count: (res.body.errors ?? []).length }));\nreturn [{ json: { ok: res.body.ok, errors: res.body.errors ?? [] } }];\n"
+      },
+      "id": "14ea92ee-369a-59e3-ac19-a80897b84153",
+      "name": "Check drafts valid (try 1)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4620,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "07612b40-6ff3-59c4-aad5-8cc4087b960b",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "2e2be762-bcf0-5354-a6c6-405f4e0e91fc",
+      "name": "If drafts valid",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4840,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { ai_payload: $('Parse Gemini drafts (try 1)').first().json.ai_payload } }];\n"
+      },
+      "id": "b95750fe-cfde-5fad-abd7-02aa8ce3788b",
+      "name": "Pass valid drafts (try 1)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5060,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/build-retry-prompt",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ prompt_base: $('Build drafts Gemini request').first().json.prompt_base, intro: 'Lần trả lời trước sai schema drafts, hãy sửa hết các lỗi sau rồi trả lại JSON đúng chuẩn:', previous_finish_reason: $('Parse Gemini drafts (try 1)').first().json.ai_payload === null ? $('Parse Gemini drafts (try 1)').first().json.finish_reason : null, errors: $('Check drafts valid (try 1)').first().json.errors ?? [] }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "1d6fc82f-2c9c-5396-ba02-f5f7bd94eff2",
+      "name": "Build retry drafts prompt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5060,
+        140
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const build = $('Build drafts Gemini request').first().json;\n// The retry prompt (original prompt, intro, reason the last answer was empty, every error) is written by host_bridge (POST /logic/build-retry-prompt).\nconst built = $input.first().json ?? {};\nif (built.error || built.statusCode !== 200 || typeof built.body?.prompt !== 'string') {\n  throw new Error('[sku=' + build.sku + '] Lỗi gọi /logic/build-retry-prompt: ' + (built.error?.message || ('HTTP ' + (built.statusCode ?? 'ERR'))));\n}\nconst geminiBody = {\n  contents: [{ role: 'user', parts: [{ text: built.body.prompt }] }],\n  generationConfig: { responseMimeType: 'application/json', responseSchema: build.response_schema },\n};\nreturn [{ json: { ...build, gemini_body: geminiBody, started_ms: Date.now() } }];\n"
+      },
+      "id": "67ef0d1a-b7f3-5588-814c-647c6bc531aa",
+      "name": "Build retry Gemini drafts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5280,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/gemini/generate",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $json.sku, model: $json.text_model, contents: $json.gemini_body.contents, generationConfig: $json.gemini_body.generationConfig }) }}",
+        "options": {
+          "timeout": 240000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "67d86302-d956-535b-ac88-a5961bcae500",
+      "name": "Call Gemini drafts (try 2)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5500,
+        140
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/parse-ai-reply",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ relay: { statusCode: $json.statusCode ?? null, body: $json.body, error: $json.error ?? null }, sku: $('Build retry Gemini drafts').first().json.sku, step: 'write_drafts', try_num: 2 }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "a97916f4-65f8-5dfc-8f4d-67941546ae1c",
+      "name": "Parse AI reply drafts (try 2)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5720,
+        140
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Build retry Gemini drafts').first().json;\n// Reading the Gemini answer (relay errors, thinking parts, JSON or text) is done by host_bridge (POST /logic/parse-ai-reply).\nconst parsed = $input.first().json ?? {};\nif (parsed.error || parsed.statusCode !== 200 || !parsed.body) {\n  throw new Error('[sku=' + ctx.sku + '] Lỗi gọi /logic/parse-ai-reply: ' + (parsed.error?.message || ('HTTP ' + (parsed.statusCode ?? 'ERR'))));\n}\nif (parsed.body.ok !== true) {\n  throw new Error('[sku=' + ctx.sku + '] ' + JSON.stringify(parsed.body.error));\n}\nconst usage = parsed.body.usage;\n// The round lets the draft choice tell this round's model from an earlier round of the same run (inspect 2026-11-26).\nconst roundNow = (() => { try { return $('Round loop state').first().json.round ?? null; } catch { return null; } })();\nconsole.log(JSON.stringify({ sku: ctx.sku, step: 'write_drafts', try: 2, model: ctx.text_model, model_used: usage.model ?? null, key_index: usage.key_index, pool: usage.pool, duration_ms: Date.now() - ctx.started_ms, prompt_tokens: usage.prompt_tokens, candidate_tokens: usage.candidate_tokens, thought_tokens: usage.thought_tokens, total_tokens: usage.total_tokens, finish_reason: parsed.body.finish_reason }));\nreturn [{ json: { sku: ctx.sku, ai_payload: parsed.body.payload, finish_reason: parsed.body.finish_reason, model: usage.model ?? null, round: roundNow } }];\n"
+      },
+      "id": "fbcf9dbf-88a0-592a-95ca-122512cb060e",
+      "name": "Parse Gemini drafts (try 2)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5940,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/validate-ai",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ schema: 'drafts', payload: $json.ai_payload, allowed_types: $('Build drafts Gemini request').first().json.types }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "96e301e5-adaa-5042-b2fd-3c8a96f0b19f",
+      "name": "Validate drafts (try 2)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        6160,
+        140
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const parsed = $('Parse Gemini drafts (try 2)').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + parsed.sku + '] ';\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n  throw new Error(tag + 'Lỗi gọi /logic/validate-ai cho bài nháp (lần 2): ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconsole.log(JSON.stringify({ sku: parsed.sku, step: 'write_drafts_validate', try: 2, ok: res.body.ok, error_count: (res.body.errors ?? []).length }));\nif (!res.body.ok) {\n  const msg = (res.body.errors ?? []).map((e) => (e.path || 'drafts') + ': ' + e.message_vi).join('; ');\n  throw new Error(tag + 'Bài nháp AI trả về sai định dạng sau 2 lần gọi: ' + msg);\n}\nreturn [{ json: { ai_payload: parsed.ai_payload } }];\n"
+      },
+      "id": "7cba8d98-edd8-50aa-9c83-6766a7df7e11",
+      "name": "Require valid drafts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6380,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/check-drafts",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify((() => { const st = $('Round loop state').first().json; return { drafts: $json.ai_payload, allowed_types: $('Build drafts Gemini request').first().json.types, promo: st.promo, brief: st.brief, fanpages: st.fanpages, history: $('Load post history').all().map((i) => ({ fanpage: i.json.fanpage ?? null, opening_line: i.json.opening_line ?? null, posted_at: i.json.posted_at ?? null })), days: st.opening_history_days }; })()) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "24245130-0374-5f8e-bae3-7d2b033d71f7",
+      "name": "Check drafts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        6600,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const st = $('Round loop state').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + st.sku + '] ';\n// Post and opening rules (TXT-1) are checked by host_bridge (POST /logic/check-drafts).\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n  throw new Error(tag + 'Lỗi gọi /logic/check-drafts: ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nif ((res.body.schema_errors ?? []).length > 0) {\n  throw new Error(tag + 'Bài nháp sai schema khi kiểm: ' + res.body.schema_errors.map((e) => (e.path || 'drafts') + ': ' + e.message_vi).join('; '));\n}\nconsole.log(JSON.stringify({ sku: st.sku, step: 'check_drafts', round: st.round, ok: res.body.ok, failing: res.body.rewrite.types }));\nreturn [{ json: { ok: res.body.ok, drafts: res.body.drafts, rewrite: res.body.rewrite } }];\n"
+      },
+      "id": "1e4809ba-23c2-5634-83b2-4ce17931401e",
+      "name": "Inspect draft checks",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6820,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "18da12d4-4d8c-5a3f-b60b-e7d60934fdb3",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "7cef1c2b-ca27-5d93-88bc-2fbf23435632",
+      "name": "If drafts pass",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        7040,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/build-retry-prompt",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ prompt_base: $('Build drafts Gemini request').first().json.prompt_base, intro: $json.rewrite.intro, errors: $json.rewrite.errors }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "9fef3531-218b-56c5-b18d-a24bfb2d4840",
+      "name": "Build rewrite prompt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        7260,
+        400
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const build = $('Build drafts Gemini request').first().json;\nconst checks = $('Inspect draft checks').first().json;\nconst built = $input.first().json ?? {};\n// Only the failing drafts are rewritten, once; the prompt is written by host_bridge (POST /logic/build-retry-prompt).\nif (built.error || built.statusCode !== 200 || typeof built.body?.prompt !== 'string') {\n  throw new Error('[sku=' + build.sku + '] Lỗi gọi /logic/build-retry-prompt (viết lại bài trượt): ' + (built.error?.message || ('HTTP ' + (built.statusCode ?? 'ERR'))));\n}\nconst responseSchema = {\n  type: 'OBJECT',\n  required: ['drafts'],\n  properties: {\n    drafts: {\n      type: 'ARRAY',\n      items: {\n        type: 'OBJECT',\n        required: ['type', 'text_vi', 'opening_line'],\n        properties: { type: { type: 'STRING', enum: checks.rewrite.types }, text_vi: { type: 'STRING' }, opening_line: { type: 'STRING' } },\n      },\n    },\n  },\n};\nreturn [{\n  json: {\n    sku: build.sku,\n    text_model: build.text_model,\n    gemini_body: { contents: [{ role: 'user', parts: [{ text: built.body.prompt }] }], generationConfig: { responseMimeType: 'application/json', responseSchema } },\n    started_ms: Date.now(),\n  },\n}];\n"
+      },
+      "id": "86bbaa97-d4e8-5794-9547-f3340495562d",
+      "name": "Build rewrite Gemini request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7480,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/gemini/generate",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $json.sku, model: $json.text_model, contents: $json.gemini_body.contents, generationConfig: $json.gemini_body.generationConfig }) }}",
+        "options": {
+          "timeout": 240000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "03d76bc5-6172-58ea-b033-789d8bccbe30",
+      "name": "Call Gemini rewrite",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        7700,
+        400
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/parse-ai-reply",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ relay: { statusCode: $json.statusCode ?? null, body: $json.body, error: $json.error ?? null }, sku: $('Build rewrite Gemini request').first().json.sku, step: 'rewrite_drafts', try_num: 1 }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "bb8f342d-1605-5158-b090-0fc075b361f5",
+      "name": "Parse AI reply rewrite",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        7920,
+        400
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Build rewrite Gemini request').first().json;\n// Reading the Gemini answer (relay errors, thinking parts, JSON or text) is done by host_bridge (POST /logic/parse-ai-reply).\nconst parsed = $input.first().json ?? {};\nif (parsed.error || parsed.statusCode !== 200 || !parsed.body) {\n  throw new Error('[sku=' + ctx.sku + '] Lỗi gọi /logic/parse-ai-reply: ' + (parsed.error?.message || ('HTTP ' + (parsed.statusCode ?? 'ERR'))));\n}\nif (parsed.body.ok !== true) {\n  throw new Error('[sku=' + ctx.sku + '] ' + JSON.stringify(parsed.body.error));\n}\nconst usage = parsed.body.usage;\n// The round lets the draft choice tell this round's model from an earlier round of the same run (inspect 2026-11-26).\nconst roundNow = (() => { try { return $('Round loop state').first().json.round ?? null; } catch { return null; } })();\nconsole.log(JSON.stringify({ sku: ctx.sku, step: 'rewrite_drafts', try: 1, model: ctx.text_model, model_used: usage.model ?? null, key_index: usage.key_index, pool: usage.pool, duration_ms: Date.now() - ctx.started_ms, prompt_tokens: usage.prompt_tokens, candidate_tokens: usage.candidate_tokens, thought_tokens: usage.thought_tokens, total_tokens: usage.total_tokens, finish_reason: parsed.body.finish_reason }));\nreturn [{ json: { sku: ctx.sku, ai_payload: parsed.body.payload, finish_reason: parsed.body.finish_reason, model: usage.model ?? null, round: roundNow } }];\n"
+      },
+      "id": "ba7010cf-ba55-5aad-8d19-d234c254bc7c",
+      "name": "Parse Gemini rewrite",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8140,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/check-drafts",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify((() => { const st = $('Round loop state').first().json; return { drafts: { drafts: $('Inspect draft checks').first().json.drafts }, rewritten: $json.ai_payload, allowed_types: $('Build drafts Gemini request').first().json.types, promo: st.promo, brief: st.brief, fanpages: st.fanpages, history: $('Load post history').all().map((i) => ({ fanpage: i.json.fanpage ?? null, opening_line: i.json.opening_line ?? null, posted_at: i.json.posted_at ?? null })), days: st.opening_history_days }; })()) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "f41e64b6-726f-5314-97bb-7ba35a8754a6",
+      "name": "Recheck drafts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        8360,
+        400
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const st = $('Round loop state').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + st.sku + '] ';\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n  throw new Error(tag + 'Lỗi gọi /logic/check-drafts (sau khi viết lại): ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconsole.log(JSON.stringify({ sku: st.sku, step: 'check_drafts', round: st.round, rewritten: true, ok: res.body.ok }));\n// A second rewrite (amend 2026-11-26) is only worth it when the merged drafts are valid and some drafts still fail.\nconst canRewrite = res.body.can_rewrite === true; // decided by host_bridge /logic/check-drafts\nif (!res.body.ok && canRewrite) {\n  return [{ json: { ok: false, drafts: res.body.drafts, rewrite: res.body.rewrite } }];\n}\nif (!res.body.ok) {\n  const schema = (res.body.schema_errors ?? []).map((e) => (e.path || 'drafts') + ': ' + e.message_vi);\n  const failing = (res.body.checks ?? []).filter((c) => !c.ok).map((c) => 'Bài ' + (c.index + 1) + ' (' + c.type + '): ' + c.errors.map((e) => e.message_vi).join(' '));\n  throw new Error(tag + 'Bài nháp vòng ' + st.round + ' vẫn không qua kiểm sau khi viết lại (bài viết lại sai schema, không viết lại thêm được). ' + [...schema, ...failing].join(' | ') + ' Gõ /retry ' + st.sku + ' để viết lại vòng này.');\n}\nreturn [{ json: { ok: true, drafts: res.body.drafts } }];\n"
+      },
+      "id": "27f0092a-4ef1-5fc9-94fa-39e38b99b7b6",
+      "name": "Require drafts pass",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8580,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const st = $('Round loop state').first().json;\nconst build = $('Build drafts Gemini request').first().json;\nconst drafts = $input.first().json.drafts;\nreturn [{\n  json: {\n    sku: st.sku,\n    round: st.round,\n    drafts,\n    write_body: {\n      sku: st.sku,\n      path: '03_content/round_' + st.round + '/drafts.json',\n      content: { sku: st.sku, round: st.round, types: build.types, drafts, created_at: new Date().toISOString() },\n      sku_pattern: st.sku_pattern,\n    },\n  },\n}];\n"
+      },
+      "id": "b02c3afb-df0f-5188-96bb-d12adf510fbc",
+      "name": "Prepare drafts write",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8800,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/write-json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.write_body) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "1b07a310-aae0-5803-8a04-c14fb443675b",
+      "name": "Write drafts.json",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        9020,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const prep = $('Prepare drafts write').first().json;\nconst res = $input.first().json ?? {};\nif (res.error || res.statusCode !== 200) {\n  const errMsg = res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'));\n  throw new Error('[sku=' + prep.sku + '] Không ghi được 03_content/round_' + prep.round + '/drafts.json: ' + errMsg);\n}\nreturn [{ json: { sku: prep.sku, round: prep.round, drafts: prep.drafts } }];\n"
+      },
+      "id": "9fd2c887-1bdc-5ee6-826c-f45dc0bf1c6c",
+      "name": "Verify drafts written",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        9240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "3fue6piiRntYFHx5"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sku",
+              "condition": "eq",
+              "keyValue": "={{ $('Round loop state').first().json.sku }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "content_review",
+            "content_round": "={{ $('Round loop state').first().json.round }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "7dd7c8b8-5a0e-5332-9398-4cb2f7b8a8bd",
+      "name": "Mark SKU content_review",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        9460,
+        0
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Drafts 1 and 2 go as plain messages; draft 3 carries the buttons (docs/contracts/telegram.md, TXT-1).\nconst st = $('Round loop state').first().json;\nconst build = $('Build drafts Gemini request').first().json;\nconst drafts = $('Verify drafts written').first().json.drafts;\nconst escape = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nreturn drafts.slice(0, 2).map((d, i) => ({\n  json: {\n    chat_id: st.chat_id,\n    text: escape('📝 SKU ' + st.sku + ' · vòng ' + st.round + '/' + st.max_content_rounds + ' · Bài ' + (i + 1) + ' (' + (build.type_labels_vi[d.type] ?? d.type) + ')\\n\\n' + d.text_vi).slice(0, 4000),\n  },\n}));\n"
+      },
+      "id": "0539894f-ecae-5c69-9a05-c5f66c86345b",
+      "name": "Build draft messages",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        9680,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "da8591c0-4403-568f-902f-1e3361fd05b7",
+      "name": "Send draft messages",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        9900,
+        0
+      ],
+      "credentials": {
+        "telegramApi": {
+          "name": "telegram_bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// request_approval HTML-escapes the text itself, so pass plain text here.\nconst st = $('Round loop state').first().json;\nconst build = $('Build drafts Gemini request').first().json;\nconst drafts = $('Verify drafts written').first().json.drafts;\nconst last = drafts[2];\n// AI-1 (amend 2026-11-26): say so when a fallback model wrote any of the drafts; a node that did not run is skipped.\nconst modelOf = (name) => {\n  try {\n    const out = $(name).first().json;\n    return out.round === st.round ? (out.model ?? null) : null;\n  } catch {\n    return null;\n  }\n};\nconst used = ['Parse Gemini drafts (try 1)', 'Parse Gemini drafts (try 2)', 'Parse Gemini rewrite', 'Parse Gemini rewrite 2'].map(modelOf).filter(Boolean);\nconst fallbacks = [...new Set(used.filter((model) => model !== build.text_model))];\nconst lines = [\n  '📝 SKU ' + st.sku + ' · vòng ' + st.round + '/' + st.max_content_rounds + ' · Bài 3 (' + (build.type_labels_vi[last.type] ?? last.type) + ')',\n  '',\n  last.text_vi,\n  '',\n  ...(fallbacks.length > 0 ? ['⚠️ Bài viết bằng model dự phòng ' + fallbacks.join(', ') + ' (model chính ' + build.text_model + ' đang quá tải hoặc hết lượt); đọc kỹ trước khi chọn.', ''] : []),\n  'Chọn bài để đăng: bấm Bài 1, Bài 2 hoặc Bài 3 (mã SKU được thêm vào cuối bài sau).',\n  'Muốn AI viết vòng mới: bấm Viết lại rồi gõ góp ý, ví dụ \"mở đầu bằng câu hỏi, nhấn mạnh da mềm\".',\n];\nreturn [{\n  json: {\n    sku: st.sku,\n    stage: 'content',\n    text: lines.join('\\n').slice(0, 3800),\n    buttons: [\n      { label: 'Bài 1', choice: 'd1' },\n      { label: 'Bài 2', choice: 'd2' },\n      { label: 'Bài 3', choice: 'd3' },\n      { label: 'Viết lại', choice: 'fb' },\n    ],\n  },\n}];\n"
+      },
+      "id": "8a2cac9e-c04a-5743-9eb8-aa5211348093",
+      "name": "Build approval prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        10120,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "OVZFdOE0LEWdrbov"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "013f6ef0-3832-59b0-bf7c-65e4f9beb50d",
+      "name": "Ask draft choice",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        10340,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const ans = $input.first().json ?? {};\nreturn [{ json: { choice: String(ans.choice ?? ''), answer_text: String(ans.text ?? '').trim(), now_iso: new Date().toISOString() } }];\n"
+      },
+      "id": "732326eb-9b4f-54f6-ac17-ac996143f967",
+      "name": "Unpack draft choice",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        10560,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "83c6232f-3643-59d7-b9d2-f2ccbeecd0db",
+                    "leftValue": "={{ $json.choice }}",
+                    "rightValue": "d1",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "d1"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "9dc0e92d-3cd4-5f83-a05a-539dcd0c0d39",
+                    "leftValue": "={{ $json.choice }}",
+                    "rightValue": "d2",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "d2"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "653a3e31-f28e-5da1-a807-ad069e8d230a",
+                    "leftValue": "={{ $json.choice }}",
+                    "rightValue": "d3",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "d3"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e6f6a453-3482-5a28-937e-789b55892b10",
+                    "leftValue": "={{ $json.choice }}",
+                    "rightValue": "fb",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "fb"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "b1799dbf-31d8-5933-8bf3-80da96b3ee5d",
+                    "leftValue": "={{ $json.choice }}",
+                    "rightValue": "expired",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "expired"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "id": "34350c41-7508-5d81-b425-7f008d69a97f",
+      "name": "Route draft choice",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        10780,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const st = $('Round loop state').first().json;\nconst drafts = $('Verify drafts written').first().json.drafts;\nconst choice = $input.first().json.choice;\n// The button d1/d2/d3 names the draft; the post is saved without (SKU): code appends it after translation (KM-1).\nconst index = Number(String(choice).slice(1)) - 1;\nconst chosen = drafts[index];\nif (!chosen) {\n  throw new Error('[sku=' + st.sku + '] Không thấy bài theo lựa chọn \"' + choice + '\" của vòng ' + st.round + '.');\n}\nreturn [{\n  json: {\n    sku: st.sku,\n    chosen_no: index + 1,\n    chosen,\n    write_body: { sku: st.sku, path: '03_content/post_vi.txt', content: chosen.text_vi, sku_pattern: st.sku_pattern },\n  },\n}];\n"
+      },
+      "id": "501b64c1-ef43-5d07-ae61-bba3d241b124",
+      "name": "Prepare chosen post",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        11000,
+        -400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/write-text",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.write_body) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "dfef4d4d-095c-5c50-97cc-4efbc6cb18b6",
+      "name": "Write post_vi.txt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        11220,
+        -400
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const prep = $('Prepare chosen post').first().json;\nconst res = $input.first().json ?? {};\nif (res.error || res.statusCode !== 200) {\n  const errMsg = res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'));\n  throw new Error('[sku=' + prep.sku + '] Không ghi được 03_content/post_vi.txt: ' + errMsg);\n}\nreturn [{ json: prep }];\n"
+      },
+      "id": "b43ec65f-ea36-5a57-9f44-e228ea000580",
+      "name": "Verify post written",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        11440,
+        -400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const st = $('Round loop state').first().json;\nconst build = $('Build drafts Gemini request').first().json;\nconst post = $('Prepare chosen post').first().json.chosen;\n// has_promo and the closing rule (TXT-2) come from host_bridge (POST /logic/check-content-input).\nconst q = st.quick_reply_variables;\nconst fill = (tpl, map) => Object.entries(map).reduce((acc, [k, val]) => acc.split(k).join(val), tpl);\nconst prompt = fill(st.quick_reply_prompt, {\n  '{{chosen_post}}': post.text_vi,\n  '{{brief_json}}': build.brief_json,\n  '{{has_promo}}': q.has_promo,\n  '{{closing_rule}}': q.closing_rule,\n});\nconst responseSchema = {\n  type: 'OBJECT',\n  required: ['intro_vi', 'offer_vi'],\n  properties: { intro_vi: { type: 'STRING' }, offer_vi: { type: 'STRING' } },\n};\nreturn [{\n  json: {\n    sku: st.sku,\n    text_model: st.text_model,\n    has_promo: st.has_promo,\n    prompt_base: prompt,\n    response_schema: responseSchema,\n    gemini_body: { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json', responseSchema } },\n    started_ms: Date.now(),\n  },\n}];\n"
+      },
+      "id": "307e1257-8601-550d-9701-3e1d5b41e291",
+      "name": "Build quick reply Gemini request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        11660,
+        -400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/gemini/generate",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $json.sku, model: $json.text_model, contents: $json.gemini_body.contents, generationConfig: $json.gemini_body.generationConfig }) }}",
+        "options": {
+          "timeout": 240000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "97e00b89-dfe9-5a37-92f1-207bd63b2016",
+      "name": "Call Gemini quick reply (try 1)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        11880,
+        -400
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/parse-ai-reply",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ relay: { statusCode: $json.statusCode ?? null, body: $json.body, error: $json.error ?? null }, sku: $('Build quick reply Gemini request').first().json.sku, step: 'write_quick_reply', try_num: 1 }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "a66f2539-8737-54e4-90ee-52a08a467afd",
+      "name": "Parse AI reply quick reply (try 1)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        12100,
+        -400
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Build quick reply Gemini request').first().json;\n// Reading the Gemini answer (relay errors, thinking parts, JSON or text) is done by host_bridge (POST /logic/parse-ai-reply).\nconst parsed = $input.first().json ?? {};\nif (parsed.error || parsed.statusCode !== 200 || !parsed.body) {\n  throw new Error('[sku=' + ctx.sku + '] Lỗi gọi /logic/parse-ai-reply: ' + (parsed.error?.message || ('HTTP ' + (parsed.statusCode ?? 'ERR'))));\n}\nif (parsed.body.ok !== true) {\n  throw new Error('[sku=' + ctx.sku + '] ' + JSON.stringify(parsed.body.error));\n}\nconst usage = parsed.body.usage;\nconsole.log(JSON.stringify({ sku: ctx.sku, step: 'write_quick_reply', try: 1, model: ctx.text_model, key_index: usage.key_index, pool: usage.pool, duration_ms: Date.now() - ctx.started_ms, prompt_tokens: usage.prompt_tokens, candidate_tokens: usage.candidate_tokens, thought_tokens: usage.thought_tokens, total_tokens: usage.total_tokens, finish_reason: parsed.body.finish_reason }));\nreturn [{ json: { sku: ctx.sku, ai_payload: parsed.body.payload, finish_reason: parsed.body.finish_reason } }];\n"
+      },
+      "id": "04616c12-4460-5377-8874-d01dccf68c1e",
+      "name": "Parse Gemini quick reply (try 1)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        12320,
+        -400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/validate-ai",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ schema: 'quick_replies', payload: $json.ai_payload, has_promo: $('Build quick reply Gemini request').first().json.has_promo }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "492d2094-aa7a-5bb7-a283-9665700d32c7",
+      "name": "Validate quick reply (try 1)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        12540,
+        -400
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const parsed = $('Parse Gemini quick reply (try 1)').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + parsed.sku + '] ';\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n  throw new Error(tag + 'Lỗi gọi /logic/validate-ai cho mẫu trả lời (lần 1): ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconsole.log(JSON.stringify({ sku: parsed.sku, step: 'write_quick_reply_validate', try: 1, ok: res.body.ok, error_count: (res.body.errors ?? []).length }));\nreturn [{ json: { ok: res.body.ok, errors: res.body.errors ?? [] } }];\n"
+      },
+      "id": "dd579854-437f-5aed-86af-9afb131e68b5",
+      "name": "Check quick reply valid (try 1)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        12760,
+        -400
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "d759d30c-7df9-51be-b22f-35cfae584fec",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "de8257b2-5dbd-5d48-a1bc-c613086674fb",
+      "name": "If quick reply valid",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        12980,
+        -400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { ai_payload: $('Parse Gemini quick reply (try 1)').first().json.ai_payload } }];\n"
+      },
+      "id": "396a058d-2690-57b5-9e92-0eae0458376d",
+      "name": "Pass valid quick reply (try 1)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        13200,
+        -540
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/build-retry-prompt",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ prompt_base: $('Build quick reply Gemini request').first().json.prompt_base, intro: 'Lần trả lời trước sai schema quick_replies, hãy sửa hết các lỗi sau rồi trả lại JSON đúng chuẩn:', previous_finish_reason: $('Parse Gemini quick reply (try 1)').first().json.ai_payload === null ? $('Parse Gemini quick reply (try 1)').first().json.finish_reason : null, errors: $('Check quick reply valid (try 1)').first().json.errors ?? [] }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "111e18cb-38f0-5655-a98e-36df1aaafc8f",
+      "name": "Build retry quick reply prompt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        13200,
+        -260
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const build = $('Build quick reply Gemini request').first().json;\n// The retry prompt (original prompt, intro, reason the last answer was empty, every error) is written by host_bridge (POST /logic/build-retry-prompt).\nconst built = $input.first().json ?? {};\nif (built.error || built.statusCode !== 200 || typeof built.body?.prompt !== 'string') {\n  throw new Error('[sku=' + build.sku + '] Lỗi gọi /logic/build-retry-prompt: ' + (built.error?.message || ('HTTP ' + (built.statusCode ?? 'ERR'))));\n}\nconst geminiBody = {\n  contents: [{ role: 'user', parts: [{ text: built.body.prompt }] }],\n  generationConfig: { responseMimeType: 'application/json', responseSchema: build.response_schema },\n};\nreturn [{ json: { ...build, gemini_body: geminiBody, started_ms: Date.now() } }];\n"
+      },
+      "id": "f2745330-77ff-50f0-a3f5-7b0a806cfcde",
+      "name": "Build retry Gemini quick reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        13420,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/gemini/generate",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $json.sku, model: $json.text_model, contents: $json.gemini_body.contents, generationConfig: $json.gemini_body.generationConfig }) }}",
+        "options": {
+          "timeout": 240000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "b149c72e-57b2-5748-ac06-fb0faa1c35d3",
+      "name": "Call Gemini quick reply (try 2)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        13640,
+        -260
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/parse-ai-reply",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ relay: { statusCode: $json.statusCode ?? null, body: $json.body, error: $json.error ?? null }, sku: $('Build retry Gemini quick reply').first().json.sku, step: 'write_quick_reply', try_num: 2 }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "db19958f-8e75-5e09-9052-51abbd50de54",
+      "name": "Parse AI reply quick reply (try 2)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        13860,
+        -260
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Build retry Gemini quick reply').first().json;\n// Reading the Gemini answer (relay errors, thinking parts, JSON or text) is done by host_bridge (POST /logic/parse-ai-reply).\nconst parsed = $input.first().json ?? {};\nif (parsed.error || parsed.statusCode !== 200 || !parsed.body) {\n  throw new Error('[sku=' + ctx.sku + '] Lỗi gọi /logic/parse-ai-reply: ' + (parsed.error?.message || ('HTTP ' + (parsed.statusCode ?? 'ERR'))));\n}\nif (parsed.body.ok !== true) {\n  throw new Error('[sku=' + ctx.sku + '] ' + JSON.stringify(parsed.body.error));\n}\nconst usage = parsed.body.usage;\nconsole.log(JSON.stringify({ sku: ctx.sku, step: 'write_quick_reply', try: 2, model: ctx.text_model, key_index: usage.key_index, pool: usage.pool, duration_ms: Date.now() - ctx.started_ms, prompt_tokens: usage.prompt_tokens, candidate_tokens: usage.candidate_tokens, thought_tokens: usage.thought_tokens, total_tokens: usage.total_tokens, finish_reason: parsed.body.finish_reason }));\nreturn [{ json: { sku: ctx.sku, ai_payload: parsed.body.payload, finish_reason: parsed.body.finish_reason } }];\n"
+      },
+      "id": "f736534d-c7dc-5dfe-92a0-34e0e16725d1",
+      "name": "Parse Gemini quick reply (try 2)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        14080,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/validate-ai",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ schema: 'quick_replies', payload: $json.ai_payload, has_promo: $('Build quick reply Gemini request').first().json.has_promo }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "11987ddd-366c-5dc0-a660-acc0fd7914ed",
+      "name": "Validate quick reply (try 2)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        14300,
+        -260
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const parsed = $('Parse Gemini quick reply (try 2)').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + parsed.sku + '] ';\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n  throw new Error(tag + 'Lỗi gọi /logic/validate-ai cho mẫu trả lời (lần 2): ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconsole.log(JSON.stringify({ sku: parsed.sku, step: 'write_quick_reply_validate', try: 2, ok: res.body.ok, error_count: (res.body.errors ?? []).length }));\nif (!res.body.ok) {\n  const msg = (res.body.errors ?? []).map((e) => (e.path || 'quick_replies') + ': ' + e.message_vi).join('; ');\n  throw new Error(tag + 'Mẫu trả lời AI trả về sai định dạng sau 2 lần gọi: ' + msg);\n}\nreturn [{ json: { ai_payload: parsed.ai_payload } }];\n"
+      },
+      "id": "c893f8fd-283e-590a-933c-3853be53e521",
+      "name": "Require valid quick reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        14520,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const st = $('Round loop state').first().json;\nconst qr = $input.first().json.ai_payload;\nreturn [{\n  json: {\n    sku: st.sku,\n    intro_body: { sku: st.sku, path: '03_content/quick_reply_1_vi.txt', content: qr.intro_vi, sku_pattern: st.sku_pattern },\n    offer_body: { sku: st.sku, path: '03_content/quick_reply_2_vi.txt', content: qr.offer_vi, sku_pattern: st.sku_pattern },\n  },\n}];\n"
+      },
+      "id": "2b51d4e4-546a-5acb-b1a3-eda65d50774a",
+      "name": "Prepare quick reply writes",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        14740,
+        -400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/write-text",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.intro_body) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "f82f698b-dc3d-5e46-8e6d-1f2ab3ec0e5c",
+      "name": "Write quick_reply_1_vi.txt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        14960,
+        -400
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/write-text",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Prepare quick reply writes').first().json.offer_body) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "1ef4fa5c-88e7-522f-91c0-c252e3a568e5",
+      "name": "Write quick_reply_2_vi.txt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        15180,
+        -400
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const st = $('Round loop state').first().json;\nconst chosen = $('Prepare chosen post').first().json;\nconst build = $('Build drafts Gemini request').first().json;\nconst escape = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst results = [['quick_reply_1_vi.txt', $('Write quick_reply_1_vi.txt').first().json ?? {}], ['quick_reply_2_vi.txt', $input.first().json ?? {}]];\nfor (const [file, res] of results) {\n  if (res.error || res.statusCode !== 200) {\n    const errMsg = res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'));\n    throw new Error('[sku=' + st.sku + '] Không ghi được 03_content/' + file + ': ' + errMsg);\n  }\n}\nconst label = build.type_labels_vi[chosen.chosen.type] ?? chosen.chosen.type;\nconst msg = '✅ SKU ' + st.sku + ': đã chọn Bài ' + chosen.chosen_no + ' (' + label + ') và viết xong 2 tin mẫu trả lời.\\nĐã lưu 03_content/post_vi.txt, quick_reply_1_vi.txt, quick_reply_2_vi.txt. Trạng thái: translating.';\nreturn [{ json: { sku: st.sku, chat_id: st.chat_id, notice_text: escape(msg) } }];\n"
+      },
+      "id": "fd09bc5b-3b60-5a55-9b04-c1975ef43929",
+      "name": "Verify quick replies written",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        15400,
+        -400
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "3fue6piiRntYFHx5"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sku",
+              "condition": "eq",
+              "keyValue": "={{ $json.sku }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "translating",
+            "last_error": ""
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "f1ee1a6f-da29-551a-a84f-603d5d9cf409",
+      "name": "Mark SKU translating",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        15620,
+        -400
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Verify quick replies written').first().json.chat_id }}",
+        "text": "={{ $('Verify quick replies written').first().json.notice_text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "856596d2-ca72-5675-8f3f-ea3921f1f7a4",
+      "name": "Send content done notice",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        15840,
+        -400
+      ],
+      "credentials": {
+        "telegramApi": {
+          "name": "telegram_bot"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ITVSck1WPSr3IA4m"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "sku": "={{ $('Round loop state').first().json.sku }}",
+            "stage": "content",
+            "round": "={{ $('Round loop state').first().json.round }}",
+            "image_no": "={{ 0 }}",
+            "text": "={{ $json.answer_text }}",
+            "created_at": "={{ $json.now_iso }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "ed8ced18-611c-55f5-a667-2ec3c3f4a70c",
+      "name": "Insert content feedback",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        11000,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/next-content-round",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ round: $('Round loop state').first().json.round, max_content_rounds: $('Round loop state').first().json.max_content_rounds }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "1581c3c3-ddbd-5d08-b69d-44d109eb12ed",
+      "name": "Next content round",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        11220,
+        800
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const st = $('Round loop state').first().json;\nconst ans = $('Unpack draft choice').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + st.sku + '] ';\n// Whether another round is allowed is decided by host_bridge (POST /logic/next-content-round).\nif (res.error || res.statusCode !== 200 || typeof res.body?.has_more !== 'boolean') {\n  throw new Error(tag + 'Lỗi gọi /logic/next-content-round: ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nreturn [{\n  json: {\n    has_more: res.body.has_more,\n    next_state: { ...st, round: res.body.next_round },\n    exhausted_info: { sku: st.sku, chat_id: st.chat_id, round: st.round, max_content_rounds: st.max_content_rounds, feedback: ans.answer_text },\n  },\n}];\n"
+      },
+      "id": "cc08611c-08b1-58e3-9a3a-eb59da878de8",
+      "name": "Check content rounds left",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        11440,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "1c0cf396-6fdc-5d98-892d-1b373128eec1",
+              "leftValue": "={{ $json.has_more }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "826abee6-9f2d-5fc3-a965-7a86e279cdd9",
+      "name": "If content rounds left",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        11660,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: $input.first().json.next_state }];\n"
+      },
+      "id": "7ea9b83d-a6cf-5eb1-90dd-a674adb30eac",
+      "name": "Advance content round",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        11880,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const info = $input.first().json.exhausted_info;\nconst escape = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst lastError = 'Quá ' + info.max_content_rounds + ' vòng viết bài — chờ /retry';\nconst notice = '⛔ SKU ' + info.sku + ' đã dùng hết ' + info.max_content_rounds + ' vòng viết bài (góp ý cuối đã lưu: \"' + info.feedback + '\").\\n'\n  + 'Gõ /retry ' + info.sku + ' để AI viết thêm một vòng theo mọi góp ý đã lưu, hoặc tăng settings.max_content_rounds trong n8n rồi /retry.';\nreturn [{ json: { sku: info.sku, chat_id: info.chat_id, last_error: lastError, notice_text: escape(notice) } }];\n"
+      },
+      "id": "8d5a71cd-2e74-5ff5-b7cc-3692f6974ec8",
+      "name": "Build content fallback alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        11880,
+        900
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "3fue6piiRntYFHx5"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sku",
+              "condition": "eq",
+              "keyValue": "={{ $json.sku }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "blocked",
+            "status_before_block": "content_review",
+            "last_error": "={{ $json.last_error }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "becb4a3d-09f8-5991-9835-fd3db9b81fe5",
+      "name": "Block SKU max content rounds",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        12100,
+        900
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Build content fallback alert').first().json.chat_id }}",
+        "text": "={{ $('Build content fallback alert').first().json.notice_text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "1ac72956-9a3a-582d-b528-1c5c7b6309f4",
+      "name": "Send content fallback notice",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        12320,
+        900
+      ],
+      "credentials": {
+        "telegramApi": {
+          "name": "telegram_bot"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "dc96d113-e2ba-596c-a6f1-23ea8c811ff6",
+      "name": "Stop on expired",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        11000,
+        1100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const st = $('Round loop state').first().json;\nthrow new Error('[sku=' + st.sku + '] Lựa chọn duyệt bài không hợp lệ: \"' + $input.first().json.choice + '\". Gõ /retry ' + st.sku + ' để gửi lại 3 bài.');\n"
+      },
+      "id": "9b347f5a-cc46-53c2-afe0-7a1c1d3076c1",
+      "name": "Reject unknown choice",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        11000,
+        1300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// khmer_translation starts on its own (status translating) and is not awaited.\nconst done = $('Verify quick replies written').first().json;\nreturn [{ json: { sku: done.sku } }];\n"
+      },
+      "id": "9323a255-34f3-54c1-a298-5149eee405ef",
+      "name": "Prepare khmer_translation input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        16060,
+        -400
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "0iksNDDEKilG4RGz"
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "id": "197cb196-0990-5f2a-9037-6afdc9d13bad",
+      "name": "Start khmer translation",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        16280,
+        -400
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "78f2b6ef-88a8-5b7e-8f9a-4dad2ad37d4a",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "cb51abf3-2f8a-5f7a-ad78-1f8f472f9fec",
+      "name": "If rewrite pass",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        8700,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/build-retry-prompt",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ prompt_base: $('Build drafts Gemini request').first().json.prompt_base, intro: $json.rewrite.intro, errors: $json.rewrite.errors }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "6ff885f3-7719-54f3-920e-f0b16350ccfe",
+      "name": "Build rewrite prompt 2",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        7260,
+        800
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const build = $('Build drafts Gemini request').first().json;\nconst checks = $('Require drafts pass').first().json;\nconst built = $input.first().json ?? {};\n// Second rewrite of the drafts that still fail (amend 2026-11-26); the prompt is written by host_bridge (POST /logic/build-retry-prompt).\nif (built.error || built.statusCode !== 200 || typeof built.body?.prompt !== 'string') {\n  throw new Error('[sku=' + build.sku + '] Lỗi gọi /logic/build-retry-prompt (viết lại bài trượt): ' + (built.error?.message || ('HTTP ' + (built.statusCode ?? 'ERR'))));\n}\nconst responseSchema = {\n  type: 'OBJECT',\n  required: ['drafts'],\n  properties: {\n    drafts: {\n      type: 'ARRAY',\n      items: {\n        type: 'OBJECT',\n        required: ['type', 'text_vi', 'opening_line'],\n        properties: { type: { type: 'STRING', enum: checks.rewrite.types }, text_vi: { type: 'STRING' }, opening_line: { type: 'STRING' } },\n      },\n    },\n  },\n};\nreturn [{\n  json: {\n    sku: build.sku,\n    text_model: build.text_model,\n    gemini_body: { contents: [{ role: 'user', parts: [{ text: built.body.prompt }] }], generationConfig: { responseMimeType: 'application/json', responseSchema } },\n    started_ms: Date.now(),\n  },\n}];\n"
+      },
+      "id": "8c4fe86e-23e5-5425-87db-896316d6283e",
+      "name": "Build rewrite Gemini request 2",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7480,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/gemini/generate",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $json.sku, model: $json.text_model, contents: $json.gemini_body.contents, generationConfig: $json.gemini_body.generationConfig }) }}",
+        "options": {
+          "timeout": 240000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "4f9e650b-3bb8-5891-ab5c-63fbbb3feccf",
+      "name": "Call Gemini rewrite 2",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        7700,
+        800
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/parse-ai-reply",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ relay: { statusCode: $json.statusCode ?? null, body: $json.body, error: $json.error ?? null }, sku: $('Build rewrite Gemini request 2').first().json.sku, step: 'rewrite_drafts', try_num: 2 }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "63eb81f9-e924-5508-a5a9-3ddc91ce510f",
+      "name": "Parse AI reply rewrite 2",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        7920,
+        800
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Build rewrite Gemini request 2').first().json;\n// Reading the Gemini answer (relay errors, thinking parts, JSON or text) is done by host_bridge (POST /logic/parse-ai-reply).\nconst parsed = $input.first().json ?? {};\nif (parsed.error || parsed.statusCode !== 200 || !parsed.body) {\n  throw new Error('[sku=' + ctx.sku + '] Lỗi gọi /logic/parse-ai-reply: ' + (parsed.error?.message || ('HTTP ' + (parsed.statusCode ?? 'ERR'))));\n}\nif (parsed.body.ok !== true) {\n  throw new Error('[sku=' + ctx.sku + '] ' + JSON.stringify(parsed.body.error));\n}\nconst usage = parsed.body.usage;\n// The round lets the draft choice tell this round's model from an earlier round of the same run (inspect 2026-11-26).\nconst roundNow = (() => { try { return $('Round loop state').first().json.round ?? null; } catch { return null; } })();\nconsole.log(JSON.stringify({ sku: ctx.sku, step: 'rewrite_drafts', try: 2, model: ctx.text_model, model_used: usage.model ?? null, key_index: usage.key_index, pool: usage.pool, duration_ms: Date.now() - ctx.started_ms, prompt_tokens: usage.prompt_tokens, candidate_tokens: usage.candidate_tokens, thought_tokens: usage.thought_tokens, total_tokens: usage.total_tokens, finish_reason: parsed.body.finish_reason }));\nreturn [{ json: { sku: ctx.sku, ai_payload: parsed.body.payload, finish_reason: parsed.body.finish_reason, model: usage.model ?? null, round: roundNow } }];\n"
+      },
+      "id": "8a1e1f7a-7f77-5688-8106-2d935f19a352",
+      "name": "Parse Gemini rewrite 2",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8140,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/check-drafts",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify((() => { const st = $('Round loop state').first().json; return { drafts: { drafts: $('Require drafts pass').first().json.drafts }, rewritten: $json.ai_payload, allowed_types: $('Build drafts Gemini request').first().json.types, promo: st.promo, brief: st.brief, fanpages: st.fanpages, history: $('Load post history').all().map((i) => ({ fanpage: i.json.fanpage ?? null, opening_line: i.json.opening_line ?? null, posted_at: i.json.posted_at ?? null })), days: st.opening_history_days }; })()) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "f6c6caae-7de2-5c27-9bb4-959cc27a1efa",
+      "name": "Recheck drafts 2",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        8360,
+        800
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const st = $('Round loop state').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + st.sku + '] ';\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n  throw new Error(tag + 'Lỗi gọi /logic/check-drafts (sau khi viết lại lần hai): ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconsole.log(JSON.stringify({ sku: st.sku, step: 'check_drafts', round: st.round, rewritten: 2, ok: res.body.ok }));\nif (!res.body.ok) {\n  const schema = (res.body.schema_errors ?? []).map((e) => (e.path || 'drafts') + ': ' + e.message_vi);\n  const failing = (res.body.checks ?? []).filter((c) => !c.ok).map((c) => 'Bài ' + (c.index + 1) + ' (' + c.type + '): ' + c.errors.map((e) => e.message_vi).join(' '));\n  throw new Error(tag + 'Bài nháp vòng ' + st.round + ' vẫn không qua kiểm sau khi viết lại hai lần. ' + [...schema, ...failing].join(' | ') + ' Gõ /retry ' + st.sku + ' để viết lại vòng này.');\n}\nreturn [{ json: { ok: true, drafts: res.body.drafts } }];\n"
+      },
+      "id": "b10bc3e0-9085-5153-9784-954daafa3162",
+      "name": "Require drafts pass 2",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8580,
+        800
+      ]
+    }
+  ],
+  "connections": {
+    "When called": {
+      "main": [
+        [
+          {
+            "node": "Load settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load settings": {
+      "main": [
+        [
+          {
+            "node": "Load skus",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load skus": {
+      "main": [
+        [
+          {
+            "node": "Read fanpages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read fanpages": {
+      "main": [
+        [
+          {
+            "node": "Read drafts prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read drafts prompt": {
+      "main": [
+        [
+          {
+            "node": "Read writing rules",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read writing rules": {
+      "main": [
+        [
+          {
+            "node": "Read quick reply prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read quick reply prompt": {
+      "main": [
+        [
+          {
+            "node": "Read brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read brief": {
+      "main": [
+        [
+          {
+            "node": "Check content input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check content input": {
+      "main": [
+        [
+          {
+            "node": "Validate input and config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate input and config": {
+      "main": [
+        [
+          {
+            "node": "Round loop state",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Round loop state": {
+      "main": [
+        [
+          {
+            "node": "Mark SKU content round",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark SKU content round": {
+      "main": [
+        [
+          {
+            "node": "Load feedback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load feedback": {
+      "main": [
+        [
+          {
+            "node": "Load post history",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load post history": {
+      "main": [
+        [
+          {
+            "node": "Pick post types",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick post types": {
+      "main": [
+        [
+          {
+            "node": "Drafts context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Drafts context": {
+      "main": [
+        [
+          {
+            "node": "Build drafts Gemini request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Gemini drafts (try 1)": {
+      "main": [
+        [
+          {
+            "node": "Parse AI reply drafts (try 1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI reply drafts (try 1)": {
+      "main": [
+        [
+          {
+            "node": "Parse Gemini drafts (try 1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Gemini drafts (try 1)": {
+      "main": [
+        [
+          {
+            "node": "Validate drafts (try 1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate drafts (try 1)": {
+      "main": [
+        [
+          {
+            "node": "Check drafts valid (try 1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check drafts valid (try 1)": {
+      "main": [
+        [
+          {
+            "node": "If drafts valid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If drafts valid": {
+      "main": [
+        [
+          {
+            "node": "Pass valid drafts (try 1)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build retry drafts prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build retry drafts prompt": {
+      "main": [
+        [
+          {
+            "node": "Build retry Gemini drafts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build retry Gemini drafts": {
+      "main": [
+        [
+          {
+            "node": "Call Gemini drafts (try 2)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Gemini drafts (try 2)": {
+      "main": [
+        [
+          {
+            "node": "Parse AI reply drafts (try 2)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI reply drafts (try 2)": {
+      "main": [
+        [
+          {
+            "node": "Parse Gemini drafts (try 2)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Gemini drafts (try 2)": {
+      "main": [
+        [
+          {
+            "node": "Validate drafts (try 2)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate drafts (try 2)": {
+      "main": [
+        [
+          {
+            "node": "Require valid drafts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build drafts Gemini request": {
+      "main": [
+        [
+          {
+            "node": "Call Gemini drafts (try 1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pass valid drafts (try 1)": {
+      "main": [
+        [
+          {
+            "node": "Check drafts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Require valid drafts": {
+      "main": [
+        [
+          {
+            "node": "Check drafts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check drafts": {
+      "main": [
+        [
+          {
+            "node": "Inspect draft checks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inspect draft checks": {
+      "main": [
+        [
+          {
+            "node": "If drafts pass",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If drafts pass": {
+      "main": [
+        [
+          {
+            "node": "Prepare drafts write",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build rewrite prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build rewrite prompt": {
+      "main": [
+        [
+          {
+            "node": "Build rewrite Gemini request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build rewrite Gemini request": {
+      "main": [
+        [
+          {
+            "node": "Call Gemini rewrite",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Gemini rewrite": {
+      "main": [
+        [
+          {
+            "node": "Parse AI reply rewrite",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI reply rewrite": {
+      "main": [
+        [
+          {
+            "node": "Parse Gemini rewrite",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Gemini rewrite": {
+      "main": [
+        [
+          {
+            "node": "Recheck drafts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recheck drafts": {
+      "main": [
+        [
+          {
+            "node": "Require drafts pass",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Require drafts pass": {
+      "main": [
+        [
+          {
+            "node": "If rewrite pass",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare drafts write": {
+      "main": [
+        [
+          {
+            "node": "Write drafts.json",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write drafts.json": {
+      "main": [
+        [
+          {
+            "node": "Verify drafts written",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify drafts written": {
+      "main": [
+        [
+          {
+            "node": "Mark SKU content_review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark SKU content_review": {
+      "main": [
+        [
+          {
+            "node": "Build draft messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build draft messages": {
+      "main": [
+        [
+          {
+            "node": "Send draft messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send draft messages": {
+      "main": [
+        [
+          {
+            "node": "Build approval prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build approval prompt": {
+      "main": [
+        [
+          {
+            "node": "Ask draft choice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask draft choice": {
+      "main": [
+        [
+          {
+            "node": "Unpack draft choice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unpack draft choice": {
+      "main": [
+        [
+          {
+            "node": "Route draft choice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route draft choice": {
+      "main": [
+        [
+          {
+            "node": "Prepare chosen post",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare chosen post",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare chosen post",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Insert content feedback",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop on expired",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject unknown choice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare chosen post": {
+      "main": [
+        [
+          {
+            "node": "Write post_vi.txt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write post_vi.txt": {
+      "main": [
+        [
+          {
+            "node": "Verify post written",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify post written": {
+      "main": [
+        [
+          {
+            "node": "Build quick reply Gemini request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Gemini quick reply (try 1)": {
+      "main": [
+        [
+          {
+            "node": "Parse AI reply quick reply (try 1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI reply quick reply (try 1)": {
+      "main": [
+        [
+          {
+            "node": "Parse Gemini quick reply (try 1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Gemini quick reply (try 1)": {
+      "main": [
+        [
+          {
+            "node": "Validate quick reply (try 1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate quick reply (try 1)": {
+      "main": [
+        [
+          {
+            "node": "Check quick reply valid (try 1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check quick reply valid (try 1)": {
+      "main": [
+        [
+          {
+            "node": "If quick reply valid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If quick reply valid": {
+      "main": [
+        [
+          {
+            "node": "Pass valid quick reply (try 1)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build retry quick reply prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build retry quick reply prompt": {
+      "main": [
+        [
+          {
+            "node": "Build retry Gemini quick reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build retry Gemini quick reply": {
+      "main": [
+        [
+          {
+            "node": "Call Gemini quick reply (try 2)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Gemini quick reply (try 2)": {
+      "main": [
+        [
+          {
+            "node": "Parse AI reply quick reply (try 2)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI reply quick reply (try 2)": {
+      "main": [
+        [
+          {
+            "node": "Parse Gemini quick reply (try 2)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Gemini quick reply (try 2)": {
+      "main": [
+        [
+          {
+            "node": "Validate quick reply (try 2)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate quick reply (try 2)": {
+      "main": [
+        [
+          {
+            "node": "Require valid quick reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build quick reply Gemini request": {
+      "main": [
+        [
+          {
+            "node": "Call Gemini quick reply (try 1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pass valid quick reply (try 1)": {
+      "main": [
+        [
+          {
+            "node": "Prepare quick reply writes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Require valid quick reply": {
+      "main": [
+        [
+          {
+            "node": "Prepare quick reply writes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare quick reply writes": {
+      "main": [
+        [
+          {
+            "node": "Write quick_reply_1_vi.txt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write quick_reply_1_vi.txt": {
+      "main": [
+        [
+          {
+            "node": "Write quick_reply_2_vi.txt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write quick_reply_2_vi.txt": {
+      "main": [
+        [
+          {
+            "node": "Verify quick replies written",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify quick replies written": {
+      "main": [
+        [
+          {
+            "node": "Mark SKU translating",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark SKU translating": {
+      "main": [
+        [
+          {
+            "node": "Send content done notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert content feedback": {
+      "main": [
+        [
+          {
+            "node": "Next content round",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Next content round": {
+      "main": [
+        [
+          {
+            "node": "Check content rounds left",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check content rounds left": {
+      "main": [
+        [
+          {
+            "node": "If content rounds left",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If content rounds left": {
+      "main": [
+        [
+          {
+            "node": "Advance content round",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build content fallback alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Advance content round": {
+      "main": [
+        [
+          {
+            "node": "Round loop state",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build content fallback alert": {
+      "main": [
+        [
+          {
+            "node": "Block SKU max content rounds",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Block SKU max content rounds": {
+      "main": [
+        [
+          {
+            "node": "Send content fallback notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send content done notice": {
+      "main": [
+        [
+          {
+            "node": "Prepare khmer_translation input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare khmer_translation input": {
+      "main": [
+        [
+          {
+            "node": "Start khmer translation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If rewrite pass": {
+      "main": [
+        [
+          {
+            "node": "Prepare drafts write",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build rewrite prompt 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build rewrite prompt 2": {
+      "main": [
+        [
+          {
+            "node": "Build rewrite Gemini request 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build rewrite Gemini request 2": {
+      "main": [
+        [
+          {
+            "node": "Call Gemini rewrite 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Gemini rewrite 2": {
+      "main": [
+        [
+          {
+            "node": "Parse AI reply rewrite 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI reply rewrite 2": {
+      "main": [
+        [
+          {
+            "node": "Parse Gemini rewrite 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Gemini rewrite 2": {
+      "main": [
+        [
+          {
+            "node": "Recheck drafts 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recheck drafts 2": {
+      "main": [
+        [
+          {
+            "node": "Require drafts pass 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Require drafts pass 2": {
+      "main": [
+        [
+          {
+            "node": "Prepare drafts write",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "y6By28m847mwyJwJ"
+  }
+}

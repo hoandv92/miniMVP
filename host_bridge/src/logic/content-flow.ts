@@ -1,0 +1,562 @@
+/**
+ * Content writing rules (TXT-1, TXT-2; LOGIC-1, decision 0008): settings and input of the content_writing workflow, the round
+ * after "Viết lại", the prompt context of the 3 drafts and the gates every draft must pass. Pure; n8n only reshapes data.
+ */
+import { validateDrafts } from "./ai-schemas/drafts.js";
+import type { AiIssue } from "./ai-schemas/common.js";
+import { DEFAULT_SKU_PATTERN_SOURCE } from "./inputs.js";
+import type { LogicIssue } from "./issue.js";
+import { OPENING_HISTORY_DAYS, type OpeningHistoryItem, checkOpening, checkRoundOpenings, insideWindow, normaliseOpening, sameFanpage } from "./opening.js";
+import { PostLayout, checkPost, numberTokens } from "./post-check.js";
+import { POST_TYPE_LABELS_VI, type PostType, isRestock } from "./post-types.js";
+import { ALLOWED_BRIEF_KEYS, briefForAi, itemValue } from "./round-context.js";
+
+export const DEFAULT_MAX_CONTENT_ROUNDS = 3;
+const MIN_SETTING = 1;
+const MAX_CONTENT_ROUNDS_CEILING = 20;
+const MAX_OPENING_HISTORY_DAYS = 365;
+const FIRST_ROUND = 1;
+/** content_writing only starts on a SKU in this status (image_generation and /retry put it there). */
+export const CONTENT_STATUS = "content";
+const FEEDBACK_STAGE = "content";
+
+export const NO_PROMO_VI = "không có";
+export const NO_RECENT_OPENINGS_VI = "không có";
+export const NO_ALLOWED_NUMBERS_VI = "không có";
+export const NO_FEEDBACK_VI = "Không có (vòng đầu).";
+const YES_VI = "có";
+const NO_VI = "không";
+
+/** Closing questions of the offer message (sop/writing_rules.md, TXT-5); never a shipping fee. */
+export const CLOSING_ASK_COLOR_VI = "hỏi khách chọn màu nào";
+export const CLOSING_ASK_SIZE_VI = "hỏi chiều cao và cân nặng của khách để tư vấn size";
+export const CLOSING_ASK_CONTACT_VI = "xin số điện thoại và địa chỉ của khách";
+
+type Row = Record<string, unknown>;
+
+export interface ContentError {
+  code: string;
+  message_vi: string;
+  action_vi: string;
+}
+
+const failure = (code: string, message_vi: string, action_vi = ""): { ok: false; error: ContentError } => ({ ok: false, error: { code, message_vi, action_vi } });
+const text = (value: unknown): string => String(value ?? "").trim();
+
+// ---------------------------------------------------------------------------------------------------------------- settings
+
+export interface ContentSettings {
+  max_content_rounds: number;
+  opening_history_days: number;
+  start_round: number;
+}
+
+export interface ContentSettingsInput {
+  max_content_rounds?: unknown;
+  opening_history_days?: unknown;
+  start_round?: unknown;
+}
+
+export type ContentSettingsResult = { ok: true; settings: ContentSettings } | { ok: false; error: ContentError };
+
+class SettingError extends Error {
+  constructor(
+    readonly label: string,
+    readonly raw: unknown,
+    readonly max: number,
+  ) {
+    super(label);
+  }
+}
+
+function boundedInteger(raw: unknown, fallback: number, label: string, max: number): number {
+  if (raw === undefined || raw === null || String(raw).trim() === "") {
+    return fallback;
+  }
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < MIN_SETTING || value > max) {
+    throw new SettingError(label, raw, max);
+  }
+  return value;
+}
+
+/** Reads `settings.max_content_rounds` (1–20, default 3), `opening_history_days` (1–365, default 60) and the round to start at. */
+export function resolveContentSettings(input: ContentSettingsInput): ContentSettingsResult {
+  try {
+    const max_content_rounds = boundedInteger(input.max_content_rounds, DEFAULT_MAX_CONTENT_ROUNDS, "max_content_rounds", MAX_CONTENT_ROUNDS_CEILING);
+    const opening_history_days = boundedInteger(input.opening_history_days, OPENING_HISTORY_DAYS, "opening_history_days", MAX_OPENING_HISTORY_DAYS);
+    const rawStart = Number(input.start_round ?? FIRST_ROUND);
+    const start_round = Number.isFinite(rawStart) && rawStart >= FIRST_ROUND ? Math.min(Math.floor(rawStart), max_content_rounds) : FIRST_ROUND;
+    return { ok: true, settings: { max_content_rounds, opening_history_days, start_round } };
+  } catch (error) {
+    if (error instanceof SettingError) {
+      return failure(
+        "SETTING_INVALID",
+        `settings.${error.label} không hợp lệ: ${JSON.stringify(error.raw)}.`,
+        `Sửa settings.${error.label} thành số nguyên từ ${MIN_SETTING} đến ${error.max} trong bảng settings của n8n.`,
+      );
+    }
+    throw error;
+  }
+}
+
+// ------------------------------------------------------------------------------------------------------------ next round
+
+export interface NextContentRoundInput {
+  round: number;
+  max_content_rounds: number;
+}
+
+/** After "Viết lại": whether another round is allowed, and its number. */
+export function nextContentRound(input: NextContentRoundInput): { has_more: boolean; next_round: number } {
+  return { has_more: input.round < input.max_content_rounds, next_round: input.round + 1 };
+}
+
+// ---------------------------------------------------------------------------------------------------------- closing rule
+
+function listCount(raw: unknown): number {
+  if (Array.isArray(raw)) {
+    return raw.map(text).filter((item) => item !== "").length;
+  }
+  return text(raw)
+    .split(/[,;\n]+/u)
+    .map((item) => item.trim())
+    .filter((item) => item !== "").length;
+}
+
+/** The closing question of the offer message: colours first, then sizes, otherwise phone and address (sop/writing_rules.md). */
+export function closingRule(colors: unknown, sizes: unknown): string {
+  if (listCount(colors) > 1) return CLOSING_ASK_COLOR_VI;
+  if (listCount(sizes) > 1) return CLOSING_ASK_SIZE_VI;
+  return CLOSING_ASK_CONTACT_VI;
+}
+
+// --------------------------------------------------------------------------------------------------------------- input
+
+export interface ContentInput {
+  sku: unknown;
+  start_round?: unknown;
+  settings: Row;
+  /** The SKU's row of `skus`, or null when there is none. */
+  sku_row: Row | null;
+  /** Parsed `01_analysis/brief.json` (intake copies promo and restock of product_info.txt into it), or null when unreadable. */
+  brief: Row | null;
+  /** Raw text of sop/fanpages.json. */
+  fanpages_json_text: string;
+}
+
+export interface ContentConfig extends ContentSettings {
+  sku: string;
+  sku_pattern: string;
+  chat_id: string;
+  text_model: string;
+  fanpages: string[];
+  /** The promo paragraph of product_info.txt, or null. */
+  promo: string | null;
+  restock: boolean;
+  has_promo: boolean;
+  /** Ready-made values of sop/prompts/write_quick_reply.md (no policy, amend 2026-11-25). */
+  quick_reply_variables: { has_promo: string; closing_rule: string };
+}
+
+export type ContentInputResult = { ok: true; config: ContentConfig } | { ok: false; error: ContentError };
+
+/** Fanpage keys stored in `skus.fanpages` as a JSON array (a comma list is accepted too). */
+function fanpageList(raw: unknown): string[] {
+  if (Array.isArray(raw)) {
+    return raw.map(text).filter((key) => key !== "");
+  }
+  const value = text(raw);
+  if (value === "") return [];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (Array.isArray(parsed)) return parsed.map(text).filter((key) => key !== "");
+  } catch {
+    // Not JSON: fall through to the comma list.
+  }
+  return value
+    .split(/[\s,;]+/u)
+    .map((key) => key.trim())
+    .filter((key) => key !== "");
+}
+
+export type SkuFanpagesResult = { ok: true; pages: Row; fanpages: string[] } | { ok: false; error: ContentError };
+
+/**
+ * The SKU's fanpages (`skus.fanpages`) checked against sop/fanpages.json; every refusal carries `[sku=...]`.
+ * Shared by content_writing and khmer_translation (P4 Task 11).
+ */
+export function skuFanpages(row: Row, fanpagesJsonText: string, sku: string): SkuFanpagesResult {
+  const tag = `[sku=${sku}] `;
+  let pages: Row;
+  try {
+    const parsed: unknown = JSON.parse(fanpagesJsonText);
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("not an object");
+    pages = parsed as Row;
+  } catch {
+    return failure("FANPAGES_INVALID", `${tag}File sop/fanpages.json không phải JSON hợp lệ.`, "Sửa sop/fanpages.json theo sop/fanpages.example.json.");
+  }
+  const fanpages = fanpageList(row.fanpages);
+  if (fanpages.length === 0) {
+    return failure("FANPAGES_MISSING", `${tag}Hàng skus của ${sku} chưa có fanpage nào.`, `Kiểm dòng fanpages trong product_info.txt rồi gõ /retry ${sku}.`);
+  }
+  const unknown = fanpages.filter((key) => key.startsWith("_") || pages[key] === null || typeof pages[key] !== "object");
+  if (unknown.length > 0) {
+    return failure("FANPAGE_UNKNOWN", `${tag}Fanpage ${unknown.join(", ")} không có trong sop/fanpages.json.`, "Thêm fanpage vào sop/fanpages.json hoặc sửa dòng fanpages của SKU.");
+  }
+  return { ok: true, pages, fanpages };
+}
+
+/** Checks a content_writing start: SKU, row and status, chat, model, settings, fanpages and the brief facts. */
+export function checkContentInput(input: ContentInput): ContentInputResult {
+  const { settings } = input;
+  const sku = text(input.sku).toUpperCase();
+  const sku_pattern = text(settings.sku_pattern) || DEFAULT_SKU_PATTERN_SOURCE;
+  if (!new RegExp(sku_pattern).test(sku)) {
+    return failure("SKU_PATTERN", `SKU "${sku}" không khớp mẫu ${sku_pattern}.`);
+  }
+  const tag = `[sku=${sku}] `;
+  const row = input.sku_row;
+  if (!row) {
+    return failure("SKU_NOT_FOUND", `${tag}Không thấy SKU ${sku} trong bảng skus.`);
+  }
+  const status = text(row.status);
+  if (status !== CONTENT_STATUS) {
+    // No [sku=...] tag: a call on a SKU in another status must not block a healthy row.
+    return failure("STATUS_NOT_CONTENT", `SKU ${sku} đang ở trạng thái ${status || "không rõ"}, chỉ viết bài khi trạng thái là ${CONTENT_STATUS}.`);
+  }
+  const chat_id = text(settings.telegram_chat_id);
+  if (chat_id === "") {
+    return failure("CHAT_MISSING", `${tag}Thiếu settings.telegram_chat_id trong bảng settings của n8n.`);
+  }
+  const text_model = text(settings.gemini_model_text);
+  if (text_model === "") {
+    return failure("TEXT_MODEL_MISSING", `${tag}Thiếu settings.gemini_model_text trong bảng settings của n8n.`);
+  }
+  const resolved = resolveContentSettings({ max_content_rounds: settings.max_content_rounds, opening_history_days: settings.opening_history_days, start_round: input.start_round });
+  if (!resolved.ok) {
+    return failure(resolved.error.code, tag + resolved.error.message_vi, resolved.error.action_vi);
+  }
+
+  const resolvedPages = skuFanpages(row, input.fanpages_json_text, sku);
+  if (!resolvedPages.ok) {
+    return resolvedPages;
+  }
+  const { fanpages } = resolvedPages;
+
+  const brief = input.brief;
+  if (brief === null || typeof brief !== "object" || Array.isArray(brief)) {
+    return failure("BRIEF_MISSING", `${tag}Không đọc được 01_analysis/brief.json.`, `Xác nhận lại thông tin SKU (/retry ${sku} ở bước intake) để có brief.json.`);
+  }
+  const promoText = text(itemValue(brief.promo));
+  const promo = promoText === "" ? null : promoText;
+  const restockRaw = itemValue(brief.restock);
+  const restock = isRestock(typeof restockRaw === "boolean" || typeof restockRaw === "string" ? restockRaw : null);
+  const has_promo = promo !== null;
+
+  return {
+    ok: true,
+    config: {
+      sku,
+      sku_pattern,
+      chat_id,
+      text_model,
+      ...resolved.settings,
+      fanpages,
+      promo,
+      restock,
+      has_promo,
+      quick_reply_variables: {
+        has_promo: has_promo ? YES_VI : NO_VI,
+        closing_rule: closingRule(itemValue(brief.colors), itemValue(brief.sizes)),
+      },
+    },
+  };
+}
+
+// ------------------------------------------------------------------------------------------------------------- openings
+
+export interface HistoryRow {
+  fanpage?: unknown;
+  opening_line?: unknown;
+  posted_at?: unknown;
+  [key: string]: unknown;
+}
+
+/** `post_history` rows as opening history items; a missing date stays empty so the window counts it (safer to rewrite). */
+function toHistory(rows: readonly HistoryRow[]): OpeningHistoryItem[] {
+  return rows
+    .map((row) => ({ fanpage: text(row.fanpage), opening_line: text(row.opening_line), posted_at: text(row.posted_at) }))
+    .filter((item) => item.fanpage !== "" && item.opening_line !== "");
+}
+
+export interface RecentOpeningsInput {
+  history: readonly HistoryRow[];
+  fanpages: readonly string[];
+  days: number;
+  now?: Date | string;
+}
+
+/** The opening lines the SKU's fanpages used inside the window, newest first, one per normalised text (TXT-1). */
+export function recentOpenings(input: RecentOpeningsInput): string[] {
+  const nowMs = new Date(input.now ?? Date.now()).getTime();
+  const sortKey = (postedAt: string) => {
+    const ms = Date.parse(postedAt);
+    // Unknown dates still count (insideWindow) but sort last.
+    return Number.isNaN(ms) ? Number.NEGATIVE_INFINITY : ms;
+  };
+  const items = toHistory(input.history)
+    .filter((item) => input.fanpages.some((page) => sameFanpage(page, item.fanpage)) && insideWindow(item.posted_at, nowMs, input.days))
+    .sort((a, b) => sortKey(b.posted_at) - sortKey(a.posted_at));
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of items) {
+    const key = normaliseOpening(item.opening_line);
+    if (key !== "" && !seen.has(key)) {
+      seen.add(key);
+      out.push(item.opening_line);
+    }
+  }
+  return out;
+}
+
+// ------------------------------------------------------------------------------------------------------- drafts context
+
+export interface DraftsContextInput {
+  sku: string;
+  /** The 3 types of `/logic/pick-post-types` for this round, in order. */
+  types: readonly string[];
+  /** Parsed `01_analysis/brief.json`. */
+  brief: Row;
+  promo?: string | null;
+  fanpages: readonly string[];
+  history: readonly HistoryRow[];
+  days: number;
+  now?: Date | string;
+  /** `feedback` table rows; only `stage = content` rows of this SKU are used. */
+  feedback: readonly Row[];
+}
+
+export interface DraftsContext {
+  /** Values of the `{{...}}` variables of sop/prompts/write_drafts.md (writing_rules is read from its file). */
+  variables: { brief_json: string; post_types: string; promo: string; allowed_numbers: string; recent_openings: string; feedback: string };
+  recent_openings: string[];
+  feedback_text: string;
+  type_labels_vi: Record<string, string>;
+}
+
+const labelOf = (type: string): string => POST_TYPE_LABELS_VI[type as PostType] ?? type;
+
+/** Every reviewer note on this SKU's content, in round order: "Vòng 1: ...". */
+function contentFeedback(sku: string, rows: readonly Row[]): string {
+  return rows
+    .filter((row) => text(row.sku).toUpperCase() === sku.toUpperCase() && text(row.stage) === FEEDBACK_STAGE && text(row.text) !== "")
+    .sort((a, b) => Number(a.round ?? 0) - Number(b.round ?? 0) || text(a.created_at).localeCompare(text(b.created_at)))
+    .map((row) => `Vòng ${Number(row.round ?? 0)}: ${text(row.text)}`)
+    .join("\n");
+}
+
+/** What sop/prompts/write_drafts.md needs: the brief without money, the picked types, the promo, recent openings and feedback. */
+export function buildDraftsContext(input: DraftsContextInput): DraftsContext {
+  const openings = recentOpenings({ history: input.history, fanpages: input.fanpages, days: input.days, now: input.now });
+  const feedback_text = contentFeedback(input.sku, input.feedback);
+  const promo = text(input.promo);
+  // Only the numbers go to the prompt: the whole field texts would bring the technical wording back (inspect 2026-11-26).
+  const allowedNumbers = [...new Set(userBriefTexts(input.brief).flatMap((item) => numberTokens(item)))];
+  return {
+    variables: {
+      brief_json: JSON.stringify(writingBrief(input.brief)),
+      post_types: input.types.map((type, index) => `${index + 1}. ${type} (${labelOf(type)})`).join("; "),
+      promo: promo === "" ? NO_PROMO_VI : promo,
+      allowed_numbers: allowedNumbers.length > 0 ? allowedNumbers.join("; ") : NO_ALLOWED_NUMBERS_VI,
+      recent_openings: openings.length > 0 ? openings.map((line) => `- ${line}`).join("\n") : NO_RECENT_OPENINGS_VI,
+      feedback: feedback_text === "" ? NO_FEEDBACK_VI : feedback_text,
+    },
+    recent_openings: openings,
+    feedback_text,
+    type_labels_vi: Object.fromEntries(input.types.map((type) => [type, labelOf(type)])),
+  };
+}
+
+// --------------------------------------------------------------------------------------------------------- draft checks
+
+export interface Draft {
+  type: string;
+  text_vi: string;
+  opening_line: string;
+}
+
+export interface DraftCheck {
+  index: number;
+  type: string;
+  ok: boolean;
+  errors: LogicIssue[];
+}
+
+export interface RewriteRequest {
+  /** Types of the drafts to rewrite, in draft order; empty when every draft passed. */
+  types: string[];
+  /** Intro line for `/logic/build-retry-prompt`. */
+  intro: string;
+  /** Error lines for `/logic/build-retry-prompt`. */
+  errors: { path: string; code: string; message_vi: string }[];
+}
+
+/** Brief fields made for the image steps only: the writing prompt copied them into dry, technical posts (amend 2026-11-25, giọng văn cảm xúc). */
+export const IMAGE_ONLY_BRIEF_KEYS: readonly string[] = ["shape", "fragile_details"];
+
+/** The brief the drafts prompt sees: the AI brief without money and without the image-only fields. */
+export function writingBrief(brief: Row): Row {
+  const out = briefForAi(brief);
+  for (const key of IMAGE_ONLY_BRIEF_KEYS) delete out[key];
+  return out;
+}
+
+/** Brief fields whose numbers are not product facts (an age range): never allowed in a post even when a person wrote them. */
+const NUMBER_FREE_BRIEF_KEYS: readonly string[] = ["age_min", "age_max"];
+
+/**
+ * Texts of the brief fields a person wrote (source `user`, TXT-1 amend 2026-11-25): their numbers may appear in a post. Fields the AI
+ * suggested never count, and price, budget and promo are not part of the AI brief fields.
+ */
+export function userBriefTexts(brief: Row | null | undefined): string[] {
+  if (brief === null || brief === undefined) return [];
+  const out: string[] = [];
+  for (const key of ALLOWED_BRIEF_KEYS) {
+    if (NUMBER_FREE_BRIEF_KEYS.includes(key)) continue;
+    const entry = brief[key];
+    if (entry === null || typeof entry !== "object" || (entry as Row).source !== "user") continue;
+    const value = itemValue(entry);
+    if (Array.isArray(value)) out.push(...value.map(String));
+    else if (typeof value === "string" || typeof value === "number") out.push(String(value));
+  }
+  return out;
+}
+
+export interface CheckDraftsInput {
+  /** The AI reply `{"drafts": [...]}` of this round. */
+  drafts: unknown;
+  /** The one-off rewrite reply `{"drafts": [...]}` holding only the failing types; merged before checking. */
+  rewritten?: unknown;
+  allowed_types: readonly string[];
+  promo?: string | null;
+  /** Parsed `01_analysis/brief.json`; the numbers of the fields a person wrote may appear in a post. */
+  brief?: Row | null;
+  fanpages: readonly string[];
+  history: readonly HistoryRow[];
+  days?: number;
+  now?: Date | string;
+}
+
+export interface CheckDraftsResult {
+  ok: boolean;
+  /** The drafts after the merge (the input drafts when there is no rewrite). */
+  drafts: Draft[];
+  checks: DraftCheck[];
+  schema_errors: AiIssue[];
+  rewrite: RewriteRequest;
+  /**
+   * True when another rewrite can help: some drafts still fail and the merged drafts are valid. The workflow only reads this
+   * flag (decision 0008: the rule lives here, not in an n8n Code node).
+   */
+  can_rewrite: boolean;
+}
+
+const NO_REWRITE: RewriteRequest = { types: [], intro: "", errors: [] };
+
+function draftsOf(payload: unknown): unknown[] | null {
+  if (payload === null || typeof payload !== "object" || Array.isArray(payload)) return null;
+  const list = (payload as Row).drafts;
+  return Array.isArray(list) ? list : null;
+}
+
+function checkOne(draft: Draft, index: number, input: CheckDraftsInput, history: OpeningHistoryItem[]): DraftCheck {
+  // The first post of a round follows the page structure (4 lines); the other two are free within the shared format.
+  const layout = index === 0 ? PostLayout.PageFormula : PostLayout.Free;
+  const errors: LogicIssue[] = [...checkPost(draft.text_vi, { promo: input.promo, allowed_numbers: userBriefTexts(input.brief), layout }).errors];
+  // The schema already refused an empty opening, so each fanpage can only add its own OPENING_DUPLICATE.
+  for (const fanpage of input.fanpages) {
+    errors.push(...checkOpening(draft.opening_line, history, { fanpage, now: input.now, days: input.days ?? OPENING_HISTORY_DAYS }).errors);
+  }
+  return { index, type: draft.type, ok: errors.length === 0, errors };
+}
+
+/** Adds OPENING_SIMILAR_IN_ROUND to every draft whose opening is too close to an earlier draft of the round. */
+function withRoundOpenings(drafts: readonly Draft[], checks: DraftCheck[]): DraftCheck[] {
+  const similar = checkRoundOpenings(drafts.map((draft) => draft.opening_line));
+  return checks.map((check) => {
+    const extra = similar.get(check.index);
+    return extra ? { ...check, ok: false, errors: [...check.errors, ...extra] } : check;
+  });
+}
+
+/**
+ * The rewrite request of the failing drafts. It quotes each failing draft so the model edits it instead of writing a new one
+ * (fix 2026-11-26: a fresh rewrite fixed the length but put a pronoun in a hook that was right).
+ */
+function rewriteRequest(checks: readonly DraftCheck[], drafts: readonly Draft[]): RewriteRequest {
+  const failing = checks.filter((check) => !check.ok);
+  if (failing.length === 0) return NO_REWRITE;
+  const types = failing.map((check) => check.type);
+  const quoted = failing.map((check) => `--- drafts[${check.index}] (${check.type}), bài hiện tại:\n${drafts[check.index]?.text_vi ?? ""}`).join("\n");
+  return {
+    types,
+    intro:
+      `Các bài kiểu ${types.join(", ")} không qua kiểm tra. CHỈ viết lại đúng ${failing.length} bài này, giữ nguyên kiểu bài. ` +
+      "Sửa từ bài hiện tại bên dưới, chỉ sửa đúng chỗ bị lỗi và giữ nguyên các dòng không lỗi " +
+      "(bài quá dài thì rút gọn các dòng sau, giữ nguyên câu hook nếu câu hook không bị lỗi; không thêm đại từ vào dòng đầu).\n" +
+      `${quoted}\n` +
+      `Sửa hết các lỗi dưới đây rồi trả JSON {"drafts":[...]} chỉ gồm các bài đã sửa (không gửi lại các bài đã đạt):`,
+    errors: failing.flatMap((check) =>
+      check.errors.map((error) => ({ path: `drafts[${check.index}] (${check.type})`, code: error.code, message_vi: `${error.message_vi} ${error.action_vi}`.trim() })),
+    ),
+  };
+}
+
+/**
+ * TXT-1 gates of a round: schema (`drafts`, picked types), then `checkPost` on every text and `checkOpening` on every opening for
+ * every fanpage of the SKU. With `rewritten`, the drafts that failed are replaced by the rewrite of the same type first; drafts
+ * that passed are never replaced. The workflow rewrites only `rewrite.types`, at most twice (the second time with the merged drafts as `drafts`).
+ */
+export function checkDrafts(input: CheckDraftsInput): CheckDraftsResult {
+  const result = checkDraftsOnce(input);
+  return { ...result, can_rewrite: !result.ok && result.schema_errors.length === 0 && result.rewrite.types.length > 0 };
+}
+
+function checkDraftsOnce(input: CheckDraftsInput): Omit<CheckDraftsResult, "can_rewrite"> {
+  const schemaErrors = validateDrafts(input.drafts, { allowed_types: input.allowed_types });
+  const original = draftsOf(input.drafts);
+  if (schemaErrors.length > 0 || original === null) {
+    return { ok: false, drafts: [], checks: [], schema_errors: schemaErrors, rewrite: NO_REWRITE };
+  }
+  const history = toHistory(input.history);
+  let drafts = original as Draft[];
+  let checks = withRoundOpenings(drafts, drafts.map((draft, index) => checkOne(draft, index, input, history)));
+
+  if (input.rewritten !== undefined) {
+    const replacements = draftsOf(input.rewritten);
+    if (replacements === null) {
+      return {
+        ok: false,
+        drafts,
+        checks,
+        schema_errors: [{ code: "REWRITE_INVALID", path: "rewritten", message_vi: "Bài viết lại của AI không phải {\"drafts\": [...]}.", action_vi: "Kiểm lời nhắc viết lại rồi /retry." }],
+        rewrite: rewriteRequest(checks, drafts),
+      };
+    }
+    const failingTypes = new Set(checks.filter((check) => !check.ok).map((check) => check.type));
+    drafts = drafts.map((draft) => {
+      if (!failingTypes.has(draft.type)) return draft;
+      const replacement = replacements.find((item) => item !== null && typeof item === "object" && (item as Row).type === draft.type);
+      return (replacement as Draft | undefined) ?? draft;
+    });
+    const mergedErrors = validateDrafts({ drafts }, { allowed_types: input.allowed_types });
+    if (mergedErrors.length > 0) {
+      return { ok: false, drafts, checks: [], schema_errors: mergedErrors, rewrite: NO_REWRITE };
+    }
+    checks = withRoundOpenings(drafts, drafts.map((draft, index) => checkOne(draft, index, input, history)));
+  }
+
+  const ok = checks.every((check) => check.ok);
+  return { ok, drafts, checks, schema_errors: [], rewrite: rewriteRequest(checks, drafts) };
+}

@@ -8,6 +8,14 @@ const SECRET = "q".repeat(40);
 const AUTH = { "X-Bridge-Secret": SECRET, "content-type": "application/json" };
 const silentLogger: RequestLogger = { write: async () => undefined };
 
+/** A 4-line post of the short format (150-280 characters, 4 distinct line-start emoji): the page structure. */
+const SHORT_POST = [
+  "🎒 Túi đeo chéo gọn nhẹ cho buổi sáng đi làm vội.",
+  "✨ Da mềm, đường may chắc, đeo cả ngày không mỏi vai.",
+  "🔥 Màu đen dễ phối với áo sơ mi hay quần jean cuối tuần.",
+  "💬 Nhắn tin ngay để chọn màu hợp với bạn nhé!",
+].join("\n");
+
 describe("logic routes", () => {
   let server: Server;
   let base: string;
@@ -20,6 +28,82 @@ describe("logic routes", () => {
   afterEach(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
   const post = (path: string, body: unknown, headers: Record<string, string> = AUTH) => fetch(`${base}${path}`, { method: "POST", headers, body: JSON.stringify(body) });
+
+  it("route-command answers the path of a /retry and refuses a bad body", async () => {
+    const ok = await post("/logic/route-command", {
+      command: "retry",
+      arg: "a0123",
+      sku_pattern: "^[A-Z][A-Z0-9]{2,15}$",
+      sku_row: { sku: "A0123", status: "blocked", status_before_block: "images_review", image_round: 2 },
+    });
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ item: { kind: "retry_images", sku: "A0123", start_round: 2 } });
+    const bad = await post("/logic/route-command", { command: "retry", arg: "A0123", sku_pattern: "([" });
+    expect(bad.status).toBe(400);
+    const noAuth = await post("/logic/route-command", { command: "ping", arg: "", sku_pattern: "x" }, { "content-type": "application/json" });
+    expect(noAuth.status).toBe(401);
+  });
+
+  it("image-settings, next-round and restore-round answer with the round rules", async () => {
+    const settings = await post("/logic/image-settings", { max_image_rounds: "2", start_round: 5 });
+    expect(await settings.json()).toEqual({ ok: true, settings: { images_per_set: 6, max_image_rounds: 2, quick_reply_images: 6, start_round: 2 } });
+    const bad = await post("/logic/image-settings", { images_per_set: 99 });
+    expect(((await bad.json()) as { ok: boolean }).ok).toBe(false);
+    const next = await post("/logic/next-round", { round: 1, max_image_rounds: 3, images_per_set: 6, redo: [2], items: [{ image_no: 2, note: "mờ" }] });
+    expect(await next.json()).toEqual({ has_more: true, next: { round: 2, redo_images: [2], feedback_text: "Ảnh 2: mờ" } });
+    const restore = await post("/logic/restore-round", { start_round: 2, images_per_set: 6, feedback: { redo_images: [3] } });
+    expect(await restore.json()).toEqual({ redo_images: [3], feedback_text: "" });
+    expect((await post("/logic/next-round", { round: 0 })).status).toBe(400);
+  });
+
+  it("round-context echoes carry, and match-round-files orders the files", async () => {
+    const ctx = await post("/logic/round-context", {
+      sku: "A0123",
+      round: 1,
+      keep: [],
+      recent_scene_window: 10,
+      explore_ratio: 0.3,
+      sku_row: { category: "bag" },
+      brief: { reference_files: ["a.jpg"], category: "bag", sell_price_usd: 9 },
+      skus: [],
+      scenes: [{ scene_id: "s1", categories: "all" }],
+      carry: { prev_script: null },
+    });
+    const json = (await ctx.json()) as { ok: boolean; carry: unknown; context: { sanitized_brief: Record<string, unknown> } };
+    expect(json.ok).toBe(true);
+    expect(json.carry).toEqual({ prev_script: null });
+    expect(json.context.sanitized_brief).toEqual({ category: "bag" });
+    const match = await post("/logic/match-round-files", { sku: "A0123", round: 1, images_per_set: 1, reference_files: ["a.jpg"], generated_by_shot: { "1": "02_images/round_1/image_S1.jpg" }, kept_files: [] });
+    expect(await match.json()).toMatchObject({ ok: true, ordered_round_files: ["02_images/round_1/image_S1.jpg"] });
+    expect((await post("/logic/round-context", { sku: "A0123" })).status).toBe(400);
+  });
+
+  it("check-intake-input and check-round-input answer with the config or a Vietnamese error", async () => {
+    const settings = { telegram_chat_id: "1", gemini_model_text: "m", gemini_model_vision: "m", flow_model: "f" };
+    const intake = await post("/logic/check-intake-input", { sku: "gm300", settings, sku_row_exists: false, fanpages_json_text: "{}", scenes_csv_text: "" });
+    expect(await intake.json()).toMatchObject({ ok: true, config: { sku: "GM300", fanpage_keys: [] } });
+    const round = await post("/logic/check-round-input", { sku: "A0123", round: 99, settings, sku_row_exists: true });
+    expect(await round.json()).toMatchObject({ ok: false, error: { message_vi: expect.stringContaining("Số vòng ảnh") } });
+    expect((await post("/logic/check-round-input", { sku: "A0123" })).status).toBe(400);
+  });
+
+  it("flow-poll-decision says to wait, to stop with the reason, or hands over the images", async () => {
+    const body = { sku: "A0123", round: 1, job_id: "j", shots_to_make: [1], poll_count: 1 };
+    expect(await (await post("/logic/flow-poll-decision", { ...body, job: { status: "running" } })).json()).toEqual({ ok: true, done: false, status: "running", poll_count: 1 });
+    const done = await post("/logic/flow-poll-decision", { ...body, job: { status: "completed", manifest: { shots: [{ shotId: "S1", status: "completed", files: ["a.jpg"] }] } } });
+    expect(await done.json()).toMatchObject({ ok: true, done: true, generated_by_shot: { "1": "a.jpg" } });
+    expect(((await (await post("/logic/flow-poll-decision", { ...body, job: { status: "paused" } })).json()) as { ok: boolean }).ok).toBe(false);
+    expect((await post("/logic/flow-poll-decision", { sku: "A0123" })).status).toBe(400);
+  });
+
+  it("parse-ai-reply reads a relay answer and build-retry-prompt writes the retry prompt", async () => {
+    const relay = { statusCode: 200, body: { candidates: [{ content: { parts: [{ text: '{"a":1}' }] }, finishReason: "STOP" }] } };
+    const reply = await post("/logic/parse-ai-reply", { relay, sku: "A0123", step: "image_script", try_num: 1 });
+    expect(await reply.json()).toMatchObject({ ok: true, payload: { a: 1 }, finish_reason: "STOP" });
+    const prompt = await post("/logic/build-retry-prompt", { prompt_base: "B", intro: "I:", errors: [{ code: "X", message_vi: "m" }] });
+    expect(await prompt.json()).toEqual({ prompt: "B\n\nI:\n- root [X]: m" });
+    expect((await post("/logic/parse-ai-reply", { sku: "A0123" })).status).toBe(400);
+  });
 
   it("parse-feedback returns items and redo, image_count defaults to 6", async () => {
     const res = await post("/logic/parse-feedback", { text: "2,4: tay méo; 4: sai màu nắp" });
@@ -141,6 +225,277 @@ describe("logic routes", () => {
     expect(res.status).toBe(200);
     expect(((await res.json()) as { scene_ids: string[] }).scene_ids).toEqual(["s1", "s2"]);
     expect((await post("/logic/pick-scenes", { category: "" })).status).toBe(400);
+  });
+
+  it("check-post answers the problems of a draft and 400 on a bad body", async () => {
+    const ok = await post("/logic/check-post", { text_vi: SHORT_POST.replace("nhé!", "nhé! Chỉ còn 50 suất."), promo: "Chỉ còn 50 suất" });
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ ok: true, errors: [] });
+    const bad = (await (await post("/logic/check-post", { text_vi: SHORT_POST.replace("nhé!", "nhé! Giá $29."), promo: null })).json()) as { ok: boolean; errors: { code: string }[] };
+    expect(bad.ok).toBe(false);
+    expect(bad.errors.map((error) => error.code)).toEqual(expect.arrayContaining(["MONEY_IN_POST", "NUMBER_NOT_IN_PROMO"]));
+    expect((await post("/logic/check-post", { text: "x" })).status).toBe(400);
+  });
+
+  it("check-opening finds a duplicate of the same fanpage inside the window", async () => {
+    const history = [
+      { fanpage: "golden_home", opening_line: "Bạn đã từng mệt mỏi?", posted_at: "2026-11-01T00:00:00Z" },
+      { fanpage: "golden_home", opening_line: "Câu rất cũ", posted_at: "2026-08-01T00:00:00Z" },
+    ];
+    const now = "2026-11-25T00:00:00Z";
+    const dup = (await (await post("/logic/check-opening", { opening_line: "bạn đã từng MỆT MỎI", fanpage: "golden_home", history, now })).json()) as { duplicate: boolean; match: unknown; errors: { code: string }[] };
+    expect(dup.duplicate).toBe(true);
+    expect(dup.match).toEqual(history[0]);
+    expect(dup.errors[0]?.code).toBe("OPENING_DUPLICATE");
+    const old = await (await post("/logic/check-opening", { opening_line: "Câu rất cũ", fanpage: "golden_home", history, now })).json();
+    expect(old).toEqual({ duplicate: false, match: null, errors: [] });
+    const wide = (await (await post("/logic/check-opening", { opening_line: "Câu rất cũ", fanpage: "golden_home", history, now, days: 120 })).json()) as { duplicate: boolean };
+    expect(wide.duplicate).toBe(true);
+    expect((await post("/logic/check-opening", { opening_line: "x", fanpage: "golden_home", history, now: "hôm qua" })).status).toBe(400);
+    expect((await post("/logic/check-opening", { opening_line: "x", fanpage: "golden_home", history, days: 0 })).status).toBe(400);
+  });
+
+  it("pick-post-types returns three types and validate-ai checks drafts against them", async () => {
+    const picked = (await (await post("/logic/pick-post-types", { promo: "Giảm 30% cho 50 khách đầu tiên", restock: "yes", seed: "GM300:1" })).json()) as { types: string[]; available: string[] };
+    expect(picked.types).toHaveLength(3);
+    expect(picked.types).toEqual(expect.arrayContaining(["scarcity", "restock"]));
+    const text = "Mở đầu bài viết. Thân bài.";
+    const drafts = { drafts: picked.types.map((type) => ({ type, text_vi: text, opening_line: "Mở đầu bài viết." })) };
+    const valid = await (await post("/logic/validate-ai", { schema: "drafts", payload: drafts, allowed_types: picked.types })).json();
+    expect(valid).toEqual({ ok: true, errors: [] });
+    const notAllowed = (await (await post("/logic/validate-ai", { schema: "drafts", payload: drafts, allowed_types: ["feature", "pain_solution", "offer_message"] })).json()) as { ok: boolean };
+    expect(notAllowed.ok).toBe(false);
+    expect((await post("/logic/validate-ai", { schema: "drafts", payload: drafts, allowed_types: ["customer_story"] })).status).toBe(400);
+    expect((await post("/logic/pick-post-types", { restock: 5 })).status).toBe(400);
+  });
+
+  it("fill-templates fills the placeholders, reports the unfilled ones and 400 on a bad body", async () => {
+    const texts = { intro_km: "សួស្តី #{FULL_NAME}!", offer_km: "{PROMO}\nតម្លៃ {PRICE}" };
+    const full = await post("/logic/fill-templates", { texts, values: { PRICE: "29", PROMO: "បញ្ចុះ 30%" } });
+    expect(full.status).toBe(200);
+    expect(await full.json()).toEqual({
+      ok: true,
+      filled: { intro_km: "សួស្តី #{FULL_NAME}!", offer_km: "បញ្ចុះ 30%\nតម្លៃ $29" },
+      unfilled_placeholders: [],
+      errors: [],
+    });
+    const partial = (await (await post("/logic/fill-templates", { texts: { ...texts, offer_km: `{POLICY}\n${texts.offer_km}` }, values: { PRICE: 29 } })).json()) as {
+      ok: boolean;
+      unfilled_placeholders: unknown[];
+    };
+    expect(partial.ok).toBe(false);
+    expect(partial.unfilled_placeholders).toEqual([
+      { text: "offer_km", placeholder: "{POLICY}" },
+      { text: "offer_km", placeholder: "{PROMO}" },
+    ]);
+    expect((await post("/logic/fill-templates", { texts, values: {} })).status).toBe(400);
+    expect((await post("/logic/fill-templates", { texts, values: { PRICE: 29, SHOP: "កូកូ" } })).status).toBe(400);
+    expect((await post("/logic/fill-templates", { texts, values: { PRICE: 29, POLICY: "ប្តូរ ៧ ថ្ងៃ" } })).status).toBe(400);
+    expect((await post("/logic/fill-templates", { texts: { a: 5 }, values: { PRICE: 29 } })).status).toBe(400);
+  });
+
+  it("check-khmer answers the problems of the final Khmer texts and 400 on a bad body", async () => {
+    const texts = {
+      post_km: "កាបូបស្អាត។\n\n(GF393)",
+      intro_km: "សួស្តី #{FULL_NAME}!",
+      offer_km: "ធានាគុណភាព\nបញ្ចុះ ៣០%\nតម្លៃ $29",
+      promo_km: "បញ្ចុះ ៣០%",
+    };
+    const body = { texts, sku: "GF393", price: 29, allowed_numbers: ["Giảm 30%"] };
+    const ok = await post("/logic/check-khmer", body);
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ ok: true, errors: [] });
+    const bad = (await (await post("/logic/check-khmer", { ...body, texts: { ...texts, post_km: "sản phẩm 49" } })).json()) as { ok: boolean; errors: { code: string; text: string }[] };
+    expect(bad.ok).toBe(false);
+    expect(bad.errors.map((error) => `${error.code}@${error.text}`)).toEqual([
+      "KHMER_VIETNAMESE_LEFT@post_km",
+      "KHMER_NUMBER_NOT_ALLOWED@post_km",
+      "KHMER_SKU_SUFFIX_MISSING@post_km",
+    ]);
+    expect((await post("/logic/check-khmer", { texts, sku: "GF393", allowed_numbers: [] })).status).toBe(400);
+    expect((await post("/logic/check-khmer", { ...body, shop_name_km: "កូកូ" })).status).toBe(400);
+    expect((await post("/logic/check-khmer", { ...body, expect_policy_km: "ប្តូរ ៧ ថ្ងៃ" })).status).toBe(400);
+  });
+
+  it("append-sku ends a post with (SKU), refuses a bad SKU and 400 on a bad body", async () => {
+    const ok = await post("/logic/append-sku", { text: "កាបូបស្អាត។ ", sku: "GF393" });
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ ok: true, text: "កាបូបស្អាត។\n\n(GF393)", errors: [] });
+    const again = await (await post("/logic/append-sku", { text: "កាបូបស្អាត។\n\n(GF393)", sku: "GF393" })).json();
+    expect(again).toEqual({ ok: true, text: "កាបូបស្អាត។\n\n(GF393)", errors: [] });
+    const bad = (await (await post("/logic/append-sku", { text: "Túi.", sku: "gf393" })).json()) as { ok: boolean; errors: { code: string }[] };
+    expect(bad.ok).toBe(false);
+    expect(bad.errors.map((error) => error.code)).toEqual(["SKU_INVALID"]);
+    const custom = await (await post("/logic/append-sku", { text: "Túi.", sku: "gf-393", sku_pattern: "^[a-z]{2}-\\d{3}$" })).json();
+    expect(custom).toEqual({ ok: true, text: "Túi.\n\n(gf-393)", errors: [] });
+    expect((await post("/logic/append-sku", { text: "Túi.", sku: "GF393", sku_pattern: "([" })).status).toBe(400);
+    expect((await post("/logic/append-sku", { text: "Túi." })).status).toBe(400);
+    expect((await post("/logic/append-sku", { text: "Túi.", sku: "GF393", extra: 1 })).status).toBe(400);
+  });
+
+  it("validate-ai checks quick_replies and translation with their context", async () => {
+    const quick = { intro_vi: "Chào #{FULL_NAME}! Túi da mềm, được kiểm hàng trước khi thanh toán.", offer_vi: "{PROMO}\nGiá {PRICE}. Chị chọn màu nào?" };
+    expect(await (await post("/logic/validate-ai", { schema: "quick_replies", payload: quick, has_promo: true })).json()).toEqual({ ok: true, errors: [] });
+    const noPromo = (await (await post("/logic/validate-ai", { schema: "quick_replies", payload: quick, has_promo: false })).json()) as { ok: boolean };
+    expect(noPromo.ok).toBe(false);
+    expect((await post("/logic/validate-ai", { schema: "quick_replies", payload: quick, has_policy: false, has_promo: true })).status).toBe(400);
+    const source_vi = { post_vi: "Túi da mềm.", intro_vi: quick.intro_vi, offer_vi: quick.offer_vi, promo_vi: "Giảm 30%" };
+    const translation = { post_km: "កាបូប។", intro_km: "សួស្តី #{FULL_NAME}!", offer_km: "{PROMO}\nតម្លៃ {PRICE}។", promo_km: "បញ្ចុះ 30%" };
+    expect(await (await post("/logic/validate-ai", { schema: "translation", payload: translation, source_vi, has_promo: true })).json()).toEqual({ ok: true, errors: [] });
+    const moved = (await (await post("/logic/validate-ai", { schema: "translation", payload: { ...translation, post_km: "កាបូប {SHOP}។" }, source_vi, has_promo: true })).json()) as { ok: boolean };
+    expect(moved.ok).toBe(false);
+    expect((await post("/logic/validate-ai", { schema: "quick_replies", payload: quick, has_promo: "yes" })).status).toBe(400);
+  });
+
+  it("check-content-input answers the content config or a Vietnamese error, and 400 on a bad body", async () => {
+    const body = {
+      sku: "gf393",
+      start_round: 2,
+      settings: { telegram_chat_id: "7", gemini_model_text: "m" },
+      sku_row: { sku: "GF393", status: "content", fanpages: '["golden_home"]' },
+      brief: { colors: { value: ["đen"], source: "ai" }, sizes: { value: ["S", "M"], source: "ai" }, restock: { value: true, source: "user" } },
+      fanpages_json_text: JSON.stringify({ golden_home: { display_name: "Golden Home" } }),
+    };
+    const ok = (await (await post("/logic/check-content-input", body)).json()) as { ok: boolean; config: Record<string, unknown> };
+    expect(ok.ok).toBe(true);
+    expect(ok.config).toMatchObject({ sku: "GF393", start_round: 2, max_content_rounds: 3, opening_history_days: 60, fanpages: ["golden_home"], promo: null, restock: true, has_promo: false });
+    expect(ok.config).not.toHaveProperty("has_policy");
+    const blocked = (await (await post("/logic/check-content-input", { ...body, sku_row: { ...body.sku_row, status: "images" } })).json()) as { ok: boolean; error: { code: string } };
+    expect(blocked).toMatchObject({ ok: false, error: { code: "STATUS_NOT_CONTENT" } });
+    expect((await post("/logic/check-content-input", { ...body, extra: 1 })).status).toBe(400);
+    expect((await post("/logic/check-content-input", { sku: "GF393" })).status).toBe(400);
+  });
+
+  it("next-content-round says whether a round is left", async () => {
+    expect(await (await post("/logic/next-content-round", { round: 2, max_content_rounds: 3 })).json()).toEqual({ has_more: true, next_round: 3 });
+    expect(await (await post("/logic/next-content-round", { round: 3, max_content_rounds: 3 })).json()).toEqual({ has_more: false, next_round: 4 });
+    expect((await post("/logic/next-content-round", { round: 0, max_content_rounds: 3 })).status).toBe(400);
+  });
+
+  it("drafts-context gives the write_drafts prompt variables and 400 on a bad body", async () => {
+    const body = {
+      sku: "GF393",
+      types: ["feature", "pain_solution", "offer_message"],
+      brief: { name: { value: "Túi", source: "ai" }, sell_price_usd: { value: 29, source: "user" } },
+      promo: null,
+      fanpages: ["golden_home"],
+      history: [{ fanpage: "golden_home", sku: "A1", opening_line: "Câu cũ?", post_id: "", posted_at: "2026-11-20T00:00:00Z" }, { fanpage: "golden_home", opening_line: "Chưa có ngày", posted_at: null }],
+      days: 60,
+      now: "2026-11-25T00:00:00Z",
+      feedback: [{ sku: "GF393", stage: "content", round: 1, image_no: 0, text: "ngắn hơn", created_at: "2026-11-25T00:00:00Z" }],
+    };
+    const res = (await (await post("/logic/drafts-context", body)).json()) as { variables: Record<string, string>; recent_openings: string[] };
+    expect(res.variables.brief_json).toBe('{"name":"Túi"}');
+    expect(res.variables.feedback).toBe("Vòng 1: ngắn hơn");
+    expect(res.recent_openings).toEqual(["Câu cũ?", "Chưa có ngày"]);
+    expect((await post("/logic/drafts-context", { ...body, types: ["customer_story"] })).status).toBe(400);
+    expect((await post("/logic/drafts-context", { ...body, now: "hôm qua" })).status).toBe(400);
+  });
+
+  it("check-drafts answers per-draft checks and the rewrite request", async () => {
+    const draftText = (opening: string, extra = "") => `🎒 ${opening}\n${SHORT_POST.split("\n").slice(1).join("\n")}${extra}`;
+    const drafts = {
+      drafts: [
+        { type: "feature", text_vi: draftText("Mở một."), opening_line: "Mở một." },
+        { type: "pain_solution", text_vi: draftText("Mở hai.", " Giá $29."), opening_line: "Mở hai." },
+        { type: "offer_message", text_vi: draftText("Mở ba."), opening_line: "Mở ba." },
+      ],
+    };
+    const body = { drafts, allowed_types: ["feature", "pain_solution", "offer_message"], promo: null, fanpages: ["golden_home"], history: [], days: 60 };
+    const res = (await (await post("/logic/check-drafts", body)).json()) as { ok: boolean; rewrite: { types: string[] }; checks: { ok: boolean }[] };
+    expect(res.ok).toBe(false);
+    expect(res.checks.map((check) => check.ok)).toEqual([true, false, true]);
+    expect(res.rewrite.types).toEqual(["pain_solution"]);
+    const fixed = { drafts: [{ type: "pain_solution", text_vi: draftText("Mở hai."), opening_line: "Mở hai." }] };
+    const merged = (await (await post("/logic/check-drafts", { ...body, rewritten: fixed })).json()) as { ok: boolean };
+    expect(merged.ok).toBe(true);
+    expect((await post("/logic/check-drafts", { ...body, fanpages: [] })).status).toBe(400);
+  });
+
+  it("accepts and uses every field the content standard added (inspect 2026-11-26)", async () => {
+    // check-post: allowed_numbers and layout
+    const withWeight = SHORT_POST.replace("nhé!", "nhé! Nhẹ chỉ 350g.");
+    const blocked = (await (await post("/logic/check-post", { text_vi: withWeight })).json()) as { errors: { code: string }[] };
+    expect(blocked.errors.map((error) => error.code)).toContain("NUMBER_NOT_IN_PROMO");
+    expect(await (await post("/logic/check-post", { text_vi: withWeight, allowed_numbers: ["da 350g"] })).json()).toEqual({ ok: true, errors: [] });
+    const five = `${SHORT_POST}\n🌿 Khóa kéo trơn tru, dùng lâu vẫn đẹp.`;
+    const page = (await (await post("/logic/check-post", { text_vi: five, layout: "page_formula" })).json()) as { errors: { code: string }[] };
+    expect(page.errors.map((error) => error.code)).toEqual(["PAGE_FORMULA_LINES"]);
+    expect((await post("/logic/check-post", { text_vi: five, layout: "grid" })).status).toBe(400);
+
+    // check-drafts: brief (numbers of the fields a person wrote)
+    const rest = SHORT_POST.split("\n").slice(1).join("\n");
+    const drafts = {
+      drafts: [
+        { type: "feature", text_vi: `🎒 Mở một.\n${rest} Nhẹ chỉ 350g.`, opening_line: "Mở một." },
+        { type: "pain_solution", text_vi: `🎒 Mở hai.\n${rest}`, opening_line: "Mở hai." },
+        { type: "offer_message", text_vi: `🎒 Mở ba.\n${rest}`, opening_line: "Mở ba." },
+      ],
+    };
+    const base = { drafts, allowed_types: ["feature", "pain_solution", "offer_message"], promo: null, fanpages: ["golden_home"], history: [], days: 60 };
+    expect(((await (await post("/logic/check-drafts", base)).json()) as { ok: boolean }).ok).toBe(false);
+    const brief = { material: { value: "da 350g", source: "user" } };
+    expect(((await (await post("/logic/check-drafts", { ...base, brief })).json()) as { ok: boolean }).ok).toBe(true);
+
+    // check-khmer: post_vi keeps the lines
+    const khmer = { texts: { post_km: "🎒 កាបូប\n✨ ស្អាត\n\n(GF393)", intro_km: "សួស្តី #{FULL_NAME}", offer_km: "តម្លៃ $29" }, sku: "GF393", price: 29, allowed_numbers: [] };
+    expect(((await (await post("/logic/check-khmer", { ...khmer, post_vi: "🎒 Túi\n✨ Đẹp" })).json()) as { ok: boolean }).ok).toBe(true);
+    const merged = (await (await post("/logic/check-khmer", { ...khmer, post_vi: "🎒 Túi\n✨ Đẹp\n💬 Nhắn" })).json()) as { errors: { code: string }[] };
+    expect(merged.errors.map((error) => error.code)).toEqual(["KHMER_LINES_MISMATCH"]);
+
+    // khmer-fanpage-inputs: post_vi and user_numbers go to check_base, the CJK full stop becomes the Khmer one
+    const translation = { post_km: "កាបូប。", intro_km: "សួស្តី #{FULL_NAME}", offer_km: "តម្លៃ {PRICE}", promo_km: "" };
+    const inputs = (await (
+      await post("/logic/khmer-fanpage-inputs", { sku: "GF393", translation, fanpages: [{ fanpage: "golden_home" }], price: 29, promo_vi: "", post_vi: "🎒 Túi", user_numbers: ["da 350g"], has_promo: false })
+    ).json()) as { items: { fill_body: { texts: { post_km: string } }; check_base: unknown }[] };
+    expect(inputs.items[0]?.check_base).toEqual({ sku: "GF393", price: 29, allowed_numbers: ["da 350g"], post_vi: "🎒 Túi" });
+    expect(inputs.items[0]?.fill_body.texts.post_km).toBe("កាបូប។");
+  });
+
+  it("check-khmer-input, khmer-fanpage-inputs and khmer-results drive the Khmer translation (P4 Task 11)", async () => {
+    const input = {
+      sku: "gf393",
+      settings: { telegram_chat_id: "7", gemini_model_text: "m" },
+      sku_row: { sku: "GF393", status: "translating", fanpages: '["golden_home"]' },
+      brief: { sell_price_usd: { value: 29, source: "user" }, promo: { value: "Giảm 30%", source: "user" } },
+      fanpages_json_text: JSON.stringify({ golden_home: { display_name: "Golden Home" } }),
+    };
+    const cfg = (await (await post("/logic/check-khmer-input", input)).json()) as { ok: boolean; config: Record<string, unknown> };
+    expect(cfg).toMatchObject({ ok: true, config: { sku: "GF393", price: 29, price_text: "$29", promo_vi: "Giảm 30%", has_promo: true } });
+    expect(cfg.config.fanpages).toEqual([{ fanpage: "golden_home" }]);
+    const refused = (await (await post("/logic/check-khmer-input", { ...input, sku_row: { ...input.sku_row, status: "content" } })).json()) as { error: { code: string } };
+    expect(refused.error.code).toBe("STATUS_NOT_TRANSLATING");
+    expect((await post("/logic/check-khmer-input", { ...input, extra: 1 })).status).toBe(400);
+
+    const translation = { post_km: "កាបូប", intro_km: "សួស្តី #{FULL_NAME}", offer_km: "{PROMO} តម្លៃ {PRICE}", promo_km: "បញ្ចុះ 30%" };
+    const inputs = (await (
+      await post("/logic/khmer-fanpage-inputs", { sku: "GF393", sku_pattern: "^[A-Z][A-Z0-9]{2,15}$", translation, fanpages: [{ fanpage: "golden_home" }], price: 29, promo_vi: "Giảm 30%", has_promo: true })
+    ).json()) as { items: { fill_body: unknown; check_base: unknown }[] };
+    expect(inputs.items[0]?.check_base).toEqual({ sku: "GF393", price: 29, allowed_numbers: ["Giảm 30%"], post_vi: "" });
+    expect((await post("/logic/khmer-fanpage-inputs", { sku: "GF393", translation, fanpages: [{ fanpage: "golden_home", policy_km: "" }], price: 29, has_promo: true })).status).toBe(400);
+    expect((await post("/logic/khmer-fanpage-inputs", { sku: "GF393", translation, fanpages: [], price: 29, has_promo: true })).status).toBe(400);
+
+    const result = {
+      fanpage: "golden_home",
+      fill: { ok: true, filled: { post_km: "កាបូប", intro_km: "សួស្តី #{FULL_NAME}", offer_km: "បញ្ចុះ 30% តម្លៃ $29" }, unfilled_placeholders: [], errors: [] },
+      append: { ok: true, text: "កាបូប\n\n(GF393)", errors: [] },
+      check: { ok: true, errors: [] },
+    };
+    const done = (await (await post("/logic/khmer-results", { sku: "GF393", now: "2026-11-25T12:00:00.000Z", price: 29, expected_fanpages: ["golden_home"], results: [result] })).json()) as {
+      ok: boolean;
+      files: { path: string }[];
+    };
+    expect(done.ok).toBe(true);
+    expect(done.files.map((f) => f.path)).toEqual(["03_content/post_km.txt", "03_content/quick_reply_1_km.txt", "03_content/quick_reply_2_km.txt", "03_content/checks.json"]);
+    const failed = { ...result, check: { ok: false, errors: [{ code: "KHMER_NUMBER_NOT_ALLOWED", text: "post_km", message_vi: "số lạ 7", action_vi: "dịch lại" }] } };
+    const blocked = (await (await post("/logic/khmer-results", { sku: "GF393", now: "2026-11-25T12:00:00.000Z", price: 29, expected_fanpages: ["golden_home"], results: [failed] })).json()) as {
+      ok: boolean;
+      files: unknown[];
+      message_vi: string;
+    };
+    expect(blocked).toMatchObject({ ok: false, files: [] });
+    expect(blocked.message_vi).toContain("KHMER_NUMBER_NOT_ALLOWED");
+    expect((await post("/logic/khmer-results", { sku: "GF393", now: "not a date", price: 29, expected_fanpages: [], results: [] })).status).toBe(400);
   });
 
   it("answers 401 without the secret", async () => {

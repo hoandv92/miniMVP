@@ -6,9 +6,7 @@
     "page_code": "GH",
     "facebook_page_id": "",
     "ad_account_id": "",
-    "pancake_page_id": "",
-    "policy_vi": "",
-    "policy_km": ""
+    "pancake_page_id": ""
   },
   "homehub": {
     "display_name": "HomeHub",
@@ -16,9 +14,7 @@
     "page_code": "HH",
     "facebook_page_id": "",
     "ad_account_id": "",
-    "pancake_page_id": "",
-    "policy_vi": "",
-    "policy_km": ""
+    "pancake_page_id": ""
   },
   "steelman": {
     "display_name": "SteelMan",
@@ -26,9 +22,7 @@
     "page_code": "SM",
     "facebook_page_id": "",
     "ad_account_id": "",
-    "pancake_page_id": "",
-    "policy_vi": "",
-    "policy_km": ""
+    "pancake_page_id": ""
   },
   "koko": {
     "display_name": "Koko",
@@ -36,8 +30,6 @@
     "page_code": "KK",
     "facebook_page_id": "",
     "ad_account_id": "",
-    "pancake_page_id": "",
-    "policy_vi": "",
-    "policy_km": ""
+    "pancake_page_id": ""
   }
 }

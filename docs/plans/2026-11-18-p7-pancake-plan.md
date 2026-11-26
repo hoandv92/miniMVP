@@ -23,7 +23,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **Check:** Verify
 - **Files:** cập nhật `n8n/workflows/launch_runner.json`
 - **Config / constants:** `pancake_dry_run`; `quick_reply_images` (5–6); thẻ `TEST`.
-- **Red / verification step:** phím tắt = SKU đã có (do ai tạo cũng vậy) → dừng, báo, không ghi đè; dry run đúng tham số; thật: mẫu có 3 phần đúng thứ tự (ảnh → giới thiệu → cam kết + giá + CTA), thẻ TEST; chạy lại → không tạo thêm.
+- **Red / verification step:** phím tắt = SKU đã có (do ai tạo cũng vậy) → dừng, báo, không ghi đè; dry run đúng tham số; thật: mẫu có 3 phần đúng thứ tự (ảnh → giới thiệu → giá + CTA; không còn đoạn cam kết cố định, amend 2026-11-25), thẻ TEST; chạy lại → không tạo thêm.
 - **Green implementation:** bước 7 của hợp đồng lên sóng; mỗi SKU mỗi fanpage một lần.
 - **How to see:** trên Pancake gõ `/T0001` → thấy mẫu đủ 3 phần, có thẻ TEST.
 - **Planned commit:** `feat(n8n): add pancake quick reply to launch runner`

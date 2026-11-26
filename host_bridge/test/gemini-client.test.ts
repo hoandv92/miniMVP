@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { createGeminiKeyPool, GeminiError, GeminiErrorCode } from "../src/gemini/client.js";
+import { callTimeoutFor, createGeminiKeyPool, GeminiError, GeminiErrorCode, hasInlineImage, summariseAttempts } from "../src/gemini/client.js";
 
 const KEY_1 = `AIza${"1".repeat(35)}`;
 const KEY_2 = `AIza${"2".repeat(35)}`;
@@ -258,4 +258,277 @@ describe("createGeminiKeyPool", () => {
     expect(err.action_vi).toContain("GEMINI_API_KEYS");
     assertNoKeyLeaked({ message: err.message, message_vi: err.message_vi, action_vi: err.action_vi, stack: err.stack });
   });
+
+  it("reports Google overload (503 on every key) as GEMINI_OVERLOADED, not as exhausted quota, and does not tell to add keys", async () => {
+    const pool = createGeminiKeyPool({
+      keys: [KEY_1, KEY_2, KEY_3],
+      now: () => 5_000_000,
+      fetchImpl: async () => jsonResponse(503, { error: { code: 503, status: "UNAVAILABLE", message: "This model is currently experiencing high demand." } }),
+    });
+    const caught = (await pool.generate(SAMPLE_REQ).catch((error: unknown) => error)) as GeminiError;
+    expect(caught).toBeInstanceOf(GeminiError);
+    expect(caught.code).toBe(GeminiErrorCode.Overloaded);
+    expect(caught.message_vi).toContain("quá tải");
+    expect(caught.action_vi).not.toContain("Thêm khóa");
+    expect(caught.action_vi).toContain("/retry");
+    expect(caught.message_vi).toContain("cả 3 khóa");
+  });
+
+  it("counts only the overloaded keys in the overload message, not a key Google rejected for good", async () => {
+    const pool = createGeminiKeyPool({
+      keys: [KEY_1, KEY_2, KEY_3],
+      now: () => 5_000_000,
+      fetchImpl: async (_, init) => {
+        const key = new Headers(init?.headers).get("x-goog-api-key") ?? "";
+        if (key === KEY_1) return jsonResponse(403, { error: { code: 403, status: "PERMISSION_DENIED", message: "denied" } });
+        return jsonResponse(503, { error: { code: 503, status: "UNAVAILABLE", message: "high demand" } });
+      },
+    });
+    const caught = (await pool.generate(SAMPLE_REQ).catch((error: unknown) => error)) as GeminiError;
+    expect(caught.code).toBe(GeminiErrorCode.Overloaded);
+    expect(caught.message_vi).toContain("2 khóa");
+    expect(caught.message_vi).not.toContain("cả 3 khóa");
+  });
+
+  it("still reports exhausted quota when the keys failed with 429, even if one key also saw a 503", async () => {
+    const pool = createGeminiKeyPool({
+      keys: [KEY_1, KEY_2],
+      now: () => 5_000_000,
+      fetchImpl: async (_, init) => {
+        const key = new Headers(init?.headers).get("x-goog-api-key") ?? "";
+        if (key === KEY_1) return jsonResponse(503, { error: { code: 503, status: "UNAVAILABLE", message: "high demand" } });
+        return jsonResponse(429, { error: { code: 429, status: "RESOURCE_EXHAUSTED", message: "Quota exceeded. Please retry in 30m0s." } });
+      },
+    });
+    const caught = (await pool.generate(SAMPLE_REQ).catch((error: unknown) => error)) as GeminiError;
+    expect(caught.code).toBe(GeminiErrorCode.KeysExhausted);
+  });
+
+  describe("model fallback (exp/gemini-model-fallback)", () => {
+    const OK_BODY = { candidates: [{ content: { parts: [{ text: "ok" }] } }], usageMetadata: {} };
+    const modelOf = (url: string | URL | Request) => String(url).split("/").pop()?.split(":")[0] ?? "";
+
+    it("leaves an overloaded model after two 503 and answers from the next model", async () => {
+      const seen: string[] = [];
+      const pool = createGeminiKeyPool({
+        keys: [KEY_1, KEY_2, KEY_3],
+        now: () => 5_000_000,
+        fallbackModels: ["gemini-b", "gemini-c"],
+        fetchImpl: async (url) => {
+          const model = modelOf(url);
+          seen.push(model);
+          if (model === "gemini-3.8-flash") return jsonResponse(503, { error: { code: 503, status: "UNAVAILABLE", message: "high demand" } });
+          return jsonResponse(200, OK_BODY);
+        },
+      });
+      const res = await pool.generate(SAMPLE_REQ);
+      expect(res.model).toBe("gemini-b");
+      expect(seen).toEqual(["gemini-3.8-flash", "gemini-3.8-flash", "gemini-b"]);
+    });
+
+    it("skips a paused model on the next call for two minutes, then tries it again", async () => {
+      let nowMs = 5_000_000;
+      const seen: string[] = [];
+      let primaryUp = false;
+      const pool = createGeminiKeyPool({
+        keys: [KEY_1, KEY_2, KEY_3],
+        now: () => nowMs,
+        fallbackModels: ["gemini-b"],
+        fetchImpl: async (url) => {
+          const model = modelOf(url);
+          seen.push(model);
+          if (model === "gemini-3.8-flash" && !primaryUp) return jsonResponse(503, { error: { code: 503, status: "UNAVAILABLE", message: "busy" } });
+          return jsonResponse(200, OK_BODY);
+        },
+      });
+      await pool.generate(SAMPLE_REQ);
+      seen.length = 0;
+      nowMs += 30_000;
+      expect((await pool.generate(SAMPLE_REQ)).model).toBe("gemini-b");
+      expect(seen).toEqual(["gemini-b"]);
+      seen.length = 0;
+      primaryUp = true;
+      nowMs += 3 * 60_000;
+      expect((await pool.generate(SAMPLE_REQ)).model).toBe("gemini-3.8-flash");
+    });
+
+    it("keeps a daily quota per key and per model: the same key still serves another model", async () => {
+      const calls: string[] = [];
+      const pool = createGeminiKeyPool({
+        keys: [KEY_1],
+        now: () => 5_000_000,
+        fallbackModels: ["gemini-b"],
+        fetchImpl: async (url) => {
+          const model = modelOf(url);
+          calls.push(model);
+          if (model === "gemini-3.8-flash") {
+            return jsonResponse(429, { error: { code: 429, status: "RESOURCE_EXHAUSTED", message: "Quota exceeded: GenerateRequestsPerDayPerProjectPerModel-FreeTier" } });
+          }
+          return jsonResponse(200, OK_BODY);
+        },
+      });
+      const first = await pool.generate(SAMPLE_REQ);
+      expect(first.model).toBe("gemini-b");
+      calls.length = 0;
+      expect((await pool.generate(SAMPLE_REQ)).model).toBe("gemini-b");
+      expect(calls).toEqual(["gemini-b"]);
+    });
+
+    it("moves on after two calls that get no answer in time", async () => {
+      const seen: string[] = [];
+      const pool = createGeminiKeyPool({
+        keys: [KEY_1, KEY_2, KEY_3],
+        now: () => 5_000_000,
+        fallbackModels: ["gemini-b"],
+        fetchImpl: async (url) => {
+          const model = modelOf(url);
+          seen.push(model);
+          if (model === "gemini-3.8-flash") throw new DOMException("timeout", "TimeoutError");
+          return jsonResponse(200, OK_BODY);
+        },
+      });
+      expect((await pool.generate(SAMPLE_REQ)).model).toBe("gemini-b");
+      expect(seen).toEqual(["gemini-3.8-flash", "gemini-3.8-flash", "gemini-b"]);
+    });
+
+    it("skips an unknown fallback model (404) and uses the next one", async () => {
+      const pool = createGeminiKeyPool({
+        keys: [KEY_1, KEY_2],
+        now: () => 5_000_000,
+        fallbackModels: ["gemini-gone", "gemini-c"],
+        fetchImpl: async (url) => {
+          const model = modelOf(url);
+          if (model === "gemini-3.8-flash") return jsonResponse(503, { error: { code: 503, status: "UNAVAILABLE", message: "busy" } });
+          if (model === "gemini-gone") return jsonResponse(404, { error: { code: 404, status: "NOT_FOUND", message: "not found" } });
+          return jsonResponse(200, OK_BODY);
+        },
+      });
+      expect((await pool.generate(SAMPLE_REQ)).model).toBe("gemini-c");
+    });
+
+    it("lets a request override the chain; an empty chain means no fallback", async () => {
+      const seen: string[] = [];
+      const pool = createGeminiKeyPool({
+        keys: [KEY_1, KEY_2],
+        now: () => 5_000_000,
+        fallbackModels: ["gemini-b"],
+        fetchImpl: async (url) => {
+          seen.push(modelOf(url));
+          return jsonResponse(503, { error: { code: 503, status: "UNAVAILABLE", message: "busy" } });
+        },
+      });
+      const caught = (await pool.generate({ ...SAMPLE_REQ, fallbackModels: [] }).catch((error: unknown) => error)) as GeminiError;
+      expect(caught.code).toBe(GeminiErrorCode.Overloaded);
+      expect(seen.every((model) => model === "gemini-3.8-flash")).toBe(true);
+    });
+
+    it("names every model it tried when all of them are overloaded", async () => {
+      const pool = createGeminiKeyPool({
+        keys: [KEY_1, KEY_2],
+        now: () => 5_000_000,
+        fallbackModels: ["gemini-b"],
+        fetchImpl: async () => jsonResponse(503, { error: { code: 503, status: "UNAVAILABLE", message: "busy" } }),
+      });
+      const caught = (await pool.generate(SAMPLE_REQ).catch((error: unknown) => error)) as GeminiError;
+      expect(caught.code).toBe(GeminiErrorCode.Overloaded);
+      expect(caught.message_vi).toContain("gemini-3.8-flash, gemini-b");
+      assertNoKeyLeaked({ message_vi: caught.message_vi, action_vi: caught.action_vi });
+    });
+  });
+
+  describe("attempt log (exp/gemini-model-fallback)", () => {
+    it("lists every try with model, key number and outcome, on success", async () => {
+      const pool = createGeminiKeyPool({
+        keys: [KEY_1, KEY_2, KEY_3],
+        now: () => 5_000_000,
+        fallbackModels: ["gemini-b"],
+        fetchImpl: async (url) => {
+          const model = String(url).split("/").pop()?.split(":")[0];
+          if (model === "gemini-3.8-flash") return jsonResponse(503, { error: { code: 503, status: "UNAVAILABLE", message: "busy" } });
+          return jsonResponse(200, { candidates: [], usageMetadata: {} });
+        },
+      });
+      const res = await pool.generate(SAMPLE_REQ);
+      expect(res.attempts.map(({ model, key_index, outcome }) => ({ model, key_index, outcome }))).toEqual([
+        { model: "gemini-3.8-flash", key_index: 1, outcome: "503" },
+        { model: "gemini-3.8-flash", key_index: 2, outcome: "503" },
+        { model: "gemini-b", key_index: 3, outcome: "200" },
+      ]);
+      expect(res.attempts.every((attempt) => typeof attempt.ms === "number")).toBe(true);
+      assertNoKeyLeaked(res.attempts);
+    });
+
+    it("carries the tries on the error too, timeouts included", async () => {
+      const pool = createGeminiKeyPool({
+        keys: [KEY_1, KEY_2],
+        now: () => 5_000_000,
+        fetchImpl: async (_, init) => {
+          const key = new Headers(init?.headers).get("x-goog-api-key");
+          if (key === KEY_1) throw new DOMException("timeout", "TimeoutError");
+          return jsonResponse(429, { error: { code: 429, status: "RESOURCE_EXHAUSTED", message: "Quota exceeded. Please retry in 30s." } });
+        },
+      });
+      const caught = (await pool.generate(SAMPLE_REQ).catch((error: unknown) => error)) as GeminiError;
+      expect(caught.attempts?.map((attempt) => attempt.outcome)).toEqual(["timeout", "429"]);
+      expect(summariseAttempts(caught.attempts ?? [])).toMatch(/^gemini-3\.8-flash k1 timeout \d+(\.\d)?s; gemini-3\.8-flash k2 429 \d+(\.\d)?s$/u);
+    });
+  });
+
+  describe("inspect follow-ups (2026-11-26)", () => {
+    it("never lets one call wait past the whole-call budget", () => {
+      expect(callTimeoutFor(45_000, 200_000, 0)).toBe(45_000);
+      expect(callTimeoutFor(45_000, 200_000, 180_000)).toBe(20_000);
+      expect(callTimeoutFor(180_000, 200_000, 199_000)).toBe(1_000);
+      expect(callTimeoutFor(45_000, 200_000, 205_000)).toBe(1);
+    });
+
+    it("tells a call with inline images from a text call", () => {
+      expect(hasInlineImage([{ parts: [{ inlineData: { mimeType: "image/png", data: "x" } }] }])).toBe(true);
+      expect(hasInlineImage([{ parts: [{ text: "the word inlineData in a prompt" }] }])).toBe(false);
+    });
+
+    it("still tries the last model of the chain while it is paused", async () => {
+      let nowMs = 5_000_000;
+      const seen: string[] = [];
+      const pool = createGeminiKeyPool({
+        keys: [KEY_1, KEY_2],
+        now: () => nowMs,
+        fallbackModels: ["gemini-b"],
+        fetchImpl: async (url) => {
+          const model = String(url).split("/").pop()?.split(":")[0] ?? "";
+          seen.push(model);
+          return jsonResponse(503, { error: { code: 503, status: "UNAVAILABLE", message: "busy" } });
+        },
+      });
+      await pool.generate(SAMPLE_REQ).catch(() => undefined);
+      seen.length = 0;
+      nowMs += 61_000;
+      await pool.generate(SAMPLE_REQ).catch(() => undefined);
+      expect(seen).toContain("gemini-b");
+      expect(seen).not.toContain("gemini-3.8-flash");
+    });
+
+    it("counts a key as resting in status() while any of its (key, model) pairs rests", async () => {
+      let nowMs = 5_000_000;
+      const pool = createGeminiKeyPool({
+        keys: [KEY_1, KEY_2],
+        now: () => nowMs,
+        fallbackModels: ["gemini-b"],
+        fetchImpl: async (url, init) => {
+          const model = String(url).split("/").pop()?.split(":")[0] ?? "";
+          const key = new Headers(init?.headers).get("x-goog-api-key");
+          if (model === "gemini-3.8-flash" && key === KEY_1) {
+            return jsonResponse(429, { error: { code: 429, status: "RESOURCE_EXHAUSTED", message: "Quota exceeded. Please retry in 2m0s." } });
+          }
+          return jsonResponse(200, { candidates: [], usageMetadata: {} });
+        },
+      });
+      const res = await pool.generate(SAMPLE_REQ);
+      expect(res.model).toBe("gemini-3.8-flash");
+      expect(pool.status()).toEqual({ configured: 2, available: 1 });
+      nowMs += 3 * 60_000;
+      expect(pool.status()).toEqual({ configured: 2, available: 2 });
+    });
+  });
 });
+

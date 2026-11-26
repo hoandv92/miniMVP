@@ -117,4 +117,20 @@ describe("createRequestLogger", () => {
     });
     await expect(logger.write(entry())).resolves.toBeUndefined();
   });
+
+  it("writes the Gemini model that answered when the entry has one, and leaves it out otherwise", async () => {
+    const logger = createRequestLogger({ dataRoot, secret: SECRET, now: () => new Date("2026-11-26T02:00:00Z") });
+    await logger.write(entry({ path: "/gemini/generate", model: "gemini-3.8-flash" }));
+    await logger.write(entry());
+    const [withModel, without] = readLines(logFilePath(dataRoot, new Date("2026-11-26T02:00:00Z")));
+    expect(withModel?.model).toBe("gemini-3.8-flash");
+    expect(without).not.toHaveProperty("model");
+  });
+
+  it("writes the Gemini attempt summary when the entry has one", async () => {
+    const logger = createRequestLogger({ dataRoot, secret: SECRET, now: () => new Date("2026-11-26T03:00:00Z") });
+    await logger.write(entry({ path: "/gemini/generate", attempts: "gemini-3.5-flash k1 503 1.2s; gemini-3.8-flash k2 200 9.8s" }));
+    const [line] = readLines(logFilePath(dataRoot, new Date("2026-11-26T03:00:00Z")));
+    expect(line?.attempts).toBe("gemini-3.5-flash k1 503 1.2s; gemini-3.8-flash k2 200 9.8s");
+  });
 });

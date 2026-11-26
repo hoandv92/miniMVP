@@ -103,5 +103,14 @@ describe("gemini routes and /health", () => {
       body: JSON.stringify({ model: "../bad", contents: [{ parts: [{ text: "x" }] }] }),
     });
     expect(badRes.status).toBe(400);
+
+    // fallback_models is passed through, names the answering model and is shape-checked (exp/gemini-model-fallback).
+    expect(okBody.model).toBe("gemini-3.8-flash");
+    const badFallback = await fetch(`${baseUrl}/gemini/generate`, {
+      method: "POST",
+      headers: { "content-type": "application/json", [BRIDGE_SECRET_HEADER]: SECRET },
+      body: JSON.stringify({ model: "gemini-3.8-flash", fallback_models: ["../bad"], contents: [{ parts: [{ text: "x" }] }] }),
+    });
+    expect(badFallback.status).toBe(400);
   });
 });

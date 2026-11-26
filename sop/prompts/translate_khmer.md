@@ -1,9 +1,16 @@
-<!-- Dịch Khmer → schema `translation` (ai_calls.md mục 6). Biến: {{post_vi}}, {{intro_vi}}, {{offer_vi}}, {{promo_vi}} -->
-Translate the following Vietnamese sales texts into natural, friendly Khmer for Cambodian Facebook customers.
+<!-- Dịch Khmer → schema `translation` (ai_calls.md mục 6, KM-1, amend 2026-11-25). Biến (viết không có ngoặc nhọn để workflow không thay vào chú thích): post_vi, intro_vi, offer_vi, promo_vi -->
+Rewrite the following Vietnamese sales texts in natural, friendly Khmer for Cambodian Facebook customers. Do not translate word by word: keep the feeling, the curiosity and the persuasion of each line, and say it the way a Cambodian online seller would. Keep the meaning of each line; do not add new claims.
 
 Rules:
-- Keep every placeholder EXACTLY as written: #{FULL_NAME}, {SHOP}, {POLICY}, {PROMO}, {PRICE}. Do not translate, move outside the sentence, or remove them.
-- Keep every number in the promotion text exactly the same. Do not add any number.
+- Keep every placeholder EXACTLY as written: #{FULL_NAME}, {PROMO}, {PRICE}. Do not translate, move outside the sentence, or remove them. Do not add a placeholder that the Vietnamese text does not have.
+- Code fills the placeholders after translation: {PRICE} becomes the one price, {PROMO} the promotion. Never write a price, an amount of money, a currency sign or a currency word yourself.
+- Translate promotion or reassuring wording (offers, quality commitment) naturally, but never add a number, a duration (days, months) or a commitment that the Vietnamese text does not have.
+- Keep every number in the promotion text exactly the same. Do not add any other number anywhere.
+- Do not write a shop name or a product code (SKU); code adds the product code at the end of the post.
+- Do not mention a shipping fee.
+- post_vi has several lines: keep EXACTLY the same number of lines in post_km, one Khmer line for each Vietnamese line, with the same line breaks. Keep each emoji at the start of its line, unchanged.
+- End Khmer sentences with the Khmer full stop "។" (never the Chinese/Japanese "。" and never a Latin ".").
+- Keep the friendly seller voice: a Vietnamese "em" speaking to "anh/chị" becomes a polite Khmer seller speaking to a customer (បង is fine).
 - No Vietnamese words may remain.
 - If promo_vi is empty, return promo_km as an empty string.
 

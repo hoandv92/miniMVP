@@ -206,6 +206,7 @@ const GEMINI_ERROR_STATUS: Record<GeminiErrorCode, HttpStatus> = {
   [GeminiErrorCode.ModelNotFound]: HttpStatus.NotFound,
   [GeminiErrorCode.KeyRejected]: HttpStatus.BadGateway,
   [GeminiErrorCode.KeysExhausted]: HttpStatus.TooManyRequests,
+  [GeminiErrorCode.Overloaded]: HttpStatus.ServiceUnavailable,
   [GeminiErrorCode.BadResponse]: HttpStatus.BadGateway,
   [GeminiErrorCode.Upstream]: HttpStatus.BadGateway,
 };

@@ -80,7 +80,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Validates orchestrator input, SKU row and settings before running the image loop.\nconst input = $('When called').first().json ?? {};\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst skus = $('Load skus').all().map((i) => i.json).filter((r) => r.sku);\n\nconst rawSku = String(input.sku ?? '').trim().toUpperCase();\nconst skuPatternStr = String(settings.sku_pattern || '^[A-Z][A-Z0-9]{2,15}$');\nconst skuPattern = new RegExp(skuPatternStr);\nif (!skuPattern.test(rawSku)) {\n  throw new Error('SKU \"' + rawSku + '\" không khớp mẫu ' + skuPatternStr + '.');\n}\nconst tag = '[sku=' + rawSku + '] ';\n\nconst skuRow = skus.find((r) => r.sku === rawSku);\nif (!skuRow) {\n  throw new Error(tag + 'Không thấy SKU ' + rawSku + ' trong bảng skus.');\n}\n\nconst chatId = String(settings.telegram_chat_id ?? '').trim();\nif (chatId === '') {\n  throw new Error(tag + 'Thiếu settings.telegram_chat_id trong bảng settings.');\n}\n\nconst posInt = (raw, fallback, min, max, label) => {\n  if (raw === undefined || raw === null || String(raw).trim() === '') return fallback;\n  const n = Number(raw);\n  if (!Number.isInteger(n) || n < min || n > max) {\n    throw new Error(tag + 'settings.' + label + ' không hợp lệ: ' + JSON.stringify(raw));\n  }\n  return n;\n};\n\nconst imagesPerSet = posInt(settings.images_per_set, 6, 1, 20, 'images_per_set');\nconst maxImageRounds = posInt(settings.max_image_rounds, 3, 1, 20, 'max_image_rounds');\nconst quickReplyImages = posInt(settings.quick_reply_images, 6, 1, 20, 'quick_reply_images');\n\nconst rawStart = Number(input.start_round ?? 1);\nconst startRound = Number.isFinite(rawStart) && rawStart >= 1 ? Math.min(Math.floor(rawStart), maxImageRounds) : 1;\n\nreturn [{\n  json: {\n    sku: rawSku,\n    sku_pattern: skuPatternStr,\n    chat_id: chatId,\n    images_per_set: imagesPerSet,\n    max_image_rounds: maxImageRounds,\n    quick_reply_images: quickReplyImages,\n    start_round: startRound,\n    sku_row_image_round: Number(skuRow.image_round || 0),\n  },\n}];"
+        "jsCode": "// Validates orchestrator input, SKU row and settings before running the image loop.\nconst input = $('When called').first().json ?? {};\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst skus = $('Load skus').all().map((i) => i.json).filter((r) => r.sku);\n\nconst rawSku = String(input.sku ?? '').trim().toUpperCase();\nconst skuPatternStr = String(settings.sku_pattern || '^[A-Z][A-Z0-9]{2,15}$');\nconst skuPattern = new RegExp(skuPatternStr);\nif (!skuPattern.test(rawSku)) {\n  throw new Error('SKU \"' + rawSku + '\" không khớp mẫu ' + skuPatternStr + '.');\n}\nconst tag = '[sku=' + rawSku + '] ';\n\nconst skuRow = skus.find((r) => r.sku === rawSku);\nif (!skuRow) {\n  throw new Error(tag + 'Không thấy SKU ' + rawSku + ' trong bảng skus.');\n}\n\nconst chatId = String(settings.telegram_chat_id ?? '').trim();\nif (chatId === '') {\n  throw new Error(tag + 'Thiếu settings.telegram_chat_id trong bảng settings.');\n}\n\n// Limits and defaults of the image settings are decided by host_bridge (POST /logic/image-settings).\nconst resolved = $input.first().json ?? {};\nif (resolved.error || resolved.statusCode !== 200 || !resolved.body) {\n  throw new Error(tag + 'Lỗi gọi /logic/image-settings: ' + (resolved.error?.message || ('HTTP ' + (resolved.statusCode ?? 'ERR'))));\n}\nif (resolved.body.ok !== true) {\n  throw new Error(tag + resolved.body.error.message_vi + ' ' + resolved.body.error.action_vi);\n}\nconst imagesPerSet = resolved.body.settings.images_per_set;\nconst maxImageRounds = resolved.body.settings.max_image_rounds;\nconst quickReplyImages = resolved.body.settings.quick_reply_images;\nconst startRound = resolved.body.settings.start_round;\n\nreturn [{\n  json: {\n    sku: rawSku,\n    sku_pattern: skuPatternStr,\n    chat_id: chatId,\n    images_per_set: imagesPerSet,\n    max_image_rounds: maxImageRounds,\n    quick_reply_images: quickReplyImages,\n    start_round: startRound,\n    sku_row_image_round: Number(skuRow.image_round || 0),\n  },\n}];"
       }
     },
     {
@@ -273,7 +273,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Restores redo_images and feedback_text from round_{start_round - 1}/feedback.json on /retry.\nconst cfg = $('Validate input and settings').first().json;\nconst res = $input.first().json ?? {};\nlet redoImages = null;\nlet feedbackText = '';\n\nif (cfg.start_round >= 2 && res.statusCode === 200 && res.body?.content && typeof res.body.content === 'object') {\n  const fb = res.body.content;\n  if (Array.isArray(fb.redo_images) && fb.redo_images.length > 0) {\n    const cleaned = fb.redo_images\n      .map((n) => Number(n))\n      .filter((n) => Number.isInteger(n) && n >= 1 && n <= cfg.images_per_set);\n    if (cleaned.length > 0) redoImages = cleaned;\n  }\n  if (Array.isArray(fb.items) && fb.items.length > 0) {\n    feedbackText = fb.items.map((i) => 'Ảnh ' + i.image_no + ': ' + i.note).join('; ');\n  } else if (fb.choice === 'redo') {\n    feedbackText = 'Reviewer requested a full redo of all shots with a fresh scene.';\n  } else if (typeof fb.raw_text === 'string' && fb.raw_text.trim() !== '') {\n    feedbackText = fb.raw_text.trim();\n  }\n}\n\nreturn [{\n  json: {\n    sku: cfg.sku,\n    sku_pattern: cfg.sku_pattern,\n    chat_id: cfg.chat_id,\n    images_per_set: cfg.images_per_set,\n    max_image_rounds: cfg.max_image_rounds,\n    quick_reply_images: cfg.quick_reply_images,\n    round: cfg.start_round,\n    redo_images: redoImages,\n    feedback_text: feedbackText,\n  },\n}];"
+        "jsCode": "// Restores redo_images and feedback_text from round_{start_round - 1}/feedback.json on /retry.\nconst cfg = $('Validate input and settings').first().json;\n// What to restore from the previous round's feedback.json is decided by host_bridge (POST /logic/restore-round).\nconst restored = $input.first().json ?? {};\nif (restored.error || restored.statusCode !== 200 || !restored.body) {\n  throw new Error('[sku=' + cfg.sku + '] Lỗi gọi /logic/restore-round: ' + (restored.error?.message || ('HTTP ' + (restored.statusCode ?? 'ERR'))));\n}\nconst redoImages = restored.body.redo_images ?? null;\nconst feedbackText = restored.body.feedback_text ?? '';\n\nreturn [{\n  json: {\n    sku: cfg.sku,\n    sku_pattern: cfg.sku_pattern,\n    chat_id: cfg.chat_id,\n    images_per_set: cfg.images_per_set,\n    max_image_rounds: cfg.max_image_rounds,\n    quick_reply_images: cfg.quick_reply_images,\n    round: cfg.start_round,\n    redo_images: redoImages,\n    feedback_text: feedbackText,\n  },\n}];"
       }
     },
     {
@@ -1023,7 +1023,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const fb = $('Check feedback syntax').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + fb.ap.sku + '] ';\nif (res.error || res.statusCode !== 200) {\n  const err = res.body?.error;\n  if (err && typeof err === 'object') throw new Error(tag + JSON.stringify(err));\n  throw new Error(tag + 'Không ghi được feedback.json vòng ' + fb.ap.round + ': ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconst hasMore = fb.ap.round < fb.ap.max_image_rounds;\nreturn [{\n  json: {\n    has_more: hasMore,\n    next_round_state: {\n      sku: fb.ap.sku,\n      sku_pattern: fb.ap.sku_pattern,\n      chat_id: fb.ap.chat_id,\n      images_per_set: fb.ap.images_per_set,\n      max_image_rounds: fb.ap.max_image_rounds,\n      quick_reply_images: fb.ap.quick_reply_images,\n      round: fb.ap.round + 1,\n      redo_images: fb.redo,\n      feedback_text: fb.items.map((i) => 'Ảnh ' + i.image_no + ': ' + i.note).join('; '),\n    },\n    exhausted_info: {\n      sku: fb.ap.sku,\n      chat_id: fb.ap.chat_id,\n      images_per_set: fb.ap.images_per_set,\n      max_image_rounds: fb.ap.max_image_rounds,\n    },\n  },\n}];"
+        "jsCode": "const fb = $('Check feedback syntax').first().json;\nconst res = $('Write fb feedback.json').first().json ?? {};\nconst nr = $input.first().json ?? {};\nconst tag = '[sku=' + fb.ap.sku + '] ';\nif (res.error || res.statusCode !== 200) {\n  const err = res.body?.error;\n  if (err && typeof err === 'object') throw new Error(tag + JSON.stringify(err));\n  throw new Error(tag + 'Không ghi được feedback.json vòng ' + fb.ap.round + ': ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nif (nr.error || nr.statusCode !== 200 || !nr.body?.next) {\n  throw new Error(tag + 'Lỗi gọi /logic/next-round: ' + (nr.error?.message || ('HTTP ' + (nr.statusCode ?? 'ERR'))));\n}\nconst hasMore = nr.body.has_more;\nreturn [{\n  json: {\n    has_more: hasMore,\n    next_round_state: {\n      sku: fb.ap.sku,\n      sku_pattern: fb.ap.sku_pattern,\n      chat_id: fb.ap.chat_id,\n      images_per_set: fb.ap.images_per_set,\n      max_image_rounds: fb.ap.max_image_rounds,\n      quick_reply_images: fb.ap.quick_reply_images,\n      round: nr.body.next.round,\n      redo_images: nr.body.next.redo_images,\n      feedback_text: nr.body.next.feedback_text,\n    },\n    exhausted_info: {\n      sku: fb.ap.sku,\n      chat_id: fb.ap.chat_id,\n      images_per_set: fb.ap.images_per_set,\n      max_image_rounds: fb.ap.max_image_rounds,\n    },\n  },\n}];"
       }
     },
     {
@@ -1167,7 +1167,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const prev = $('Unpack approval answer').first().json;\nconst prep = $('Prepare redo feedback.json').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + prev.ap.sku + '] ';\nif (res.error || res.statusCode !== 200) {\n  const err = res.body?.error;\n  if (err && typeof err === 'object') throw new Error(tag + JSON.stringify(err));\n  throw new Error(tag + 'Không ghi được feedback.json vòng ' + prev.ap.round + ': ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconst hasMore = prev.ap.round < prev.ap.max_image_rounds;\nreturn [{\n  json: {\n    has_more: hasMore,\n    next_round_state: {\n      sku: prev.ap.sku,\n      sku_pattern: prev.ap.sku_pattern,\n      chat_id: prev.ap.chat_id,\n      images_per_set: prev.ap.images_per_set,\n      max_image_rounds: prev.ap.max_image_rounds,\n      quick_reply_images: prev.ap.quick_reply_images,\n      round: prev.ap.round + 1,\n      redo_images: prep.all_nums,\n      feedback_text: 'Reviewer requested a full redo of all shots with a fresh scene.',\n    },\n    exhausted_info: {\n      sku: prev.ap.sku,\n      chat_id: prev.ap.chat_id,\n      images_per_set: prev.ap.images_per_set,\n      max_image_rounds: prev.ap.max_image_rounds,\n    },\n  },\n}];"
+        "jsCode": "const prev = $('Unpack approval answer').first().json;\nconst prep = $('Prepare redo feedback.json').first().json;\nconst res = $('Write redo feedback.json').first().json ?? {};\nconst nr = $input.first().json ?? {};\nconst tag = '[sku=' + prev.ap.sku + '] ';\nif (res.error || res.statusCode !== 200) {\n  const err = res.body?.error;\n  if (err && typeof err === 'object') throw new Error(tag + JSON.stringify(err));\n  throw new Error(tag + 'Không ghi được feedback.json vòng ' + prev.ap.round + ': ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nif (nr.error || nr.statusCode !== 200 || !nr.body?.next) {\n  throw new Error(tag + 'Lỗi gọi /logic/next-round: ' + (nr.error?.message || ('HTTP ' + (nr.statusCode ?? 'ERR'))));\n}\nconst hasMore = nr.body.has_more;\nreturn [{\n  json: {\n    has_more: hasMore,\n    next_round_state: {\n      sku: prev.ap.sku,\n      sku_pattern: prev.ap.sku_pattern,\n      chat_id: prev.ap.chat_id,\n      images_per_set: prev.ap.images_per_set,\n      max_image_rounds: prev.ap.max_image_rounds,\n      quick_reply_images: prev.ap.quick_reply_images,\n      round: nr.body.next.round,\n      redo_images: nr.body.next.redo_images,\n      feedback_text: nr.body.next.feedback_text,\n    },\n    exhausted_info: {\n      sku: prev.ap.sku,\n      chat_id: prev.ap.chat_id,\n      images_per_set: prev.ap.images_per_set,\n      max_image_rounds: prev.ap.max_image_rounds,\n    },\n  },\n}];"
       }
     },
     {
@@ -1491,6 +1491,179 @@
           "name": "telegram_bot"
         }
       }
+    },
+    {
+      "id": "3029b2ac-f808-5e19-84dd-6adceb67c110",
+      "name": "Resolve image settings",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        560,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/image-settings",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify((() => { const s = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value])); const input = $('When called').first().json ?? {}; return { images_per_set: s.images_per_set, max_image_rounds: s.max_image_rounds, quick_reply_images: s.quick_reply_images, start_round: input.start_round }; })()) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "cf301e0e-1e25-5815-b172-5101ac8e8238",
+      "name": "Restore round state",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1860,
+        120
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/restore-round",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ start_round: $('Validate input and settings').first().json.start_round, images_per_set: $('Validate input and settings').first().json.images_per_set, feedback: ($json.statusCode === 200 && $json.body?.content && typeof $json.body.content === 'object') ? $json.body.content : null }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "bb9b8036-a899-5312-ba1d-c4241d9c4584",
+      "name": "Next round (fb)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        7340,
+        -20
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/next-round",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ round: $('Check feedback syntax').first().json.ap.round, max_image_rounds: $('Check feedback syntax').first().json.ap.max_image_rounds, images_per_set: $('Check feedback syntax').first().json.ap.images_per_set, redo: $('Check feedback syntax').first().json.redo, items: $('Check feedback syntax').first().json.items }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "62c6bba8-dcdc-5fd2-9b2d-3c8b207c4a1c",
+      "name": "Next round (redo)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        6060,
+        320
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/next-round",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ round: $('Unpack approval answer').first().json.ap.round, max_image_rounds: $('Unpack approval answer').first().json.ap.max_image_rounds, images_per_set: $('Unpack approval answer').first().json.ap.images_per_set, full_redo: true }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// content_writing starts on its own (status content) and is not awaited.\nconst up = $('Evaluate upscale response').first().json;\nreturn [{ json: { sku: up.sku } }];\n"
+      },
+      "id": "a1708c44-4c65-541b-a058-a5aaaa08f82e",
+      "name": "Prepare content_writing input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7820,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "QAIz90Uu7FqTvyXn"
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "id": "0bc46048-502d-5c7f-a0a4-e89268dfca75",
+      "name": "Start content writing",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        8040,
+        -160
+      ]
     }
   ],
   "connections": {
@@ -1520,7 +1693,7 @@
       "main": [
         [
           {
-            "node": "Validate input and settings",
+            "node": "Resolve image settings",
             "type": "main",
             "index": 0
           }
@@ -1611,7 +1784,7 @@
       "main": [
         [
           {
-            "node": "Init round loop state",
+            "node": "Restore round state",
             "type": "main",
             "index": 0
           }
@@ -1622,7 +1795,7 @@
       "main": [
         [
           {
-            "node": "Init round loop state",
+            "node": "Restore round state",
             "type": "main",
             "index": 0
           }
@@ -1980,7 +2153,7 @@
       "main": [
         [
           {
-            "node": "Check rounds left (fb)",
+            "node": "Next round (fb)",
             "type": "main",
             "index": 0
           }
@@ -2053,7 +2226,7 @@
       "main": [
         [
           {
-            "node": "Check rounds left (redo)",
+            "node": "Next round (redo)",
             "type": "main",
             "index": 0
           }
@@ -2200,6 +2373,72 @@
         [
           {
             "node": "Send content ready notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve image settings": {
+      "main": [
+        [
+          {
+            "node": "Validate input and settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restore round state": {
+      "main": [
+        [
+          {
+            "node": "Init round loop state",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Next round (fb)": {
+      "main": [
+        [
+          {
+            "node": "Check rounds left (fb)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Next round (redo)": {
+      "main": [
+        [
+          {
+            "node": "Check rounds left (redo)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send content ready notice": {
+      "main": [
+        [
+          {
+            "node": "Prepare content_writing input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare content_writing input": {
+      "main": [
+        [
+          {
+            "node": "Start content writing",
             "type": "main",
             "index": 0
           }

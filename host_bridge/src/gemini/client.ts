@@ -1,3 +1,5 @@
+import type { GeminiSettings } from "./settings.js";
+
 /**
  * Multi-key Gemini rotation relay (docs/specs/2026-11-18-mini-mvp.md AI-1, docs/contracts/ai_calls.md).
  * API keys are sent via `x-goog-api-key` header (never in URL) and NEVER appear in any error, response or log.
@@ -9,11 +11,6 @@ export const GEMINI_API_BASE_URL =
 export const GEMINI_CALL_TIMEOUT_MS = 45_000;
 /** One call that carries inline images (analysis, scoring). */
 export const GEMINI_IMAGE_CALL_TIMEOUT_MS = 75_000;
-/** Models tried after the requested one when it is overloaded or out of quota (experiment; an amend moves it to settings). */
-export const DEFAULT_FALLBACK_MODELS: readonly string[] = [
-	"gemini-3.8-flash",
-	"gemini-3.5-flash-lite",
-];
 /** Overloads (503 or no answer) on one model in one call before the relay leaves it for the next model. */
 export const MODEL_OVERLOAD_HITS = 2;
 /** How long a model that kept failing with 503 is left aside before it is tried again. */
@@ -127,8 +124,10 @@ export interface GeminiPoolOptions {
 	now?: () => number;
 	/** Timeout of one call that carries inline images; default GEMINI_IMAGE_CALL_TIMEOUT_MS. */
 	imageTimeoutMs?: number;
-	/** Fallback chain used when a request names none; default none (server passes DEFAULT_FALLBACK_MODELS). */
+	/** Fallback chain used when a request names none and there is no `settings`; default none. */
 	fallbackModels?: readonly string[];
+	/** Live settings from sop/gemini.json (AI-1, amend 2026-11-26); read at every call, they win over the fixed options above. */
+	settings?: () => GeminiSettings;
 }
 
 function scrubSecrets(text: string, keys: readonly string[]): string {
@@ -276,7 +275,12 @@ export function createGeminiKeyPool(options: GeminiPoolOptions): GeminiApi {
 		async generate(input) {
 			const attempts: GeminiAttempt[] = [];
 			try {
-				const chain = input.fallbackModels ?? poolFallbacks;
+				const live = options.settings?.();
+				const overloadHitsToLeave =
+					live?.model_overload_hits ?? MODEL_OVERLOAD_HITS;
+				const modelPauseMs = live?.model_pause_ms ?? MODEL_PAUSE_MS;
+				const chain =
+					input.fallbackModels ?? live?.fallback_models ?? poolFallbacks;
 				const models = [...new Set([input.model, ...chain])];
 				const payload = JSON.stringify({
 					contents: input.contents,
@@ -285,8 +289,8 @@ export function createGeminiKeyPool(options: GeminiPoolOptions): GeminiApi {
 						: {}),
 				});
 				const callTimeoutMs = hasInlineImage(input.contents)
-					? imageTimeoutMs
-					: timeoutMs;
+					? (live?.image_call_timeout_ms ?? imageTimeoutMs)
+					: (live?.call_timeout_ms ?? timeoutMs);
 				const startedAt = now();
 				const outcomes = new Map<string, ModelOutcome>();
 				const overloadedKeys = new Set<number>();
@@ -350,10 +354,10 @@ export function createGeminiKeyPool(options: GeminiPoolOptions): GeminiApi {
 								now() + TRANSIENT_COOLDOWN_MS,
 							);
 							overloadHits += 1;
-							if (overloadHits >= MODEL_OVERLOAD_HITS && !isLast) {
+							if (overloadHits >= overloadHitsToLeave && !isLast) {
 								outcomes.set(model, "overloaded");
 								modelPausedUntil.set(model, {
-									until: now() + MODEL_PAUSE_MS,
+									until: now() + modelPauseMs,
 									outcome: "overloaded",
 								});
 								break;
@@ -467,9 +471,9 @@ export function createGeminiKeyPool(options: GeminiPoolOptions): GeminiApi {
 							overloadedKeys.add(idx);
 							overloadHits += 1;
 							if (!outcomes.has(model)) outcomes.set(model, "overloaded");
-							if (overloadHits >= MODEL_OVERLOAD_HITS && !isLast) {
+							if (overloadHits >= overloadHitsToLeave && !isLast) {
 								modelPausedUntil.set(model, {
-									until: now() + MODEL_PAUSE_MS,
+									until: now() + modelPauseMs,
 									outcome: "overloaded",
 								});
 								break;

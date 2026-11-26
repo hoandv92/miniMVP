@@ -4,7 +4,8 @@ import { performance } from "node:perf_hooks";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { type Config, ConfigError, loadConfig } from "./config.js";
 import { createFlowRuntime } from "./flow/runtime.js";
-import { DEFAULT_FALLBACK_MODELS, createGeminiKeyPool, type GeminiApi } from "./gemini/client.js";
+import { createGeminiKeyPool, type GeminiApi } from "./gemini/client.js";
+import { createGeminiSettingsSource } from "./gemini/settings.js";
 import { BRIDGE_SECRET_HEADER, isAuthorized, isPublicRoute } from "./http/auth.js";
 import { HttpStatus, notFoundError, sendError, sendJson, toApiError, unauthorizedError } from "./http/errors.js";
 import { createRequestLogger, type RequestLogger } from "./http/log.js";
@@ -21,6 +22,8 @@ const ROUTE_HEALTH = "/health";
 const URL_BASE = "http://localhost";
 const FLOW_UNAVAILABLE_PREFIX_VI = "Module Flow không khởi động được nên không nhận job";
 const ENV_FILE_URL = new URL("../../.env", import.meta.url);
+/** Tunable Gemini relay settings (AI-1, amend 2026-11-26), reread when the file changes. */
+const GEMINI_SETTINGS_FILE_URL = new URL("../../sop/gemini.json", import.meta.url);
 
 const packageJson = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
   version: string;
@@ -190,7 +193,8 @@ async function main(): Promise<void> {
   }
   const flow = await startFlow(config);
   const telegram = config.telegramBotToken ? createTelegramClient({ token: config.telegramBotToken }) : undefined;
-  const gemini = config.geminiApiKeys.length > 0 ? createGeminiKeyPool({ keys: config.geminiApiKeys, fallbackModels: DEFAULT_FALLBACK_MODELS }) : undefined;
+  const geminiSettings = createGeminiSettingsSource(fileURLToPath(GEMINI_SETTINGS_FILE_URL));
+  const gemini = config.geminiApiKeys.length > 0 ? createGeminiKeyPool({ keys: config.geminiApiKeys, settings: geminiSettings.get }) : undefined;
   createServer({ ...config, ...flow, telegram, gemini }).listen(config.port, config.bind, () => {
     console.log(`host_bridge ${VERSION} listening on http://${config.bind}:${config.port}`);
   });

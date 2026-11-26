@@ -207,7 +207,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** Telegram, sau khi chọn bài: `03_content\quick_reply_1_vi.txt` nói cảm giác thay vì thông số, vẫn có câu kiểm hàng.
 - **Planned commit:** `fix(logic): apply the inspect follow-ups of the content standard`
 
-### [ ] Task 19: Gemini fallback chain and timeouts in sop/gemini.json
+### [x] Task 19: Gemini fallback chain and timeouts in sop/gemini.json
 - **Criteria:** `AI-1` (amend 2026-11-26, model dự phòng)
 - **Tier:** standard
 - **Check:** TDD

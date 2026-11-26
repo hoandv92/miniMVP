@@ -961,16 +961,41 @@ describe("content_writing workflow (P4 Task 10, TXT-1, TXT-2)", () => {
     assert.deepEqual(recheck.allowed_types, build.types);
   });
 
-  it("Require drafts pass names each draft still failing and the /retry; a pass hands the merged drafts on", async () => {
+  it("Require drafts pass hands still-failing drafts to a second rewrite, stops when it cannot help, passes merged drafts on", async () => {
     const wf = await load("content_writing");
     const node = nodeOf(wf, "Require drafts pass");
-    const failing = ok({ ok: false, drafts, schema_errors: [], checks: [{ index: 1, type: "pain_solution", ok: false, errors: [{ message_vi: "Bài có số tiền." }] }], rewrite: {} });
+    const checks = [{ index: 1, type: "pain_solution", ok: false, errors: [{ message_vi: "Bài có số tiền." }] }];
+    const rewrite = { types: ["pain_solution"], intro: "I", errors: [] };
+    assert.deepEqual(run(node, { "Round loop state": st }, ok({ ok: false, drafts, schema_errors: [], checks, rewrite }))[0].json, { ok: false, drafts, rewrite });
     assert.throws(
-      () => run(node, { "Round loop state": st }, failing),
-      (e) => /^\[sku=GF393\] Bài nháp vòng 2 vẫn không qua kiểm sau khi viết lại một lần\. Bài 2 \(pain_solution\): Bài có số tiền\. Gõ \/retry GF393/.test(e.message),
+      () => run(node, { "Round loop state": st }, ok({ ok: false, drafts, schema_errors: [], checks, rewrite: {} })),
+      (e) => /^\[sku=GF393\] Bài nháp vòng 2 vẫn không qua kiểm sau khi viết lại \(bài viết lại sai schema, không viết lại thêm được\)\. Bài 2 \(pain_solution\): Bài có số tiền\. Gõ \/retry GF393/.test(e.message),
     );
-    assert.deepEqual(run(node, { "Round loop state": st }, ok({ ok: true, drafts, checks: [], schema_errors: [], rewrite: {} }))[0].json, { drafts });
+    assert.deepEqual(run(node, { "Round loop state": st }, ok({ ok: true, drafts, checks: [], schema_errors: [], rewrite: {} }))[0].json, { ok: true, drafts });
     assert.throws(() => run(node, { "Round loop state": st }, { statusCode: 502 }), /\[sku=GF393\] Lỗi gọi \/logic\/check-drafts \(sau khi viết lại\)/);
+  });
+
+  it("the second rewrite uses the drafts and failing types left by the first one, and stops for good after it", async () => {
+    const wf = await load("content_writing");
+    const rewrite = { types: ["pain_solution"], intro: "I", errors: [] };
+    const required = { ok: false, drafts, rewrite };
+    const gemini2 = run(nodeOf(wf, "Build rewrite Gemini request 2"), { "Build drafts Gemini request": build, "Require drafts pass": required }, ok({ prompt: "P2" }))[0].json;
+    assert.deepEqual(gemini2.gemini_body.generationConfig.responseSchema.properties.drafts.items.properties.type.enum, ["pain_solution"]);
+    assert.equal(gemini2.gemini_body.contents[0].parts[0].text, "P2");
+    const recheck2 = body(nodeOf(wf, "Recheck drafts 2"), { "Round loop state": st, "Build drafts Gemini request": build, "Load post history": [{}], "Require drafts pass": required }, { ai_payload: { drafts: [drafts[1]] } });
+    assert.deepEqual(recheck2.drafts, { drafts });
+    assert.deepEqual(recheck2.rewritten, { drafts: [drafts[1]] });
+    const final = nodeOf(wf, "Require drafts pass 2");
+    const failing = ok({ ok: false, drafts, schema_errors: [], checks: [{ index: 1, type: "pain_solution", ok: false, errors: [{ message_vi: "Bài có số tiền." }] }], rewrite });
+    assert.throws(
+      () => run(final, { "Round loop state": st }, failing),
+      (e) => /^\[sku=GF393\] Bài nháp vòng 2 vẫn không qua kiểm sau khi viết lại hai lần\. Bài 2 \(pain_solution\): Bài có số tiền\. Gõ \/retry GF393/.test(e.message),
+    );
+    assert.deepEqual(run(final, { "Round loop state": st }, ok({ ok: true, drafts, checks: [], schema_errors: [], rewrite: {} }))[0].json, { ok: true, drafts });
+    const conn = wf.connections;
+    assert.deepEqual(conn["Require drafts pass"].main[0].map((c) => c.node), ["If rewrite pass"]);
+    assert.deepEqual(conn["If rewrite pass"].main.map((out) => out.map((c) => c.node)), [["Prepare drafts write"], ["Build rewrite prompt 2"]]);
+    assert.deepEqual(conn["Require drafts pass 2"].main[0].map((c) => c.node), ["Prepare drafts write"]);
   });
 
   it("drafts are saved per round and the write is checked", async () => {

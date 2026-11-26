@@ -494,7 +494,7 @@ function rewriteRequest(checks: readonly DraftCheck[]): RewriteRequest {
 /**
  * TXT-1 gates of a round: schema (`drafts`, picked types), then `checkPost` on every text and `checkOpening` on every opening for
  * every fanpage of the SKU. With `rewritten`, the drafts that failed are replaced by the rewrite of the same type first; drafts
- * that passed are never replaced. The workflow rewrites only `rewrite.types`, once.
+ * that passed are never replaced. The workflow rewrites only `rewrite.types`, at most twice (the second time with the merged drafts as `drafts`).
  */
 export function checkDrafts(input: CheckDraftsInput): CheckDraftsResult {
   const schemaErrors = validateDrafts(input.drafts, { allowed_types: input.allowed_types });

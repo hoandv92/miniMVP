@@ -1,18 +1,18 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/start`, `/steps`, `/code`, `/fix`, `/tweak`, `/ship`, `/pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-11-26 13:50` (`/fix`)
-- **Active Branch:** `main`
-- **Current Phase:** `IDLE`
+- **Updated At:** `2026-11-26 14:10` (`/steps`)
+- **Active Branch:** `feat/p5-schedule-post`
+- **Current Phase:** `READY_TO_BUILD`
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-11-25 — do not run `/spec`)
-- **Active Plan File:** none (P4 shipped; next P5 `feat/p5-schedule-post` in `docs/plans/2026-11-18-mini-mvp-roadmap.md`)
-- **Task Progress:** `P4 22/22 shipped`
+- **Active Plan File:** `docs/plans/2026-11-26-p5-schedule-post-plan.md`
+- **Task Progress:** `0/10`
 - **Last Commit:** `chore(release): merge fix/khmer-wrong-script` (95aa457)
 
 ## Next Action
 - P4 shipped 2026-11-26 (main 52ab781, pushed). Open P4 gate: a Cambodian reader checks 5 posts + 5 quick replies in `docs/runbook/khmer-review.md` (Khmer written by `flash-lite` needs a closer read).
 - 2026-11-26 fix merged: Khmer outputs written in Thai by `flash-lite` are now refused (WRONG_SCRIPT/NO_KHMER); GF393 re-translated in Khmer. The Khmer post has a typo ("ាបូប" for "កាបូប") and a pronoun in the hook: for the Cambodian reader.
-- Next: `/steps` for P5 (`feat/p5-schedule-post`: VID-1, SCH-1, LCH-1) per the roadmap.
+- `/code all` for P5 (VID-1, SCH-1, LCH-1); needs the Meta credential in n8n before Task 8 and real videos before Task 10. Before: `/steps` for P5 (`feat/p5-schedule-post`: VID-1, SCH-1, LCH-1) per the roadmap.
 - Gemini relay: fallback chain and timeouts in `sop/gemini.json`; every try is in the `attempts` field of `D:\camflow\logs\host_bridge-<date>.jsonl`. Known small items left from the review: a 400 on a fallback model stops the call; 500/502/504 do not make the relay leave a model; `formatPrice` shows 29.50 as $29.5; a Flow route test is timing-sensitive.
 - Open items carried from the P3 review: copy the 2K rules into the contract (approve-round replaces `approved/` including `2k/`; hand-placed images have no 2K copy); lock `/telegram/send-media-group` `chat_id` to the configured chat; hard-coded values in workflows (fixed in Tasks 4–5 where they sit); Gemini error text does not tell a 503 overload from a 429 quota; 2K upscale failed twice on one image then passed, cause unknown (failed downloads are kept in the `2k_rejected` folder); 2K files can be large PNGs (up to ~11 MB), compress before posting; `settings.flow_model` must be filled in n8n; `validate-ai` does not block prompts naming real people.
 - Gemini models in n8n settings are `gemini-3.5-flash` (3.8-flash was overloaded on 2026-11-25). Keys are in `GEMINI_API_KEYS` (several Google Cloud projects, risk accepted by Bắp Đại Ca).

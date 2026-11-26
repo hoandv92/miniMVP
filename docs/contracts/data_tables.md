@@ -48,6 +48,7 @@ Thời gian lưu ISO 8601 có múi giờ. Giờ đăng tính theo `Asia/Phnom_Pe
 | `slot_at` | date | Giờ Campuchia, đúng mốc 15 phút |
 | `sku`, `fanpage` | string | |
 | `state` | string | `reserved` → `used` \| `released` |
+| `used_at` | date | Giờ bài thật sự lên (ghi khi `state = used`); `/logic/due-slots` đo khoảng cách 15 phút của đăng bù từ cột này (P5 Task 3) |
 
 ## approvals — lượt chờ duyệt
 | Cột | Kiểu | Ghi chú |

@@ -33,7 +33,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** gửi video có chú thích `GF393` cho bot → bot trả lời đã lưu; file nằm trong `D:\camflow\sku\GF393\video\`.
 - **Planned commit:** `feat(telegram): save a video sent with its SKU caption`
 
-### [ ] Task 3: Slot rules (next day, now, catch-up)
+### [x] Task 3: Slot rules (next day, now, catch-up)
 - **Criteria:** `SCH-1`
 - **Tier:** deep
 - **Check:** TDD

@@ -25,6 +25,7 @@ import { POST_TYPES, pickPostTypes } from "../logic/post-types.js";
 import { appendSku, fillTemplates } from "../logic/templates.js";
 import { checkKhmer } from "../logic/khmer-check.js";
 import { pickVideo } from "../logic/video.js";
+import { ScheduleMode, SlotState, dueSlots, planSlots } from "../logic/schedule.js";
 import { buildDraftsContext, checkContentInput, checkDrafts, nextContentRound } from "../logic/content-flow.js";
 import { buildKhmerResults, checkKhmerInput, khmerFanpageInputs } from "../logic/khmer-flow.js";
 
@@ -48,6 +49,9 @@ export const ROUTE_LOGIC_MATCH_ROUND_FILES = "/logic/match-round-files";
 export const ROUTE_LOGIC_CHECK_POST = "/logic/check-post";
 /** Which video a SKU posts with (VID-1, P5 Task 1). */
 export const ROUTE_LOGIC_PICK_VIDEO = "/logic/pick-video";
+/** Posting slots: reserve (next day / now) and catch-up (SCH-1, P5 Task 3). */
+export const ROUTE_LOGIC_PLAN_SLOTS = "/logic/plan-slots";
+export const ROUTE_LOGIC_DUE_SLOTS = "/logic/due-slots";
 export const ROUTE_LOGIC_CHECK_OPENING = "/logic/check-opening";
 export const ROUTE_LOGIC_PICK_POST_TYPES = "/logic/pick-post-types";
 export const ROUTE_LOGIC_FILL_TEMPLATES = "/logic/fill-templates";
@@ -250,6 +254,29 @@ const pickVideoBody = z.strictObject({
   video: z.array(videoFile).max(MAX_VIDEO_FILES),
   source: z.array(videoFile).max(MAX_VIDEO_FILES),
 });
+/** `schedule_slots` rows as n8n returns them: other columns (id, createdAt, ...) pass through. */
+const scheduleSlotRows = z
+  .array(
+    z
+      .object({
+        slot_at: isoDateTime,
+        sku: z.string().max(MAX_SKU_LENGTH),
+        fanpage: z.string().max(MAX_FANPAGE_KEY_LENGTH),
+        state: z.enum([SlotState.Reserved, SlotState.Used, SlotState.Released]),
+        used_at: isoDateTime.nullable().optional(),
+      })
+      .passthrough(),
+  )
+  .max(MAX_ROWS);
+const planSlotsBody = z.strictObject({
+  mode: z.enum([ScheduleMode.NextDay, ScheduleMode.Now]),
+  sku: z.string().min(1).max(MAX_SKU_LENGTH),
+  fanpages: z.array(z.string().min(1).max(MAX_FANPAGE_KEY_LENGTH)).min(1).max(MAX_FANPAGE_KEYS),
+  now: isoDateTime,
+  slots: scheduleSlotRows,
+  settings: settingsRecord.optional(),
+});
+const dueSlotsBody = z.strictObject({ now: isoDateTime, slots: scheduleSlotRows, settings: settingsRecord.optional() });
 const checkPostBody = z.strictObject({
   text_vi: z.string().max(MAX_TEXT_LENGTH),
   promo: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
@@ -551,6 +578,22 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
       throw bodyShapeError(body.error);
     }
     sendJson(res, HttpStatus.Ok, pickVideo(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_PLAN_SLOTS) {
+    const body = planSlotsBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, planSlots(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_DUE_SLOTS) {
+    const body = dueSlotsBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, dueSlots(body.data));
     return true;
   }
   if (ctx.path === ROUTE_LOGIC_CHECK_POST) {

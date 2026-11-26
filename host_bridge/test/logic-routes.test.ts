@@ -234,6 +234,31 @@ describe("logic routes", () => {
     expect((await post("/logic/pick-video", { sku: "GF393", video: [{ name: "a" }], source: [] })).status).toBe(400);
   });
 
+  it("plan-slots reserves the next-day slots of a SKU and 400 on a bad body (SCH-1)", async () => {
+    const body = { mode: "next_day", sku: "GF393", fanpages: ["golden_home", "homehub"], now: "2026-11-26T15:00:00Z", slots: [], settings: { start_time: "00:05", interval_min: "15" } };
+    const ok = await post("/logic/plan-slots", body);
+    expect(ok.status).toBe(200);
+    const res = (await ok.json()) as { ok: boolean; slots: { slot_at: string }[]; message_vi: string };
+    expect(res.ok).toBe(true);
+    expect(res.slots.map((slot) => slot.slot_at)).toEqual(["2026-11-27T00:05:00+07:00", "2026-11-27T00:20:00+07:00"]);
+    const badSetting = (await (await post("/logic/plan-slots", { ...body, settings: { start_time: "99:00" } })).json()) as { ok: boolean; error: { code: string } };
+    expect(badSetting).toMatchObject({ ok: false, error: { code: "SCHEDULE_START_TIME_INVALID" } });
+    expect((await post("/logic/plan-slots", { ...body, mode: "later" })).status).toBe(400);
+    expect((await post("/logic/plan-slots", { ...body, slots: [{ slot_at: "x", sku: "A", fanpage: "b", state: "reserved" }] })).status).toBe(400);
+  });
+
+  it("due-slots answers the slot to post now with catch-up spacing (SCH-1)", async () => {
+    const slots = [
+      { slot_at: "2026-11-27T00:05:00+07:00", sku: "A001", fanpage: "golden_home", state: "reserved", id: 1 },
+      { slot_at: "2026-11-27T00:20:00+07:00", sku: "B002", fanpage: "golden_home", state: "reserved", id: 2 },
+    ];
+    const ok = await post("/logic/due-slots", { now: "2026-11-27T01:00:00+07:00", slots, settings: {} });
+    expect(ok.status).toBe(200);
+    const res = (await ok.json()) as { ok: boolean; due: { sku: string; late: boolean; late_minutes: number }[]; next_slot_at: string };
+    expect(res).toMatchObject({ ok: true, due: [{ sku: "A001", late: true, late_minutes: 55 }], next_slot_at: "2026-11-27T01:15:00+07:00" });
+    expect((await post("/logic/due-slots", { now: "2026-11-27T01:00:00+07:00", slots: [{ ...slots[0], state: "posted" }] })).status).toBe(400);
+  });
+
   it("check-post answers the problems of a draft and 400 on a bad body", async () => {
     const ok = await post("/logic/check-post", { text_vi: SHORT_POST.replace("nhé!", "nhé! Chỉ còn 50 suất."), promo: "Chỉ còn 50 suất" });
     expect(ok.status).toBe(200);

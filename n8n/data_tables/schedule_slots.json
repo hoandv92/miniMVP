@@ -4,6 +4,7 @@
     { "name": "slot_at", "type": "date" },
     { "name": "sku", "type": "string" },
     { "name": "fanpage", "type": "string" },
-    { "name": "state", "type": "string" }
+    { "name": "state", "type": "string" },
+    { "name": "used_at", "type": "date" }
   ]
 }

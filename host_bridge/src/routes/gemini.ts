@@ -13,12 +13,15 @@ export const ROUTE_GEMINI_GENERATE = "/gemini/generate";
 export const MAX_GEMINI_BODY_BYTES = 26_214_400;
 
 const MODEL_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/;
+const MAX_FALLBACK_MODELS = 4;
 
 const generateBody = z.strictObject({
   sku: z.string().max(MAX_SKU_LENGTH).optional(),
   model: z.string().regex(MODEL_NAME_PATTERN, { message: "tên model không hợp lệ" }),
   contents: z.array(z.unknown()).min(1).max(60),
   generationConfig: z.record(z.string(), z.unknown()).optional(),
+  /** Models tried after `model` when it is overloaded or out of quota; missing uses the relay default. */
+  fallback_models: z.array(z.string().regex(MODEL_NAME_PATTERN, { message: "tên model không hợp lệ" })).max(MAX_FALLBACK_MODELS).optional(),
 });
 
 export interface GeminiRouteDeps {
@@ -29,6 +32,8 @@ export interface GeminiRouteContext {
   method: string;
   path: string;
   sku: string | null;
+  /** The Gemini model that answered, for the request log. */
+  model?: string;
 }
 
 export function geminiHealth(deps: GeminiRouteDeps): GeminiPoolStatus {
@@ -68,7 +73,9 @@ export async function handleGeminiRoute(
     model: body.data.model,
     contents: body.data.contents,
     generationConfig: body.data.generationConfig,
+    ...(body.data.fallback_models ? { fallbackModels: body.data.fallback_models } : {}),
   });
+  ctx.model = result.model;
   sendJson(res, HttpStatus.Ok, result);
   return true;
 }

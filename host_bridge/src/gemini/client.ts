@@ -4,7 +4,18 @@
  */
 
 export const GEMINI_API_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models";
-export const GEMINI_CALL_TIMEOUT_MS = 75_000;
+/** One call without images (writing, translation); short so a hanging call moves on quickly (exp/gemini-model-fallback). */
+export const GEMINI_CALL_TIMEOUT_MS = 45_000;
+/** One call that carries inline images (analysis, scoring). */
+export const GEMINI_IMAGE_CALL_TIMEOUT_MS = 75_000;
+/** Models tried after the requested one when it is overloaded or out of quota (experiment; an amend moves it to settings). */
+export const DEFAULT_FALLBACK_MODELS: readonly string[] = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
+/** Overloads (503 or no answer) on one model in one call before the relay leaves it for the next model. */
+export const MODEL_OVERLOAD_HITS = 2;
+/** How long a model that kept failing with 503 is left aside before it is tried again. */
+export const MODEL_PAUSE_MS = 2 * 60_000;
+/** A model Google does not know (404) is left aside this long when other models remain. */
+const MODEL_NOT_FOUND_PAUSE_MS = 60 * 60_000;
 /** Whole request budget across keys; below n8n's 240 s node timeout so the relay never burns keys after n8n gave up. */
 export const GEMINI_TOTAL_TIMEOUT_MS = 200_000;
 export const TRANSIENT_COOLDOWN_MS = 60_000;
@@ -56,6 +67,8 @@ export interface GeminiPoolStatus {
 
 export interface GeminiGenerateInput {
   model: string;
+  /** Models to try, in order, after `model`; missing uses the pool's `fallbackModels`. */
+  fallbackModels?: readonly string[];
   contents: readonly unknown[];
   generationConfig?: Record<string, unknown>;
 }
@@ -66,6 +79,8 @@ export interface GeminiGenerateResult {
   promptFeedback?: unknown;
   /** 1-based index of the key that served the request (never the key string). */
   key_index: number;
+  /** The model that answered (the requested one or a fallback). */
+  model: string;
   pool: GeminiPoolStatus;
 }
 
@@ -82,6 +97,10 @@ export interface GeminiPoolOptions {
   totalTimeoutMs?: number;
   baseUrl?: string;
   now?: () => number;
+  /** Timeout of one call that carries inline images; default GEMINI_IMAGE_CALL_TIMEOUT_MS. */
+  imageTimeoutMs?: number;
+  /** Fallback chain used when a request names none; default none (server passes DEFAULT_FALLBACK_MODELS). */
+  fallbackModels?: readonly string[];
 }
 
 function scrubSecrets(text: string, keys: readonly string[]): string {
@@ -120,6 +139,12 @@ async function readErrorText(response: Response): Promise<string> {
   }
 }
 
+function hasInlineImage(contents: readonly unknown[]): boolean {
+  return JSON.stringify(contents).includes('"inlineData"') || JSON.stringify(contents).includes('"inline_data"');
+}
+
+type ModelOutcome = "overloaded" | "quota" | "not_found";
+
 export function createGeminiKeyPool(options: GeminiPoolOptions): GeminiApi {
   const keys = [...options.keys];
   if (keys.length === 0) {
@@ -127,45 +152,58 @@ export function createGeminiKeyPool(options: GeminiPoolOptions): GeminiApi {
   }
   const fetchImpl = options.fetchImpl ?? fetch;
   const timeoutMs = options.timeoutMs ?? GEMINI_CALL_TIMEOUT_MS;
+  const imageTimeoutMs = options.imageTimeoutMs ?? Math.max(timeoutMs, GEMINI_IMAGE_CALL_TIMEOUT_MS);
   const totalTimeoutMs = options.totalTimeoutMs ?? GEMINI_TOTAL_TIMEOUT_MS;
   const baseUrl = (options.baseUrl ?? GEMINI_API_BASE_URL).replace(/\/+$/, "");
   const now = options.now ?? (() => Date.now());
+  const poolFallbacks = [...(options.fallbackModels ?? [])];
 
-  const cooldownUntil = new Array<number>(keys.length).fill(0);
+  /** Keys Google rejected for good (401/403, 400 API_KEY_INVALID). */
+  const blocked = new Array<boolean>(keys.length).fill(false);
+  /** Quota is per project and per model, so cooldowns are per (key, model). */
+  const cooldownUntil = new Map<string, number>();
+  /** Models left aside for every key (overloaded or unknown) until this time. */
+  const modelPausedUntil = new Map<string, { until: number; outcome: ModelOutcome }>();
   let nextCursor = 0;
-  /** Keys whose latest failure was a 503 (Google overloaded); cleared when the key serves or fails another way. */
-  const overloaded = new Set<number>();
+
+  const slot = (idx: number, model: string): string => `${idx}|${model}`;
+  const coolingUntil = (idx: number, model: string): number => cooldownUntil.get(slot(idx, model)) ?? 0;
 
   function statusAt(ts: number): GeminiPoolStatus {
     let available = 0;
-    for (const until of cooldownUntil) {
-      if (until <= ts) available += 1;
+    for (let idx = 0; idx < keys.length; idx += 1) {
+      if (blocked[idx]) continue;
+      const cooling = [...cooldownUntil.entries()].some(([name, until]) => name.startsWith(`${idx}|`) && until > ts);
+      if (!cooling) available += 1;
     }
     return { configured: keys.length, available };
   }
 
-  function exhaustedError(ts: number): GeminiError {
-    const finiteCooldowns = cooldownUntil.filter((u) => u > ts && Number.isFinite(u));
-    if (finiteCooldowns.length === 0) {
+  function finalError(ts: number, outcomes: Map<string, ModelOutcome>, overloadedKeys: Set<number>, quotaSeen: boolean, models: readonly string[]): GeminiError {
+    if (blocked.every(Boolean)) {
       return new GeminiError(
         GeminiErrorCode.KeyRejected,
         `Tất cả ${keys.length} khóa trong GEMINI_API_KEYS đều bị Google từ chối (401/403, hoặc 400 khóa không hợp lệ).`,
         "Kiểm lại các khóa API trong file .env (tạo từ Google AI Studio), sửa rồi khởi động lại host_bridge.",
       );
     }
-    const cooling = cooldownUntil.flatMap((until, index) => (until > ts && Number.isFinite(until) ? [index] : []));
-    if (cooling.every((index) => overloaded.has(index))) {
+    const tried = models.filter((model) => outcomes.has(model));
+    const allOverloaded = tried.length > 0 && tried.every((model) => outcomes.get(model) === "overloaded");
+    if (!quotaSeen && (allOverloaded || overloadedKeys.size > 0)) {
+      const names = tried.length > 1 ? ` (đã thử cả model ${tried.join(", ")})` : "";
       return new GeminiError(
         GeminiErrorCode.Overloaded,
-        `Google báo model Gemini đang quá tải (503) trên cả ${cooling.length} khóa; đây là lỗi phía Google, không phải hết hạn mức của khóa.`,
+        `Google báo model Gemini đang quá tải (503) trên cả ${Math.max(overloadedKeys.size, 1)} khóa${names}; đây là lỗi phía Google, không phải hết hạn mức của khóa.`,
         "Không cần thêm khóa. Đợi vài phút rồi gõ /retry; nếu vẫn lặp lại thì đổi model trong settings.gemini_model_text.",
       );
     }
-    const earliest = Math.min(...finiteCooldowns);
+    const pending = [...cooldownUntil.values()].filter((until) => until > ts && Number.isFinite(until));
+    const earliest = pending.length > 0 ? Math.min(...pending) : ts;
     const waitMinutes = Math.max(1, Math.ceil((earliest - ts) / 60_000));
+    const names = models.length > 1 ? ` cho các model ${models.join(", ")}` : "";
     return new GeminiError(
       GeminiErrorCode.KeysExhausted,
-      `Tất cả ${keys.length} khóa Gemini trong GEMINI_API_KEYS đều đang tạm nghỉ hạn mức hoặc nghẽn mạng (khóa sớm nhất mở lại sau khoảng ${waitMinutes} phút).`,
+      `Tất cả ${keys.length} khóa Gemini trong GEMINI_API_KEYS đều đang tạm nghỉ hạn mức hoặc nghẽn mạng${names} (khóa sớm nhất mở lại sau khoảng ${waitMinutes} phút).`,
       "Thêm khóa từ Google Cloud Project khác vào GEMINI_API_KEYS trong .env (khởi động lại host_bridge) hoặc đợi hết thời gian nghỉ rồi gõ /retry.",
     );
   }
@@ -176,125 +214,157 @@ export function createGeminiKeyPool(options: GeminiPoolOptions): GeminiApi {
     },
 
     async generate(input) {
-      const url = `${baseUrl}/${encodeURIComponent(input.model)}:generateContent`;
+      const chain = input.fallbackModels ?? poolFallbacks;
+      const models = [...new Set([input.model, ...chain])];
       const payload = JSON.stringify({
         contents: input.contents,
         ...(input.generationConfig ? { generationConfig: input.generationConfig } : {}),
       });
-
-      const startCursor = nextCursor;
+      const callTimeoutMs = hasInlineImage(input.contents) ? imageTimeoutMs : timeoutMs;
       const startedAt = now();
+      const outcomes = new Map<string, ModelOutcome>();
+      const overloadedKeys = new Set<number>();
+      let quotaSeen = false;
 
-      for (let offset = 0; offset < keys.length; offset += 1) {
-        const idx = (startCursor + offset) % keys.length;
-        const ts = now();
-        if (ts - startedAt >= totalTimeoutMs) {
-          throw new GeminiError(
-            GeminiErrorCode.Upstream,
-            `Gemini không trả lời trong ${Math.round(totalTimeoutMs / 1000)} giây qua các khóa đã thử.`,
-            "Đợi một lúc rồi gõ /retry; nếu lặp lại thì đổi sang model khác trong settings.gemini_model_text / gemini_model_vision.",
-          );
-        }
-        if ((cooldownUntil[idx] ?? 0) > ts) {
+      for (const [modelIndex, model] of models.entries()) {
+        const isLast = modelIndex === models.length - 1;
+        const paused = modelPausedUntil.get(model);
+        if (paused && paused.until > now() && !isLast) {
+          outcomes.set(model, paused.outcome);
           continue;
         }
-        nextCursor = (idx + 1) % keys.length;
-        const key = keys[idx] ?? "";
+        const url = `${baseUrl}/${encodeURIComponent(model)}:generateContent`;
+        let overloadHits = 0;
+        const startCursor = nextCursor;
 
-        let response: Response;
-        try {
-          response = await fetchImpl(url, {
-            method: "POST",
-            headers: {
-              "content-type": "application/json",
-              "x-goog-api-key": key,
-            },
-            body: payload,
-            signal: AbortSignal.timeout(timeoutMs),
-          });
-        } catch {
-          // Network/timeout on this key/attempt: brief cooldown, then try the next healthy key.
-          cooldownUntil[idx] = now() + TRANSIENT_COOLDOWN_MS;
-          overloaded.delete(idx);
-          continue;
-        }
-
-        if (response.status === HTTP_OK) {
-          overloaded.delete(idx);
-          let parsed: unknown;
-          try {
-            parsed = await response.json();
-          } catch {
+        for (let offset = 0; offset < keys.length; offset += 1) {
+          const idx = (startCursor + offset) % keys.length;
+          const ts = now();
+          if (ts - startedAt >= totalTimeoutMs) {
             throw new GeminiError(
-              GeminiErrorCode.BadResponse,
-              "Gemini trả về phản hồi không đọc được JSON.",
-              "Chạy lại bằng /retry; nếu lặp lại thì kiểm nhật ký host_bridge.",
+              GeminiErrorCode.Upstream,
+              `Gemini không trả lời trong ${Math.round(totalTimeoutMs / 1000)} giây qua các khóa và model đã thử (${[...outcomes.keys(), model].filter((m, i, all) => all.indexOf(m) === i).join(", ")}).`,
+              "Đợi một lúc rồi gõ /retry; nếu lặp lại thì đổi sang model khác trong settings.gemini_model_text / gemini_model_vision.",
             );
           }
-          const obj = parsed as { candidates?: unknown; usageMetadata?: unknown; promptFeedback?: unknown } | null;
-          const candidates = Array.isArray(obj?.candidates) ? obj.candidates : [];
-          const usageMetadata =
-            obj?.usageMetadata && typeof obj.usageMetadata === "object" && !Array.isArray(obj.usageMetadata)
-              ? (obj.usageMetadata as Record<string, unknown>)
-              : {};
-          return {
-            candidates,
-            usageMetadata,
-            ...(obj?.promptFeedback !== undefined ? { promptFeedback: obj.promptFeedback } : {}),
-            key_index: idx + 1,
-            pool: statusAt(now()),
-          };
-        }
+          if (blocked[idx] || coolingUntil(idx, model) > ts) {
+            continue;
+          }
+          nextCursor = (idx + 1) % keys.length;
+          const key = keys[idx] ?? "";
 
-        const rawErrText = scrubSecrets(await readErrorText(response), keys);
+          let response: Response;
+          try {
+            response = await fetchImpl(url, {
+              method: "POST",
+              headers: {
+                "content-type": "application/json",
+                "x-goog-api-key": key,
+              },
+              body: payload,
+              signal: AbortSignal.timeout(callTimeoutMs),
+            });
+          } catch {
+            // No answer in time or network failure: short cooldown for this key on this model; counts towards leaving the model.
+            cooldownUntil.set(slot(idx, model), now() + TRANSIENT_COOLDOWN_MS);
+            overloadHits += 1;
+            if (overloadHits >= MODEL_OVERLOAD_HITS && !isLast) {
+              outcomes.set(model, "overloaded");
+              modelPausedUntil.set(model, { until: now() + MODEL_PAUSE_MS, outcome: "overloaded" });
+              break;
+            }
+            continue;
+          }
 
-        // Request-shape or model-name mistakes affect every key identically: stop immediately.
-        if (response.status === HTTP_NOT_FOUND) {
-          throw new GeminiError(
-            GeminiErrorCode.ModelNotFound,
-            `Không tìm thấy model Gemini "${input.model}" (404).`,
-            "Kiểm settings.gemini_model_text / settings.gemini_model_vision trong bảng settings của n8n rồi chạy lại.",
-          );
-        }
-        if (response.status === HTTP_BAD_REQUEST && INVALID_KEY_HINT.test(rawErrText)) {
-          // The key itself is bad: quarantine it for good and let the next key serve this request.
-          cooldownUntil[idx] = Number.POSITIVE_INFINITY;
-          continue;
-        }
-        if (response.status === HTTP_BAD_REQUEST) {
-          const detail = rawErrText ? `: ${rawErrText.slice(0, 160)}` : ".";
-          throw new GeminiError(
-            GeminiErrorCode.BadRequest,
-            `Gemini từ chối thân yêu cầu (400)${detail}`,
-            "Kiểm lại prompt/schema gửi Gemini rồi chạy lại.",
-          );
-        }
+          if (response.status === HTTP_OK) {
+            let parsed: unknown;
+            try {
+              parsed = await response.json();
+            } catch {
+              throw new GeminiError(
+                GeminiErrorCode.BadResponse,
+                "Gemini trả về phản hồi không đọc được JSON.",
+                "Chạy lại bằng /retry; nếu lặp lại thì kiểm nhật ký host_bridge.",
+              );
+            }
+            const obj = parsed as { candidates?: unknown; usageMetadata?: unknown; promptFeedback?: unknown } | null;
+            const candidates = Array.isArray(obj?.candidates) ? obj.candidates : [];
+            const usageMetadata =
+              obj?.usageMetadata && typeof obj.usageMetadata === "object" && !Array.isArray(obj.usageMetadata)
+                ? (obj.usageMetadata as Record<string, unknown>)
+                : {};
+            modelPausedUntil.delete(model);
+            return {
+              candidates,
+              usageMetadata,
+              ...(obj?.promptFeedback !== undefined ? { promptFeedback: obj.promptFeedback } : {}),
+              key_index: idx + 1,
+              model,
+              pool: statusAt(now()),
+            };
+          }
 
-        // Key-specific or transient server failures: quarantine this key and rotate to the next one.
-        if (response.status === HTTP_UNAUTHORIZED || response.status === HTTP_FORBIDDEN) {
-          cooldownUntil[idx] = Number.POSITIVE_INFINITY;
-          continue;
-        }
-        if (response.status === HTTP_TOO_MANY_REQUESTS) {
-          const parsedDelay = parseRetryDelayMs(rawErrText);
-          const dailyQuota = DAILY_QUOTA_HINT.test(rawErrText);
-          // A daily quota with a short quoted delay would send the key back into the call within seconds.
-          const delayMs =
-            dailyQuota && (parsedDelay === undefined || parsedDelay < MIN_DAILY_QUOTA_COOLDOWN_MS)
-              ? DEFAULT_DAILY_QUOTA_COOLDOWN_MS
-              : Math.max(parsedDelay ?? 0, TRANSIENT_COOLDOWN_MS);
-          cooldownUntil[idx] = now() + delayMs;
-          overloaded.delete(idx);
-          continue;
-        }
+          const rawErrText = scrubSecrets(await readErrorText(response), keys);
 
-        // 500 / 502 / 503 / 504 or unexpected upstream code: short cooldown and try next key.
-        cooldownUntil[idx] = now() + TRANSIENT_COOLDOWN_MS;
-        if (response.status === HTTP_SERVICE_UNAVAILABLE) overloaded.add(idx);
-        else overloaded.delete(idx);
+          if (response.status === HTTP_NOT_FOUND) {
+            // A wrong model name is the same for every key: never burn the other keys on it.
+            if (isLast) {
+              throw new GeminiError(
+                GeminiErrorCode.ModelNotFound,
+                `Không tìm thấy model Gemini "${model}" (404).`,
+                "Kiểm settings.gemini_model_text / settings.gemini_model_vision trong bảng settings của n8n rồi chạy lại.",
+              );
+            }
+            outcomes.set(model, "not_found");
+            modelPausedUntil.set(model, { until: now() + MODEL_NOT_FOUND_PAUSE_MS, outcome: "not_found" });
+            break;
+          }
+          if (response.status === HTTP_BAD_REQUEST && INVALID_KEY_HINT.test(rawErrText)) {
+            // The key itself is bad: quarantine it for good and let the next key serve this request.
+            blocked[idx] = true;
+            continue;
+          }
+          if (response.status === HTTP_BAD_REQUEST) {
+            const detail = rawErrText ? `: ${rawErrText.slice(0, 160)}` : ".";
+            throw new GeminiError(
+              GeminiErrorCode.BadRequest,
+              `Gemini từ chối thân yêu cầu (400)${detail}`,
+              "Kiểm lại prompt/schema gửi Gemini rồi chạy lại.",
+            );
+          }
+          if (response.status === HTTP_UNAUTHORIZED || response.status === HTTP_FORBIDDEN) {
+            blocked[idx] = true;
+            continue;
+          }
+          if (response.status === HTTP_TOO_MANY_REQUESTS) {
+            const parsedDelay = parseRetryDelayMs(rawErrText);
+            const dailyQuota = DAILY_QUOTA_HINT.test(rawErrText);
+            // A daily quota with a short quoted delay would send the key back into the call within seconds.
+            const delayMs =
+              dailyQuota && (parsedDelay === undefined || parsedDelay < MIN_DAILY_QUOTA_COOLDOWN_MS)
+                ? DEFAULT_DAILY_QUOTA_COOLDOWN_MS
+                : Math.max(parsedDelay ?? 0, TRANSIENT_COOLDOWN_MS);
+            cooldownUntil.set(slot(idx, model), now() + delayMs);
+            quotaSeen = true;
+            outcomes.set(model, "quota");
+            continue;
+          }
+
+          // 500 / 502 / 503 / 504 or unexpected upstream code: short cooldown for this key on this model.
+          cooldownUntil.set(slot(idx, model), now() + TRANSIENT_COOLDOWN_MS);
+          if (response.status === HTTP_SERVICE_UNAVAILABLE) {
+            overloadedKeys.add(idx);
+            overloadHits += 1;
+            if (!outcomes.has(model)) outcomes.set(model, "overloaded");
+            if (overloadHits >= MODEL_OVERLOAD_HITS && !isLast) {
+              modelPausedUntil.set(model, { until: now() + MODEL_PAUSE_MS, outcome: "overloaded" });
+              break;
+            }
+          }
+        }
       }
 
-      throw exhaustedError(now());
+      throw finalError(now(), outcomes, overloadedKeys, quotaSeen, models);
     },
   };
 }

@@ -4,7 +4,7 @@ import { performance } from "node:perf_hooks";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { type Config, ConfigError, loadConfig } from "./config.js";
 import { createFlowRuntime } from "./flow/runtime.js";
-import { createGeminiKeyPool, type GeminiApi } from "./gemini/client.js";
+import { DEFAULT_FALLBACK_MODELS, createGeminiKeyPool, type GeminiApi } from "./gemini/client.js";
 import { BRIDGE_SECRET_HEADER, isAuthorized, isPublicRoute } from "./http/auth.js";
 import { HttpStatus, notFoundError, sendError, sendJson, toApiError, unauthorizedError } from "./http/errors.js";
 import { createRequestLogger, type RequestLogger } from "./http/log.js";
@@ -53,6 +53,8 @@ interface RequestContext {
   method: string;
   path: string;
   sku: string | null;
+  /** Gemini model that answered (gemini/generate only). */
+  model?: string;
 }
 
 async function route(req: IncomingMessage, ctx: RequestContext, res: ServerResponse, deps: RouteDeps): Promise<void> {
@@ -85,6 +87,7 @@ function attachRequestLog(res: ServerResponse, ctx: RequestContext, logger: Requ
       method: ctx.method,
       path: ctx.path,
       sku: ctx.sku,
+      ...(ctx.model ? { model: ctx.model } : {}),
       status: res.statusCode,
       duration_ms: Math.round(performance.now() - startedAt),
     };
@@ -184,7 +187,7 @@ async function main(): Promise<void> {
   }
   const flow = await startFlow(config);
   const telegram = config.telegramBotToken ? createTelegramClient({ token: config.telegramBotToken }) : undefined;
-  const gemini = config.geminiApiKeys.length > 0 ? createGeminiKeyPool({ keys: config.geminiApiKeys }) : undefined;
+  const gemini = config.geminiApiKeys.length > 0 ? createGeminiKeyPool({ keys: config.geminiApiKeys, fallbackModels: DEFAULT_FALLBACK_MODELS }) : undefined;
   createServer({ ...config, ...flow, telegram, gemini }).listen(config.port, config.bind, () => {
     console.log(`host_bridge ${VERSION} listening on http://${config.bind}:${config.port}`);
   });

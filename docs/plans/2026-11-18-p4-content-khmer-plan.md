@@ -207,3 +207,47 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** Telegram, sau khi chọn bài: `03_content\quick_reply_1_vi.txt` nói cảm giác thay vì thông số, vẫn có câu kiểm hàng.
 - **Planned commit:** `fix(logic): apply the inspect follow-ups of the content standard`
 
+### [ ] Task 19: Gemini fallback chain and timeouts in sop/gemini.json
+- **Criteria:** `AI-1` (amend 2026-11-26, model dự phòng)
+- **Tier:** standard
+- **Check:** TDD
+- **Files:** `sop/gemini.json` (mới), `host_bridge/src/gemini/settings.ts` (mới), `host_bridge/src/gemini/client.ts`, `host_bridge/src/server.ts`, tests, `docs/contracts/host_bridge_api.md`, `docs/contracts/ai_calls.md`
+- **Config / constants:** `sop/gemini.json`: `fallback_models` (mặc định `gemini-3.8-flash`, `gemini-3.5-flash-lite`), `call_timeout_ms` 45000, `image_call_timeout_ms` 75000, `model_pause_ms` 120000, `model_overload_hits` 2; schema zod có giới hạn; đọc mỗi lần gọi (cache theo thời điểm sửa file); file hỏng thì dùng giá trị đã đọc trước đó và ghi lỗi vào log, không dừng relay.
+- **Red / verification step:** đổi `fallback_models` trong file → lần gọi sau dùng chuỗi mới, không khởi động lại; file sai schema → giữ cấu hình cũ, có dòng lỗi; giá trị ngoài giới hạn (timeout 0, quá 5 model) → bị từ chối; hằng số `DEFAULT_FALLBACK_MODELS` trong code bỏ.
+- **Green implementation:** `loadGeminiSettings(path)` + pool nhận cấu hình theo từng lần gọi.
+- **How to see:** sửa `sop/gemini.json`, gõ `/retry` → dòng `attempts` trong `D:\camflow\logs\host_bridge-<ngày>.jsonl` theo chuỗi mới.
+- **Planned commit:** `feat(gemini): read the fallback chain and timeouts from sop/gemini.json`
+
+### [ ] Task 20: Model name on the draft choice message
+- **Criteria:** `AI-1` (amend 2026-11-26, model dự phòng)
+- **Tier:** standard
+- **Check:** TDD (parse-ai-reply trả model), Verify (workflow)
+- **Files:** `host_bridge/src/logic/ai-reply.ts`, tests, `n8n/workflows/content_writing.json`, `n8n/scripts/test/workflows.test.mjs`, `docs/contracts/host_bridge_api.md`
+- **Config / constants:** không có.
+- **Red / verification step:** `/logic/parse-ai-reply` trả `usage.model`; tin chọn bài ghi "Bài viết bằng model dự phòng <tên>" khi model khác `settings.gemini_model_text`, không ghi gì khi trùng.
+- **Green implementation:** chép `model` từ thân relay vào `usage`; node `Build approval prompt` thêm một dòng.
+- **How to see:** Telegram, tin có nút chọn bài.
+- **Planned commit:** `feat(n8n): show the fallback model on the draft choice`
+
+### [ ] Task 21: Similar openings inside one round
+- **Criteria:** `TXT-1` (amend 2026-11-26, mở bài trùng trong vòng)
+- **Tier:** standard
+- **Check:** TDD
+- **Files:** `host_bridge/src/logic/opening.ts`, `host_bridge/src/logic/content-flow.ts`, tests, `docs/contracts/host_bridge_api.md`
+- **Config / constants:** `ROUND_OPENING_MAX_OVERLAP` 0.6 (tỉ lệ chữ chung trên tập chữ của hai câu, sau chuẩn hóa).
+- **Red / verification step:** "Chiếc túi khiến bộ đồ ngày thường trông có gu hẳn" và "Chiếc túi khiến bộ đồ ngày thường bỗng gọn gàng và có gu hơn hẳn" → bài sau `OPENING_SIMILAR_IN_ROUND`; ba câu mở khác góc → qua; chỉ bài sau bị chặn, bài trước giữ.
+- **Green implementation:** `checkDrafts` so từng câu mở với các câu mở trước nó trong vòng.
+- **How to see:** không nhìn thấy được trước Task 22.
+- **Planned commit:** `feat(logic): stop similar openings inside one round`
+
+### [ ] Task 22: Merge the fallback experiment into P4 and run GF393
+- **Criteria:** `AI-1`, `TXT-1`
+- **Tier:** standard
+- **Check:** Verify
+- **Files:** nhánh `exp/gemini-model-fallback` gộp vào `feat/p4-content-khmer`; `docs/runbook/khmer-review.md`
+- **Config / constants:** không có.
+- **Red / verification step:** gộp không xung đột, `check --full` đạt; đẩy `content_writing`; chạy thật `/retry GF393` → log có `attempts`, tin chọn bài ghi model nếu dự phòng, ba câu mở khác nhau; ghi kết quả ba lượt đo sáng 2026-11-26 và lượt này vào runbook.
+- **Green implementation:** không có code mới.
+- **How to see:** Telegram và log host_bridge.
+- **Planned commit:** `docs(runbook): record the gemini fallback runs`
+

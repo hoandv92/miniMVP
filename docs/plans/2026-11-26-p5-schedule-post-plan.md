@@ -66,7 +66,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(logic): decide each outbound action once`
 
-### [ ] Task 6: Meta contract check for video upload and post
+### [x] Task 6: Meta contract check for video upload and post
 - **Criteria:** `LCH-1`
 - **Tier:** deep
 - **Check:** Verify

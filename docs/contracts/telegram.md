@@ -49,7 +49,7 @@ Lệnh sai cú pháp: trả lời mẫu đúng, không làm gì.
 - **Duyệt ảnh (IMG-2):** album 6 ảnh (gửi qua `POST /telegram/send-media-group` của `host_bridge`), chú thích ảnh đầu "A0123 · vòng 2 · bối cảnh: …". Tin sau có điểm AI chấm và lý do của từng ảnh. Nút: `Duyệt`, `Góp ý`, `Làm lại cả bộ`. Ví dụ góp ý: `2,4: tay méo; 4: sai màu nắp`.
 - **Chọn bài (TXT-1):** 3 tin, mỗi tin một bài tiếng Việt có ghi kiểu bài. Tin cuối có nút `Bài 1`, `Bài 2`, `Bài 3`, `Viết lại`.
 - **Chọn giờ (SCH-1):** tóm tắt (tên, fanpage, video, giá trong mẫu) + giờ dự kiến của cả hai lựa chọn. Nút: `Đăng ngay`, `Đăng ngày hôm sau`.
-- **Báo lên sóng:** từng fanpage: giờ đăng, mã bài, tên camp, ngân sách. Có cảnh báo nếu đang `meta_dry_run`.
+- **Báo lên sóng:** từng fanpage: giờ đăng, mã bài, tên camp, ngân sách. Có cảnh báo nếu đang `meta_dry_run`. P5 (`launch_runner`, trước khi có camp): `✅ Đã đăng SKU <SKU> lên <fanpage> (ô <giờ>)` + mã bài, mã video, trạng thái SKU; chạy thử thì `🧪 CHẠY THỬ (meta_dry_run = true), không gửi gì lên Meta` + tên file `04_launch/dry_run_*.json`; đăng bù thì thêm dòng `⚠️` cảnh báo trễ.
 - **Báo lỗi (OPS-1):** `⛔ A0123 · <workflow> · <bước>` + `message_vi` + `action_vi` + gợi ý `/retry A0123`.
 
 ## Giới hạn đã biết

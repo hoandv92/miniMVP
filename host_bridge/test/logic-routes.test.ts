@@ -578,6 +578,45 @@ describe("logic routes", () => {
     expect((await post("/logic/khmer-results", { sku: "GF393", now: "not a date", price: 29, expected_fanpages: [], results: [] })).status).toBe(400);
   });
 
+  it("launch-target answers the slot to post now, or why not (SCH-1, P5 Task 8)", async () => {
+    const body = {
+      now: "2026-11-28T00:05:20+07:00",
+      execution_id: "1201",
+      settings: { telegram_chat_id: "77" },
+      slots: [{ id: 11, slot_at: "2026-11-28T00:05:00+07:00", sku: "GF393", fanpage: "steelman", state: "reserved", used_at: null }],
+      skus: [{ sku: "GF393", status: "scheduled", video_file: "video/clip.mp4" }],
+    };
+    const ok = await post("/logic/launch-target", body);
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({ ok: true, run: true, dry_run: true, target: { sku: "GF393", slot_id: 11 } });
+    expect(await (await post("/logic/launch-target", { ...body, settings: { telegram_chat_id: "77", launch_paused: "true" } })).json()).toMatchObject({ run: false, reason: "paused" });
+    expect((await post("/logic/launch-target", { ...body, execution_id: undefined })).status).toBe(400);
+    expect((await post("/logic/launch-target", { ...body, extra: 1 })).status).toBe(400);
+  });
+
+  it("launch-inputs, launch-plan, meta-reply and launch-finish answer 200 and refuse bad bodies (LCH-1)", async () => {
+    const fanpages = JSON.stringify({ steelman: { display_name: "SteelMan", facebook_page_id: "61594042516099", ad_account_id: "1" } });
+    const checks = { ok: true, layout: "single", fanpages: [{ fanpage: "steelman", ok: true, files: ["03_content/post_km.txt"] }] };
+    const videos = { sku: "GF393", video: [{ name: "clip.mp4", path: "video/clip.mp4", bytes: 5000 }], source: [] };
+    const inputsBody = { sku: "GF393", fanpage: "steelman", dry_run: "true", fanpages_json_text: fanpages, checks, videos, video_file: "video/clip.mp4" };
+    const inputs = (await (await post("/logic/launch-inputs", inputsBody)).json()) as Record<string, unknown>;
+    expect(inputs).toMatchObject({ ok: true, page_id: "61594042516099", post_path: "03_content/post_km.txt", video: { file_type: "video/mp4" } });
+    expect((await post("/logic/launch-inputs", { ...inputsBody, dry_run: "yes" })).status).toBe(400);
+
+    const target = { slot_at: "2026-11-28T00:05:00+07:00", run_at: "2026-11-28T00:05:00+07:00", late: false, late_minutes: 0, warning_vi: null };
+    const planBody = { sku: "GF393", fanpage: "steelman", dry_run: false, now: "2026-11-28T00:05:20+07:00", app_id: "1686855126287905", rows: [], post_km: "សួស្តី\n\n(GF393)", target, inputs };
+    expect(await (await post("/logic/launch-plan", planBody)).json()).toMatchObject({ ok: true, next: "upload", keys: { post: "GF393:steelman:post" } });
+    expect((await post("/logic/launch-plan", { ...planBody, rows: "x" })).status).toBe(400);
+
+    const reply = await post("/logic/meta-reply", { step: "post", relay: { statusCode: 200, body: { id: "9001" } }, now: "2026-11-28T00:06:00+07:00" });
+    expect(await reply.json()).toEqual({ ok: true, video_id: "9001" });
+    expect((await post("/logic/meta-reply", { step: "boost", relay: {}, now: "2026-11-28T00:06:00+07:00" })).status).toBe(400);
+
+    const finishBody = { sku: "GF393", fanpage: "steelman", dry_run: false, now: "2026-11-28T00:07:00+07:00", target, post_id: "6159_1", post_vi: "Mở đầu", history: [] };
+    expect(await (await post("/logic/launch-finish", finishBody)).json()).toMatchObject({ ok: true, history_row: { post_id: "6159_1", opening_line: "Mở đầu" }, sku_status: "launching" });
+    expect((await post("/logic/launch-finish", { ...finishBody, now: "soon" })).status).toBe(400);
+  });
+
   it("answers 401 without the secret", async () => {
     const res = await post("/logic/parse-edits", { text: "a: b" }, { "content-type": "application/json" });
     expect(res.status).toBe(401);

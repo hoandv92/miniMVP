@@ -88,7 +88,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(files): serve a sku video to n8n`
 
-### [ ] Task 8: launch_runner workflow, video and post steps
+### [x] Task 8: launch_runner workflow, video and post steps
 - **Criteria:** `SCH-1`, `LCH-1`
 - **Tier:** deep
 - **Check:** Verify

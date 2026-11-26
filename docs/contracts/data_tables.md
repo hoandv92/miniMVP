@@ -1,6 +1,6 @@
 # Hợp đồng: n8n Data Tables
 
-Data Tables là bộ nhớ chính, **chỉ workflow ghi**. Không có ràng buộc duy nhất, nên mọi lần ghi bảng `outbound_actions` và `schedule_slots` đều phải **đọc trước rồi mới ghi**, và workflow `launch_runner` chạy từng lượt một (không chạy song song).
+Data Tables là bộ nhớ chính, **chỉ workflow ghi**. Không có ràng buộc duy nhất, nên mọi lần ghi bảng `outbound_actions` và `schedule_slots` đều phải **đọc trước rồi mới ghi**, và workflow `launch_runner` chạy từng lượt một (không chạy song song). n8n không có tùy chọn "một lượt một lúc" cho từng workflow (đã xem cài đặt workflow của n8n 3.2.2), nên `launch_runner` tự giữ khóa ở settings `launch_lock` (P5 Task 8, xem bảng settings).
 
 Định nghĩa bảng lưu trong repo ở `n8n/data_tables/<table>.json`. Một script tạo bảng nếu chưa có (task P0). Kiểu cột: `string`, `number`, `boolean`, `date`. Danh sách và JSON lưu dạng `string` (JSON đã mã hóa).
 
@@ -35,7 +35,7 @@ Thời gian lưu ISO 8601 có múi giờ. Giờ đăng tính theo `Asia/Phnom_Pe
 | `action` | string | `video_upload`, `post`, `message_template`, `campaign`, `adset`, `ad`, `pancake_photos`, `pancake_quick_reply`, `report_row` |
 | `state` | string | `started` → `done` \| `failed` |
 | `external_id` | string | Mã do Meta / Pancake trả về |
-| `payload_summary` | string | Tóm tắt không chứa secret (tên camp, ngân sách, giờ) |
+| `payload_summary` | string | Tóm tắt không chứa secret (tên camp, ngân sách, giờ). `launch_runner`: `ô <slot_at> · <video> (<byte> byte)` hoặc `ô <slot_at> · post_km <fanpage>` |
 | `created_at`, `updated_at` | date | |
 
 **Quy tắc chống trùng:**
@@ -74,7 +74,7 @@ Luật nằm ở `POST /logic/decide-outbound` (`host_bridge/src/logic/outbound.
 `scene_id`, `description_vi`, `description_en` (đưa vào prompt), `categories` (JSON mảng), `uses`, `wins`, `last_used_at`, `active`. Dữ liệu khởi đầu: `sop/scenes_seed.csv`.
 
 ## post_history — bài đã đăng
-`fanpage`, `sku`, `opening_line`, `post_id`, `posted_at`.
+`fanpage`, `sku`, `opening_line`, `post_id`, `posted_at`. `launch_runner` ghi một dòng cho mỗi bài thật (không ghi cho chạy thử), đọc trước theo `post_id`; `opening_line` là dòng có chữ đầu tiên của `03_content/post_vi.txt` (tiếng Việt, vì `/logic/check-opening` so với câu mở đầu của bài nháp tiếng Việt); `posted_at` là `created_time` của Meta theo giờ `+07:00` (P5 Task 8).
 
 ## settings — tham số
 Hai cột `key`, `value`, đều kiểu string (workflow tự đổi sang số hoặc boolean khi đọc). Mỗi khóa một dòng. `n8n/scripts/create-tables.mjs` chỉ thêm khóa còn thiếu, không ghi đè giá trị đã có.
@@ -107,7 +107,9 @@ Hai cột `key`, `value`, đều kiểu string (workflow tự đổi sang số h
 | `flow_mode` | `agent` | `agent` (chính: lô prompt JSON, một lần Send mỗi lô) hoặc `direct` (dự phòng: Direct Canvas, một lần Send mỗi cảnh). n8n đưa vào `defaults.flowMode` của job Flow; một job giữ nguyên chế độ từ đầu đến cuối, không tự đổi khi lô hỏng (FLW-7) |
 | `flow_agent_batch_size` | `3` | Số cảnh tối đa mỗi lần Send ở chế độ `agent` (1–5; bộ 6 ảnh chạy 3 + 3). n8n đưa vào `defaults.agentBatchSize` (kiểu số) của job Flow |
 | `gemini_model_text`, `gemini_model_vision` | (model Flash hiện hành) | Tra khi cài; không ghi cứng trong workflow |
+| `meta_app_id` | (mã app Meta) | Không phải secret. Bước `video_upload` gọi `/<APP_ID>/uploads` (quyết định 0009). Token nằm trong credential n8n `meta_system_user` |
 | `meta_dry_run` | `true` | `true`: ghi lệnh định gọi vào nhật ký thay vì gọi Meta |
 | `pancake_dry_run` | `true` | Tương tự cho Pancake |
 | `launch_paused` | `false` | `/pause`, `/resume` |
+| `launch_lock` | (trống) | Chỉ `launch_runner` ghi (upsert, không cần có sẵn trong `settings.rows.json`): `<execution id>\|<hạn ISO>` khi bắt đầu một lượt có ô tới hạn, trống khi xong hoặc khi dừng vì lỗi đã biết. Lượt khác thấy khóa còn hạn thì bỏ qua phút đó. Hạn 65 phút, dài hơn `executionTimeout` 60 phút của workflow, nên lượt chết giữa chừng không giữ khóa mãi. Không sửa tay trừ khi chắc không có lượt nào đang chạy |
 | `sku_pattern` | `^[A-Z][A-Z0-9]{2,15}$` | Giả định |

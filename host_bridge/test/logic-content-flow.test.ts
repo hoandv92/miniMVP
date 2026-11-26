@@ -389,6 +389,16 @@ describe("checkDrafts", () => {
     const wrongType = checkDrafts({ ...base, allowed_types: ["feature", "pain_solution", "restock"], drafts: { drafts: good } });
     expect(wrongType.schema_errors.map((error) => error.code)).toContain("DRAFT_TYPE_NOT_ALLOWED");
   });
+  it("the rewrite request quotes each failing draft and asks to fix only the faulty lines (fix 2026-11-26)", () => {
+    const tooLong = draft("feature", "Túi nhỏ mà chứa được cả thế giới.", `${BODY} Chỉ $29.`);
+    const result = checkDrafts({ ...base, drafts: { drafts: [tooLong, good[1], good[2]] } });
+    expect(result.rewrite.intro).toContain(tooLong.text_vi);
+    expect(result.rewrite.intro).not.toContain(good[1]?.text_vi ?? "missing");
+    expect(result.rewrite.intro).toMatch(/chỉ sửa đúng chỗ bị lỗi/iu);
+    expect(result.rewrite.intro).toMatch(/giữ nguyên/u);
+    expect(result.rewrite.intro.length).toBeLessThan(4000);
+  });
+
   it("a second opening too close to the first is rewritten, the first one stays (amend 2026-11-26)", () => {
     const close = [
       draft("feature", "Chiếc túi khiến bộ đồ ngày thường trông có gu hẳn."),

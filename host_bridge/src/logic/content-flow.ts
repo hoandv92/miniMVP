@@ -485,15 +485,23 @@ function withRoundOpenings(drafts: readonly Draft[], checks: DraftCheck[]): Draf
   });
 }
 
-function rewriteRequest(checks: readonly DraftCheck[]): RewriteRequest {
+/**
+ * The rewrite request of the failing drafts. It quotes each failing draft so the model edits it instead of writing a new one
+ * (fix 2026-11-26: a fresh rewrite fixed the length but put a pronoun in a hook that was right).
+ */
+function rewriteRequest(checks: readonly DraftCheck[], drafts: readonly Draft[]): RewriteRequest {
   const failing = checks.filter((check) => !check.ok);
   if (failing.length === 0) return NO_REWRITE;
   const types = failing.map((check) => check.type);
+  const quoted = failing.map((check) => `--- drafts[${check.index}] (${check.type}), bài hiện tại:\n${drafts[check.index]?.text_vi ?? ""}`).join("\n");
   return {
     types,
     intro:
-      `Các bài kiểu ${types.join(", ")} không qua kiểm tra. CHỈ viết lại đúng ${failing.length} bài này, giữ nguyên kiểu bài, ` +
-      `sửa hết các lỗi dưới đây rồi trả JSON {"drafts":[...]} chỉ gồm các bài viết lại (không gửi lại các bài đã đạt):`,
+      `Các bài kiểu ${types.join(", ")} không qua kiểm tra. CHỈ viết lại đúng ${failing.length} bài này, giữ nguyên kiểu bài. ` +
+      "Sửa từ bài hiện tại bên dưới, chỉ sửa đúng chỗ bị lỗi và giữ nguyên các dòng không lỗi " +
+      "(bài quá dài thì rút gọn các dòng sau, giữ nguyên câu hook nếu câu hook không bị lỗi; không thêm đại từ vào dòng đầu).\n" +
+      `${quoted}\n` +
+      `Sửa hết các lỗi dưới đây rồi trả JSON {"drafts":[...]} chỉ gồm các bài đã sửa (không gửi lại các bài đã đạt):`,
     errors: failing.flatMap((check) =>
       check.errors.map((error) => ({ path: `drafts[${check.index}] (${check.type})`, code: error.code, message_vi: `${error.message_vi} ${error.action_vi}`.trim() })),
     ),
@@ -523,7 +531,7 @@ export function checkDrafts(input: CheckDraftsInput): CheckDraftsResult {
         drafts,
         checks,
         schema_errors: [{ code: "REWRITE_INVALID", path: "rewritten", message_vi: "Bài viết lại của AI không phải {\"drafts\": [...]}.", action_vi: "Kiểm lời nhắc viết lại rồi /retry." }],
-        rewrite: rewriteRequest(checks),
+        rewrite: rewriteRequest(checks, drafts),
       };
     }
     const failingTypes = new Set(checks.filter((check) => !check.ok).map((check) => check.type));
@@ -540,5 +548,5 @@ export function checkDrafts(input: CheckDraftsInput): CheckDraftsResult {
   }
 
   const ok = checks.every((check) => check.ok);
-  return { ok, drafts, checks, schema_errors: [], rewrite: rewriteRequest(checks) };
+  return { ok, drafts, checks, schema_errors: [], rewrite: rewriteRequest(checks, drafts) };
 }

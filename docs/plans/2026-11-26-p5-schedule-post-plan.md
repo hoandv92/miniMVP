@@ -77,7 +77,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** mở `docs/contracts/launch_meta_pancake.md` mục "Đã kiểm" thấy các dòng video và bài đăng đã điền.
 - **Planned commit:** `docs(contracts): check the meta video upload and post endpoints`
 
-### [ ] Task 7: Serve a video file to n8n
+### [x] Task 7: Serve a video file to n8n
 - **Criteria:** `LCH-1`
 - **Tier:** standard
 - **Check:** TDD

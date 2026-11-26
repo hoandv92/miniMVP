@@ -89,6 +89,30 @@ describe("files routes", () => {
     expect((await post("/files/list-videos", { sku: "../x" })).status).toBe(422);
   });
 
+  it("read-video streams a SKU video, whole or from an offset (LCH-1, P5 Task 7)", async () => {
+    await post("/files/intake", { sku: "R0001" });
+    mkdirSync(join(root, "sku", "R0001", "video"), { recursive: true });
+    const bytes = Buffer.from(Array.from({ length: 300 }, (_, i) => i % 256));
+    writeFileSync(join(root, "sku", "R0001", "video", "clip.mp4"), bytes);
+    const whole = await post("/files/read-video", { sku: "R0001", path: "video/clip.mp4" });
+    expect(whole.status).toBe(200);
+    expect(whole.headers.get("content-type")).toBe("video/mp4");
+    expect(whole.headers.get("content-length")).toBe("300");
+    expect(whole.headers.get("x-file-size")).toBe("300");
+    expect(whole.headers.get("x-offset")).toBe("0");
+    expect(Buffer.from(await whole.arrayBuffer()).equals(bytes)).toBe(true);
+    const tail = await post("/files/read-video", { sku: "R0001", path: "video/clip.mp4", offset: 250 });
+    expect(tail.status).toBe(200);
+    expect(tail.headers.get("x-offset")).toBe("250");
+    expect(Buffer.from(await tail.arrayBuffer()).equals(bytes.subarray(250))).toBe(true);
+    expect((await post("/files/read-video", { sku: "R0001", path: "../x.mp4" })).status).toBe(400);
+    expect((await post("/files/read-video", { sku: "R0001", path: "01_analysis/clip.mp4" })).status).toBe(400);
+    expect((await post("/files/read-video", { sku: "R0001", path: "video/clip.txt" })).status).toBe(400);
+    expect((await post("/files/read-video", { sku: "R0001", path: "video/clip.mp4", offset: 300 })).status).toBe(400);
+    expect((await post("/files/read-video", { sku: "R0001", path: "video/none.mp4" })).status).toBe(404);
+    expect((await post("/files/read-video", { sku: "R0001" })).status).toBe(400);
+  });
+
   it("read-sop, read-json, read-images and copy-references work end-to-end", async () => {
     const sop = await post("/files/read-sop", { path: "prompts/analyze_product.md" });
     expect(sop.status).toBe(200);

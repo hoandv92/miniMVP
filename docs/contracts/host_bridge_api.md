@@ -61,6 +61,9 @@ Vào: `{"sku", "path": "03_content/post_vi.txt", "sku_pattern"?}` → `200 {"sku
 ### `POST /files/list-videos` (VID-1, P5 Task 1)
 Vào: `{"sku", "sku_pattern"?}` → `200 {"sku", "video": [{"name", "path", "bytes"}], "source": [...]}`. Chỉ lớp trên cùng của `video\` và `00_source\`, chỉ `.mp4`, `.mov` (không phân biệt hoa thường), xếp theo tên; thư mục chưa có → danh sách rỗng; SKU không có → `404 SKU_NOT_FOUND`; SKU sai mẫu → `422 SKU_INVALID`.
 
+### `POST /files/read-video` (LCH-1, P5 Task 7)
+Vào: `{"sku", "path", "offset"?: 0, "sku_pattern"?}` (`path` lấy từ `/files/list-videos` hoặc `skus.video_file`, ví dụ `video/clip.mp4`) → `200` **nhị phân**: byte của file từ `offset` tới hết file (quyết định 0009: tải Resumable của Meta gửi tiếp từ `file_offset` Meta trả về). Header: `content-type` `video/mp4` (`.mp4`) hoặc `video/quicktime` (`.mov`), `content-length` = số byte gửi, `x-file-size` = cả file, `x-offset`, `content-disposition` có tên file. n8n đọc bằng HTTP Request với response format File. Lỗi (JSON): đường dẫn không nằm ngay trong `video/` hoặc `00_source/` → `400 VIDEO_PATH_INVALID`; ra ngoài thư mục SKU → `400 PATH_INVALID`; không phải `.mp4`/`.mov` → `400 EXTENSION_NOT_ALLOWED`; `offset` không thuộc `0..size-1` → `400 VIDEO_OFFSET_INVALID`; không có file → `404 SKU_FILE_NOT_FOUND`.
+
 ### `POST /files/read-sop`
 Vào: `{"path": "prompts/analyze_product.md"}` (hoặc `"fanpages.json"`, `"scenes_seed.csv"`, `"image_rules.md"`, `"writing_rules.md"`) → `200 {"path", "text"}` (đã gỡ UTF-8 BOM). Chỉ đọc `.md`, `.json`, `.csv` bên trong thư mục `sop/` của repo (n8n trong Docker chỉ gắn `/data` nên đọc `sop/` qua đường dẫn này); thiếu → `404 SOP_NOT_FOUND`.
 

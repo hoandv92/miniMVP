@@ -62,3 +62,12 @@ Ngày đọc: ____  Người đọc: ____
 - Bản Khmer giữ 4 dòng, dùng "។", không còn "。".
 - Nhận xét: bài bớt chữ kỹ thuật nhưng mức cảm xúc thay đổi giữa các lượt; ba bài chưa thật sự ba cảm xúc khác nhau. Tin giới thiệu `/SKU` vẫn kể tính năng khô (prompt mẫu trả lời chưa đổi giọng).
 - Cần người Campuchia đọc: dòng 2 bản Khmer ("ធ្វើឱ្យកំពិតទូរស័ព្ទ…") có thể dùng từ chưa tự nhiên; MeoHuHong không kiểm được nghĩa tiếng Khmer.
+
+## Model dự phòng Gemini (2026-11-26, Task 19–22)
+- Sáng 2026-11-26 Google quá tải `gemini-3.5-flash` và `gemini-3.8-flash` gần như cả buổi (503, treo quá 45 giây, cộng một số khóa hết lượt ngày 429). Relay chỉ đổi khóa (trước Task 19) báo lỗi sau 158 và 225 giây; relay có model dự phòng cứu được mọi lượt đo.
+- 09:11: viết bài bằng `gemini-3.8-flash` (21 giây); dịch Khmer bằng `flash-lite` (100 giây).
+- 09:23: viết bài bằng `flash-lite` sau khi bỏ hai model chính (65 giây); bài trượt sau một lần viết lại (hook có "anh") → thêm viết lại lần hai.
+- 09:34: viết bài bằng `flash-lite` (104 giây), qua sau một lần viết lại; bài 1 và bài 2 mở gần như cùng câu → thêm phép kiểm câu mở trùng trong vòng (Task 21).
+- 09:58: bài đúng hook nhưng quá dài, `flash-lite` viết lại cả bài và thêm "anh" vào hook, hai lần → sửa lời nhắc viết lại kèm nguyên văn bài và chỉ sửa đúng chỗ lỗi (`b7847c4`).
+- 10:06 (Task 22, nhánh đã gộp): viết bài bằng `gemini-3.5-flash` 14,6 giây, một lần viết lại 9,4 giây giữ nguyên hook, chỉ rút gọn; mẫu `/SKU` bằng `flash-lite` 7,6 giây (sau 429/503 trên hai model chính, chuyển trong 7 giây); dịch Khmer 1,9 giây; `checks.json` `ok: true`, bản Khmer 5 dòng, không còn "。".
+- Bản Khmer và mẫu do `flash-lite` viết cần người Campuchia đọc kỹ hơn.

@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/start`, `/steps`, `/code`, `/fix`, `/tweak`, `/ship`, `/pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-11-26 09:52` (`/amend`)
-- **Active Branch:** `exp/gemini-model-fallback` (merged into `feat/p4-content-khmer` by Task 22)
+- **Updated At:** `2026-11-26 10:08` (`/amend`)
+- **Active Branch:** `feat/p4-content-khmer` (`exp/gemini-model-fallback` merged, fast-forward)
 - **Current Phase:** `READY_TO_SHIP`
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-11-25 — do not run `/spec`)
 - **Active Plan File:** `docs/plans/2026-11-18-p4-content-khmer-plan.md`
-- **Task Progress:** `21/22`
-- **Last Commit:** `feat(logic): stop similar openings inside one round (Task 21)`
+- **Task Progress:** `22/22`
+- **Last Commit:** `docs(runbook): record the gemini fallback runs (Task 22)`
 
 ## Next Action
 - `/code all` P4 Tasks 19–22 on `exp/gemini-model-fallback` (amend 2026-11-26 model dự phòng): sop/gemini.json, model on Telegram, similar openings, merge into P4 and run GF393. Before: Task 18 (inspect follow-ups, /SKU emotional voice): real run on GF393, then `/ship` P4. Before: `/code` P4 Task 17 (emotional voice for posts, amend 2026-11-25 giọng văn cảm xúc), then `/inspect`. Done before: Tasks 15–16 (Task 15: record the GF393 run of 2026-11-25 21:09, Khmer ok; Task 16: hook line without pronouns, Khmer full stop; amend 2026-11-25 câu hook). Earlier: Tasks 12–15 (amend 2026-11-25, content standard from `D:\TIEU_CHUAN_NOI_DUNG_BAI_DANG_FB_VA_PANCAKE.md`): short post gates (150–280 chars, 4–6 lines, 3–5 line-start emoji, sentence ≤ 18 words, clichés, first post in page structure of 4 lines), quick reply inspection sentence, Khmer keeps the post lines, then a real run on GF393. After that: Cambodian staff review (`docs/runbook/khmer-review.md`), then `/ship` P4 (typed by Bắp Đại Ca).

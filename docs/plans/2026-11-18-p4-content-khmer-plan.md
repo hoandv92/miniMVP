@@ -240,7 +240,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được trước Task 22.
 - **Planned commit:** `feat(logic): stop similar openings inside one round`
 
-### [ ] Task 22: Merge the fallback experiment into P4 and run GF393
+### [x] Task 22: Merge the fallback experiment into P4 and run GF393
 - **Criteria:** `AI-1`, `TXT-1`
 - **Tier:** standard
 - **Check:** Verify

@@ -13,6 +13,8 @@ export interface RequestLogEntry {
   method: string;
   path: string;
   sku: string | null;
+  /** Gemini model that answered (gemini/generate only). */
+  model?: string;
   status: number;
   duration_ms: number;
 }
@@ -73,6 +75,7 @@ export function createRequestLogger(options: RequestLoggerOptions): RequestLogge
           method: redact(entry.method, secret),
           path: redact(entry.path, secret),
           sku: entry.sku === null ? null : redact(entry.sku, secret),
+          ...(entry.model ? { model: redact(entry.model, secret) } : {}),
           status: entry.status,
           duration_ms: entry.duration_ms,
         };

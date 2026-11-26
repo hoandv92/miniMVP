@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { copySkuReferences, readSkuImages, readSkuJson, readSkuText, readSopFile } from "../files/analysis.js";
 import { intakeSku } from "../files/intake.js";
+import { listSkuVideos } from "../files/videos.js";
 import { approveRound, checkApprovedImages, prepareRound } from "../files/rounds.js";
 import { writeSkuJson, writeSkuText } from "../files/write.js";
 import { readJsonObject } from "../http/body.js";
@@ -24,6 +25,8 @@ export const ROUTE_FILES_COPY_REFERENCES = "/files/copy-references";
 export const ROUTE_FILES_PREPARE_ROUND = "/files/prepare-round";
 export const ROUTE_FILES_APPROVE_ROUND = "/files/approve-round";
 export const ROUTE_FILES_CHECK_APPROVED = "/files/check-approved";
+/** Videos of a SKU in video\ and 00_source\ (VID-1, P5 Task 1). */
+export const ROUTE_FILES_LIST_VIDEOS = "/files/list-videos";
 
 const DEFAULT_SOP_ROOT = fileURLToPath(new URL("../../../sop", import.meta.url));
 const MAX_TEXT_CONTENT = 500_000;
@@ -38,6 +41,7 @@ const writeJsonBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), path
 const writeTextBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), path: z.string().max(MAX_PATH_LENGTH), content: z.string().max(MAX_TEXT_CONTENT), sku_pattern: skuPattern });
 const readSopBody = z.strictObject({ path: z.string().min(1).max(MAX_PATH_LENGTH) });
 const readJsonBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), path: z.string().max(MAX_PATH_LENGTH), sku_pattern: skuPattern });
+const listVideosBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), sku_pattern: skuPattern });
 const readImagesBody = z
   .strictObject({
     sku: z.string().max(MAX_SKU_LENGTH),
@@ -136,6 +140,12 @@ export async function handleFilesRoute(req: IncomingMessage, res: ServerResponse
     const body = parse(readJsonBody, await readJsonObject(req));
     ctx.sku = body.sku;
     sendJson(res, HttpStatus.Ok, await readSkuJson(deps.dataRoot, body.sku, body.path, { skuPattern: body.sku_pattern }));
+    return true;
+  }
+  if (ctx.path === ROUTE_FILES_LIST_VIDEOS) {
+    const body = parse(listVideosBody, await readJsonObject(req));
+    ctx.sku = body.sku;
+    sendJson(res, HttpStatus.Ok, await listSkuVideos(deps.dataRoot, body.sku, { skuPattern: body.sku_pattern }));
     return true;
   }
   if (ctx.path === ROUTE_FILES_READ_TEXT) {

@@ -227,6 +227,13 @@ describe("logic routes", () => {
     expect((await post("/logic/pick-scenes", { category: "" })).status).toBe(400);
   });
 
+  it("pick-video answers the video decision of a SKU (VID-1)", async () => {
+    const one = { name: "a.mp4", path: "video/a.mp4", bytes: 1 };
+    const res = (await (await post("/logic/pick-video", { sku: "GF393", video: [one], source: [] })).json()) as { decision: string; file: unknown };
+    expect(res).toMatchObject({ decision: "use", file: one });
+    expect((await post("/logic/pick-video", { sku: "GF393", video: [{ name: "a" }], source: [] })).status).toBe(400);
+  });
+
   it("check-post answers the problems of a draft and 400 on a bad body", async () => {
     const ok = await post("/logic/check-post", { text_vi: SHORT_POST.replace("nhé!", "nhé! Chỉ còn 50 suất."), promo: "Chỉ còn 50 suất" });
     expect(ok.status).toBe(200);

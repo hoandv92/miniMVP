@@ -78,6 +78,17 @@ describe("files routes", () => {
     expect((await post("/files/write-json", { sku: "R0009", path: "a.json", content: {} })).status).toBe(404);
   });
 
+  it("list-videos lists the videos of video\\ and 00_source\\ (VID-1)", async () => {
+    await post("/files/intake", { sku: "R0001" });
+    mkdirSync(join(root, "sku", "R0001", "video"), { recursive: true });
+    writeFileSync(join(root, "sku", "R0001", "video", "clip.mp4"), Buffer.alloc(5));
+    const res = await post("/files/list-videos", { sku: "R0001" });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ sku: "R0001", video: [{ name: "clip.mp4", path: "video/clip.mp4", bytes: 5 }], source: [] });
+    expect((await post("/files/list-videos", { sku: "R0002" })).status).toBe(404);
+    expect((await post("/files/list-videos", { sku: "../x" })).status).toBe(422);
+  });
+
   it("read-sop, read-json, read-images and copy-references work end-to-end", async () => {
     const sop = await post("/files/read-sop", { path: "prompts/analyze_product.md" });
     expect(sop.status).toBe(200);

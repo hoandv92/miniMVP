@@ -24,6 +24,7 @@ import { OPENING_HISTORY_DAYS, checkOpening } from "../logic/opening.js";
 import { POST_TYPES, pickPostTypes } from "../logic/post-types.js";
 import { appendSku, fillTemplates } from "../logic/templates.js";
 import { checkKhmer } from "../logic/khmer-check.js";
+import { pickVideo } from "../logic/video.js";
 import { buildDraftsContext, checkContentInput, checkDrafts, nextContentRound } from "../logic/content-flow.js";
 import { buildKhmerResults, checkKhmerInput, khmerFanpageInputs } from "../logic/khmer-flow.js";
 
@@ -45,6 +46,8 @@ export const ROUTE_LOGIC_BUILD_RETRY_PROMPT = "/logic/build-retry-prompt";
 export const ROUTE_LOGIC_CHECK_ROUND_INPUT = "/logic/check-round-input";
 export const ROUTE_LOGIC_MATCH_ROUND_FILES = "/logic/match-round-files";
 export const ROUTE_LOGIC_CHECK_POST = "/logic/check-post";
+/** Which video a SKU posts with (VID-1, P5 Task 1). */
+export const ROUTE_LOGIC_PICK_VIDEO = "/logic/pick-video";
 export const ROUTE_LOGIC_CHECK_OPENING = "/logic/check-opening";
 export const ROUTE_LOGIC_PICK_POST_TYPES = "/logic/pick-post-types";
 export const ROUTE_LOGIC_FILL_TEMPLATES = "/logic/fill-templates";
@@ -240,6 +243,13 @@ const MAX_FANPAGE_KEY_LENGTH = 64;
 const MAX_OPENING_HISTORY = 5_000;
 const MAX_OPENING_DAYS = 3_650;
 const isoDateTime = z.string().max(64).refine((value) => !Number.isNaN(Date.parse(value)), { message: "không phải ngày giờ ISO" });
+const videoFile = z.strictObject({ name: z.string().min(1).max(MAX_TEXT_LENGTH), path: z.string().min(1).max(MAX_TEXT_LENGTH), bytes: z.number().int().min(0) });
+const MAX_VIDEO_FILES = 200;
+const pickVideoBody = z.strictObject({
+  sku: z.string().min(1).max(MAX_SKU_LENGTH),
+  video: z.array(videoFile).max(MAX_VIDEO_FILES),
+  source: z.array(videoFile).max(MAX_VIDEO_FILES),
+});
 const checkPostBody = z.strictObject({
   text_vi: z.string().max(MAX_TEXT_LENGTH),
   promo: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
@@ -533,6 +543,14 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
       throw bodyShapeError(body.error);
     }
     sendJson(res, HttpStatus.Ok, { prompt: buildRetryPrompt(body.data) });
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_PICK_VIDEO) {
+    const body = pickVideoBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, pickVideo(body.data));
     return true;
   }
   if (ctx.path === ROUTE_LOGIC_CHECK_POST) {

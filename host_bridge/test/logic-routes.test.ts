@@ -227,6 +227,20 @@ describe("logic routes", () => {
     expect((await post("/logic/pick-scenes", { category: "" })).status).toBe(400);
   });
 
+  it("video-targets, video-buttons and schedule-choice drive video_watch (P5 Task 4)", async () => {
+    const targets = (await (await post("/logic/video-targets", { source: "schedule", rows: [{ sku: "GF393", status: "waiting_video" }], open_approvals: [] })).json()) as { targets: string[] };
+    expect(targets.targets).toEqual(["GF393"]);
+    expect((await post("/logic/video-targets", { source: "later", rows: [], open_approvals: [] })).status).toBe(400);
+    const buttons = (await (await post("/logic/video-buttons", { files: [{ name: "a.mp4" }] })).json()) as { buttons: unknown[] };
+    expect(buttons.buttons).toEqual([{ label: "1. a.mp4", choice: "v1" }]);
+    const choice = (await (
+      await post("/logic/schedule-choice", { sku: "GF393", fanpages: ["steelman"], video_name: "a.mp4", price: 11, now: "2026-11-26T10:07:00+07:00", slots: [] })
+    ).json()) as { ok: boolean; buttons: unknown[] };
+    expect(choice.ok).toBe(true);
+    expect(choice.buttons).toHaveLength(2);
+    expect((await post("/logic/schedule-choice", { sku: "GF393", fanpages: [], video_name: "a.mp4", now: "x", slots: [] })).status).toBe(400);
+  });
+
   it("pick-video answers the video decision of a SKU (VID-1)", async () => {
     const one = { name: "a.mp4", path: "video/a.mp4", bytes: 1 };
     const res = (await (await post("/logic/pick-video", { sku: "GF393", video: [one], source: [] })).json()) as { decision: string; file: unknown };

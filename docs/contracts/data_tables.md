@@ -23,6 +23,7 @@ Thời gian lưu ISO 8601 có múi giờ. Giờ đăng tính theo `Asia/Phnom_Pe
 | `verdict` | string | `win` \| `failed` \| rỗng |
 | `verdict_reason` | string | |
 | `last_error` | string | Thông điệp tiếng Việt, kèm workflow và bước |
+| `video_file` | string | Video sẽ đăng, đường dẫn tương đối trong thư mục SKU, ví dụ `video/clip.mp4`; `video_watch` ghi khi SKU sang `ready` (VID-1, P5 Task 4) |
 
 **Enum `status`:** `intake`, `analyzing`, `info_review`, `images`, `images_review`, `content`, `content_review`, `translating`, `waiting_video`, `ready`, `scheduled`, `launching`, `live`, `win`, `failed`, `cleaned`, `blocked`.
 

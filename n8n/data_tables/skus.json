@@ -17,6 +17,7 @@
     { "name": "cleaned_at", "type": "date" },
     { "name": "verdict", "type": "string" },
     { "name": "verdict_reason", "type": "string" },
-    { "name": "last_error", "type": "string" }
+    { "name": "last_error", "type": "string" },
+    { "name": "video_file", "type": "string" }
   ]
 }

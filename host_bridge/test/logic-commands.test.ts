@@ -81,3 +81,12 @@ describe("routeCommand: other commands", () => {
     expect(routeCommand({ command: "zzz", arg: "", sku_pattern: PATTERN })).toMatchObject({ supported: false, known: false });
   });
 });
+
+describe("routeCommand /video (VID-1, P5 Task 4)", () => {
+  const pattern = "^[A-Z][A-Z0-9]{2,15}$";
+  it("starts video_watch for a well-formed SKU and answers the usage otherwise", () => {
+    expect(routeCommand({ command: "video", arg: "gf393", sku_pattern: pattern })).toEqual({ kind: "video_watch", sku: "GF393" });
+    expect(routeCommand({ command: "video", arg: "", sku_pattern: pattern })).toMatchObject({ kind: "reply", command: "video_bad" });
+  });
+});
+

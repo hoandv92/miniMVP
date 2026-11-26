@@ -1078,6 +1078,40 @@
         }
       },
       "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// VID-1: look for the video right away; quiet, because the notice above already told Bắp Đại Ca what to do.\nreturn [{ json: { sku: $('Collect Vietnamese texts').first().json.sku, quiet: true } }];\n"
+      },
+      "id": "48c0a029-e0e0-58cc-87ef-9a9fa951029a",
+      "name": "Video watch input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8800,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "pDK7iGl4x2BJeBDI"
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        },
+        "mode": "each"
+      },
+      "id": "4611571d-b4dd-5962-b806-8076541fdb20",
+      "name": "Start video watch",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        9020,
+        0
+      ]
     }
   ],
   "connections": {
@@ -1522,6 +1556,28 @@
         [
           {
             "node": "Send Khmer done notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Khmer done notice": {
+      "main": [
+        [
+          {
+            "node": "Video watch input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Video watch input": {
+      "main": [
+        [
+          {
+            "node": "Start video watch",
             "type": "main",
             "index": 0
           }

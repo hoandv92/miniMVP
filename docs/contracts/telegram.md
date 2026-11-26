@@ -22,7 +22,7 @@ Telegram đặt token trong đường dẫn URL (`/bot<TOKEN>/...`). Node HTTP R
 | --- | --- | --- |
 | `/ping` | Trả "pong" + giờ máy + trạng thái host_bridge và cầu dao Flow | `telegram_poller` |
 | `/intake A0123` | Nhập SKU | `sku_intake` |
-| `/video A0123` | Tìm video lại ngay | `khmer_translation` (nhánh video) |
+| `/video A0123` | Tìm video lại ngay (SKU `waiting_video` hoặc `ready`; hỏi lại câu chọn giờ nếu câu cũ đã hết hạn) | `video_watch` (P5 Task 4) |
 | `/status A0123` | Trạng thái, vòng ảnh, ô giờ, mã bài, mã camp, lỗi gần nhất | `telegram_poller` |
 | `/today` | Số SKU theo trạng thái, ô giờ đã xếp, SKU `blocked`, lượt chờ duyệt quá 12 giờ | `telegram_poller` |
 | `/win A0123` | Đánh dấu win | `verdict` |

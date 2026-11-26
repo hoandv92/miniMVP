@@ -44,7 +44,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(logic): plan posting slots and catch-up`
 
-### [ ] Task 4: video_watch workflow and the schedule choice
+### [x] Task 4: video_watch workflow and the schedule choice
 - **Criteria:** `VID-1`, `SCH-1`
 - **Tier:** standard
 - **Check:** Verify

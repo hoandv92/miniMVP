@@ -1,0 +1,1464 @@
+{
+  "id": "pDK7iGl4x2BJeBDI",
+  "name": "video_watch",
+  "nodes": [
+    {
+      "name": "Every 10 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 10
+            }
+          ]
+        }
+      },
+      "id": "b4e23f25-4ae9-560a-b86e-e6cff77fb861",
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "When called",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "1b4a4c35-4cbc-57d7-976b-cab6e168cf68",
+      "position": [
+        0,
+        400
+      ]
+    },
+    {
+      "name": "Run input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// Who started this run: the 10-minute schedule, /video SKU (answers back) or khmer_translation (quiet: it already told Bắp Đại Ca).\nlet called = null;\ntry { called = $('When called').first().json; } catch { called = null; }\nif (!called || !called.sku) return [{ json: { source: 'schedule', sku: null, quiet: true } }];\nreturn [{ json: { source: 'command', sku: String(called.sku).toUpperCase(), quiet: called.quiet === true } }];\n"
+      },
+      "id": "c0ab7937-98a3-582f-9131-de586eaf6c4a",
+      "position": [
+        220,
+        200
+      ]
+    },
+    {
+      "name": "Load settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ypqrUvm6vQ2RuXtF"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "options": {}
+      },
+      "id": "6c590347-8f86-50a4-bb70-ff9c93e2d92f",
+      "position": [
+        440,
+        200
+      ]
+    },
+    {
+      "name": "Load skus",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "3fue6piiRntYFHx5"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "options": {}
+      },
+      "id": "02c9f91b-2325-5d7f-9ca6-1f8a8c92844f",
+      "position": [
+        660,
+        200
+      ]
+    },
+    {
+      "name": "Load approvals",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "fgKZBRokJTUgb23H"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "options": {}
+      },
+      "id": "5e1a31f4-ed97-5b3e-a829-62f531d9a71d",
+      "position": [
+        880,
+        200
+      ]
+    },
+    {
+      "name": "Video targets",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/video-targets",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ source: $('Run input').first().json.source, sku: $('Run input').first().json.sku, rows: $('Load skus').all().map((i) => ({ sku: i.json.sku ?? null, status: i.json.status ?? null })), open_approvals: $('Load approvals').all().map((i) => ({ sku: i.json.sku ?? null, stage: i.json.stage ?? null, state: i.json.state ?? null })) }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "900562f7-1dd8-5e1d-b114-25011102ffca",
+      "position": [
+        1100,
+        200
+      ]
+    },
+    {
+      "name": "Pick target",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const run = $('Run input').first().json;\nconst tag = '[sku=' + (run.sku ?? 'video_watch') + '] ';\nconst unwrap = (res, route) => {\n  if (res.error || res.statusCode !== 200 || !res.body) {\n    throw new Error(tag + 'Lỗi gọi ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n  }\n  return res.body;\n};\nconst body = unwrap($input.first().json ?? {}, '/logic/video-targets');\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst chatId = String(settings.telegram_chat_id ?? '');\nif (body.reply_vi) return run.quiet ? [] : [{ json: { kind: 'reply', chat_id: chatId, text: body.reply_vi } }];\n// One SKU per run: the next 10-minute run takes the next one (an open question keeps a SKU out).\nconst sku = body.targets[0];\nif (!sku) return [];\nconst row = $('Load skus').all().map((i) => i.json).find((r) => String(r.sku).toUpperCase() === sku) ?? {};\nlet fanpages = [];\ntry { fanpages = JSON.parse(row.fanpages || '[]'); } catch { fanpages = []; }\nreturn [{ json: { kind: 'target', sku, name: row.name ?? '', fanpages, chat_id: chatId, quiet: run.quiet, sku_pattern: settings.sku_pattern || undefined } }];\n"
+      },
+      "id": "d89f5d34-50d6-5d7e-a912-f4d7dd76764f",
+      "position": [
+        1320,
+        200
+      ]
+    },
+    {
+      "name": "Target kind",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "09dc6782-2427-5768-97fb-1e78c220227f",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "reply",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "reply"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "1265c265-e559-536f-8f72-5568f7c2b7f8",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "target",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "target"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1b45b672-abac-5d6d-85df-55a8d1a1b368",
+      "position": [
+        1540,
+        200
+      ]
+    },
+    {
+      "name": "Escape notice",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const escape = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nreturn $input.all().map((i) => ({ json: { chat_id: i.json.chat_id, text: escape(i.json.text) } }));\n"
+      },
+      "id": "648a0d38-b3c5-5862-a9c1-91d0291a2d3b",
+      "position": [
+        4400,
+        0
+      ]
+    },
+    {
+      "name": "Send notice",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "credentials": {
+        "telegramApi": {
+          "name": "telegram_bot"
+        }
+      },
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "8eae54d3-bd7b-5507-bc1c-638c577315bc",
+      "position": [
+        4620,
+        0
+      ]
+    },
+    {
+      "name": "List videos",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/list-videos",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $('Pick target').first().json.sku, sku_pattern: $('Pick target').first().json.sku_pattern }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "095ce2fa-f22b-5d31-bf9b-245797cb0d47",
+      "position": [
+        1760,
+        400
+      ]
+    },
+    {
+      "name": "Pick video",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/pick-video",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify((() => { const r = $json; return { sku: $('Pick target').first().json.sku, video: r.body?.video ?? [], source: r.body?.source ?? [] }; })()) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "3a46a81e-ac35-52f8-b017-f7be3eb0a5bf",
+      "position": [
+        1980,
+        400
+      ]
+    },
+    {
+      "name": "Video decision",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const t = $('Pick target').first().json;\nconst tag = '[sku=' + t.sku + '] ';\nconst unwrap = (res, route) => {\n  if (res.error || res.statusCode !== 200 || !res.body) {\n    throw new Error(tag + 'Lỗi gọi ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n  }\n  return res.body;\n};\nunwrap($('List videos').first().json ?? {}, '/files/list-videos');\nconst d = unwrap($input.first().json ?? {}, '/logic/pick-video');\nif (d.decision === 'wait') return t.quiet ? [] : [{ json: { kind: 'reply', chat_id: t.chat_id, text: d.message_vi } }];\nif (d.decision === 'ask') return [{ json: { kind: 'ask', choices: d.choices, message_vi: d.message_vi } }];\nreturn [{ json: { kind: 'use', file: d.file } }];\n"
+      },
+      "id": "c0c201b0-0575-5cec-b838-d6a366889e27",
+      "position": [
+        2200,
+        400
+      ]
+    },
+    {
+      "name": "Video kind",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "6c2d417f-8141-5530-9b87-629d1c291253",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "reply",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "reply"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "fa3d2964-a164-5a8a-ac49-dedb1868e1bc",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "ask",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "ask"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e80dfbfd-4b3e-52ca-8b25-99e13d71a418",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "use",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "use"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "bff16ee1-2b1c-53d8-ba57-88c069fec564",
+      "position": [
+        2420,
+        400
+      ]
+    },
+    {
+      "name": "Video buttons",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/video-buttons",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ files: $json.choices.map((f) => ({ name: f.name })) }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "072153e7-1ccb-515a-8292-95391fa82f81",
+      "position": [
+        2640,
+        600
+      ]
+    },
+    {
+      "name": "Build video question",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const t = $('Pick target').first().json;\nconst tag = '[sku=' + t.sku + '] ';\nconst unwrap = (res, route) => {\n  if (res.error || res.statusCode !== 200 || !res.body) {\n    throw new Error(tag + 'Lỗi gọi ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n  }\n  return res.body;\n};\nconst buttons = unwrap($input.first().json ?? {}, '/logic/video-buttons').buttons;\nreturn [{ json: { sku: t.sku, stage: 'video_choice', text: $('Video decision').first().json.message_vi, buttons } }];\n"
+      },
+      "id": "81a35f5a-5203-5c4c-bf6f-1d087bad8d17",
+      "position": [
+        2860,
+        600
+      ]
+    },
+    {
+      "name": "Ask video",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "OVZFdOE0LEWdrbov"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "245de870-b87c-50ea-b0ba-a904360a2493",
+      "position": [
+        3080,
+        600
+      ]
+    },
+    {
+      "name": "Unpack video choice",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const t = $('Pick target').first().json;\nconst choices = $('Video decision').first().json.choices;\nconst ans = $input.first().json ?? {};\nconst match = /^v(\\d+)$/.exec(String(ans.choice ?? ''));\nconst file = match ? choices[Number(match[1]) - 1] : undefined;\nif (!file) return [{ json: { kind: 'reply', chat_id: t.chat_id, text: 'Câu hỏi chọn video của SKU ' + t.sku + ' đã hết hạn hoặc không hợp lệ. Gõ /video ' + t.sku + ' để hỏi lại.' } }];\nreturn [{ json: { kind: 'use', file } }];\n"
+      },
+      "id": "12fda7c4-76c6-5368-b596-0131dd36ac1c",
+      "position": [
+        3300,
+        600
+      ]
+    },
+    {
+      "name": "Chosen kind",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "3067512e-7c94-581c-b431-4a4215d615df",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "reply",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "reply"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "1fcf3fbe-a0d3-581c-8b88-18dd99cf332a",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "use",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "use"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a91e3d44-39d0-5862-b54b-bdaf91b61588",
+      "position": [
+        3520,
+        600
+      ]
+    },
+    {
+      "name": "Mark SKU ready",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "executeOnce": true,
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "3fue6piiRntYFHx5"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sku",
+              "condition": "eq",
+              "keyValue": "={{ $('Pick target').first().json.sku }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "ready",
+            "video_file": "={{ $json.file.path }}",
+            "last_error": ""
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "16a334fd-cd01-5195-b2e1-700edfe3e459",
+      "position": [
+        2640,
+        800
+      ]
+    },
+    {
+      "name": "Read brief",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/read-json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $('Pick target').first().json.sku, path: '01_analysis/brief.json', sku_pattern: $('Pick target').first().json.sku_pattern }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "3b55a377-8983-5d28-8d5f-c040dc6b7eab",
+      "position": [
+        2860,
+        800
+      ]
+    },
+    {
+      "name": "Load slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "TQBMGpleXYmO6VY6"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "options": {}
+      },
+      "id": "398e9309-de1a-5366-bd3d-8e2259556913",
+      "position": [
+        3080,
+        800
+      ]
+    },
+    {
+      "name": "Schedule choice",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/schedule-choice",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify((() => { const t = $('Pick target').first().json; const brief = $('Read brief').first().json.body?.content ?? {}; const price = brief.sell_price_usd?.value ?? brief.sell_price_usd ?? null; let video = null; try { video = $('Unpack video choice').first().json.file; } catch { video = $('Video decision').first().json.file; } return { sku: t.sku, name: t.name, fanpages: t.fanpages, video_name: video.name, price, now: new Date().toISOString(), slots: $('Load slots').all().map((i) => i.json).filter((r) => r.slot_at && r.sku).map((r) => ({ slot_at: new Date(r.slot_at).toISOString(), sku: r.sku, fanpage: r.fanpage, state: r.state, used_at: r.used_at ? new Date(r.used_at).toISOString() : null })), settings: Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value])) }; })()) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "c6a5f3e3-13f5-5181-a21b-c4222fb3c97a",
+      "position": [
+        3300,
+        800
+      ]
+    },
+    {
+      "name": "Build schedule question",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const t = $('Pick target').first().json;\nconst tag = '[sku=' + t.sku + '] ';\nconst unwrap = (res, route) => {\n  if (res.error || res.statusCode !== 200 || !res.body) {\n    throw new Error(tag + 'Lỗi gọi ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n  }\n  return res.body;\n};\nunwrap($('Read brief').first().json ?? {}, '/files/read-json (01_analysis/brief.json)');\nconst body = unwrap($input.first().json ?? {}, '/logic/schedule-choice');\nif (!body.ok) throw new Error(tag + [body.error?.message_vi, body.error?.action_vi].filter(Boolean).join(' '));\nreturn [{ json: { sku: t.sku, stage: 'schedule', text: body.text_vi, buttons: body.buttons } }];\n"
+      },
+      "id": "49f1cd6e-a86d-58f0-aeea-711681ef3e67",
+      "position": [
+        3520,
+        800
+      ]
+    },
+    {
+      "name": "Ask schedule",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "OVZFdOE0LEWdrbov"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "425a149d-3af0-5862-ae39-e65c26e9906d",
+      "position": [
+        3740,
+        800
+      ]
+    },
+    {
+      "name": "Unpack schedule choice",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const t = $('Pick target').first().json;\nconst ans = $input.first().json ?? {};\nconst mode = { now: 'now', next: 'next_day' }[String(ans.choice ?? '')];\nif (!mode) return [{ json: { kind: 'reply', chat_id: t.chat_id, text: 'Câu hỏi giờ đăng của SKU ' + t.sku + ' đã hết hạn. Gõ /video ' + t.sku + ' để hỏi lại.' } }];\nreturn [{ json: { kind: 'plan', mode } }];\n"
+      },
+      "id": "2b186c7e-7e8b-56a6-be8a-3528ab31c1a5",
+      "position": [
+        3960,
+        800
+      ]
+    },
+    {
+      "name": "Schedule kind",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "50c33833-fdbf-5781-af2a-f1408a1c3036",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "reply",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "reply"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "fc675908-ad59-512d-8361-9f6c4dcd2cc3",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "plan",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "plan"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5657a292-2d48-5940-a5f3-06452686a1f8",
+      "position": [
+        4180,
+        800
+      ]
+    },
+    {
+      "name": "Reload slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "TQBMGpleXYmO6VY6"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "options": {}
+      },
+      "id": "6af414ac-59a2-5d63-b0fa-26882504bcde",
+      "position": [
+        4400,
+        1000
+      ]
+    },
+    {
+      "name": "Plan slots",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/plan-slots",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify((() => { const t = $('Pick target').first().json; return { mode: $('Unpack schedule choice').first().json.mode, sku: t.sku, fanpages: t.fanpages, now: new Date().toISOString(), slots: $('Reload slots').all().map((i) => i.json).filter((r) => r.slot_at && r.sku).map((r) => ({ slot_at: new Date(r.slot_at).toISOString(), sku: r.sku, fanpage: r.fanpage, state: r.state, used_at: r.used_at ? new Date(r.used_at).toISOString() : null })), settings: Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value])) }; })()) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "090c8240-81b3-5430-a0c7-a7237953099a",
+      "position": [
+        4620,
+        1000
+      ]
+    },
+    {
+      "name": "Slots to reserve",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const t = $('Pick target').first().json;\nconst tag = '[sku=' + t.sku + '] ';\nconst unwrap = (res, route) => {\n  if (res.error || res.statusCode !== 200 || !res.body) {\n    throw new Error(tag + 'Lỗi gọi ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n  }\n  return res.body;\n};\nconst body = unwrap($input.first().json ?? {}, '/logic/plan-slots');\nif (!body.ok) throw new Error(tag + [body.error?.message_vi, body.error?.action_vi].filter(Boolean).join(' '));\n// Only new rows are written: a pair that already has a reserved slot keeps it (read before write, data_tables.md).\nconst fresh = body.slots.filter((s) => !s.already_reserved);\nconst items = fresh.map((s) => ({ json: { write: true, slot_at: s.slot_at, sku: s.sku, fanpage: s.fanpage, state: 'reserved', message_vi: body.message_vi } }));\nreturn items.length > 0 ? items : [{ json: { write: false, message_vi: body.message_vi } }];\n"
+      },
+      "id": "5cc850ae-2d7c-5c60-9153-5d4134777b90",
+      "position": [
+        4840,
+        1000
+      ]
+    },
+    {
+      "name": "Need insert",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "a81348de-1523-5e5a-a935-20684405b70a",
+              "leftValue": "={{ $json.write }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a585d393-58f5-5352-b302-9ac5d39bcfee",
+      "position": [
+        5060,
+        1000
+      ]
+    },
+    {
+      "name": "Insert slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "TQBMGpleXYmO6VY6"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "slot_at": "={{ $json.slot_at }}",
+            "sku": "={{ $json.sku }}",
+            "fanpage": "={{ $json.fanpage }}",
+            "state": "reserved"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "3a89d1bb-ece8-5a59-8e5d-01078eca032f",
+      "position": [
+        5280,
+        1000
+      ]
+    },
+    {
+      "name": "Mark SKU scheduled",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "executeOnce": true,
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "3fue6piiRntYFHx5"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sku",
+              "condition": "eq",
+              "keyValue": "={{ $('Pick target').first().json.sku }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "scheduled",
+            "schedule_mode": "={{ $('Unpack schedule choice').first().json.mode }}",
+            "last_error": ""
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "4ce73dc8-44fc-5009-aded-c1a3b1287471",
+      "position": [
+        5500,
+        1000
+      ]
+    },
+    {
+      "name": "Build scheduled notice",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const t = $('Pick target').first().json;\nreturn [{ json: { chat_id: t.chat_id, text: '🗓 SKU ' + t.sku + ': ' + $('Slots to reserve').first().json.message_vi } }];\n"
+      },
+      "id": "998f667b-f4ae-547e-bd29-23ddbcf1fcae",
+      "position": [
+        5720,
+        1000
+      ]
+    }
+  ],
+  "connections": {
+    "Every 10 minutes": {
+      "main": [
+        [
+          {
+            "node": "Run input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When called": {
+      "main": [
+        [
+          {
+            "node": "Run input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run input": {
+      "main": [
+        [
+          {
+            "node": "Load settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load settings": {
+      "main": [
+        [
+          {
+            "node": "Load skus",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load skus": {
+      "main": [
+        [
+          {
+            "node": "Load approvals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load approvals": {
+      "main": [
+        [
+          {
+            "node": "Video targets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Video targets": {
+      "main": [
+        [
+          {
+            "node": "Pick target",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick target": {
+      "main": [
+        [
+          {
+            "node": "Target kind",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Escape notice": {
+      "main": [
+        [
+          {
+            "node": "Send notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Target kind": {
+      "main": [
+        [
+          {
+            "node": "Escape notice",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "List videos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List videos": {
+      "main": [
+        [
+          {
+            "node": "Pick video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick video": {
+      "main": [
+        [
+          {
+            "node": "Video decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Video decision": {
+      "main": [
+        [
+          {
+            "node": "Video kind",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Video kind": {
+      "main": [
+        [
+          {
+            "node": "Escape notice",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Video buttons",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark SKU ready",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Video buttons": {
+      "main": [
+        [
+          {
+            "node": "Build video question",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build video question": {
+      "main": [
+        [
+          {
+            "node": "Ask video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask video": {
+      "main": [
+        [
+          {
+            "node": "Unpack video choice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unpack video choice": {
+      "main": [
+        [
+          {
+            "node": "Chosen kind",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chosen kind": {
+      "main": [
+        [
+          {
+            "node": "Escape notice",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark SKU ready",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark SKU ready": {
+      "main": [
+        [
+          {
+            "node": "Read brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read brief": {
+      "main": [
+        [
+          {
+            "node": "Load slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load slots": {
+      "main": [
+        [
+          {
+            "node": "Schedule choice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule choice": {
+      "main": [
+        [
+          {
+            "node": "Build schedule question",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build schedule question": {
+      "main": [
+        [
+          {
+            "node": "Ask schedule",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask schedule": {
+      "main": [
+        [
+          {
+            "node": "Unpack schedule choice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unpack schedule choice": {
+      "main": [
+        [
+          {
+            "node": "Schedule kind",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule kind": {
+      "main": [
+        [
+          {
+            "node": "Escape notice",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reload slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reload slots": {
+      "main": [
+        [
+          {
+            "node": "Plan slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan slots": {
+      "main": [
+        [
+          {
+            "node": "Slots to reserve",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slots to reserve": {
+      "main": [
+        [
+          {
+            "node": "Need insert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Need insert": {
+      "main": [
+        [
+          {
+            "node": "Insert slots",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark SKU scheduled",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert slots": {
+      "main": [
+        [
+          {
+            "node": "Mark SKU scheduled",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark SKU scheduled": {
+      "main": [
+        [
+          {
+            "node": "Build scheduled notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build scheduled notice": {
+      "main": [
+        [
+          {
+            "node": "Escape notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "y6By28m847mwyJwJ"
+  }
+}

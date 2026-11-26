@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/start`, `/steps`, `/code`, `/fix`, `/tweak`, `/ship`, `/pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-11-26 14:20` (`/steps`)
+- **Updated At:** `2026-11-26 14:31` (`/steps`)
 - **Active Branch:** `feat/p5-schedule-post`
 - **Current Phase:** `READY_TO_BUILD`
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-11-25 — do not run `/spec`)
 - **Active Plan File:** `docs/plans/2026-11-26-p5-schedule-post-plan.md`
-- **Task Progress:** `3/10`
-- **Last Commit:** `feat(logic): plan posting slots and catch-up (Task 3)` (95aa457)
+- **Task Progress:** `4/10`
+- **Last Commit:** `feat(n8n): add video watch and the schedule choice (Task 4)` (95aa457)
 
 ## Next Action
 - P4 shipped 2026-11-26 (main 52ab781, pushed). Open P4 gate: a Cambodian reader checks 5 posts + 5 quick replies in `docs/runbook/khmer-review.md` (Khmer written by `flash-lite` needs a closer read).
@@ -31,4 +31,4 @@
 - P1 Task 8 is the project gate: 20 real Flow runs, ≥ 95% complete, else stop the whole project and report to Bắp Đại Ca.
 - Runtime data `D:\camflow` (inbox, sku created) is outside the repo; never commit it.
 - Writing files from PowerShell: never use `-Encoding ASCII` for text with Vietnamese (it turns letters into `?`); use the write_file/edit_file tools or UTF-8 without BOM.
-<!-- PreCompact Checkpoint: 2026-11-25 19:24:06 | Branch: feat/p4-content-khmer | Commit: 534ea87 -->
+<!-- PreCompact Checkpoint: 2026-11-26 14:26:31 | Branch: feat/p5-schedule-post | Commit: b1ec94d -->

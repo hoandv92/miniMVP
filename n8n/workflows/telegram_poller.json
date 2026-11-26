@@ -369,6 +369,30 @@
               },
               "renamedOutput": true,
               "outputKey": "video"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "3b83c798-dc8b-5d62-96ee-5a04b5cb3c5b",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "video_watch",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "video_watch"
             }
           ]
         },
@@ -983,7 +1007,7 @@
       ],
       "parameters": {
         "mode": "append",
-        "numberInputs": 12
+        "numberInputs": 13
       }
     },
     {
@@ -1384,6 +1408,27 @@
           "name": "telegram_bot"
         }
       }
+    },
+    {
+      "id": "45b32548-e145-559e-ac09-ccf457e8410c",
+      "name": "Start video watch",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1560,
+        1600
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "pDK7iGl4x2BJeBDI"
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        },
+        "mode": "each"
+      }
     }
   ],
   "connections": {
@@ -1503,6 +1548,13 @@
         [
           {
             "node": "Save telegram video",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Start video watch",
             "type": "main",
             "index": 0
           }
@@ -1951,6 +2003,17 @@
             "node": "All processed",
             "type": "main",
             "index": 11
+          }
+        ]
+      ]
+    },
+    "Start video watch": {
+      "main": [
+        [
+          {
+            "node": "All processed",
+            "type": "main",
+            "index": 12
           }
         ]
       ]

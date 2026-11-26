@@ -25,6 +25,7 @@ import { POST_TYPES, pickPostTypes } from "../logic/post-types.js";
 import { appendSku, fillTemplates } from "../logic/templates.js";
 import { checkKhmer } from "../logic/khmer-check.js";
 import { pickVideo } from "../logic/video.js";
+import { scheduleChoice, videoChoiceButtons, videoWatchTargets } from "../logic/video-watch.js";
 import { ScheduleMode, SlotState, dueSlots, planSlots } from "../logic/schedule.js";
 import { buildDraftsContext, checkContentInput, checkDrafts, nextContentRound } from "../logic/content-flow.js";
 import { buildKhmerResults, checkKhmerInput, khmerFanpageInputs } from "../logic/khmer-flow.js";
@@ -49,6 +50,10 @@ export const ROUTE_LOGIC_MATCH_ROUND_FILES = "/logic/match-round-files";
 export const ROUTE_LOGIC_CHECK_POST = "/logic/check-post";
 /** Which video a SKU posts with (VID-1, P5 Task 1). */
 export const ROUTE_LOGIC_PICK_VIDEO = "/logic/pick-video";
+/** video_watch: SKUs to look at, video buttons, the schedule question (VID-1, SCH-1, P5 Task 4). */
+export const ROUTE_LOGIC_VIDEO_TARGETS = "/logic/video-targets";
+export const ROUTE_LOGIC_VIDEO_BUTTONS = "/logic/video-buttons";
+export const ROUTE_LOGIC_SCHEDULE_CHOICE = "/logic/schedule-choice";
 /** Posting slots: reserve (next day / now) and catch-up (SCH-1, P5 Task 3). */
 export const ROUTE_LOGIC_PLAN_SLOTS = "/logic/plan-slots";
 export const ROUTE_LOGIC_DUE_SLOTS = "/logic/due-slots";
@@ -249,6 +254,32 @@ const MAX_OPENING_DAYS = 3_650;
 const isoDateTime = z.string().max(64).refine((value) => !Number.isNaN(Date.parse(value)), { message: "không phải ngày giờ ISO" });
 const videoFile = z.strictObject({ name: z.string().min(1).max(MAX_TEXT_LENGTH), path: z.string().min(1).max(MAX_TEXT_LENGTH), bytes: z.number().int().min(0) });
 const MAX_VIDEO_FILES = 200;
+const watchRow = z.object({ sku: z.string().max(MAX_SKU_LENGTH).nullable().optional(), status: z.string().max(MAX_TEXT_LENGTH).nullable().optional() });
+const approvalRow = z.object({ sku: z.string().max(MAX_SKU_LENGTH).nullable().optional(), stage: z.string().max(MAX_TEXT_LENGTH).nullable().optional(), state: z.string().max(MAX_TEXT_LENGTH).nullable().optional() });
+const videoTargetsBody = z.strictObject({
+  source: z.enum(["schedule", "command"]),
+  sku: z.string().max(MAX_SKU_LENGTH).nullable().optional(),
+  rows: z.array(watchRow).max(MAX_ROWS),
+  open_approvals: z.array(approvalRow).max(MAX_ROWS),
+});
+const videoButtonsBody = z.strictObject({ files: z.array(z.object({ name: z.string().min(1).max(MAX_TEXT_LENGTH) })).max(MAX_VIDEO_FILES) });
+const slotRow = z.object({
+  slot_at: z.string().max(100),
+  sku: z.string().max(MAX_SKU_LENGTH),
+  fanpage: z.string().max(MAX_TEXT_LENGTH),
+  state: z.enum(["reserved", "used", "released"]),
+  used_at: z.string().max(100).nullable().optional(),
+});
+const scheduleChoiceBody = z.strictObject({
+  sku: z.string().min(1).max(MAX_SKU_LENGTH),
+  name: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
+  fanpages: z.array(z.string().min(1).max(MAX_TEXT_LENGTH)).min(1).max(MAX_ROWS),
+  video_name: z.string().min(1).max(MAX_TEXT_LENGTH),
+  price: z.unknown(),
+  now: z.string().max(100),
+  slots: z.array(slotRow).max(MAX_ROWS),
+  settings: z.record(z.string(), z.unknown()).optional(),
+});
 const pickVideoBody = z.strictObject({
   sku: z.string().min(1).max(MAX_SKU_LENGTH),
   video: z.array(videoFile).max(MAX_VIDEO_FILES),
@@ -570,6 +601,30 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
       throw bodyShapeError(body.error);
     }
     sendJson(res, HttpStatus.Ok, { prompt: buildRetryPrompt(body.data) });
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_VIDEO_TARGETS) {
+    const body = videoTargetsBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, videoWatchTargets(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_VIDEO_BUTTONS) {
+    const body = videoButtonsBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, { buttons: videoChoiceButtons(body.data.files) });
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_SCHEDULE_CHOICE) {
+    const body = scheduleChoiceBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, scheduleChoice(body.data));
     return true;
   }
   if (ctx.path === ROUTE_LOGIC_PICK_VIDEO) {

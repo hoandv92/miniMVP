@@ -1557,7 +1557,100 @@ describe("khmer_translation workflow (P4 Task 11, KM-1)", () => {
     assert.deepEqual(targets(wf, "Verify Khmer files written"), [["Mark SKU waiting_video"]]);
     assert.deepEqual(nodeOf(wf, "Mark SKU waiting_video").parameters.columns.value, { status: "waiting_video", last_error: "" });
     assert.deepEqual(targets(wf, "Mark SKU waiting_video"), [["Send Khmer done notice"]]);
-    assert.deepEqual(targets(wf, "Send Khmer done notice"), []);
+    // P5 Task 4: the video is looked for right away, quietly (the notice above already says what to do).
+    assert.deepEqual(targets(wf, "Send Khmer done notice"), [["Video watch input"]]);
+    assert.deepEqual(run(nodeOf(wf, "Video watch input"), { "Collect Vietnamese texts": st }, {})[0].json, { sku: "GF393", quiet: true });
+    assert.deepEqual(targets(wf, "Video watch input"), [["Start video watch"]]);
+    assert.equal(nodeOf(wf, "Start video watch").parameters.options.waitForSubWorkflow, false);
+  });
+});
+
+describe("video_watch workflow (P5 Task 4, VID-1, SCH-1)", () => {
+  async function load() {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    return JSON.parse(readFileSync(fileURLToPath(new URL("../../workflows/video_watch.json", import.meta.url)), "utf8"));
+  }
+  const nodeOf = (wf, name) => {
+    const found = wf.nodes.find((n) => n.name === name);
+    assert.ok(found, `node ${name} exists`);
+    return found;
+  };
+  const fake = (refs) => (name) => {
+    if (!(name in refs)) throw new Error(`unexpected $('${name}')`);
+    const list = Array.isArray(refs[name]) ? refs[name] : [refs[name]];
+    return { first: () => ({ json: list[0] }), all: () => list.map((json) => ({ json })) };
+  };
+  const input = (json) => ({ first: () => ({ json }), all: () => [{ json }] });
+  const run = (node, refs, json) => new Function("$", "$input", node.parameters.jsCode)(fake(refs), input(json));
+  const ok = (body) => ({ statusCode: 200, body });
+  const settings = [{ key: "telegram_chat_id", value: "77" }, { key: "sku_pattern", value: "^[A-Z][A-Z0-9]{2,15}$" }];
+  const skus = [{ sku: "GF393", name: "Túi", fanpages: '["steelman"]', status: "waiting_video" }];
+
+  it("tells the schedule run from /video and from khmer_translation", async () => {
+    const wf = await load();
+    const node = nodeOf(wf, "Run input");
+    assert.deepEqual(run(node, {}, {})[0].json, { source: "schedule", sku: null, quiet: true });
+    assert.deepEqual(run(node, { "When called": { sku: "gf393", kind: "video_watch" } }, {})[0].json, { source: "command", sku: "GF393", quiet: false });
+    assert.deepEqual(run(node, { "When called": { sku: "GF393", quiet: true } }, {})[0].json, { source: "command", sku: "GF393", quiet: true });
+  });
+
+  it("Pick target answers a /video that cannot run, stays quiet otherwise, and takes the first target", async () => {
+    const wf = await load();
+    const node = nodeOf(wf, "Pick target");
+    const refs = (run) => ({ "Run input": run, "Load settings": settings, "Load skus": skus });
+    const reply = run(node, refs({ source: "command", sku: "H013", quiet: false }), ok({ targets: [], reply_vi: "SKU H013 đang ở trạng thái scheduled" }));
+    assert.deepEqual(reply[0].json, { kind: "reply", chat_id: "77", text: "SKU H013 đang ở trạng thái scheduled" });
+    assert.deepEqual(run(node, refs({ source: "command", sku: "H013", quiet: true }), ok({ targets: [], reply_vi: "x" })), []);
+    assert.deepEqual(run(node, refs({ source: "schedule", sku: null, quiet: true }), ok({ targets: [], reply_vi: null })), []);
+    const target = run(node, refs({ source: "schedule", sku: null, quiet: true }), ok({ targets: ["GF393"], reply_vi: null }))[0].json;
+    assert.deepEqual(target, { kind: "target", sku: "GF393", name: "Túi", fanpages: ["steelman"], chat_id: "77", quiet: true, sku_pattern: "^[A-Z][A-Z0-9]{2,15}$" });
+    assert.throws(() => run(node, refs({ source: "schedule", sku: null, quiet: true }), { statusCode: 502 }), /Lỗi gọi \/logic\/video-targets/);
+  });
+
+  it("Video decision: wait answers only a loud run, ask and use pass on", async () => {
+    const wf = await load();
+    const node = nodeOf(wf, "Video decision");
+    const target = { sku: "GF393", chat_id: "77", quiet: false };
+    const refs = { "Pick target": target, "List videos": ok({}) };
+    assert.deepEqual(run(node, refs, ok({ decision: "wait", message_vi: "chưa có video" }))[0].json, { kind: "reply", chat_id: "77", text: "chưa có video" });
+    assert.deepEqual(run(node, { ...refs, "Pick target": { ...target, quiet: true } }, ok({ decision: "wait", message_vi: "x" })), []);
+    const file = { name: "a.mp4", path: "video/a.mp4", bytes: 1 };
+    assert.deepEqual(run(node, refs, ok({ decision: "use", file }))[0].json, { kind: "use", file });
+    assert.equal(run(node, refs, ok({ decision: "ask", choices: [file], message_vi: "chọn" }))[0].json.kind, "ask");
+  });
+
+  it("an expired or unknown answer becomes a notice; a known one picks the video or the mode", async () => {
+    const wf = await load();
+    const target = { sku: "GF393", chat_id: "77" };
+    const file = { name: "a.mp4", path: "video/a.mp4", bytes: 1 };
+    const videoNode = nodeOf(wf, "Unpack video choice");
+    const videoRefs = { "Pick target": target, "Video decision": { choices: [file] } };
+    assert.deepEqual(run(videoNode, videoRefs, { choice: "v1" })[0].json, { kind: "use", file });
+    assert.match(run(videoNode, videoRefs, { choice: "expired" })[0].json.text, /hết hạn.*\/video GF393/);
+    const modeNode = nodeOf(wf, "Unpack schedule choice");
+    assert.deepEqual(run(modeNode, { "Pick target": target }, { choice: "next" })[0].json, { kind: "plan", mode: "next_day" });
+    assert.deepEqual(run(modeNode, { "Pick target": target }, { choice: "now" })[0].json, { kind: "plan", mode: "now" });
+    assert.equal(run(modeNode, { "Pick target": target }, { choice: "expired" })[0].json.kind, "reply");
+  });
+
+  it("only new slots are inserted; the SKU is then scheduled and told", async () => {
+    const wf = await load();
+    const node = nodeOf(wf, "Slots to reserve");
+    const refs = { "Pick target": { sku: "GF393", chat_id: "77" } };
+    const slots = [
+      { sku: "GF393", fanpage: "steelman", slot_at: "2026-11-27T00:05:00+07:00", already_reserved: false },
+      { sku: "GF393", fanpage: "koko", slot_at: "2026-11-27T00:20:00+07:00", already_reserved: true },
+    ];
+    const out = run(node, refs, ok({ ok: true, slots, message_vi: "0:05 ngày 27/11" }));
+    assert.deepEqual(out.map((i) => i.json), [{ write: true, slot_at: "2026-11-27T00:05:00+07:00", sku: "GF393", fanpage: "steelman", state: "reserved", message_vi: "0:05 ngày 27/11" }]);
+    assert.deepEqual(run(node, refs, ok({ ok: true, slots: [slots[1]], message_vi: "m" }))[0].json, { write: false, message_vi: "m" });
+    assert.throws(() => run(node, refs, ok({ ok: false, error: { message_vi: "Giờ sai", action_vi: "Sửa" } })), /\[sku=GF393\] Giờ sai Sửa/);
+    const con = wf.connections;
+    assert.deepEqual(con["Need insert"].main.map((o) => o.map((c) => c.node)), [["Insert slots"], ["Mark SKU scheduled"]]);
+    assert.equal(nodeOf(wf, "Mark SKU scheduled").parameters.columns.value.status, "scheduled");
+    assert.equal(nodeOf(wf, "Mark SKU ready").parameters.columns.value.video_file, "={{ $json.file.path }}");
+    assert.equal(wf.settings.errorWorkflow, "y6By28m847mwyJwJ");
   });
 });
 

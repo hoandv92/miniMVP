@@ -107,6 +107,11 @@ export function routeCommand(input: RouteCommandInput): RouteCommandResult {
   if (command === "retry") {
     return routeRetry(arg, pattern, input.sku_row);
   }
+  if (command === "video") {
+    // `/video SKU` looks for the video again and asks the schedule (VID-1, P5 Task 4); the SKU's state is checked by video_watch.
+    const sku = arg.toUpperCase();
+    return pattern.test(sku) ? { kind: "video_watch", sku } : reply("video_bad", { arg });
+  }
   return {
     kind: "reply",
     command,

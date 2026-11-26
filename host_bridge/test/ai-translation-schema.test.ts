@@ -80,9 +80,19 @@ describe("validateTranslation", () => {
   });
 
   it("rejects Vietnamese words left in any field", () => {
-    expect(issues(payload({ post_km: "កាបូប sản phẩm ស្អាត។", promo_km: "đẹp 30% 50" }))).toEqual([
+    expect(issues(payload({ post_km: "កាបូប sản phẩm ស្អាត។", promo_km: "បញ្ចុះ đẹp 30% 50" }))).toEqual([
       "VIETNAMESE_LEFT@post_km",
       "VIETNAMESE_LEFT@promo_km",
     ]);
   });
+
+  it("asks to translate again when the model answered in Thai or without Khmer letters (fix 2026-11-26)", () => {
+    const thai = { post_km: "กระเป๋าสวยมาก สั่งเลย", intro_km: "สวัสดี #{FULL_NAME}", offer_km: "{PROMO} ราคา {PRICE}", promo_km: "ลด 30%" };
+    const result = validateTranslation(thai, CONTEXT);
+    expect(result.map((issue) => issue.code)).toEqual(Array(4).fill("WRONG_SCRIPT"));
+    expect(result[0]?.message_vi).toContain("tiếng Thái");
+    const latin = validateTranslation({ post_km: "Nice bag", intro_km: "Hello #{FULL_NAME}", offer_km: "{PROMO} Price {PRICE}", promo_km: "Save 30%" }, CONTEXT);
+    expect(latin.map((issue) => issue.code)).toEqual(Array(4).fill("NO_KHMER"));
+  });
 });
+

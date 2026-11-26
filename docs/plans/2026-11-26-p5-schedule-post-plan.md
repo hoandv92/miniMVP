@@ -55,7 +55,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** gõ `/video GF393` khi đã có video → Telegram hiện tóm tắt và hai nút giờ đăng; bấm một nút → `/status GF393` báo `scheduled` kèm giờ.
 - **Planned commit:** `feat(n8n): add video watch and the schedule choice`
 
-### [ ] Task 5: Outbound dedupe rules for the launch steps
+### [x] Task 5: Outbound dedupe rules for the launch steps
 - **Criteria:** `LCH-1`
 - **Tier:** deep
 - **Check:** TDD

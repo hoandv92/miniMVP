@@ -273,6 +273,40 @@ describe("logic routes", () => {
     expect((await post("/logic/due-slots", { now: "2026-11-27T01:00:00+07:00", slots: [{ ...slots[0], state: "posted" }] })).status).toBe(400);
   });
 
+  it("decide-outbound answers create, skip and lookup by the dedupe rules (LCH-1)", async () => {
+    const body = { sku: "gf393", fanpage: "Golden_Home", action: "post", rows: [], dry_run: false };
+    const created = await post("/logic/decide-outbound", body);
+    expect(created.status).toBe(200);
+    expect(await created.json()).toMatchObject({
+      ok: true,
+      key: "GF393:golden_home:post",
+      decision: "create",
+      external_id: null,
+      record: { idempotency_key: "GF393:golden_home:post", state: "started", external_id: "" },
+    });
+    const done = { id: 7, idempotency_key: "GF393:golden_home:post", state: "done", external_id: "post_1", updated_at: "2026-11-27T00:06:00+07:00" };
+    const skipped = (await (await post("/logic/decide-outbound", { ...body, rows: [done] })).json()) as { decision: string; external_id: string; row: { id: number } };
+    expect(skipped).toMatchObject({ decision: "skip", external_id: "post_1", row: { id: 7 } });
+    const started = { idempotency_key: "GF393:golden_home:post", state: "started", external_id: null };
+    expect(await (await post("/logic/decide-outbound", { ...body, rows: [started] })).json()).toMatchObject({ decision: "lookup" });
+    const dry = await (await post("/logic/decide-outbound", { ...body, dry_run: "true" })).json();
+    expect(dry).toMatchObject({ decision: "create", external_id: "DRY_RUN", dry_run: true, record: { state: "done", external_id: "DRY_RUN" } });
+    const seq = await (await post("/logic/decide-outbound", { ...body, action: "adset", seq: 2 })).json();
+    expect(seq).toMatchObject({ key: "GF393:golden_home:adset:02" });
+  });
+
+  it("decide-outbound answers an issue for a bad action and 400 on a bad body", async () => {
+    const body = { sku: "GF393", fanpage: "golden_home", action: "boost", rows: [], dry_run: false };
+    const bad = await post("/logic/decide-outbound", body);
+    expect(bad.status).toBe(200);
+    expect(await bad.json()).toMatchObject({ ok: false, error: { code: "OUTBOUND_ACTION_INVALID" } });
+    expect((await post("/logic/decide-outbound", { ...body, action: "post", dry_run: undefined })).status).toBe(400);
+    expect((await post("/logic/decide-outbound", { ...body, action: "post", dry_run: "yes" })).status).toBe(400);
+    expect((await post("/logic/decide-outbound", { ...body, action: "post", extra: 1 })).status).toBe(400);
+    expect((await post("/logic/decide-outbound", { ...body, action: "post", rows: "x" })).status).toBe(400);
+    expect((await post("/logic/decide-outbound", { ...body, action: "post", sku_pattern: "([" })).status).toBe(400);
+  });
+
   it("check-post answers the problems of a draft and 400 on a bad body", async () => {
     const ok = await post("/logic/check-post", { text_vi: SHORT_POST.replace("nhé!", "nhé! Chỉ còn 50 suất."), promo: "Chỉ còn 50 suất" });
     expect(ok.status).toBe(200);

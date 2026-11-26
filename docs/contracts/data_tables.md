@@ -42,6 +42,12 @@ Thời gian lưu ISO 8601 có múi giờ. Giờ đăng tính theo `Asia/Phnom_Pe
 1. Tìm theo `idempotency_key`. `done` thì bỏ qua và dùng `external_id`.
 2. `started` mà không có `external_id` (đứt giữa chừng): **tra phía ngoài trước** (Meta: tìm camp hoặc nhóm theo tên; bài đăng: tìm theo nội dung và thời điểm; Pancake: tìm phím tắt). Thấy thì ghi `done` + `external_id`. Không thấy mới gọi tạo.
 3. Chưa có dòng: ghi `started` trước, gọi API, rồi ghi `done`.
+4. `failed`: tạo lại (ghi `started`, gọi API, ghi `done`).
+5. `started` mà đã có `external_id` (API đã trả mã nhưng chưa kịp ghi `done`): coi như xong, bỏ qua, dùng mã đó và sửa dòng thành `done`.
+6. Nhiều dòng cùng khóa: dòng đã xong (`done`, hoặc `started` có `external_id`) thắng vì vật đã có ở phía ngoài; ngoài ra dùng dòng mới nhất theo `updated_at` (rồi `created_at`). `state` lạ thì dừng, không đoán.
+7. Chạy thử (`meta_dry_run`, `pancake_dry_run`): không gửi gì ra ngoài, ghi thẳng `done` với `external_id = "DRY_RUN"`; chạy thử lần hai bỏ qua. Chạy thật bỏ qua mọi dòng `DRY_RUN`, nên tắt chạy thử thì hành động được tạo thật đúng một lần.
+
+Luật nằm ở `POST /logic/decide-outbound` (`host_bridge/src/logic/outbound.ts`, P5 Task 5); khóa: SKU in hoa, fanpage chữ thường, `seq` hai chữ số.
 
 ## schedule_slots — ô giờ đăng
 | Cột | Kiểu | Ghi chú |

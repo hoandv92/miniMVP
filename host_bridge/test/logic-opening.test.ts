@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { OPENING_HISTORY_DAYS, checkOpening, normaliseOpening } from "../src/logic/opening.js";
+import { OPENING_HISTORY_DAYS, ROUND_OPENING_MAX_OVERLAP, checkRoundOpenings, checkOpening, normaliseOpening, openingOverlap } from "../src/logic/opening.js";
 
 const NOW = "2026-11-25T12:00:00.000Z";
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -86,3 +86,32 @@ describe("checkOpening", () => {
     expect(result.errors.map((error) => error.code)).toEqual(["OPENING_EMPTY"]);
   });
 });
+
+describe("openings inside one round (TXT-1, amend 2026-11-26)", () => {
+  const A = "Chiếc túi khiến bộ đồ ngày thường trông có gu hẳn.";
+  const B = "Chiếc túi khiến bộ đồ ngày thường bỗng gọn gàng và có gu hơn hẳn.";
+  const C = "Chiếc túi đeo chéo tôn trọn phong cách nam tính.";
+
+  it("measures the shared words of two openings", () => {
+    expect(ROUND_OPENING_MAX_OVERLAP).toBe(0.6);
+    expect(openingOverlap(A, B)).toBeGreaterThanOrEqual(0.6);
+    expect(openingOverlap(A, C)).toBeLessThan(0.3);
+    expect(openingOverlap("🎒 Túi ĐẸP!", "túi đẹp")).toBe(1);
+    expect(openingOverlap("", "")).toBe(0);
+  });
+
+  it("blocks only the later of two similar openings and names the earlier one", () => {
+    const issues = checkRoundOpenings([A, B, C]);
+    expect(issues.get(0)).toBeUndefined();
+    expect(issues.get(2)).toBeUndefined();
+    const second = issues.get(1) ?? [];
+    expect(second.map((issue) => issue.code)).toEqual(["OPENING_SIMILAR_IN_ROUND"]);
+    expect(second[0]?.message_vi).toContain("Bài 1");
+    expect(second[0]?.action_vi).not.toBe("");
+  });
+
+  it("lets three different openings through", () => {
+    expect(checkRoundOpenings([A, C, "Vai mỏi vì túi to?"]).size).toBe(0);
+  });
+});
+

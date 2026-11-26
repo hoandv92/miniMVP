@@ -6,7 +6,7 @@ import { validateDrafts } from "./ai-schemas/drafts.js";
 import type { AiIssue } from "./ai-schemas/common.js";
 import { DEFAULT_SKU_PATTERN_SOURCE } from "./inputs.js";
 import type { LogicIssue } from "./issue.js";
-import { OPENING_HISTORY_DAYS, type OpeningHistoryItem, checkOpening, insideWindow, normaliseOpening, sameFanpage } from "./opening.js";
+import { OPENING_HISTORY_DAYS, type OpeningHistoryItem, checkOpening, checkRoundOpenings, insideWindow, normaliseOpening, sameFanpage } from "./opening.js";
 import { PostLayout, checkPost, numberTokens } from "./post-check.js";
 import { POST_TYPE_LABELS_VI, type PostType, isRestock } from "./post-types.js";
 import { ALLOWED_BRIEF_KEYS, briefForAi, itemValue } from "./round-context.js";
@@ -476,6 +476,15 @@ function checkOne(draft: Draft, index: number, input: CheckDraftsInput, history:
   return { index, type: draft.type, ok: errors.length === 0, errors };
 }
 
+/** Adds OPENING_SIMILAR_IN_ROUND to every draft whose opening is too close to an earlier draft of the round. */
+function withRoundOpenings(drafts: readonly Draft[], checks: DraftCheck[]): DraftCheck[] {
+  const similar = checkRoundOpenings(drafts.map((draft) => draft.opening_line));
+  return checks.map((check) => {
+    const extra = similar.get(check.index);
+    return extra ? { ...check, ok: false, errors: [...check.errors, ...extra] } : check;
+  });
+}
+
 function rewriteRequest(checks: readonly DraftCheck[]): RewriteRequest {
   const failing = checks.filter((check) => !check.ok);
   if (failing.length === 0) return NO_REWRITE;
@@ -504,7 +513,7 @@ export function checkDrafts(input: CheckDraftsInput): CheckDraftsResult {
   }
   const history = toHistory(input.history);
   let drafts = original as Draft[];
-  let checks = drafts.map((draft, index) => checkOne(draft, index, input, history));
+  let checks = withRoundOpenings(drafts, drafts.map((draft, index) => checkOne(draft, index, input, history)));
 
   if (input.rewritten !== undefined) {
     const replacements = draftsOf(input.rewritten);
@@ -527,7 +536,7 @@ export function checkDrafts(input: CheckDraftsInput): CheckDraftsResult {
     if (mergedErrors.length > 0) {
       return { ok: false, drafts, checks: [], schema_errors: mergedErrors, rewrite: NO_REWRITE };
     }
-    checks = drafts.map((draft, index) => checkOne(draft, index, input, history));
+    checks = withRoundOpenings(drafts, drafts.map((draft, index) => checkOne(draft, index, input, history)));
   }
 
   const ok = checks.every((check) => check.ok);

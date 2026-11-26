@@ -229,7 +229,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** Telegram, tin có nút chọn bài.
 - **Planned commit:** `feat(n8n): show the fallback model on the draft choice`
 
-### [ ] Task 21: Similar openings inside one round
+### [x] Task 21: Similar openings inside one round
 - **Criteria:** `TXT-1` (amend 2026-11-26, mở bài trùng trong vòng)
 - **Tier:** standard
 - **Check:** TDD

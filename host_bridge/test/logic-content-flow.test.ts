@@ -389,6 +389,20 @@ describe("checkDrafts", () => {
     const wrongType = checkDrafts({ ...base, allowed_types: ["feature", "pain_solution", "restock"], drafts: { drafts: good } });
     expect(wrongType.schema_errors.map((error) => error.code)).toContain("DRAFT_TYPE_NOT_ALLOWED");
   });
+  it("a second opening too close to the first is rewritten, the first one stays (amend 2026-11-26)", () => {
+    const close = [
+      draft("feature", "Chiếc túi khiến bộ đồ ngày thường trông có gu hẳn."),
+      draft("pain_solution", "Chiếc túi khiến bộ đồ ngày thường bỗng gọn gàng và có gu hơn hẳn."),
+      good[2],
+    ];
+    const result = checkDrafts({ ...base, drafts: { drafts: close } });
+    expect(result.checks[0]?.ok).toBe(true);
+    expect(result.checks[1]?.errors.map((error) => error.code)).toEqual(["OPENING_SIMILAR_IN_ROUND"]);
+    expect(result.rewrite.types).toEqual(["pain_solution"]);
+    const fixed = checkDrafts({ ...base, drafts: { drafts: close }, rewritten: { drafts: [good[1]] } });
+    expect(fixed.ok).toBe(true);
+  });
+
   it("the first draft follows the page structure (4 lines), the others may use up to 6", () => {
     const five = `${BODY}
 🌿 Khóa kéo trơn tru, dùng lâu vẫn đẹp.`;

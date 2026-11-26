@@ -69,3 +69,35 @@ export function checkOpening(opening: string, history: readonly OpeningHistoryIt
     ],
   };
 }
+
+/** Two openings of one round sharing this share of their words (or more) are too close (TXT-1, amend 2026-11-26). */
+export const ROUND_OPENING_MAX_OVERLAP = 0.6;
+
+/** Shared words over all words of two openings, after normaliseOpening; 0 when both are empty. */
+export function openingOverlap(a: string, b: string): number {
+  const words = (text: string) => new Set(normaliseOpening(text).split(" ").filter(Boolean));
+  const left = words(a);
+  const right = words(b);
+  const union = new Set([...left, ...right]);
+  if (union.size === 0) return 0;
+  let shared = 0;
+  for (const word of left) if (right.has(word)) shared += 1;
+  return shared / union.size;
+}
+
+/** For each opening too close to an earlier one of the same round, the issue to rewrite it; the earlier one stays. */
+export function checkRoundOpenings(openings: readonly string[]): Map<number, LogicIssue[]> {
+  const issues = new Map<number, LogicIssue[]>();
+  openings.forEach((opening, index) => {
+    const earlier = openings.findIndex((other, otherIndex) => otherIndex < index && openingOverlap(opening, other) >= ROUND_OPENING_MAX_OVERLAP);
+    if (earlier < 0) return;
+    issues.set(index, [
+      {
+        code: "OPENING_SIMILAR_IN_ROUND",
+        message_vi: `Câu mở đầu gần giống câu mở của Bài ${earlier + 1} trong cùng vòng.`,
+        action_vi: "Mở bài bằng một góc khác hẳn (thiết kế, chất liệu, công năng hoặc cảm giác khác), không lặp chữ của bài kia.",
+      },
+    ]);
+  });
+  return issues;
+}

@@ -15,8 +15,17 @@ describe("parseAiReply", () => {
       ok: true,
       payload: { scene_id: "s1" },
       finish_reason: "STOP",
-      usage: { key_index: 2, pool: { configured: 3, available: 3 }, prompt_tokens: 10, candidate_tokens: 5, thought_tokens: 2, total_tokens: 17 },
+      usage: { key_index: 2, model: null, pool: { configured: 3, available: 3 }, prompt_tokens: 10, candidate_tokens: 5, thought_tokens: 2, total_tokens: 17 },
     });
+  });
+
+  it("passes on the model that answered (a fallback model shows up here), null when the relay names none", () => {
+    const relay = ok('{"a":1}');
+    const withModel = { ...relay, body: { ...relay.body, model: "gemini-3.5-flash-lite" } };
+    const result = parseAiReply({ ...base, relay: withModel });
+    expect(result.ok && result.usage.model).toBe("gemini-3.5-flash-lite");
+    const plain = parseAiReply({ ...base, relay });
+    expect(plain.ok && plain.usage.model).toBeNull();
   });
 
   it("text that is not JSON is returned as text, so the schema check can name the problem", () => {

@@ -25,6 +25,8 @@ export interface AiReplyInput {
 
 export interface UsageLog {
   key_index: number | null;
+  /** The model that answered (a fallback when the requested one was overloaded), or null when the relay names none. */
+  model: string | null;
   pool: unknown;
   prompt_tokens: number;
   candidate_tokens: number;
@@ -102,6 +104,7 @@ export function parseAiReply(input: AiReplyInput): AiReplyResult {
     finish_reason,
     usage: {
       key_index: typeof body.key_index === "number" ? body.key_index : null,
+      model: typeof body.model === "string" ? body.model : null,
       pool: body.pool ?? null,
       prompt_tokens: count(usage.promptTokenCount),
       candidate_tokens: count(usage.candidatesTokenCount),

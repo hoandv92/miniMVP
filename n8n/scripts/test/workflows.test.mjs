@@ -881,6 +881,9 @@ describe("content_writing workflow (P4 Task 10, TXT-1, TXT-2)", () => {
     const usage = { key_index: 1, pool: null, prompt_tokens: 1, candidate_tokens: 2, thought_tokens: 0, total_tokens: 3 };
     const out = run(parse, { "Build drafts Gemini request": { ...build, started_ms: Date.now() } }, ok({ ok: true, payload: { drafts }, finish_reason: "STOP", usage }));
     assert.deepEqual(out[0].json.ai_payload, { drafts });
+    assert.equal(out[0].json.model, null);
+    const lite = run(parse, { "Build drafts Gemini request": { ...build, started_ms: Date.now() } }, ok({ ok: true, payload: { drafts }, finish_reason: "STOP", usage: { ...usage, model: "gemini-3.5-flash-lite" } }));
+    assert.equal(lite[0].json.model, "gemini-3.5-flash-lite");
     const error = { code: "GEMINI_KEYS_EXHAUSTED", message_vi: "Hết khóa.", action_vi: "Thêm khóa." };
     assert.throws(() => run(parse, { "Build drafts Gemini request": build }, ok({ ok: false, error })), (e) => e.message === `[sku=GF393] ${JSON.stringify(error)}`);
     assert.throws(() => run(parse, { "Build drafts Gemini request": build }, { statusCode: 502 }), /\[sku=GF393\] Lỗi gọi \/logic\/parse-ai-reply/);
@@ -1032,6 +1035,18 @@ describe("content_writing workflow (P4 Task 10, TXT-1, TXT-2)", () => {
     assert.match(prompt.text, /Bài 3 \(ưu đãi, nhắn tin nhận giá\)\n\nNhắn tin nhận ưu đãi\./);
     assert.match(prompt.text, /Viết lại rồi gõ góp ý/);
     assert.doesNotMatch(prompt.text + messages.map((m) => m.json.text).join(""), /\$|đô|USD/);
+    assert.doesNotMatch(prompt.text, /model dự phòng/);
+  });
+
+  it("the draft choice names the fallback model when one wrote the drafts (AI-1, amend 2026-11-26)", async () => {
+    const wf = await load("content_writing");
+    const node = nodeOf(wf, "Build approval prompt");
+    const base = { "Round loop state": st, "Build drafts Gemini request": build, "Verify drafts written": { drafts } };
+    const same = run(node, { ...base, "Parse Gemini drafts (try 1)": { model: build.text_model } }, {})[0].json;
+    assert.doesNotMatch(same.text, /model dự phòng/);
+    const lite = run(node, { ...base, "Parse Gemini drafts (try 1)": { model: "gemini-3.5-flash-lite" }, "Parse Gemini rewrite": { model: "gemini-3.5-flash-lite" } }, {})[0].json;
+    assert.match(lite.text, new RegExp(`⚠️ Bài viết bằng model dự phòng gemini-3\\.5-flash-lite \\(model chính ${build.text_model.replace(/\./g, "\\.")} đang quá tải hoặc hết lượt\\)`));
+    assert.equal(lite.text.match(/gemini-3\.5-flash-lite/g)?.length, 1);
   });
 
   it("the choice switch sends Bài 1-3 to the chosen post, Viết lại to the feedback row, expired to a stop and anything else to an error", async () => {

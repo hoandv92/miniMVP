@@ -218,7 +218,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** sửa `sop/gemini.json`, gõ `/retry` → dòng `attempts` trong `D:\camflow\logs\host_bridge-<ngày>.jsonl` theo chuỗi mới.
 - **Planned commit:** `feat(gemini): read the fallback chain and timeouts from sop/gemini.json`
 
-### [ ] Task 20: Model name on the draft choice message
+### [x] Task 20: Model name on the draft choice message
 - **Criteria:** `AI-1` (amend 2026-11-26, model dự phòng)
 - **Tier:** standard
 - **Check:** TDD (parse-ai-reply trả model), Verify (workflow)

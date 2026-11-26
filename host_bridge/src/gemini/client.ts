@@ -176,7 +176,19 @@ async function readErrorText(response: Response): Promise<string> {
 	}
 }
 
-function hasInlineImage(contents: readonly unknown[]): boolean {
+/**
+ * Wait of one call: never past the whole-call budget, so a call started at second 199 is cut at 200 s instead of running its full
+ * timeout after n8n (240 s) may have given up (inspect 2026-11-26).
+ */
+export function callTimeoutFor(
+	callTimeoutMs: number,
+	totalTimeoutMs: number,
+	elapsedMs: number,
+): number {
+	return Math.max(1, Math.min(callTimeoutMs, totalTimeoutMs - elapsedMs));
+}
+
+export function hasInlineImage(contents: readonly unknown[]): boolean {
 	return (
 		JSON.stringify(contents).includes('"inlineData"') ||
 		JSON.stringify(contents).includes('"inline_data"')
@@ -249,7 +261,9 @@ export function createGeminiKeyPool(options: GeminiPoolOptions): GeminiApi {
 				tried.length > 1 ? ` (đã thử cả model ${tried.join(", ")})` : "";
 			return new GeminiError(
 				GeminiErrorCode.Overloaded,
-				`Google báo model Gemini đang quá tải (503) trên cả ${Math.max(overloadedKeys.size, 1)} khóa${names}; đây là lỗi phía Google, không phải hết hạn mức của khóa.`,
+				overloadedKeys.size > 0
+					? `Google báo model Gemini đang quá tải (503) trên cả ${overloadedKeys.size} khóa${names}; đây là lỗi phía Google, không phải hết hạn mức của khóa.`
+					: `Các model Gemini${names} đang nghỉ vì vừa bị Google báo quá tải (503); lượt này không gửi thêm yêu cầu nào. Đây là lỗi phía Google, không phải hết hạn mức của khóa.`,
 				"Không cần thêm khóa. Đợi vài phút rồi gõ /retry; nếu vẫn lặp lại thì đổi model trong settings.gemini_model_text.",
 			);
 		}
@@ -340,7 +354,9 @@ export function createGeminiKeyPool(options: GeminiPoolOptions): GeminiApi {
 									"x-goog-api-key": key,
 								},
 								body: payload,
-								signal: AbortSignal.timeout(callTimeoutMs),
+								signal: AbortSignal.timeout(
+									callTimeoutFor(callTimeoutMs, totalTimeoutMs, ts - startedAt),
+								),
 							});
 						} catch (error) {
 							record(

@@ -1042,9 +1042,12 @@ describe("content_writing workflow (P4 Task 10, TXT-1, TXT-2)", () => {
     const wf = await load("content_writing");
     const node = nodeOf(wf, "Build approval prompt");
     const base = { "Round loop state": st, "Build drafts Gemini request": build, "Verify drafts written": { drafts } };
-    const same = run(node, { ...base, "Parse Gemini drafts (try 1)": { model: build.text_model } }, {})[0].json;
+    const same = run(node, { ...base, "Parse Gemini drafts (try 1)": { model: build.text_model, round: st.round } }, {})[0].json;
     assert.doesNotMatch(same.text, /model dự phòng/);
-    const lite = run(node, { ...base, "Parse Gemini drafts (try 1)": { model: "gemini-3.5-flash-lite" }, "Parse Gemini rewrite": { model: "gemini-3.5-flash-lite" } }, {})[0].json;
+    // A rewrite node that ran only in an earlier round of the same run must not count (inspect 2026-11-26).
+    const stale = run(node, { ...base, "Parse Gemini drafts (try 1)": { model: build.text_model, round: st.round }, "Parse Gemini rewrite": { model: "gemini-3.5-flash-lite", round: st.round - 1 } }, {})[0].json;
+    assert.doesNotMatch(stale.text, /model dự phòng/);
+    const lite = run(node, { ...base, "Parse Gemini drafts (try 1)": { model: "gemini-3.5-flash-lite", round: st.round }, "Parse Gemini rewrite": { model: "gemini-3.5-flash-lite", round: st.round } }, {})[0].json;
     assert.match(lite.text, new RegExp(`⚠️ Bài viết bằng model dự phòng gemini-3\\.5-flash-lite \\(model chính ${build.text_model.replace(/\./g, "\\.")} đang quá tải hoặc hết lượt\\)`));
     assert.equal(lite.text.match(/gemini-3\.5-flash-lite/g)?.length, 1);
   });
@@ -1394,7 +1397,7 @@ describe("khmer_translation workflow (P4 Task 11, KM-1)", () => {
 
     const parse = nodeOf(wf, "Parse Gemini translation (try 1)");
     const usage = { key_index: 1, pool: 2, prompt_tokens: 1, candidate_tokens: 1, thought_tokens: 0, total_tokens: 2 };
-    assert.deepEqual(run(parse, { "Build translation Gemini request": req }, ok({ ok: true, payload: { a: 1 }, finish_reason: "STOP", usage }))[0].json, { sku: "GF393", ai_payload: { a: 1 }, finish_reason: "STOP" });
+    assert.deepEqual(run(parse, { "Build translation Gemini request": req }, ok({ ok: true, payload: { a: 1 }, finish_reason: "STOP", usage }))[0].json, { sku: "GF393", ai_payload: { a: 1 }, finish_reason: "STOP", model: null });
     assert.throws(() => run(parse, { "Build translation Gemini request": req }, { statusCode: 500 }), /\[sku=GF393\] Lỗi gọi \/logic\/parse-ai-reply: HTTP 500/);
     assert.throws(() => run(parse, { "Build translation Gemini request": req }, ok({ ok: false, error: { code: "GEMINI_RELAY_FAILED" } })), /\[sku=GF393\] .*GEMINI_RELAY_FAILED/);
 
@@ -1518,6 +1521,11 @@ describe("khmer_translation workflow (P4 Task 11, KM-1)", () => {
     assert.match(done.notice_text, /SKU GF393: đã dịch Khmer và qua kiểm tra KM-2 cho fanpage golden_home, homehub/);
     assert.match(done.notice_text, /03_content\/golden_home\/post_km\.txt, 03_content\/checks\.json/);
     assert.match(done.notice_text, /Trạng thái: waiting_video\..*P5.*ready/);
+    assert.doesNotMatch(done.notice_text, /model dự phòng/);
+    const lite = run(node, { ...refs, "Parse Gemini translation (try 1)": { model: "gemini-3.5-flash-lite" } }, [ok({}), ok({})])[0].json;
+    assert.match(lite.notice_text, /⚠️ Bản Khmer dịch bằng model dự phòng gemini-3\.5-flash-lite/);
+    const same = run(node, { ...refs, "Parse Gemini translation (try 1)": { model: st.text_model } }, [ok({}), ok({})])[0].json;
+    assert.doesNotMatch(same.notice_text, /model dự phòng/);
     assert.throws(() => run(node, refs, [ok({}), { statusCode: 500, body: { error: { message_vi: "đĩa đầy" } } }]), /\[sku=GF393\] Không ghi được 03_content\/checks\.json: đĩa đầy/);
     assert.deepEqual(targets(wf, "Verify Khmer files written"), [["Mark SKU waiting_video"]]);
     assert.deepEqual(nodeOf(wf, "Mark SKU waiting_video").parameters.columns.value, { status: "waiting_video", last_error: "" });

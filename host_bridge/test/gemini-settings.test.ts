@@ -72,6 +72,26 @@ describe("createGeminiSettingsSource", () => {
     expect(errors).toHaveLength(1);
   });
 
+  it("reads a good file again even when it keeps the mtime of a bad read (file locked or half written)", () => {
+    write("{ half", 3_000);
+    const errors: string[] = [];
+    const source = createGeminiSettingsSource(file, { onError: (message) => errors.push(message) });
+    expect(source.get()).toEqual(DEFAULT_GEMINI_SETTINGS);
+    write({ ...VALID, call_timeout_ms: 30_000 }, 3_000);
+    expect(source.get().call_timeout_ms).toBe(30_000);
+    expect(errors).toHaveLength(1);
+  });
+
+  it("says it keeps the last good settings when the file disappears later", () => {
+    write(VALID, 1_000);
+    const errors: string[] = [];
+    const source = createGeminiSettingsSource(file, { onError: (message) => errors.push(message) });
+    source.get();
+    rmSync(file);
+    expect(source.get().call_timeout_ms).toBe(45_000);
+    expect(errors[0]).toContain("giữ cấu hình đọc được lần trước");
+  });
+
   it("falls back to the named defaults when the file is missing", () => {
     const errors: string[] = [];
     const source = createGeminiSettingsSource(join(dir, "missing.json"), { onError: (message) => errors.push(message) });

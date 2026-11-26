@@ -94,7 +94,7 @@ export function checkRoundOpenings(openings: readonly string[]): Map<number, Log
     issues.set(index, [
       {
         code: "OPENING_SIMILAR_IN_ROUND",
-        message_vi: `Câu mở đầu gần giống câu mở của Bài ${earlier + 1} trong cùng vòng.`,
+        message_vi: `Câu mở đầu gần giống câu mở của Bài ${earlier + 1} trong cùng vòng ("${openings[earlier]}"); phải tránh câu đó.`,
         action_vi: "Mở bài bằng một góc khác hẳn (thiết kế, chất liệu, công năng hoặc cảm giác khác), không lặp chữ của bài kia.",
       },
     ]);

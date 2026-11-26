@@ -6,8 +6,10 @@
 import { readFileSync, statSync } from "node:fs";
 import { z } from "zod";
 
-const MODEL_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/;
-const MAX_FALLBACK_MODELS = 5;
+/** One Gemini model name; shared with the /gemini/generate route. */
+export const MODEL_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/;
+/** Longest fallback chain, in sop/gemini.json and in a request's `fallback_models`. */
+export const MAX_FALLBACK_MODELS = 5;
 const MIN_TIMEOUT_MS = 5_000;
 /** n8n gives a Gemini node 240 s; one call must stay well below it. */
 const MAX_TIMEOUT_MS = 180_000;
@@ -66,7 +68,16 @@ export interface GeminiSettingsSourceOptions {
 export function createGeminiSettingsSource(path: string, options: GeminiSettingsSourceOptions = {}): GeminiSettingsSource {
   const report = options.onError ?? ((message: string) => console.error(message));
   let current: GeminiSettings = DEFAULT_GEMINI_SETTINGS;
-  let seenVersion: string | null = null;
+  /** Version (mtime) last read successfully; a failed read is retried at the next call (a file locked or half written on Windows). */
+  let loadedVersion: string | null = null;
+  /** Version whose failure was already reported, so a broken file is reported once. */
+  let reportedVersion: string | null = null;
+  const fail = (version: string, message: string) => {
+    if (reportedVersion !== version) report(message);
+    reportedVersion = version;
+    return current;
+  };
+  const keeping = () => (loadedVersion === null ? "relay dùng cấu hình mặc định" : "relay giữ cấu hình đọc được lần trước");
 
   return {
     get() {
@@ -74,24 +85,20 @@ export function createGeminiSettingsSource(path: string, options: GeminiSettings
       try {
         version = String(statSync(path).mtimeMs);
       } catch {
-        version = "missing";
+        return fail("missing", `Không thấy sop/gemini.json (${path}); ${keeping()}.`);
       }
-      if (version === seenVersion) return current;
-      seenVersion = version;
-      if (version === "missing") {
-        report(`Không thấy sop/gemini.json (${path}); relay dùng cấu hình mặc định.`);
-        return current;
-      }
+      if (version === loadedVersion) return current;
       let raw: unknown;
       try {
         raw = JSON.parse(readFileSync(path, "utf8"));
       } catch {
-        report("sop/gemini.json không phải JSON hợp lệ; relay giữ cấu hình đọc được lần trước.");
-        return current;
+        return fail(version, `sop/gemini.json không đọc được hoặc không phải JSON hợp lệ; ${keeping()}.`);
       }
       const result = parseGeminiSettings(raw);
-      if (result.ok) current = result.settings;
-      else report(result.message_vi);
+      if (!result.ok) return fail(version, result.message_vi);
+      current = result.settings;
+      loadedVersion = version;
+      reportedVersion = null;
       return current;
     },
   };

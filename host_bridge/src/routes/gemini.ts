@@ -9,6 +9,7 @@ import {
 	type GeminiPoolStatus,
 	summariseAttempts,
 } from "../gemini/client.js";
+import { MAX_FALLBACK_MODELS, MODEL_NAME_PATTERN } from "../gemini/settings.js";
 import { readJsonObject } from "../http/body.js";
 import {
 	ApiError,
@@ -23,8 +24,6 @@ export const ROUTE_GEMINI_GENERATE = "/gemini/generate";
 /** Allows up to 9 base64 inline images (e.g. reference photos + 6 generated images in score_images). */
 export const MAX_GEMINI_BODY_BYTES = 26_214_400;
 
-const MODEL_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/;
-const MAX_FALLBACK_MODELS = 4;
 
 const generateBody = z.strictObject({
 	sku: z.string().max(MAX_SKU_LENGTH).optional(),

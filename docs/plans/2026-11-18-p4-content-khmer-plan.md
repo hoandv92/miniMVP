@@ -213,7 +213,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **Check:** TDD
 - **Files:** `sop/gemini.json` (mới), `host_bridge/src/gemini/settings.ts` (mới), `host_bridge/src/gemini/client.ts`, `host_bridge/src/server.ts`, tests, `docs/contracts/host_bridge_api.md`, `docs/contracts/ai_calls.md`
 - **Config / constants:** `sop/gemini.json`: `fallback_models` (mặc định `gemini-3.8-flash`, `gemini-3.5-flash-lite`), `call_timeout_ms` 45000, `image_call_timeout_ms` 75000, `model_pause_ms` 120000, `model_overload_hits` 2; schema zod có giới hạn; đọc mỗi lần gọi (cache theo thời điểm sửa file); file hỏng thì dùng giá trị đã đọc trước đó và ghi lỗi vào log, không dừng relay.
-- **Red / verification step:** đổi `fallback_models` trong file → lần gọi sau dùng chuỗi mới, không khởi động lại; file sai schema → giữ cấu hình cũ, có dòng lỗi; giá trị ngoài giới hạn (timeout 0, quá 5 model) → bị từ chối; hằng số `DEFAULT_FALLBACK_MODELS` trong code bỏ.
+- **Red / verification step:** đổi `fallback_models` trong file → lần gọi sau dùng chuỗi mới, không khởi động lại; file sai schema → giữ cấu hình cũ, có dòng lỗi; giá trị ngoài giới hạn (timeout 0, quá 5 model) → bị từ chối; hằng số `DEFAULT_FALLBACK_MODELS` trong `client.ts` bỏ; giá trị mặc định khi thiếu file nằm ở `DEFAULT_GEMINI_SETTINGS` (`settings.ts`), có test bảo đảm khớp `sop/gemini.json`.
 - **Green implementation:** `loadGeminiSettings(path)` + pool nhận cấu hình theo từng lần gọi.
 - **How to see:** sửa `sop/gemini.json`, gõ `/retry` → dòng `attempts` trong `D:\camflow\logs\host_bridge-<ngày>.jsonl` theo chuỗi mới.
 - **Planned commit:** `feat(gemini): read the fallback chain and timeouts from sop/gemini.json`

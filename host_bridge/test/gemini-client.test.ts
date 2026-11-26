@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { createGeminiKeyPool, GeminiError, GeminiErrorCode, summariseAttempts } from "../src/gemini/client.js";
+import { callTimeoutFor, createGeminiKeyPool, GeminiError, GeminiErrorCode, hasInlineImage, summariseAttempts } from "../src/gemini/client.js";
 
 const KEY_1 = `AIza${"1".repeat(35)}`;
 const KEY_2 = `AIza${"2".repeat(35)}`;
@@ -473,4 +473,62 @@ describe("createGeminiKeyPool", () => {
       expect(summariseAttempts(caught.attempts ?? [])).toMatch(/^gemini-3\.8-flash k1 timeout \d+(\.\d)?s; gemini-3\.8-flash k2 429 \d+(\.\d)?s$/u);
     });
   });
+
+  describe("inspect follow-ups (2026-11-26)", () => {
+    it("never lets one call wait past the whole-call budget", () => {
+      expect(callTimeoutFor(45_000, 200_000, 0)).toBe(45_000);
+      expect(callTimeoutFor(45_000, 200_000, 180_000)).toBe(20_000);
+      expect(callTimeoutFor(180_000, 200_000, 199_000)).toBe(1_000);
+      expect(callTimeoutFor(45_000, 200_000, 205_000)).toBe(1);
+    });
+
+    it("tells a call with inline images from a text call", () => {
+      expect(hasInlineImage([{ parts: [{ inlineData: { mimeType: "image/png", data: "x" } }] }])).toBe(true);
+      expect(hasInlineImage([{ parts: [{ text: "the word inlineData in a prompt" }] }])).toBe(false);
+    });
+
+    it("still tries the last model of the chain while it is paused", async () => {
+      let nowMs = 5_000_000;
+      const seen: string[] = [];
+      const pool = createGeminiKeyPool({
+        keys: [KEY_1, KEY_2],
+        now: () => nowMs,
+        fallbackModels: ["gemini-b"],
+        fetchImpl: async (url) => {
+          const model = String(url).split("/").pop()?.split(":")[0] ?? "";
+          seen.push(model);
+          return jsonResponse(503, { error: { code: 503, status: "UNAVAILABLE", message: "busy" } });
+        },
+      });
+      await pool.generate(SAMPLE_REQ).catch(() => undefined);
+      seen.length = 0;
+      nowMs += 61_000;
+      await pool.generate(SAMPLE_REQ).catch(() => undefined);
+      expect(seen).toContain("gemini-b");
+      expect(seen).not.toContain("gemini-3.8-flash");
+    });
+
+    it("counts a key as resting in status() while any of its (key, model) pairs rests", async () => {
+      let nowMs = 5_000_000;
+      const pool = createGeminiKeyPool({
+        keys: [KEY_1, KEY_2],
+        now: () => nowMs,
+        fallbackModels: ["gemini-b"],
+        fetchImpl: async (url, init) => {
+          const model = String(url).split("/").pop()?.split(":")[0] ?? "";
+          const key = new Headers(init?.headers).get("x-goog-api-key");
+          if (model === "gemini-3.8-flash" && key === KEY_1) {
+            return jsonResponse(429, { error: { code: 429, status: "RESOURCE_EXHAUSTED", message: "Quota exceeded. Please retry in 2m0s." } });
+          }
+          return jsonResponse(200, { candidates: [], usageMetadata: {} });
+        },
+      });
+      const res = await pool.generate(SAMPLE_REQ);
+      expect(res.model).toBe("gemini-3.8-flash");
+      expect(pool.status()).toEqual({ configured: 2, available: 1 });
+      nowMs += 3 * 60_000;
+      expect(pool.status()).toEqual({ configured: 2, available: 2 });
+    });
+  });
 });
+

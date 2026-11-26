@@ -107,6 +107,7 @@ describe("openings inside one round (TXT-1, amend 2026-11-26)", () => {
     const second = issues.get(1) ?? [];
     expect(second.map((issue) => issue.code)).toEqual(["OPENING_SIMILAR_IN_ROUND"]);
     expect(second[0]?.message_vi).toContain("Bài 1");
+    expect(second[0]?.message_vi).toContain(A);
     expect(second[0]?.action_vi).not.toBe("");
   });
 

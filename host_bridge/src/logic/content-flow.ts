@@ -455,6 +455,11 @@ export interface CheckDraftsResult {
   checks: DraftCheck[];
   schema_errors: AiIssue[];
   rewrite: RewriteRequest;
+  /**
+   * True when another rewrite can help: some drafts still fail and the merged drafts are valid. The workflow only reads this
+   * flag (decision 0008: the rule lives here, not in an n8n Code node).
+   */
+  can_rewrite: boolean;
 }
 
 const NO_REWRITE: RewriteRequest = { types: [], intro: "", errors: [] };
@@ -514,6 +519,11 @@ function rewriteRequest(checks: readonly DraftCheck[], drafts: readonly Draft[])
  * that passed are never replaced. The workflow rewrites only `rewrite.types`, at most twice (the second time with the merged drafts as `drafts`).
  */
 export function checkDrafts(input: CheckDraftsInput): CheckDraftsResult {
+  const result = checkDraftsOnce(input);
+  return { ...result, can_rewrite: !result.ok && result.schema_errors.length === 0 && result.rewrite.types.length > 0 };
+}
+
+function checkDraftsOnce(input: CheckDraftsInput): Omit<CheckDraftsResult, "can_rewrite"> {
   const schemaErrors = validateDrafts(input.drafts, { allowed_types: input.allowed_types });
   const original = draftsOf(input.drafts);
   if (schemaErrors.length > 0 || original === null) {

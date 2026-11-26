@@ -389,6 +389,14 @@ describe("checkDrafts", () => {
     const wrongType = checkDrafts({ ...base, allowed_types: ["feature", "pain_solution", "restock"], drafts: { drafts: good } });
     expect(wrongType.schema_errors.map((error) => error.code)).toContain("DRAFT_TYPE_NOT_ALLOWED");
   });
+  it("says whether another rewrite can help: failing valid drafts yes; a pass, or a schema error, no", () => {
+    const failing = checkDrafts({ ...base, drafts: { drafts: [draft("feature", "Túi nhỏ mà chứa được cả thế giới.", `${BODY} Chỉ $29.`), good[1], good[2]] } });
+    expect(failing.can_rewrite).toBe(true);
+    expect(checkDrafts({ ...base, drafts: { drafts: good } }).can_rewrite).toBe(false);
+    expect(checkDrafts({ ...base, drafts: { drafts: [good[0], good[0], good[2]] } }).can_rewrite).toBe(false);
+    expect(checkDrafts({ ...base, drafts: { drafts: good }, rewritten: "oops" }).can_rewrite).toBe(false);
+  });
+
   it("the rewrite request quotes each failing draft and asks to fix only the faulty lines (fix 2026-11-26)", () => {
     const tooLong = draft("feature", "Túi nhỏ mà chứa được cả thế giới.", `${BODY} Chỉ $29.`);
     const result = checkDrafts({ ...base, drafts: { drafts: [tooLong, good[1], good[2]] } });

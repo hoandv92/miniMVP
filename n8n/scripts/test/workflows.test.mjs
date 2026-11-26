@@ -969,7 +969,9 @@ describe("content_writing workflow (P4 Task 10, TXT-1, TXT-2)", () => {
     const node = nodeOf(wf, "Require drafts pass");
     const checks = [{ index: 1, type: "pain_solution", ok: false, errors: [{ message_vi: "Bài có số tiền." }] }];
     const rewrite = { types: ["pain_solution"], intro: "I", errors: [] };
-    assert.deepEqual(run(node, { "Round loop state": st }, ok({ ok: false, drafts, schema_errors: [], checks, rewrite }))[0].json, { ok: false, drafts, rewrite });
+    assert.deepEqual(run(node, { "Round loop state": st }, ok({ ok: false, drafts, schema_errors: [], checks, rewrite, can_rewrite: true }))[0].json, { ok: false, drafts, rewrite });
+    // The rule lives in host_bridge: without can_rewrite the node stops even if failing types are listed.
+    assert.throws(() => run(node, { "Round loop state": st }, ok({ ok: false, drafts, schema_errors: [], checks, rewrite, can_rewrite: false })), /Gõ \/retry GF393/);
     assert.throws(
       () => run(node, { "Round loop state": st }, ok({ ok: false, drafts, schema_errors: [], checks, rewrite: {} })),
       (e) => /^\[sku=GF393\] Bài nháp vòng 2 vẫn không qua kiểm sau khi viết lại \(bài viết lại sai schema, không viết lại thêm được\)\. Bài 2 \(pain_solution\): Bài có số tiền\. Gõ \/retry GF393/.test(e.message),

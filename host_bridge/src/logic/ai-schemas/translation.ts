@@ -1,4 +1,4 @@
-import { vietnameseWords } from "../khmer-check.js";
+import { khmerScriptProblem, vietnameseWords } from "../khmer-check.js";
 import { PANCAKE_VARIABLES, TEMPLATE_PLACEHOLDERS, placeholdersIn } from "../templates.js";
 import { type AiIssue, isPlainObject, issue } from "./common.js";
 
@@ -68,6 +68,12 @@ export function validateTranslation(payload: unknown, context: TranslationContex
     if (typeof value !== "string" || (!optional && value.trim() === "")) {
       issues.push(issue("FIELD_INVALID", field, optional ? `${field} phải là chữ (rỗng khi không có khuyến mãi).` : `${field} phải là chữ không rỗng.`));
       continue;
+    }
+    const script = khmerScriptProblem(value);
+    if (script?.kind === "WRONG_SCRIPT") {
+      issues.push(issue("WRONG_SCRIPT", field, `${field} viết bằng ${script.script_vi}, không phải chữ Khmer. Viết lại bằng tiếng Khmer (ភាសាខ្មែរ).`));
+    } else if (script?.kind === "NO_KHMER") {
+      issues.push(issue("NO_KHMER", field, `${field} không có chữ Khmer nào. Viết lại bằng tiếng Khmer (ភាសាខ្មែរ).`));
     }
     const vietnamese = vietnameseWords(value);
     if (vietnamese.length > 0) {

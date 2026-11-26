@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type KhmerCheckInput, checkKhmer, vietnameseWords } from "../src/logic/khmer-check.js";
+import { type KhmerCheckInput, checkKhmer, khmerScriptProblem, vietnameseWords } from "../src/logic/khmer-check.js";
 
 const SKU = "GF393";
 const SUFFIX = `\n\n(${SKU})`;
@@ -177,4 +177,31 @@ describe("checkKhmer", () => {
       expect(checkKhmer(input({ texts: texts({ post_km: `${KM_4.replace(/\n/gu, " ")}${SUFFIX}` }) })).ok).toBe(true);
     });
   });
+
+  describe("script of the translation (fix 2026-11-26: flash-lite answered in Thai)", () => {
+    const THAI = "กระเป๋าสะพายข้างทรงกล่องสวยทันสมัย สั่งซื้อได้เลย";
+    const KHMER = "កាបូបស្ពាយចៀងរាងប្រអប់ស្អាតទាន់សម័យ";
+
+    it("tells Thai, Lao and Myanmar letters and a text without any Khmer from real Khmer", () => {
+      expect(khmerScriptProblem(KHMER)).toBeNull();
+      expect(khmerScriptProblem(`${KHMER} #{FULL_NAME} (GF393) $11 ១២`)).toBeNull();
+      expect(khmerScriptProblem(THAI)).toMatchObject({ kind: "WRONG_SCRIPT" });
+      expect(khmerScriptProblem("ກະເປົາສະຫວຍ")).toMatchObject({ kind: "WRONG_SCRIPT" });
+      expect(khmerScriptProblem("ကျောပိုးအိတ်")).toMatchObject({ kind: "WRONG_SCRIPT" });
+      expect(khmerScriptProblem("Beautiful bag, order now")).toMatchObject({ kind: "NO_KHMER" });
+      expect(khmerScriptProblem(`${KHMER} ${THAI}`)).toMatchObject({ kind: "WRONG_SCRIPT" });
+    });
+
+    it("blocks a Thai post, intro or offer even when every other check passes", () => {
+      const thai = checkKhmer(input({ texts: texts({ post_km: `${THAI}${SUFFIX}`, intro_km: "สวัสดี #{FULL_NAME}", offer_km: "ราคา $29" }) }));
+      expect(thai.errors.filter((error) => error.code === "KHMER_WRONG_SCRIPT").map((error) => error.text)).toEqual(["post_km", "intro_km", "offer_km"]);
+      expect(thai.errors[0]?.action_vi).toContain("tiếng Thái");
+    });
+
+    it("blocks a text with no Khmer letter at all, but allows an empty promo", () => {
+      expect(textsOf(input({ texts: texts({ intro_km: "Hello #{FULL_NAME}" }) }), "KHMER_NO_KHMER")).toEqual(["intro_km"]);
+      expect(checkKhmer(input({ texts: texts({ promo_km: "" }) })).ok).toBe(true);
+    });
+  });
 });
+

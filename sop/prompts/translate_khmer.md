@@ -2,6 +2,7 @@
 Rewrite the following Vietnamese sales texts in natural, friendly Khmer for Cambodian Facebook customers. Do not translate word by word: keep the feeling, the curiosity and the persuasion of each line, and say it the way a Cambodian online seller would. Keep the meaning of each line; do not add new claims.
 
 Rules:
+- Write in KHMER (ភាសាខ្មែរ), the language of Cambodia, in Khmer script (U+1780-U+17FF). It is NOT Thai: do not write any Thai, Lao or Myanmar letter. Latin letters are only for brand names and "PU".
 - Keep every placeholder EXACTLY as written: #{FULL_NAME}, {PROMO}, {PRICE}. Do not translate, move outside the sentence, or remove them. Do not add a placeholder that the Vietnamese text does not have.
 - Code fills the placeholders after translation: {PRICE} becomes the one price, {PROMO} the promotion. Never write a price, an amount of money, a currency sign or a currency word yourself.
 - Translate promotion or reassuring wording (offers, quality commitment) naturally, but never add a number, a duration (days, months) or a commitment that the Vietnamese text does not have.

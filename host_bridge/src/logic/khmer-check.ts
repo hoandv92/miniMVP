@@ -23,6 +23,38 @@ export function vietnameseWords(text: string): string[] {
   return words.filter((word) => VIETNAMESE_D.test(word) || VIETNAMESE_MARK.test(word.normalize("NFD")));
 }
 
+const KHMER_LETTER = /\p{Script=Khmer}/u;
+/** Letters that are neither Latin (brand names, "PU") nor Khmer: Thai, Lao, Myanmar, Chinese... */
+const OTHER_SCRIPT_LETTER = /(?![\p{Script=Latin}\p{Script=Khmer}])\p{L}/gu;
+const SCRIPT_NAMES: readonly (readonly [RegExp, string])[] = [
+  [/\p{Script=Thai}/u, "tiếng Thái"],
+  [/\p{Script=Lao}/u, "tiếng Lào"],
+  [/\p{Script=Myanmar}/u, "tiếng Miến Điện"],
+  [/\p{Script=Han}/u, "chữ Hán"],
+];
+const PLACEHOLDER_TOKEN = /#?\{[^{}]*\}/gu;
+
+export interface KhmerScriptProblem {
+  kind: "WRONG_SCRIPT" | "NO_KHMER";
+  /** Vietnamese name of the wrong script, when known. */
+  script_vi: string;
+}
+
+/**
+ * A Khmer text must be written in Khmer letters (fix 2026-11-26: `flash-lite` answered in Thai, which no other check noticed).
+ * Latin words are allowed (brand names, "PU"); any other script is wrong, and a text with no Khmer letter at all is not a translation.
+ */
+export function khmerScriptProblem(text: string): KhmerScriptProblem | null {
+  const letters = text.normalize("NFKC").replace(PLACEHOLDER_TOKEN, " ");
+  if (letters.trim() === "") return null;
+  const others = letters.match(OTHER_SCRIPT_LETTER);
+  if (others) {
+    const name = SCRIPT_NAMES.find(([pattern]) => pattern.test(others.join("")))?.[1] ?? "chữ không phải Khmer";
+    return { kind: "WRONG_SCRIPT", script_vi: name };
+  }
+  return KHMER_LETTER.test(letters) ? null : { kind: "NO_KHMER", script_vi: "" };
+}
+
 export interface KhmerCheckInput {
   /** Final (already filled) Khmer texts, e.g. post_km, intro_km, offer_km, promo_km. */
   texts: Record<string, string>;
@@ -90,6 +122,13 @@ export function checkKhmer(input: KhmerCheckInput): KhmerCheckResult {
     const withoutSku = skuPattern ? raw.replace(skuPattern, " ") : raw;
     const hasSku = withoutSku !== raw;
     const normalised = normaliseDigits(withoutSku);
+
+    const script = khmerScriptProblem(withoutSku);
+    if (script?.kind === "WRONG_SCRIPT") {
+      push("KHMER_WRONG_SCRIPT", `Bản Khmer ${key} viết bằng ${script.script_vi}, không phải chữ Khmer.`, "Gọi lại bước dịch Khmer: yêu cầu viết bằng chữ Khmer (ភាសាខ្មែរ), không phải tiếng Thái hay chữ khác.");
+    } else if (script?.kind === "NO_KHMER") {
+      push("KHMER_NO_KHMER", `Bản Khmer ${key} không có chữ Khmer nào.`, "Gọi lại bước dịch Khmer: kết quả phải là tiếng Khmer.");
+    }
 
     const vietnamese = vietnameseWords(withoutSku);
     if (vietnamese.length > 0) {

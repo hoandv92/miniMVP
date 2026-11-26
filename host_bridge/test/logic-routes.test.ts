@@ -305,7 +305,7 @@ describe("logic routes", () => {
     const ok = await post("/logic/check-khmer", body);
     expect(ok.status).toBe(200);
     expect(await ok.json()).toEqual({ ok: true, errors: [] });
-    const bad = (await (await post("/logic/check-khmer", { ...body, texts: { ...texts, post_km: "sản phẩm 49" } })).json()) as { ok: boolean; errors: { code: string; text: string }[] };
+    const bad = (await (await post("/logic/check-khmer", { ...body, texts: { ...texts, post_km: "កាបូប sản phẩm 49" } })).json()) as { ok: boolean; errors: { code: string; text: string }[] };
     expect(bad.ok).toBe(false);
     expect(bad.errors.map((error) => `${error.code}@${error.text}`)).toEqual([
       "KHMER_VIETNAMESE_LEFT@post_km",

@@ -203,6 +203,7 @@ Mở cửa sổ Chrome của hồ sơ module tại `https://flow.google.com/` đ
 | `POST /telegram/get-updates` | `{"offset"}` (số nguyên ≥ 0) | `{"updates": [...]}`; 503 `TELEGRAM_UNAVAILABLE` khi thiếu `TELEGRAM_BOT_TOKEN`; 502 khi Telegram từ chối | TG-1, TG-3 |
 | `POST /telegram/delete-webhook` | `{}` | `{"ok": true}` | TG-3 |
 | `POST /telegram/send-media-group` | `{"chat_id", "sku", "files": [...] (2..10 đường dẫn tương đối trong sku/<SKU>/), "caption"? (≤ 1024 ký tự), "sku_pattern"?}` | `{"ok": true, "sku", "message_ids": [...]}`; kiểm `.jpg/.jpeg/.png/.webp`, tồn tại file, tổng ≤ 45 MB (`400 BODY_TOO_LARGE`); gửi multipart tới `sendMediaGroup` (chú thích ở ảnh đầu) | IMG-2, TG-3 |
+| `POST /telegram/save-video` | `{"caption", "file_id", "file_name"?, "mime_type"?, "file_size"?, "sku_pattern"?}` (lấy từ tin video hoặc file video gửi cho bot) | `200 {"ok": true, "sku", "path": "video/<tên>", "bytes", "message_vi"}` hoặc `200 {"ok": false, "message_vi"}` (P5 Task 2): chú thích phải là SKU đã có thư mục; chỉ `.mp4`, `.mov`; tối đa 20 MB (quá thì hướng dẫn bỏ vào thư mục `video\`); tên file chỉ giữ chữ, số, `._-`; trùng tên thì thêm `-2`, `-3`… không ghi đè; tải qua `getFile` của bot, token không bao giờ có trong phản hồi hay nhật ký | VID-1 |
 
 ## gemini/* (relay xoay vòng khóa từ `.env`, amend 2026-11-20)
 | Đường dẫn | Vào | Ra | Tiêu chí |

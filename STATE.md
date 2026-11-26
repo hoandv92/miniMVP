@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/start`, `/steps`, `/code`, `/fix`, `/tweak`, `/ship`, `/pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-11-26 14:07` (`/steps`)
+- **Updated At:** `2026-11-26 14:12` (`/steps`)
 - **Active Branch:** `feat/p5-schedule-post`
 - **Current Phase:** `READY_TO_BUILD`
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-11-25 — do not run `/spec`)
 - **Active Plan File:** `docs/plans/2026-11-26-p5-schedule-post-plan.md`
-- **Task Progress:** `1/10`
-- **Last Commit:** `feat(logic): pick the post video of a SKU (Task 1)` (95aa457)
+- **Task Progress:** `2/10`
+- **Last Commit:** `feat(telegram): save a video sent with its SKU caption (Task 2)` (95aa457)
 
 ## Next Action
 - P4 shipped 2026-11-26 (main 52ab781, pushed). Open P4 gate: a Cambodian reader checks 5 posts + 5 quick replies in `docs/runbook/khmer-review.md` (Khmer written by `flash-lite` needs a closer read).

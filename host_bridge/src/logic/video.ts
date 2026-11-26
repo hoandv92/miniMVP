@@ -58,3 +58,60 @@ export function pickVideo(input: PickVideoInput): PickVideoResult {
       `hoặc gửi video cho bot kèm chú thích ${sku} (tối đa ${TELEGRAM_VIDEO_MAX_MB} MB).`,
   };
 }
+
+/** Same limit in bytes: the Bot API cannot download a bigger file (getFile). */
+export const TELEGRAM_VIDEO_MAX_BYTES = TELEGRAM_VIDEO_MAX_MB * 1024 * 1024;
+/** Extensions of a post video (mirrors files/videos.ts VIDEO_EXTENSIONS). */
+const VIDEO_FILE_EXTENSIONS: readonly string[] = [".mp4", ".mov"];
+const VIDEO_MIME_EXTENSIONS: Readonly<Record<string, string>> = { "video/mp4": ".mp4", "video/quicktime": ".mov" };
+const UNSAFE_NAME_RUN = /[^A-Za-z0-9._-]+/g;
+const MAX_STEM_LENGTH = 80;
+const TELEGRAM_NAME_SUFFIX = "_telegram";
+
+export interface TelegramVideoInput {
+  /** The message caption: must be the SKU. */
+  caption?: string | null;
+  file_name?: string | null;
+  mime_type?: string | null;
+  file_size?: number | null;
+  /** Regular expression source of `settings.sku_pattern`. */
+  sku_pattern: string;
+  /** The SKU folder exists (checked by the route). */
+  sku_exists: boolean;
+}
+
+export type TelegramVideoResult = { ok: true; sku: string; file_name: string } | { ok: false; message_vi: string };
+
+function extensionOf(name: string): string {
+  const dot = name.lastIndexOf(".");
+  return dot > 0 ? name.slice(dot).toLowerCase() : "";
+}
+
+/** Whether a video sent to the bot may be saved to `sku\<SKU>\video\`, and under which file name (VID-1). */
+export function checkTelegramVideo(input: TelegramVideoInput): TelegramVideoResult {
+  const sku = String(input.caption ?? "").trim().toUpperCase();
+  if (sku === "" || !new RegExp(input.sku_pattern).test(sku)) {
+    return { ok: false, message_vi: "Gửi video kèm chú thích là đúng mã SKU (ví dụ GF393) để lưu vào thư mục video của SKU đó." };
+  }
+  if (!input.sku_exists) {
+    return { ok: false, message_vi: `Chưa có SKU ${sku}. Gõ /intake ${sku} trước, rồi gửi lại video.` };
+  }
+  const name = String(input.file_name ?? "").trim();
+  const nameExtension = extensionOf(name);
+  let fileName: string;
+  if (VIDEO_FILE_EXTENSIONS.includes(nameExtension)) {
+    const stem = name.slice(0, name.length - nameExtension.length).replace(UNSAFE_NAME_RUN, "_").slice(0, MAX_STEM_LENGTH) || `${sku}${TELEGRAM_NAME_SUFFIX}`;
+    fileName = `${stem}${name.slice(name.length - nameExtension.length)}`;
+  } else if (name === "" && VIDEO_MIME_EXTENSIONS[String(input.mime_type ?? "")]) {
+    fileName = `${sku}${TELEGRAM_NAME_SUFFIX}${VIDEO_MIME_EXTENSIONS[String(input.mime_type)]}`;
+  } else {
+    return { ok: false, message_vi: `Chỉ nhận video .mp4 hoặc .mov cho SKU ${sku}. Đổi định dạng rồi gửi lại.` };
+  }
+  if (Number(input.file_size ?? 0) > TELEGRAM_VIDEO_MAX_BYTES) {
+    return {
+      ok: false,
+      message_vi: `Video quá ${TELEGRAM_VIDEO_MAX_MB} MB, bot không tải được. Hãy bỏ vào D:\\camflow\\sku\\${sku}\\video\\ rồi gõ /video ${sku}.`,
+    };
+  }
+  return { ok: true, sku, file_name: fileName };
+}

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -28,6 +28,13 @@ class FakeTelegram implements TelegramApi {
   async deleteWebhook(): Promise<void> {
     if (this.failure) throw this.failure;
     this.deleted += 1;
+  }
+
+  downloads: string[] = [];
+  async downloadFile(fileId: string, _maxBytes: number): Promise<{ data: Uint8Array; file_path: string }> {
+    this.downloads.push(fileId);
+    if (this.failure) throw this.failure;
+    return { data: new Uint8Array([1, 2, 3, 4]), file_path: "videos/x.mp4" };
   }
 
   async sendMediaGroup(input: SendMediaGroupInput): Promise<SendMediaGroupResult> {
@@ -127,6 +134,25 @@ describe("telegram routes", () => {
     const res = await post(base, "/telegram/delete-webhook", {});
     expect(res.status).toBe(502);
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe("TELEGRAM_TOKEN_REJECTED");
+  });
+});
+
+describe("telegram save-video route (VID-1)", () => {
+  it("saves a video sent with its SKU caption into video\, never overwriting, and refuses a bad caption", async () => {
+    mkdirSync(join(dataRoot, "sku", "GF393"), { recursive: true });
+    const fake = new FakeTelegram();
+    const base = await start(fake);
+    const first = (await (await post(base, "/telegram/save-video", { caption: "gf393", file_id: "F1", file_name: "clip.mp4", mime_type: "video/mp4", file_size: 4 })).json()) as Record<string, unknown>;
+    expect(first).toMatchObject({ ok: true, sku: "GF393", path: "video/clip.mp4", bytes: 4 });
+    expect(existsSync(join(dataRoot, "sku", "GF393", "video", "clip.mp4"))).toBe(true);
+    const second = (await (await post(base, "/telegram/save-video", { caption: "GF393", file_id: "F2", file_name: "clip.mp4", file_size: 4 })).json()) as Record<string, unknown>;
+    expect(second).toMatchObject({ ok: true, path: "video/clip-2.mp4" });
+    const bad = (await (await post(base, "/telegram/save-video", { caption: "video mới", file_id: "F3", file_name: "clip.mp4" })).json()) as Record<string, unknown>;
+    expect(bad).toMatchObject({ ok: false });
+    const unknown = (await (await post(base, "/telegram/save-video", { caption: "ZZ999", file_id: "F4", file_name: "clip.mp4" })).json()) as { ok: boolean; message_vi: string };
+    expect(unknown.message_vi).toContain("/intake ZZ999");
+    expect(fake.downloads).toEqual(["F1", "F2"]);
+    expect((await post(base, "/telegram/save-video", { caption: "GF393" })).status).toBe(400);
   });
 });
 

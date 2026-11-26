@@ -37,6 +37,8 @@ export interface TelegramApi {
   getUpdates(offset: number): Promise<unknown[]>;
   deleteWebhook(): Promise<void>;
   sendMediaGroup(input: SendMediaGroupInput): Promise<SendMediaGroupResult>;
+  /** getFile then download (VID-1); refuses a file above `maxBytes` before downloading it. */
+  downloadFile(fileId: string, maxBytes: number): Promise<{ data: Uint8Array; file_path: string }>;
 }
 
 export enum TelegramErrorCode {
@@ -47,6 +49,7 @@ export enum TelegramErrorCode {
   Network = "TELEGRAM_NETWORK",
   Timeout = "TELEGRAM_TIMEOUT",
   BadResponse = "TELEGRAM_BAD_RESPONSE",
+  FileTooBig = "TELEGRAM_FILE_TOO_BIG",
 }
 
 /** A Telegram call that failed. Never carries the token, the URL or the underlying error text. */
@@ -181,6 +184,30 @@ export function createTelegramClient(options: TelegramClientOptions): TelegramAp
     },
     async deleteWebhook() {
       await call("deleteWebhook", {});
+    },
+    async downloadFile(fileId, maxBytes) {
+      const info = (await call("getFile", { file_id: fileId })) as { file_path?: unknown; file_size?: unknown } | null;
+      if (typeof info?.file_path !== "string" || info.file_path === "") {
+        throw new TelegramError(TelegramErrorCode.BadResponse, "Telegram không trả đường dẫn của file.", RETRY_ACTION_VI);
+      }
+      const tooBig = () => new TelegramError(TelegramErrorCode.FileTooBig, `File trên Telegram lớn hơn ${maxBytes} byte, bot không tải.`, "Bỏ file vào thư mục của SKU thay vì gửi qua bot.");
+      if (typeof info.file_size === "number" && info.file_size > maxBytes) throw tooBig();
+      let response: Response;
+      try {
+        response = await fetchImpl(`${baseUrl}/file/bot${token}/${info.file_path}`, { signal: AbortSignal.timeout(mediaTimeoutMs) });
+      } catch (error) {
+        // The caught error may quote the URL (and so the token): it is dropped, not wrapped.
+        if (isTimeout(error)) {
+          throw new TelegramError(TelegramErrorCode.Timeout, `Telegram không trả file trong ${mediaTimeoutMs} ms.`, RETRY_ACTION_VI);
+        }
+        throw new TelegramError(TelegramErrorCode.Network, "Không tải được file từ Telegram về máy chạy host_bridge.", "Kiểm mạng của máy rồi gửi lại video.");
+      }
+      if (response.status !== HTTP_OK) {
+        throw new TelegramError(TelegramErrorCode.Rejected, `Telegram từ chối tải file (mã ${response.status}).`, RETRY_ACTION_VI);
+      }
+      const data = new Uint8Array(await response.arrayBuffer());
+      if (data.byteLength > maxBytes) throw tooBig();
+      return { data, file_path: info.file_path };
     },
     async sendMediaGroup(input) {
       const form = new FormData();

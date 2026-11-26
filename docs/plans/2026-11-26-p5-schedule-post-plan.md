@@ -22,7 +22,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(logic): pick the post video of a SKU`
 
-### [ ] Task 2: Receive a video sent to the Telegram bot
+### [x] Task 2: Receive a video sent to the Telegram bot
 - **Criteria:** `VID-1`
 - **Tier:** standard
 - **Check:** TDD (luật chú thích, kích thước), Verify (workflow)

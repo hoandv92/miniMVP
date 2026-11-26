@@ -366,6 +366,31 @@ describe("telegram_poller command routing through host_bridge (LOGIC-1)", () => 
     });
   });
 
+  it("a video (or a video file) becomes a video item for /telegram/save-video; the reply shows host_bridge's message (VID-1)", async () => {
+    const wf = await loadPoller();
+    const node = wf.nodes.find((n) => n.name === "Route updates");
+    const fn = new Function("$", "$input", node.parameters.jsCode);
+    const settings = { all: () => [{ json: { key: "telegram_chat_id", value: "7" } }, { json: { key: "sku_pattern", value: "^[A-Z][A-Z0-9]{2,15}$" } }] };
+    const run = (message) =>
+      fn((name) => (name === "Load settings" ? settings : { all: () => [] }), { first: () => ({ json: { updates: [{ update_id: 9, message: { chat: { id: 7 }, ...message } }] } }) });
+    const video = run({ caption: "GF393", video: { file_id: "F1", file_name: "a.mp4", mime_type: "video/mp4", file_size: 10 } });
+    assert.deepEqual(video[0].json, { update_id: 9, next_offset: 10, kind: "video", chat_id: "7", caption: "GF393", file_id: "F1", file_name: "a.mp4", mime_type: "video/mp4", file_size: 10, sku_pattern: "^[A-Z][A-Z0-9]{2,15}$" });
+    const asFile = run({ caption: "GF393", document: { file_id: "F2", file_name: "b.mov", mime_type: "video/quicktime", file_size: 5 } });
+    assert.equal(asFile[0].json.kind, "video");
+    const photo = run({ caption: "GF393", document: { file_id: "F3", file_name: "c.pdf", mime_type: "application/pdf" } });
+    assert.equal(photo[0].json.kind, "noop");
+
+    const reply = wf.nodes.find((n) => n.name === "Build video reply");
+    const answer = (res) => new Function("$", "$input", reply.parameters.jsCode)(() => ({ item: { json: { chat_id: "7" } } }), { item: { json: res } }).json;
+    assert.deepEqual(answer({ statusCode: 200, body: { ok: true, message_vi: "Đã lưu <video>" } }), { chat_id: "7", text: "Đã lưu &lt;video&gt;" });
+    assert.match(answer({ statusCode: 503, body: { error: { message_vi: "Chưa có token", action_vi: "Điền token" } } }).text, /^Không lưu được video: Chưa có token Điền token$/);
+    const routeKind = wf.nodes.find((n) => n.name === "Route kind");
+    const outputs = routeKind.parameters.rules.values.map((r) => r.outputKey);
+    const videoIndex = outputs.indexOf("video");
+    assert.equal(wf.connections["Route kind"].main[videoIndex][0].node, "Save telegram video");
+    assert.equal(wf.connections["Route kind"].main.at(-1)[0].node, "All processed");
+  });
+
   it("Merge command route puts the answer back, and turns a failed call into a plain reply", async () => {
     const wf = await loadPoller();
     const node = wf.nodes.find((n) => n.name === "Merge command route");

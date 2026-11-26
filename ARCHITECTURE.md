@@ -17,7 +17,7 @@
 ## 3. Configuration contract
 - **Secrets & infrastructure:** `.env` (filled by Bắp Đại Ca) → validated loader `host_bridge/src/config.ts`; never read `.env` anywhere else. Keys: `TELEGRAM_BOT_TOKEN` (optional, Telegram relay), `GEMINI_API_KEYS` (optional, comma-separated Gemini keys for rotation relay `AI-1`), `HOST_BRIDGE_SECRET`, `HOST_BRIDGE_PORT`, `HOST_BRIDGE_BIND`, `CAMFLOW_DATA_ROOT`, `CHROME_PROFILE_DIR`, `CHROME_CDP_PORT`, `N8N_BASE_URL`, `N8N_API_KEY`. n8n scripts read `.env` internally.
 - **Third-party tokens:** Meta, Pancake, Google — **only** in the n8n credential store, never in `.env`, repo or logs. Two documented relay exceptions in `.env`: `TELEGRAM_BOT_TOKEN` (also in n8n `telegram_bot` credential; amend 2026-11-19) and `GEMINI_API_KEYS` (multi-project key rotation in `host_bridge`, never sent to n8n; amend 2026-11-20).
-- **Tunable business parameters:** n8n Data Table `settings` + `sop/fanpages.json` — not in `.env`. Prices, promos, budgets, stock, deadlines come only from `product_info.txt`, `settings` or `fanpages.json`; AI never sets numbers.
+- **Tunable business parameters:** n8n Data Table `settings` + `sop/fanpages.json` + `sop/gemini.json` (Gemini fallback models and timeouts, reread on change) — not in `.env`. Prices, promos, budgets, stock, deadlines come only from `product_info.txt`, `settings` or `fanpages.json`; AI never sets numbers.
 - **Constants / enums:** SKU status, outbound action types, Flow error types — `docs/contracts/data_tables.md`; code copies live in `host_bridge/src/` next to their users.
 
 ## 4. Module map
@@ -31,7 +31,7 @@ miniMVP/                      ← git repo (D:\Vibe Coding\miniMVP). Never insid
 │   ├── src/logic/            ← pure functions = all hard rules (schedule, naming, budget, number check, Khmer check, scenes, report rows, dedupe)
 │   ├── src/flow/             ← Google Flow module, Direct Canvas only (flow-automation-spec.md)
 │   ├── src/telegram/         ← Telegram relay: getUpdates / deleteWebhook / sendMediaGroup, token from env (TG-3)
-│   ├── src/gemini/           ← Gemini multi-key rotation relay: POST /gemini/generate, keys from env (AI-1)
+│   ├── src/gemini/           ← Gemini relay: POST /gemini/generate, key rotation (keys from env) + model fallback chain and timeouts read from sop/gemini.json, per-try log (AI-1, amend 2026-11-26)
 │   │   └── driver/selectors.ts ← EVERY Flow selector lives here
 │   └── test/                 ← unit tests; test/fixtures/batchexecute/
 ├── n8n/                      ← (P0)
@@ -41,7 +41,7 @@ miniMVP/                      ← git repo (D:\Vibe Coding\miniMVP). Never insid
 ├── infra/                    ← (P0)
 │   ├── docker-compose.yml    ← pinned n8n image, /data mount, 127.0.0.1:5678
 │   └── windows/              ← host_bridge autostart, firewall rules
-├── sop/                      ← image/writing rules, fanpages.example.json, prompts/, scenes_seed.csv
+├── sop/                      ← image/writing rules, fanpages.example.json, gemini.json, prompts/, scenes_seed.csv
 ├── samples/                  ← example job and product_info files (no real data)
 └── docs/                     ← specs, plans, decisions, contracts, runbook, HANDOFF.md
 ```

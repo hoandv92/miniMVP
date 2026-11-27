@@ -34,7 +34,7 @@ Thời gian lưu ISO 8601 có múi giờ. Giờ đăng tính theo `Asia/Phnom_Pe
 | `sku`, `fanpage` | string | |
 | `action` | string | `video_upload`, `post`, `message_template`, `campaign`, `adset`, `ad`, `pancake_photos`, `pancake_quick_reply`, `report_row` |
 | `state` | string | `started` → `done` \| `failed` |
-| `external_id` | string | Mã do Meta / Pancake trả về |
+| `external_id` | string | Mã do Meta / Pancake trả về. Với `video_upload` là handle tải lên của Meta: mỗi khúc 1 MB một dòng khoảng 207 ký tự (video 45 MB cho 9.359 ký tự). host_bridge nhận tối đa 200.000 ký tự (video tới khoảng 900 MB) |
 | `payload_summary` | string | Tóm tắt không chứa secret (tên camp, ngân sách, giờ). `launch_runner`: `ô <slot_at> · <video> (<byte> byte)` hoặc `ô <slot_at> · post_km <fanpage>` |
 | `created_at`, `updated_at` | date | |
 

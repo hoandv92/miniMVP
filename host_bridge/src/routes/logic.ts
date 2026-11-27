@@ -84,6 +84,11 @@ export const ROUTE_LOGIC_KHMER_RESULTS = "/logic/khmer-results";
 const DEFAULT_IMAGE_COUNT = 6;
 const MAX_IMAGE_COUNT = 20;
 const MAX_TEXT_LENGTH = 4000;
+/**
+ * `outbound_actions.external_id` of a video_upload holds Meta's resumable-upload handle: one ~207-character line per 1 MB of video
+ * (a 45 MB video gave 9,359 characters). 200,000 characters covers videos up to roughly 900 MB.
+ */
+const MAX_EXTERNAL_ID_LENGTH = 200_000;
 
 const feedbackBody = z.strictObject({
   text: z.string().max(MAX_TEXT_LENGTH),
@@ -329,7 +334,7 @@ const outboundRow = z
   .object({
     idempotency_key: z.string().max(MAX_KEY_LENGTH).nullable().optional(),
     state: z.string().max(MAX_ACTION_LENGTH).nullable().optional(),
-    external_id: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
+    external_id: z.string().max(MAX_EXTERNAL_ID_LENGTH).nullable().optional(),
     created_at: z.string().max(MAX_TIME_LENGTH).nullable().optional(),
     updated_at: z.string().max(MAX_TIME_LENGTH).nullable().optional(),
   })

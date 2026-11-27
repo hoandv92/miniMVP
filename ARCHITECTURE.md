@@ -36,6 +36,7 @@ miniMVP/                      ← git repo (D:\Vibe Coding\miniMVP). Never insid
 │   └── test/                 ← unit tests; test/fixtures/batchexecute/
 ├── n8n/                      ← (P0)
 │   ├── workflows/*.json      ← exported workflows, snake_case English names
+│   │                           (P5: video_watch picks the video and the posting time; launch_runner posts at the slot time every minute; meta_page_post is the only place that holds a Meta Page token and saves no execution data)
 │   ├── data_tables/*.json    ← table definitions
 │   └── scripts/              ← push, pull, validate
 ├── infra/                    ← (P0)

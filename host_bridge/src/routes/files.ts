@@ -28,7 +28,7 @@ export const ROUTE_FILES_APPROVE_ROUND = "/files/approve-round";
 export const ROUTE_FILES_CHECK_APPROVED = "/files/check-approved";
 /** Videos of a SKU in video\ and 00_source\ (VID-1, P5 Task 1). */
 export const ROUTE_FILES_LIST_VIDEOS = "/files/list-videos";
-/** Streams a SKU video (whole or from `offset`) for the Meta upload (LCH-1, P5 Task 7). */
+/** Streams a SKU video (whole, from `offset`, or one `length`-byte chunk) for the Meta chunked upload (LCH-1, P5 Task 7). */
 export const ROUTE_FILES_READ_VIDEO = "/files/read-video";
 
 const DEFAULT_SOP_ROOT = fileURLToPath(new URL("../../../sop", import.meta.url));
@@ -45,7 +45,7 @@ const writeTextBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), path
 const readSopBody = z.strictObject({ path: z.string().min(1).max(MAX_PATH_LENGTH) });
 const readJsonBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), path: z.string().max(MAX_PATH_LENGTH), sku_pattern: skuPattern });
 const listVideosBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), sku_pattern: skuPattern });
-const readVideoBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), path: z.string().max(MAX_PATH_LENGTH), offset: z.number().int().min(0).optional(), sku_pattern: skuPattern });
+const readVideoBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), path: z.string().max(MAX_PATH_LENGTH), offset: z.number().int().min(0).optional(), length: z.number().optional(), sku_pattern: skuPattern });
 const readImagesBody = z
   .strictObject({
     sku: z.string().max(MAX_SKU_LENGTH),
@@ -113,7 +113,7 @@ function parse<T>(schema: z.ZodType<T>, body: unknown): T {
   return result.data;
 }
 
-/** Binary answer: the bytes from `offset`, with the whole size in `x-file-size` (headers sent once the file is open). */
+/** Binary answer: the bytes from `offset` (one chunk when `length` is given), with the whole size in `x-file-size` (headers sent once the file is open). */
 async function sendVideo(res: ServerResponse, video: Awaited<ReturnType<typeof openSkuVideo>>): Promise<void> {
   res.writeHead(HttpStatus.Ok, {
     "content-type": video.content_type,
@@ -167,7 +167,7 @@ export async function handleFilesRoute(req: IncomingMessage, res: ServerResponse
   if (ctx.path === ROUTE_FILES_READ_VIDEO) {
     const body = parse(readVideoBody, await readJsonObject(req));
     ctx.sku = body.sku;
-    const video = await openSkuVideo(deps.dataRoot, body.sku, body.path, { offset: body.offset, skuPattern: body.sku_pattern });
+    const video = await openSkuVideo(deps.dataRoot, body.sku, body.path, { offset: body.offset, length: body.length, skuPattern: body.sku_pattern });
     await sendVideo(res, video);
     return true;
   }

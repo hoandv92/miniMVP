@@ -2,14 +2,18 @@
  * launch_runner rules (SCH-1, LCH-1; P5 Task 8): steps 1-2 of docs/contracts/launch_meta_pancake.md, `video_upload` then
  * `post`. The workflow only reshapes data: which slot runs, what the run needs, which step comes next, how to read each Meta
  * answer and what to write at the end are decided here. Pure: `now` and every row are passed in.
- * Meta order (decision 0009): resumable upload → handle `h` → `POST /<PAGE_ID>/videos` (the post) → wait for `ready` → post id
- * from `/feed`. Tokens never reach host_bridge: n8n keeps them in its credentials.
+ * Meta order (decision 0009, update 2026-11-27): chunked upload on `POST /<PAGE_ID>/videos` — `upload_phase=start` (session and
+ * video id) → `transfer` chunk by chunk over the ranges Meta answers → `finish` with `description` (the post) → wait for `ready`
+ * → post id from `/feed`. Tokens never reach host_bridge: n8n keeps them in its credentials and in meta_page_post.
  */
 import type { LogicIssue } from "./issue.js";
 import { DEFAULT_SKU_PATTERN_SOURCE } from "./inputs.js";
 import { normaliseOpening } from "./opening.js";
 import { OutboundAction, type OutboundDecisionResult, type OutboundRecord, type OutboundRow, decideOutbound } from "./outbound.js";
 import { type ScheduleSlotRow, SlotState, dueSlots, scheduleLabel, toScheduleIso } from "./schedule.js";
+import { VIDEO_CHUNK_MAX_BYTES } from "./video.js";
+
+export { VIDEO_CHUNK_MAX_BYTES };
 
 /** Settings row that keeps launch_runner to one run at a time (n8n has no per-workflow concurrency setting). */
 export const LAUNCH_LOCK_KEY = "launch_lock";
@@ -24,7 +28,14 @@ export const GRAPH_API_BASE = "https://graph.facebook.com/v27.0";
 /** Video API error codes 1363022 (min 1 KB) and 1363023 (max 2 GB). */
 export const VIDEO_MIN_BYTES = 1024;
 export const VIDEO_MAX_BYTES = 2 * 1024 ** 3;
+/** Tries of one chunk range (resends after a transient error, moves to the range of a 1363037 error_data) before stopping. */
 export const MAX_UPLOAD_ATTEMPTS = 3;
+/** Hard bound on transfer calls of one run (every accepted reply must advance, so this is only a safety net). */
+export const MAX_TRANSFER_CALLS = 2500;
+/** First transfer of a resumed session: from byte 0, this long (Meta answers 1363037 with its own range when it has more). */
+export const RESUME_PROBE_BYTES = 1024 * 1024;
+/** Chunk size of Meta's documented chunked-upload example (start answers end_offset 52428800): only for the dry-run estimate. */
+export const META_EXAMPLE_CHUNK_BYTES = 52_428_800;
 /** How long the run waits for `video_status = ready` and for the post on `/feed`, from the post call. */
 export const VIDEO_PROCESSING_MAX_MIN = 20;
 /** The lookup window around a post that stopped half way. */
@@ -38,17 +49,19 @@ const HTTP_OK_MIN = 200;
 const HTTP_OK_MAX = 299;
 const HTTP_SERVER_ERROR_MIN = 500;
 
-export const LaunchStep = { Dry: "dry", Upload: "upload", Post: "post", LookupPost: "lookup_post", CheckVideo: "check_video" } as const;
+export const LaunchStep = { Dry: "dry", Upload: "upload", Resume: "resume", Post: "post", LookupPost: "lookup_post", CheckVideo: "check_video" } as const;
 export type LaunchStep = (typeof LaunchStep)[keyof typeof LaunchStep];
 export const MetaStep = {
-  UploadSession: "upload_session",
-  UploadFile: "upload_file",
-  UploadOffset: "upload_offset",
-  Post: "post",
+  UploadStart: "upload_start",
+  UploadTransfer: "upload_transfer",
+  UploadFinish: "upload_finish",
   VideoStatus: "video_status",
   Feed: "feed",
 } as const;
 export type MetaStep = (typeof MetaStep)[keyof typeof MetaStep];
+/** Where meta_page_post stopped: `meta` = its Meta call was made (the relay is Meta's answer); the others = nothing sent to Meta. */
+export const SubStage = { Meta: "meta", Input: "input", PageToken: "page_token", VideoRead: "video_read" } as const;
+export type SubStage = (typeof SubStage)[keyof typeof SubStage];
 /** What a failed step leaves in `outbound_actions`: `failed` (safe to create again), `unknown` (keep `started`: look up first), `none` (the post exists: touch nothing). */
 export const FailureOutcome = { Failed: "failed", Unknown: "unknown", None: "none" } as const;
 export type FailureOutcome = (typeof FailureOutcome)[keyof typeof FailureOutcome];
@@ -56,7 +69,7 @@ export const FeedPurpose = { Lookup: "lookup", Confirm: "confirm" } as const;
 export type FeedPurpose = (typeof FeedPurpose)[keyof typeof FeedPurpose];
 
 const VIDEO_TYPES: Readonly<Record<string, string>> = { ".mp4": "video/mp4", ".mov": "video/quicktime" };
-/** Resumable Upload API `file_type` lists `video/mp4` only (launch_meta_pancake.md); `.mov` waits for Bắp Đại Ca. */
+/** Only `.mp4` has been checked with Meta (launch_meta_pancake.md); `.mov` waits for Bắp Đại Ca. */
 const REAL_VIDEO_TYPES: readonly string[] = ["video/mp4"];
 const VIDEO_READY = "ready";
 const VIDEO_BROKEN: readonly string[] = ["error", "upload_failed", "expired"];
@@ -65,11 +78,12 @@ const META_TOKEN_CODES: readonly number[] = [102, 190];
 const META_PERMISSION_CODES: readonly number[] = [10, 200, 270, 3, 368];
 const META_RATE_CODES: readonly number[] = [4, 17, 32, 613, 80001];
 const META_TRANSIENT_CODES: readonly number[] = [1, 2];
+/** Video API upload errors whose documented fix is "try again" (code 6000; subcodes 1363019, 1363030, 1363033, 1363041). */
+const META_UPLOAD_RETRY_CODES: readonly number[] = [6000, 1363019, 1363030, 1363033, 1363041];
 const STEP_LABELS: Readonly<Record<MetaStep, string>> = {
-  upload_session: "mở phiên tải video",
-  upload_file: "tải video",
-  upload_offset: "hỏi vị trí tải tiếp",
-  post: "đăng bài kèm video",
+  upload_start: "mở phiên tải video (upload_phase=start)",
+  upload_transfer: "tải một phần video (upload_phase=transfer)",
+  upload_finish: "đăng bài kèm video (upload_phase=finish)",
   video_status: "chờ Meta xử lý video",
   feed: "tìm bài trên trang",
 };
@@ -141,7 +155,6 @@ export type LaunchTargetResult =
       lock_value: string;
       chat_id: string;
       sku_pattern: string;
-      app_id: string | null;
       target: LaunchTarget;
       next_slot_at: string | null;
     }
@@ -175,10 +188,6 @@ export function launchTarget(input: LaunchTargetInput): LaunchTargetResult {
   if (chatId === "") {
     return fail(null, "LAUNCH_CHAT_ID_MISSING", "settings.telegram_chat_id trống: launch_runner không có chỗ báo kết quả.", "Điền telegram_chat_id trong bảng settings.");
   }
-  const appId = text(settings.meta_app_id);
-  if (!dryRun && !/^\d+$/.test(appId)) {
-    return fail(null, "META_APP_ID_MISSING", "settings.meta_app_id trống hoặc sai dạng: chạy thật cần mã app Meta để tải video (quyết định 0009).", "Điền mã app Meta (chỉ chữ số) vào settings.meta_app_id.");
-  }
 
   const statusOf = new Map(input.skus.map((row) => [text(row.sku).toUpperCase(), row]));
   const launchable = (sku: string) => LAUNCHABLE_STATUSES.includes(text(statusOf.get(sku.toUpperCase())?.status));
@@ -203,7 +212,6 @@ export function launchTarget(input: LaunchTargetInput): LaunchTargetResult {
     lock_value: `${text(input.execution_id)}${LOCK_SEPARATOR}${toScheduleIso(nowMs + LAUNCH_LOCK_LEASE_MIN * MS_PER_MINUTE)}`,
     chat_id: chatId,
     sku_pattern: text(settings.sku_pattern) || DEFAULT_SKU_PATTERN_SOURCE,
-    app_id: appId === "" ? null : appId,
     target: {
       sku: first.sku,
       fanpage: first.fanpage,
@@ -298,9 +306,9 @@ export function launchInputs(input: LaunchInputsInput): LaunchInputsResult {
   const warnings: string[] = [];
   if (!REAL_VIDEO_TYPES.includes(fileType)) {
     if (!input.dry_run) {
-      return fail(sku, "LAUNCH_VIDEO_TYPE_UNSUPPORTED", `Video ${video.name} không phải .mp4; Resumable Upload của Meta chỉ ghi nhận video/mp4.`, `Đổi video sang .mp4 rồi gõ /video ${sku}, hoặc Bắp Đại Ca quyết cách xử lý .mov.`);
+      return fail(sku, "LAUNCH_VIDEO_TYPE_UNSUPPORTED", `Video ${video.name} không phải .mp4; .mov chưa được kiểm với Meta.`, `Đổi video sang .mp4 rồi gõ /video ${sku}, hoặc Bắp Đại Ca quyết cách xử lý .mov.`);
     }
-    warnings.push(`Video ${video.name} là .mov: chạy thật sẽ dừng vì Meta chỉ ghi nhận video/mp4.`);
+    warnings.push(`Video ${video.name} là .mov: chạy thật sẽ dừng vì .mov chưa được kiểm với Meta.`);
   }
   return {
     ok: true,
@@ -322,13 +330,31 @@ export interface LaunchPlanInput {
   dry_run: boolean;
   now: string;
   sku_pattern?: string | null;
-  app_id?: string | null;
   rows: readonly OutboundRow[];
   /** `post_km` of the fanpage, already filled and ending with `(SKU)`. */
   post_km: string;
   target: { slot_at: string; run_at: string; late: boolean; late_minutes: number; warning_vi?: string | null };
   inputs: { page_id: string; page_name?: string | null; post_path?: string | null; video: LaunchVideo };
   warnings_vi?: readonly string[];
+}
+
+/** One chunked-upload session on the Page: the video object exists from `start`; `finish` publishes it. */
+export interface UploadSession {
+  video_id: string;
+  upload_session_id: string;
+}
+
+/** Bytes `start_offset` (inclusive) to `end_offset` (exclusive) of the video, as Meta answers them. */
+export interface ChunkRange {
+  start_offset: number;
+  end_offset: number;
+}
+
+/** Where the transfer loop is: the range to send next, the try at this range, transfer calls so far, resume probe or not. */
+export interface TransferState extends ChunkRange {
+  attempt: number;
+  calls: number;
+  resume: boolean;
 }
 
 export interface LaunchPlan {
@@ -341,17 +367,34 @@ export interface LaunchPlan {
   records_now: OutboundRecord[];
   /** `started` rows to insert right before each real call (null when the row already exists). */
   records: { video_upload: OutboundRecord | null; post: OutboundRecord | null };
-  upload: { file_name: string; file_length: number; file_type: string };
-  upload_handle: string | null;
+  upload: { path: string; file_size: number };
+  /** The session of a `video_upload` row that is done (from its `external_id`), null when a new one must be opened. */
+  upload_session: UploadSession | null;
+  /** `resume`: the first transfer (a probe from byte 0; Meta answers where it stands). */
+  transfer: TransferState | null;
   post_video_id: string | null;
   /** When the post call was (last) made: the start of the wait for `ready`. */
   post_started_at: string | null;
-  lookup: { since: string; until: string; since_unix: number; until_unix: number } | null;
+  lookup: { since: string; until: string; since_unix: number; until_unix: number; video_id: string | null } | null;
   after_lookup_miss: LaunchStep | null;
+  warnings_vi: string[];
   dry_run_file: { path: string; content: Record<string, unknown> } | null;
 }
 
 export type LaunchPlanResult = LaunchPlan | LaunchFailure;
+
+const UPLOAD_ID_SEPARATOR = ":";
+const DIGITS = /^\d+$/;
+
+/** `external_id` of a `video_upload` row: `<video_id>:<upload_session_id>` (short; both are Meta numeric ids). */
+export const uploadExternalId = (session: UploadSession): string => `${session.video_id}${UPLOAD_ID_SEPARATOR}${session.upload_session_id}`;
+
+/** Reads `<video_id>:<upload_session_id>`; anything else (an old resumable handle `4:...`, `DRY_RUN`) is null. */
+export function parseUploadExternalId(value: unknown): UploadSession | null {
+  const parts = text(value).split(UPLOAD_ID_SEPARATOR);
+  if (parts.length !== 2 || !parts.every((part) => DIGITS.test(part))) return null;
+  return { video_id: parts[0] as string, upload_session_id: parts[1] as string };
+}
 
 function rowTimeIso(row: OutboundRow | null): string | null {
   for (const value of [row?.created_at, row?.updated_at]) {
@@ -369,10 +412,11 @@ function dryRunFileName(nowMs: number): string {
 
 function dryRunContent(input: LaunchPlanInput, upload: OutboundDecisionResult, post: OutboundDecisionResult, nowMs: number): Record<string, unknown> {
   const { page_id: pageId, video } = input.inputs;
-  const appId = text(input.app_id) || "<settings.meta_app_id chưa điền>";
+  const videosUrl = `${GRAPH_API_BASE}/${pageId}/videos`;
   return {
     dry_run: true,
-    note_vi: "Chạy thử (meta_dry_run = true): không gửi gì lên Meta. Đây là các lệnh và tham số một lượt chạy thật sẽ gửi. Token nằm trong credential n8n meta_system_user, không ghi ở đây.",
+    note_vi:
+      "Chạy thử (meta_dry_run = true): không gửi gì lên Meta. Đây là các lệnh và tham số một lượt chạy thật sẽ gửi (tải nhiều phần upload_phase, quyết định 0009 cập nhật 2026-11-27). Mỗi lệnh tới /videos do sub-workflow meta_page_post gửi bằng Page token nó vừa lấy; token không ghi ở đây.",
     created_at: toScheduleIso(nowMs),
     sku: input.sku,
     fanpage: input.fanpage,
@@ -391,9 +435,22 @@ function dryRunContent(input: LaunchPlanInput, upload: OutboundDecisionResult, p
         action: OutboundAction.VideoUpload,
         idempotency_key: upload.key,
         decision: upload.decision,
+        external_id_vi: "<video_id>:<upload_session_id> ghi ngay khi start trả lời",
+        chunks: {
+          max_chunk_bytes: VIDEO_CHUNK_MAX_BYTES,
+          meta_example_chunk_bytes: META_EXAMPLE_CHUNK_BYTES,
+          count_estimate: Math.ceil(video.bytes / META_EXAMPLE_CHUNK_BYTES),
+          note_vi: `Số phần thật do Meta quyết qua end_offset mỗi lần trả lời; ước tính theo phần 50 MiB trong ví dụ của Meta. host_bridge đọc tối đa ${VIDEO_CHUNK_MAX_BYTES} byte một phần.`,
+        },
         requests: [
-          { method: "POST", url: `${GRAPH_API_BASE}/${appId}/uploads`, query: { file_name: video.name, file_length: video.bytes, file_type: video.file_type } },
-          { method: "POST", url: `${GRAPH_API_BASE}/upload:<UPLOAD_SESSION_ID>`, headers: { file_offset: "0" }, body: `<${video.bytes} byte của ${video.path}>` },
+          { method: "GET", url: `${GRAPH_API_BASE}/${pageId}`, query: { fields: "access_token" }, note_vi: "meta_page_post lấy Page token bằng token System User trước mỗi lệnh /videos bên dưới." },
+          { method: "POST", url: videosUrl, form: { upload_phase: "start", file_size: video.bytes }, note_vi: "Trả upload_session_id, video_id, start_offset, end_offset." },
+          {
+            method: "POST",
+            url: videosUrl,
+            form: { upload_phase: "transfer", upload_session_id: "<upload_session_id>", start_offset: "<start_offset Meta trả>", video_file_chunk: `<byte start_offset..end_offset-1 của ${video.path}, multipart>` },
+            note_vi: `Lặp tới khi start_offset = end_offset = ${video.bytes}. Lỗi tạm: gửi lại phần đó tối đa ${MAX_UPLOAD_ATTEMPTS} lần.`,
+          },
         ],
       },
       {
@@ -401,8 +458,7 @@ function dryRunContent(input: LaunchPlanInput, upload: OutboundDecisionResult, p
         idempotency_key: post.key,
         decision: post.decision,
         requests: [
-          { method: "GET", url: `${GRAPH_API_BASE}/${pageId}`, query: { fields: "access_token" }, note_vi: "Lấy Page token bằng token System User." },
-          { method: "POST", url: `${GRAPH_API_BASE}/${pageId}/videos`, form: { fbuploader_video_file_chunk: "<h của bước video_upload>", description: input.post_km, published: "true" } },
+          { method: "POST", url: videosUrl, form: { upload_phase: "finish", upload_session_id: "<upload_session_id>", description: input.post_km, published: "true" }, note_vi: "Đăng bài; trả success: true. external_id = video_id." },
           { method: "GET", url: `${GRAPH_API_BASE}/<VIDEO_ID>`, query: { fields: "status" }, note_vi: `Hỏi tới khi video_status = ready, tối đa ${VIDEO_PROCESSING_MAX_MIN} phút.` },
           { method: "GET", url: `${GRAPH_API_BASE}/${pageId}/feed`, query: { fields: "id,message,created_time,object_id,is_published", limit: 100 }, note_vi: "Tìm mã bài (object_id = mã video)." },
         ],
@@ -412,10 +468,13 @@ function dryRunContent(input: LaunchPlanInput, upload: OutboundDecisionResult, p
 }
 
 /**
- * Both dedupe decisions of the (sku, fanpage) and the step this run starts at. Real run: a finished post only waits for the
- * video (`check_video`); a post that stopped half way is looked up on `/feed` first (`lookup_post`); otherwise upload (unless
- * a handle is already done) then post. A `started` video upload without a handle starts a new session (nothing exists on the
- * Page yet). Dry run: every step is written `done` with `DRY_RUN` and the file lists what a real run would send.
+ * Both dedupe decisions of the (sku, fanpage) and the step this run starts at (chunked upload, decision 0009 update 2026-11-27).
+ * `video_upload` = the session on the Page (`started` before `start`, `done` with `<video_id>:<upload_session_id>` as soon as
+ * `start` answers); `post` = `finish`, which publishes that very video (`done` with the video id). Real run: a finished post
+ * only waits for the video (`check_video`); a finish that stopped half way is looked up on `/feed` first (`lookup_post`); an open
+ * session is resumed (`resume`: probe from byte 0, Meta answers where it stands), never started again; otherwise a new session
+ * (`upload`). A `started` upload row without an id gets a new session: the half-made video object is never published.
+ * Dry run: every step is written `done` with `DRY_RUN` and the file lists what a real run would send.
  */
 export function planLaunch(input: LaunchPlanInput): LaunchPlanResult {
   const { sku, fanpage } = input;
@@ -433,12 +492,14 @@ export function planLaunch(input: LaunchPlanInput): LaunchPlanResult {
   if (!postDecision.ok) return { ok: false, sku, error: postDecision.error };
   const nowMs = Date.parse(input.now);
   const video = input.inputs.video;
+  const warnings = [...(input.warnings_vi ?? [])];
   const base = {
     ok: true as const,
     dry_run: input.dry_run,
     keys: { video_upload: upload.key, post: postDecision.key },
     decisions: { video_upload: upload, post: postDecision },
-    upload: { file_name: video.name, file_length: video.bytes, file_type: video.file_type },
+    upload: { path: video.path, file_size: video.bytes },
+    transfer: null,
     lookup: null,
     after_lookup_miss: null,
   };
@@ -450,25 +511,34 @@ export function planLaunch(input: LaunchPlanInput): LaunchPlanResult {
       next: LaunchStep.Dry,
       records_now: recordsNow,
       records: { video_upload: null, post: null },
-      upload_handle: null,
+      upload_session: null,
       post_video_id: null,
       post_started_at: null,
+      warnings_vi: warnings,
       dry_run_file: { path: dryRunFileName(nowMs), content: dryRunContent(input, upload, postDecision, nowMs) },
     };
   }
 
   const repairs = [upload, postDecision].filter((d) => d.decision === "skip" && d.record !== null).map((d) => d.record as OutboundRecord);
-  const handle = upload.decision === "skip" ? upload.external_id : null;
-  const real = { ...base, records_now: repairs, upload_handle: handle, dry_run_file: null };
-  const needsUpload = handle === null;
-  if (needsUpload && !/^\d+$/.test(text(input.app_id))) {
-    return fail(sku, "META_APP_ID_MISSING", "settings.meta_app_id trống hoặc sai dạng: chạy thật cần mã app Meta để tải video (quyết định 0009).", "Điền mã app Meta (chỉ chữ số) vào settings.meta_app_id rồi gõ /retry.");
+  const session = upload.decision === "skip" ? parseUploadExternalId(upload.external_id) : null;
+  const real = { ...base, records_now: repairs, upload_session: session, dry_run_file: null };
+
+  if (postDecision.decision === "skip") {
+    return { ...real, next: LaunchStep.CheckVideo, records: { video_upload: null, post: null }, post_video_id: postDecision.external_id, post_started_at: rowTimeIso(postDecision.row) ?? toScheduleIso(nowMs), warnings_vi: warnings };
+  }
+  if (upload.decision === "skip" && session === null) {
+    return fail(
+      sku,
+      "LAUNCH_UPLOAD_ID_INVALID",
+      `Dòng outbound_actions ${upload.key} đã done nhưng external_id không có dạng <video_id>:<upload_session_id> (có thể là handle của cách tải cũ): không nối tiếp được phiên tải.`,
+      `Kiểm fanpage không có bài lỗi của ${sku}, sửa dòng ${upload.key} (và dòng ${postDecision.key} nếu có) thành failed rồi gõ /retry ${sku}.`,
+    );
+  }
+  if (upload.decision === "lookup") {
+    warnings.push(`Lần trước đã gửi lệnh mở phiên tải video cho ${fanpage} nhưng không nhận được mã phiên: mở phiên mới. Video dở dang của phiên cũ (nếu có) không được đăng.`);
   }
   const uploadRecord = upload.decision === "create" ? upload.record : null;
 
-  if (postDecision.decision === "skip") {
-    return { ...real, next: LaunchStep.CheckVideo, records: { video_upload: null, post: null }, post_video_id: postDecision.external_id, post_started_at: rowTimeIso(postDecision.row) ?? toScheduleIso(nowMs) };
-  }
   if (postDecision.decision === "lookup") {
     const startedMs = Date.parse(rowTimeIso(postDecision.row) ?? input.now);
     const sinceMs = startedMs - FEED_WINDOW_MARGIN_MIN * MS_PER_MINUTE;
@@ -479,17 +549,30 @@ export function planLaunch(input: LaunchPlanInput): LaunchPlanResult {
       records: { video_upload: uploadRecord, post: null },
       post_video_id: null,
       post_started_at: null,
-      lookup: { since: toScheduleIso(sinceMs), until: toScheduleIso(untilMs), since_unix: Math.floor(sinceMs / MS_PER_SECOND), until_unix: Math.floor(untilMs / MS_PER_SECOND) },
-      after_lookup_miss: needsUpload ? LaunchStep.Upload : LaunchStep.Post,
+      lookup: {
+        since: toScheduleIso(sinceMs),
+        until: toScheduleIso(untilMs),
+        since_unix: Math.floor(sinceMs / MS_PER_SECOND),
+        until_unix: Math.floor(untilMs / MS_PER_SECOND),
+        video_id: session?.video_id ?? null,
+      },
+      // finish of the same session can only publish that one video: sending it again never makes a second post.
+      after_lookup_miss: session ? LaunchStep.Post : LaunchStep.Upload,
+      warnings_vi: warnings,
     };
   }
-  return {
-    ...real,
-    next: needsUpload ? LaunchStep.Upload : LaunchStep.Post,
-    records: { video_upload: uploadRecord, post: postDecision.record },
-    post_video_id: null,
-    post_started_at: null,
-  };
+  if (session) {
+    return {
+      ...real,
+      next: LaunchStep.Resume,
+      records: { video_upload: null, post: postDecision.record },
+      transfer: { start_offset: 0, end_offset: Math.min(video.bytes, RESUME_PROBE_BYTES), attempt: 1, calls: 0, resume: true },
+      post_video_id: null,
+      post_started_at: null,
+      warnings_vi: warnings,
+    };
+  }
+  return { ...real, next: LaunchStep.Upload, records: { video_upload: uploadRecord, post: postDecision.record }, post_video_id: null, post_started_at: null, warnings_vi: warnings };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -504,28 +587,34 @@ export interface MetaRelay {
 
 export interface MetaReplyInput {
   step: MetaStep;
+  /** Where meta_page_post stopped (default `meta`: the Meta call was made and `relay` is its answer). */
+  stage?: SubStage;
   relay: MetaRelay;
   now: string;
-  /** upload_file: 1 for the first try. */
+  /** upload_start, upload_transfer: size of the whole file. */
+  file_size?: number;
+  /** upload_transfer: the range just sent, its try number (1 first), transfer calls before this one, resume probe or not. */
+  range?: ChunkRange;
   attempt?: number;
-  /** upload_offset: size of the whole file. */
-  file_length?: number;
+  calls?: number;
+  resume?: boolean;
+  /** upload_finish: the video of the session; `resent` when finish is sent again after a lookup miss. */
+  video_id?: string | null;
+  resent?: boolean;
   /** video_status, feed confirm: when the post call was made. */
   started_at?: string | null;
   /** feed: `post_km` as sent, the video id when known, and the lookup window. */
   purpose?: FeedPurpose;
   message?: string;
-  video_id?: string | null;
   since?: string | null;
   until?: string | null;
 }
 
 export type MetaFailure = { ok: false; outcome: FailureOutcome; fail_actions: OutboundAction[]; error: LogicIssue };
 export type MetaReplyResult =
-  | { ok: true; session_id: string }
-  | { ok: true; done: true; handle: string }
-  | { ok: true; done: false; retry: true }
-  | { ok: true; file_offset: number }
+  | { ok: true; session: UploadSession; external_id: string; range: ChunkRange }
+  | { ok: true; complete: false; next: ChunkRange; attempt: number; calls: number; resume: boolean }
+  | { ok: true; complete: true; calls: number }
   | { ok: true; video_id: string }
   | { ok: true; ready: boolean; video_status: string }
   | { ok: true; found: true; post_id: string; video_id: string | null; posted_at: string | null; next: "check_video" | "finish" }
@@ -536,6 +625,8 @@ interface MetaErrorInfo {
   transport: boolean;
   status: number | null;
   code: number | null;
+  subcode: number | null;
+  transient: boolean;
   detail: string;
 }
 
@@ -545,14 +636,14 @@ function metaErrorOf(relay: MetaRelay): MetaErrorInfo | null {
   const metaError = isObject(body.error) ? body.error : null;
   if (relay.error !== undefined && relay.error !== null) {
     const message = isObject(relay.error) ? text(relay.error.message) : text(relay.error);
-    return { transport: true, status, code: null, detail: message || "không gọi được" };
+    return { transport: true, status, code: null, subcode: null, transient: true, detail: message || "không gọi được" };
   }
-  if (status === null) return { transport: true, status, code: null, detail: "không có phản hồi" };
+  if (status === null) return { transport: true, status, code: null, subcode: null, transient: true, detail: "không có phản hồi" };
   if (metaError || status < HTTP_OK_MIN || status > HTTP_OK_MAX) {
     const code = metaError && typeof metaError.code === "number" ? metaError.code : null;
-    const sub = metaError && typeof metaError.error_subcode === "number" ? `/${metaError.error_subcode}` : "";
-    const detail = metaError ? `(#${code ?? "?"}${sub}) ${text(metaError.message)}` : `HTTP ${status}`;
-    return { transport: false, status, code, detail };
+    const subcode = metaError && typeof metaError.error_subcode === "number" ? metaError.error_subcode : null;
+    const detail = metaError ? `(#${code ?? "?"}${subcode !== null ? `/${subcode}` : ""}) ${text(metaError.message)}` : `HTTP ${status}`;
+    return { transport: false, status, code, subcode, transient: metaError?.is_transient === true, detail };
   }
   return null;
 }
@@ -566,13 +657,159 @@ function metaAction(info: MetaErrorInfo | null, fallback: string): string {
   return fallback;
 }
 
-function metaFail(step: MetaStep, outcome: FailureOutcome, failActions: OutboundAction[], code: string, info: MetaErrorInfo | null, detail: string, fallbackAction: string): MetaFailure {
+/** `detail` explains a failure Meta did not report itself; `extra` is added after Meta's own error. */
+function metaFail(step: MetaStep, outcome: FailureOutcome, failActions: OutboundAction[], code: string, info: MetaErrorInfo | null, detail: string, fallbackAction: string, extra = ""): MetaFailure {
   const where = `Meta, bước ${STEP_LABELS[step]}`;
   const reason = info ? (info.transport ? `không gọi được (${info.detail})` : `trả lỗi ${info.detail}`) : detail;
-  return { ok: false, outcome, fail_actions: failActions, error: { code, message_vi: `${where}: ${reason}.`, action_vi: metaAction(info, fallbackAction) } };
+  return { ok: false, outcome, fail_actions: failActions, error: { code, message_vi: `${where}: ${reason}${extra ? ` — ${extra}` : ""}.`, action_vi: metaAction(info, fallbackAction) } };
 }
 
-const isTransient = (info: MetaErrorInfo) => info.transport || (info.status !== null && info.status >= HTTP_SERVER_ERROR_MIN) || (info.code !== null && META_TRANSIENT_CODES.includes(info.code));
+/** meta_page_post stopped before its Meta call (input refused, no Page token, chunk not readable): nothing was sent to Meta. */
+function subStageFail(step: MetaStep, stage: SubStage, relay: MetaRelay, outcome: FailureOutcome, failActions: OutboundAction[], keepNote: string): MetaFailure {
+  const info = metaErrorOf(relay);
+  const why = info ? (info.transport ? `không gọi được (${info.detail})` : `trả lỗi ${info.detail}`) : "không rõ";
+  if (stage === SubStage.PageToken) {
+    const message_vi = `Meta, bước lấy Page token (trước khi ${STEP_LABELS[step]}): ${info ? why : "không trả Page token"}.`;
+    const action_vi = metaAction(info, `Kiểm System User được giao fanpage này và credential meta_system_user còn hạn, rồi gõ /retry. ${keepNote}`.trim());
+    return { ok: false, outcome, fail_actions: failActions, error: { code: "META_PAGE_TOKEN_FAILED", message_vi, action_vi } };
+  }
+  if (stage === SubStage.VideoRead) {
+    return { ok: false, outcome, fail_actions: failActions, error: { code: "LAUNCH_VIDEO_READ_FAILED", message_vi: `Không đọc được phần video qua host_bridge (${info ? why : `HTTP ${relay.statusCode ?? "ERR"}`}).`, action_vi: `Kiểm file video và host_bridge rồi gõ /retry. ${keepNote}` } };
+  }
+  const message = isObject(relay.error) ? text(relay.error.message) : text(relay.error);
+  return { ok: false, outcome, fail_actions: failActions, error: { code: "LAUNCH_SUB_INPUT_INVALID", message_vi: `launch_runner gửi dữ liệu sai cho meta_page_post: ${message || "không rõ"}.`, action_vi: `Kiểm Page id trong sop/fanpages.json, video và post_km rồi gõ /retry. ${keepNote}` } };
+}
+
+const isTransient = (info: MetaErrorInfo) =>
+  info.transport ||
+  info.transient ||
+  (info.status !== null && info.status >= HTTP_SERVER_ERROR_MIN) ||
+  (info.code !== null && META_TRANSIENT_CODES.includes(info.code)) ||
+  [info.code, info.subcode].some((value) => value !== null && META_UPLOAD_RETRY_CODES.includes(value));
+
+/** Meta sends offsets as strings ("0") or numbers; anything else is NaN. */
+function offsetOf(value: unknown): number {
+  if (typeof value === "number") return Number.isSafeInteger(value) ? value : Number.NaN;
+  const raw = text(value);
+  return DIGITS.test(raw) ? Number(raw) : Number.NaN;
+}
+
+type RangeCheck = { ok: true; range: ChunkRange; complete: boolean } | { ok: false; code: string; detail: string };
+
+/** A range Meta wants next: inside the file, not reversed, at most one chunk; `start = end = file_size` means every byte is there. */
+function checkRange(startRaw: unknown, endRaw: unknown, fileSize: number): RangeCheck {
+  const start = offsetOf(startRaw);
+  const end = offsetOf(endRaw);
+  if (Number.isNaN(start) || Number.isNaN(end) || start > end || end > fileSize || (start === end && end !== fileSize)) {
+    return { ok: false, code: "META_UPLOAD_RANGE_INVALID", detail: `trả khoảng byte không hợp lệ (start_offset ${text(startRaw) || "?"}, end_offset ${text(endRaw) || "?"}, file ${fileSize} byte)` };
+  }
+  if (end - start > VIDEO_CHUNK_MAX_BYTES) {
+    return { ok: false, code: "META_UPLOAD_CHUNK_TOO_LARGE", detail: `đòi một phần ${end - start} byte, lớn hơn giới hạn ${VIDEO_CHUNK_MAX_BYTES} byte của host_bridge` };
+  }
+  return { ok: true, range: { start_offset: start, end_offset: end }, complete: start === end };
+}
+
+function readStart(input: MetaReplyInput): MetaReplyResult {
+  const step = MetaStep.UploadStart;
+  const again = "Gõ /retry để mở phiên tải mới (chưa có bài nào được đăng).";
+  const stage = input.stage ?? SubStage.Meta;
+  if (stage !== SubStage.Meta) return subStageFail(step, stage, input.relay, FailureOutcome.Failed, [OutboundAction.VideoUpload], "");
+  const info = metaErrorOf(input.relay);
+  // Whatever went wrong, nothing is published before finish: the row fails and the next run opens a new session.
+  if (info) return metaFail(step, FailureOutcome.Failed, [OutboundAction.VideoUpload], "META_UPLOAD_FAILED", info, "", again);
+  const body = isObject(input.relay.body) ? input.relay.body : {};
+  const session = { video_id: text(body.video_id), upload_session_id: text(body.upload_session_id) };
+  if (!DIGITS.test(session.video_id) || !DIGITS.test(session.upload_session_id)) {
+    return metaFail(step, FailureOutcome.Failed, [OutboundAction.VideoUpload], "META_UPLOAD_FAILED", null, "không trả upload_session_id hoặc video_id", again);
+  }
+  const range = checkRange(body.start_offset, body.end_offset, input.file_size ?? 0);
+  if (!range.ok) return metaFail(step, FailureOutcome.Failed, [OutboundAction.VideoUpload], range.code, null, range.detail, again);
+  if (range.range.start_offset !== 0 || range.complete) {
+    return metaFail(step, FailureOutcome.Failed, [OutboundAction.VideoUpload], "META_UPLOAD_RANGE_INVALID", null, `phiên mới không bắt đầu từ byte 0 (start_offset ${range.range.start_offset})`, again);
+  }
+  return { ok: true, session, external_id: uploadExternalId(session), range: range.range };
+}
+
+function readTransfer(input: MetaReplyInput): MetaReplyResult {
+  const step = MetaStep.UploadTransfer;
+  const fileSize = input.file_size ?? 0;
+  const sent = input.range ?? { start_offset: 0, end_offset: 0 };
+  const attempt = input.attempt ?? 1;
+  const calls = (input.calls ?? 0) + 1;
+  const resume = input.resume === true;
+  const keep = "Gõ /retry: hệ thống nối tiếp phiên tải cũ, không mở phiên mới.";
+  const stage = input.stage ?? SubStage.Meta;
+  if (stage !== SubStage.Meta) return subStageFail(step, stage, input.relay, FailureOutcome.None, [], "Phiên tải được giữ để nối tiếp.");
+  if (calls >= MAX_TRANSFER_CALLS) {
+    return metaFail(step, FailureOutcome.None, [], "META_UPLOAD_TOO_MANY_CALLS", null, `đã gửi ${calls} lệnh transfer mà chưa xong`, keep);
+  }
+  const moveTo = (check: RangeCheck, nextAttempt: number): MetaReplyResult => {
+    if (!check.ok) return metaFail(step, FailureOutcome.None, [], check.code, null, check.detail, keep);
+    if (check.complete) return { ok: true, complete: true, calls };
+    return { ok: true, complete: false, next: check.range, attempt: nextAttempt, calls, resume: false };
+  };
+  const info = metaErrorOf(input.relay);
+  if (!info) {
+    const body = isObject(input.relay.body) ? input.relay.body : {};
+    const check = checkRange(body.start_offset, body.end_offset, fileSize);
+    if (check.ok && !check.complete && check.range.start_offset <= sent.start_offset) {
+      return metaFail(step, FailureOutcome.None, [], "META_UPLOAD_STALLED", null, `nhận phần ${sent.start_offset}..${sent.end_offset} nhưng không tiến (start_offset ${check.range.start_offset})`, keep);
+    }
+    return moveTo(check, 1);
+  }
+  const body = isObject(input.relay.body) ? input.relay.body : {};
+  const metaError = isObject(body.error) ? body.error : {};
+  const errorData = isObject(metaError.error_data) ? metaError.error_data : null;
+  const canTryAgain = attempt < MAX_UPLOAD_ATTEMPTS;
+  // 1363037 (Video API error codes): Meta got another start_offset than it expects and says in error_data which range it wants.
+  if (errorData && "start_offset" in errorData) {
+    const check = checkRange(errorData.start_offset, errorData.end_offset, fileSize);
+    if (check.ok && canTryAgain) return moveTo(check, attempt + 1);
+    if (!check.ok) return metaFail(step, FailureOutcome.None, [], check.code, info, "", keep, check.detail);
+  }
+  if (isTransient(info) && canTryAgain) return { ok: true, complete: false, next: { start_offset: sent.start_offset, end_offset: sent.end_offset }, attempt: attempt + 1, calls, resume };
+  if (resume) {
+    return metaFail(
+      step,
+      FailureOutcome.Failed,
+      [OutboundAction.VideoUpload],
+      "META_UPLOAD_SESSION_LOST",
+      info,
+      "",
+      "Gõ /retry để tải lại video bằng phiên mới.",
+      "phiên tải cũ không nối tiếp được; /retry sẽ mở phiên mới (video dở dang của phiên cũ không được đăng)",
+    );
+  }
+  return metaFail(step, FailureOutcome.None, [], "META_UPLOAD_FAILED", info, "", keep, `phần ${sent.start_offset}..${sent.end_offset}, ${attempt} lần gửi`);
+}
+
+function readFinish(input: MetaReplyInput): MetaReplyResult {
+  const step = MetaStep.UploadFinish;
+  const videoId = text(input.video_id);
+  const stage = input.stage ?? SubStage.Meta;
+  // finish was not sent: the post row fails, the session stays (the next run resumes and sends finish again).
+  if (stage !== SubStage.Meta) return subStageFail(step, stage, input.relay, FailureOutcome.Failed, [OutboundAction.Post], "");
+  const info = metaErrorOf(input.relay);
+  const body = isObject(input.relay.body) ? input.relay.body : {};
+  if (!info && (body.success === true || text(body.success) === "true") && DIGITS.test(videoId)) return { ok: true, video_id: videoId };
+  const refused = info !== null && !info.transport && info.status !== null && info.status < HTTP_SERVER_ERROR_MIN;
+  if (refused && !input.resent) {
+    return metaFail(step, FailureOutcome.Failed, [OutboundAction.Post, OutboundAction.VideoUpload], "META_POST_FAILED", info, "", "Sửa theo lỗi trên rồi gõ /retry (video sẽ được tải lại bằng phiên mới).");
+  }
+  if (refused) {
+    return metaFail(
+      step,
+      FailureOutcome.Unknown,
+      [],
+      "META_POST_UNCLEAR",
+      info,
+      "",
+      `Mở fanpage tìm bài có video ${videoId}: có thì gõ /retry để tìm lại mã bài; không có thì sửa hai dòng outbound_actions (video_upload, post) của SKU thành failed rồi gõ /retry.`,
+      "lệnh finish gửi lại (sau khi không thấy bài trên /feed) bị từ chối; bài có thể đã lên",
+    );
+  }
+  return metaFail(step, FailureOutcome.Unknown, [], "META_POST_UNCLEAR", info, "trả 200 nhưng không có success: true", "Gõ /retry: hệ thống tìm bài trên trang trước, chỉ gửi finish lại khi không thấy.");
+}
 
 /** Meta returns `2019-01-02T18:31:28+0000` (Pages guide) or a UNIX time (Post reference): both are read. */
 function metaTimeMs(value: unknown): number {
@@ -621,48 +858,23 @@ function readFeed(input: MetaReplyInput): MetaReplyResult {
 }
 
 /**
- * Reads one Meta answer of launch_runner and says what it leaves behind. Upload failures are `failed` (nothing is on the
- * Page, creating again is safe); a broken upload is resumed up to `MAX_UPLOAD_ATTEMPTS`. A post refused by Meta fails the
- * post and the upload (a new handle on retry); an unclear post answer (network, 5xx, no id) stays `started` so the next run
- * looks it up on `/feed` before posting again. Once the post exists nothing is undone (`none`).
+ * Reads one Meta answer of launch_runner and says what it leaves behind. `start` problems fail the upload row (nothing is
+ * published before finish; a new session is safe). `transfer` follows Meta's ranges: every accepted reply must advance, a
+ * transient error resends the same range and a 1363037 error moves to the range Meta names, both up to `MAX_UPLOAD_ATTEMPTS`;
+ * a stop keeps the session for the next run, except a resume probe Meta cannot place (the old session is gone: new one next
+ * time). `finish` refused fails both rows; unclear keeps the post `started` for the `/feed` lookup; a refused finish that was
+ * sent again is unclear too (the post may be up). Once the post exists nothing is undone (`none`).
  */
 export function metaReply(input: MetaReplyInput): MetaReplyResult {
   const info = metaErrorOf(input.relay);
   const body = isObject(input.relay.body) ? input.relay.body : {};
-  const retryAction = "Kiểm mạng rồi gõ /retry.";
   switch (input.step) {
-    case MetaStep.UploadSession: {
-      const id = text(body.id);
-      if (info || !id.startsWith("upload:")) {
-        return metaFail(input.step, FailureOutcome.Failed, [OutboundAction.VideoUpload], "META_UPLOAD_FAILED", info, `không trả mã phiên upload:...`, retryAction);
-      }
-      return { ok: true, session_id: id };
-    }
-    case MetaStep.UploadFile: {
-      const handle = text(body.h);
-      if (!info && handle !== "") return { ok: true, done: true, handle };
-      if ((info === null || isTransient(info)) && (input.attempt ?? 1) < MAX_UPLOAD_ATTEMPTS) return { ok: true, done: false, retry: true };
-      return metaFail(input.step, FailureOutcome.Failed, [OutboundAction.VideoUpload], "META_UPLOAD_FAILED", info, "không trả handle h", retryAction);
-    }
-    case MetaStep.UploadOffset: {
-      const offset = typeof body.file_offset === "number" ? body.file_offset : Number(text(body.file_offset));
-      const length = input.file_length ?? Number.POSITIVE_INFINITY;
-      if (info || !Number.isInteger(offset) || offset < 0) {
-        return metaFail(input.step, FailureOutcome.Failed, [OutboundAction.VideoUpload], "META_UPLOAD_FAILED", info, "không trả file_offset", retryAction);
-      }
-      if (offset >= length) {
-        return metaFail(input.step, FailureOutcome.Failed, [OutboundAction.VideoUpload], "META_UPLOAD_HANDLE_LOST", null, "file đã tải đủ nhưng mất handle h", "Gõ /retry để tải lại video bằng phiên mới.");
-      }
-      return { ok: true, file_offset: offset };
-    }
-    case MetaStep.Post: {
-      const id = text(body.id);
-      if (!info && id !== "") return { ok: true, video_id: id };
-      if (info && !info.transport && info.status !== null && info.status < HTTP_SERVER_ERROR_MIN) {
-        return metaFail(input.step, FailureOutcome.Failed, [OutboundAction.Post, OutboundAction.VideoUpload], "META_POST_FAILED", info, "", "Sửa theo lỗi trên rồi gõ /retry (video sẽ được tải lại).");
-      }
-      return metaFail(input.step, FailureOutcome.Unknown, [], "META_POST_UNCLEAR", info, "trả 200 nhưng không có mã video", "Gõ /retry: hệ thống tìm bài trên trang trước, chỉ đăng lại khi không thấy.");
-    }
+    case MetaStep.UploadStart:
+      return readStart(input);
+    case MetaStep.UploadTransfer:
+      return readTransfer(input);
+    case MetaStep.UploadFinish:
+      return readFinish(input);
     case MetaStep.VideoStatus: {
       const status = isObject(body.status) ? text(body.status.video_status) : "";
       if (info) {

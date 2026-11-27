@@ -17,6 +17,7 @@ export enum FilesErrorCode {
   RoundInvalid = "ROUND_INVALID",
   VideoPathInvalid = "VIDEO_PATH_INVALID",
   VideoOffsetInvalid = "VIDEO_OFFSET_INVALID",
+  VideoLengthInvalid = "VIDEO_LENGTH_INVALID",
 }
 
 export class FilesError extends Error {

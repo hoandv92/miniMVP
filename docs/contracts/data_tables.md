@@ -34,7 +34,7 @@ Thời gian lưu ISO 8601 có múi giờ. Giờ đăng tính theo `Asia/Phnom_Pe
 | `sku`, `fanpage` | string | |
 | `action` | string | `video_upload`, `post`, `message_template`, `campaign`, `adset`, `ad`, `pancake_photos`, `pancake_quick_reply`, `report_row` |
 | `state` | string | `started` → `done` \| `failed` |
-| `external_id` | string | Mã do Meta / Pancake trả về. Với `video_upload` là handle tải lên của Meta: mỗi khúc 1 MB một dòng khoảng 207 ký tự (video 45 MB cho 9.359 ký tự). host_bridge nhận tối đa 200.000 ký tự (video tới khoảng 900 MB) |
+| `external_id` | string | Mã do Meta / Pancake trả về. Với `video_upload` là `<video_id>:<upload_session_id>` của phiên tải nhiều phần trên Page (quyết định 0009, cập nhật 2026-11-27), ghi ngay khi lệnh `start` trả lời. Hàng cũ của cách tải Resumable giữ handle dài (mỗi khúc 1 MB một dòng khoảng 207 ký tự): host_bridge vẫn đọc tối đa 200.000 ký tự để báo `LAUNCH_UPLOAD_ID_INVALID` rõ ràng |
 | `payload_summary` | string | Tóm tắt không chứa secret (tên camp, ngân sách, giờ). `launch_runner`: `ô <slot_at> · <video> (<byte> byte)` hoặc `ô <slot_at> · post_km <fanpage>` |
 | `created_at`, `updated_at` | date | |
 
@@ -107,7 +107,7 @@ Hai cột `key`, `value`, đều kiểu string (workflow tự đổi sang số h
 | `flow_mode` | `agent` | `agent` (chính: lô prompt JSON, một lần Send mỗi lô) hoặc `direct` (dự phòng: Direct Canvas, một lần Send mỗi cảnh). n8n đưa vào `defaults.flowMode` của job Flow; một job giữ nguyên chế độ từ đầu đến cuối, không tự đổi khi lô hỏng (FLW-7) |
 | `flow_agent_batch_size` | `3` | Số cảnh tối đa mỗi lần Send ở chế độ `agent` (1–5; bộ 6 ảnh chạy 3 + 3). n8n đưa vào `defaults.agentBatchSize` (kiểu số) của job Flow |
 | `gemini_model_text`, `gemini_model_vision` | (model Flash hiện hành) | Tra khi cài; không ghi cứng trong workflow |
-| `meta_app_id` | (mã app Meta) | Không phải secret. Bước `video_upload` gọi `/<APP_ID>/uploads` (quyết định 0009). Token nằm trong credential n8n `meta_system_user` |
+| `meta_app_id` | (mã app Meta) | Không phải secret. Từ 2026-11-27 không còn dùng: tải video nhiều phần trên `/<PAGE_ID>/videos` không cần mã app (quyết định 0009, cập nhật 2026-11-27). Giữ hàng để dùng sau |
 | `meta_dry_run` | `true` | `true`: ghi lệnh định gọi vào nhật ký thay vì gọi Meta |
 | `pancake_dry_run` | `true` | Tương tự cho Pancake |
 | `launch_paused` | `false` | `/pause`, `/resume` |

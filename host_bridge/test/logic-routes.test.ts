@@ -604,19 +604,36 @@ describe("logic routes", () => {
     expect((await post("/logic/launch-inputs", { ...inputsBody, dry_run: "yes" })).status).toBe(400);
 
     const target = { slot_at: "2026-11-28T00:05:00+07:00", run_at: "2026-11-28T00:05:00+07:00", late: false, late_minutes: 0, warning_vi: null };
-    const planBody = { sku: "GF393", fanpage: "steelman", dry_run: false, now: "2026-11-28T00:05:20+07:00", app_id: "1686855126287905", rows: [], post_km: "សួស្តី\n\n(GF393)", target, inputs };
+    const planBody = { sku: "GF393", fanpage: "steelman", dry_run: false, now: "2026-11-28T00:05:20+07:00", rows: [], post_km: "សួស្តី\n\n(GF393)", target, inputs };
     expect(await (await post("/logic/launch-plan", planBody)).json()).toMatchObject({ ok: true, next: "upload", keys: { post: "GF393:steelman:post" } });
     expect((await post("/logic/launch-plan", { ...planBody, rows: "x" })).status).toBe(400);
-    // Meta's resumable-upload handle is one ~207-character line per 1 MB of video (a 45 MB video gave 9,359 characters): a done video_upload row must still be accepted.
+    // A done video_upload row of the old resumable upload holds Meta's long handle (one ~207-character line per 1 MB; 9,359 characters
+    // for 45 MB): it is still read, and refused with a clear message instead of a 400.
     const longHandle = Array.from({ length: 45 }, (_, i) => `4:${"h".repeat(204 - String(i).length)}${i}`).join("\n");
     const doneRows = [{ idempotency_key: "GF393:steelman:video_upload", state: "done", external_id: longHandle }];
     const withHandle = await post("/logic/launch-plan", { ...planBody, rows: doneRows });
     expect(withHandle.status).toBe(200);
-    expect(await withHandle.json()).toMatchObject({ ok: true, decisions: { video_upload: { decision: "skip", external_id: longHandle } } });
+    expect(await withHandle.json()).toMatchObject({ ok: false, error: { code: "LAUNCH_UPLOAD_ID_INVALID" } });
+    const resumed = await post("/logic/launch-plan", { ...planBody, rows: [{ idempotency_key: "GF393:steelman:video_upload", state: "done", external_id: "9001:4417" }] });
+    expect(await resumed.json()).toMatchObject({ ok: true, next: "resume", upload_session: { video_id: "9001", upload_session_id: "4417" } });
+    expect((await post("/logic/launch-plan", { ...planBody, app_id: "1" })).status).toBe(400);
 
-    const reply = await post("/logic/meta-reply", { step: "post", relay: { statusCode: 200, body: { id: "9001" } }, now: "2026-11-28T00:06:00+07:00" });
+    const reply = await post("/logic/meta-reply", { step: "upload_finish", relay: { statusCode: 200, body: { success: true } }, now: "2026-11-28T00:06:00+07:00", video_id: "9001" });
     expect(await reply.json()).toEqual({ ok: true, video_id: "9001" });
-    expect((await post("/logic/meta-reply", { step: "boost", relay: {}, now: "2026-11-28T00:06:00+07:00" })).status).toBe(400);
+    const chunk = await post("/logic/meta-reply", {
+      step: "upload_transfer",
+      stage: "meta",
+      relay: { statusCode: 200, body: { start_offset: "1048576", end_offset: "2097152" } },
+      now: "2026-11-28T00:06:00+07:00",
+      file_size: 5000000,
+      range: { start_offset: 0, end_offset: 1048576 },
+      attempt: 1,
+      calls: 0,
+      resume: false,
+    });
+    expect(await chunk.json()).toMatchObject({ ok: true, complete: false, next: { start_offset: 1048576, end_offset: 2097152 } });
+    expect((await post("/logic/meta-reply", { step: "post", relay: {}, now: "2026-11-28T00:06:00+07:00" })).status).toBe(400);
+    expect((await post("/logic/meta-reply", { step: "upload_transfer", stage: "elsewhere", relay: {}, now: "2026-11-28T00:06:00+07:00" })).status).toBe(400);
 
     const finishBody = { sku: "GF393", fanpage: "steelman", dry_run: false, now: "2026-11-28T00:07:00+07:00", target, post_id: "6159_1", post_vi: "Mở đầu", history: [] };
     expect(await (await post("/logic/launch-finish", finishBody)).json()).toMatchObject({ ok: true, history_row: { post_id: "6159_1", opening_line: "Mở đầu" }, sku_status: "launching" });

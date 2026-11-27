@@ -66,6 +66,7 @@ export enum ErrorCode {
   RoundInvalid = "ROUND_INVALID",
   VideoPathInvalid = "VIDEO_PATH_INVALID",
   VideoOffsetInvalid = "VIDEO_OFFSET_INVALID",
+  VideoLengthInvalid = "VIDEO_LENGTH_INVALID",
   TelegramUnavailable = "TELEGRAM_UNAVAILABLE",
   GeminiUnavailable = "GEMINI_UNAVAILABLE",
 }
@@ -120,6 +121,7 @@ const FILES_ERROR_MAPPING: Record<FilesErrorCode, { status: HttpStatus; code: Er
   [FilesErrorCode.RoundInvalid]: { status: HttpStatus.UnprocessableEntity, code: ErrorCode.RoundInvalid },
   [FilesErrorCode.VideoPathInvalid]: { status: HttpStatus.BadRequest, code: ErrorCode.VideoPathInvalid },
   [FilesErrorCode.VideoOffsetInvalid]: { status: HttpStatus.BadRequest, code: ErrorCode.VideoOffsetInvalid },
+  [FilesErrorCode.VideoLengthInvalid]: { status: HttpStatus.BadRequest, code: ErrorCode.VideoLengthInvalid },
 };
 
 /** Chrome problems are 503 (the dependency is not ready); a bad CDP port or profile dir is a configuration 500. */

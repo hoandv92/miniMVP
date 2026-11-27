@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { FilesErrorCode } from "../src/files/errors.js";
-import { openSkuVideo } from "../src/files/videos.js";
+import { VIDEO_CHUNK_MAX_BYTES, openSkuVideo } from "../src/files/videos.js";
 
 async function readAll(stream: NodeJS.ReadableStream): Promise<Buffer> {
   const chunks: Buffer[] = [];
@@ -40,6 +40,26 @@ describe("openSkuVideo (LCH-1, P5 Task 7)", () => {
     const tail = await readAll(video.stream);
     expect(tail.length).toBe(400);
     expect(tail.equals(bytes.subarray(600))).toBe(true);
+  });
+
+  it("streams one chunk: length bytes from the offset, clipped at the end of the file (chunked upload, decision 0009 update)", async () => {
+    const chunk = await openSkuVideo(root, "GF393", "video/clip.mp4", { offset: 100, length: 250 });
+    expect(chunk).toMatchObject({ size: 1000, offset: 100, length: 250 });
+    expect((await readAll(chunk.stream)).equals(bytes.subarray(100, 350))).toBe(true);
+    const last = await openSkuVideo(root, "GF393", "video/clip.mp4", { offset: 900, length: 500 });
+    expect(last.length).toBe(100);
+    expect((await readAll(last.stream)).equals(bytes.subarray(900))).toBe(true);
+    const one = await openSkuVideo(root, "GF393", "video/clip.mp4", { offset: 999, length: 1 });
+    expect((await readAll(one.stream)).equals(bytes.subarray(999))).toBe(true);
+  });
+
+  it("refuses a chunk length that is not a positive integer or is above the chunk cap", async () => {
+    for (const length of [0, -1, 1.5, VIDEO_CHUNK_MAX_BYTES + 1]) {
+      await expect(openSkuVideo(root, "GF393", "video/clip.mp4", { offset: 0, length })).rejects.toMatchObject({ code: FilesErrorCode.VideoLengthInvalid });
+    }
+    const capped = await openSkuVideo(root, "GF393", "video/clip.mp4", { length: VIDEO_CHUNK_MAX_BYTES });
+    expect(capped.length).toBe(1000);
+    expect((await readAll(capped.stream)).length).toBe(1000);
   });
 
   it("reads a .mov in 00_source", async () => {

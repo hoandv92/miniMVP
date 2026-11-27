@@ -28,7 +28,7 @@ import { pickVideo } from "../logic/video.js";
 import { scheduleChoice, videoChoiceButtons, videoWatchTargets } from "../logic/video-watch.js";
 import { ScheduleMode, SlotState, dueSlots, planSlots } from "../logic/schedule.js";
 import { decideOutbound } from "../logic/outbound.js";
-import { FeedPurpose, MetaStep, launchFinish, launchInputs, launchTarget, metaReply, planLaunch } from "../logic/launch.js";
+import { FeedPurpose, MetaStep, SubStage, launchFinish, launchInputs, launchTarget, metaReply, planLaunch } from "../logic/launch.js";
 import { buildDraftsContext, checkContentInput, checkDrafts, nextContentRound } from "../logic/content-flow.js";
 import { buildKhmerResults, checkKhmerInput, khmerFanpageInputs } from "../logic/khmer-flow.js";
 
@@ -85,8 +85,9 @@ const DEFAULT_IMAGE_COUNT = 6;
 const MAX_IMAGE_COUNT = 20;
 const MAX_TEXT_LENGTH = 4000;
 /**
- * `outbound_actions.external_id` of a video_upload holds Meta's resumable-upload handle: one ~207-character line per 1 MB of video
- * (a 45 MB video gave 9,359 characters). 200,000 characters covers videos up to roughly 900 MB.
+ * `outbound_actions.external_id` of a video_upload is now `<video_id>:<upload_session_id>` (chunked upload, decision 0009 update
+ * 2026-11-27). Rows of the old resumable upload hold Meta's handle (one ~207-character line per 1 MB of video; a 45 MB video gave
+ * 9,359 characters): 200,000 characters keeps those readable so /logic/launch-plan can refuse them with a clear message.
  */
 const MAX_EXTERNAL_ID_LENGTH = 200_000;
 
@@ -381,7 +382,6 @@ const launchPlanBody = z.strictObject({
   dry_run: dryRunFlag,
   now: isoDateTime,
   sku_pattern: skuPatternSource.nullable().optional(),
-  app_id: z.string().max(MAX_ACTION_LENGTH).nullable().optional(),
   rows: z.array(outboundRow).max(MAX_ROWS),
   post_km: z.string().max(MAX_POST_LENGTH),
   target: launchSlotTarget,
@@ -392,8 +392,13 @@ const metaReplyBody = z.strictObject({
   step: z.enum(Object.values(MetaStep) as [MetaStep, ...MetaStep[]]),
   relay: z.object({ statusCode: z.number().int().nullable().optional(), body: z.unknown().optional(), error: z.unknown().optional() }).passthrough(),
   now: isoDateTime,
+  stage: z.enum(Object.values(SubStage) as [SubStage, ...SubStage[]]).optional(),
+  file_size: z.number().int().min(0).optional(),
+  range: z.strictObject({ start_offset: z.number().int().min(0), end_offset: z.number().int().min(0) }).optional(),
   attempt: z.number().int().min(1).optional(),
-  file_length: z.number().int().min(0).optional(),
+  calls: z.number().int().min(0).optional(),
+  resume: z.boolean().optional(),
+  resent: z.boolean().optional(),
   started_at: isoDateTime.nullable().optional(),
   purpose: z.enum([FeedPurpose.Lookup, FeedPurpose.Confirm]).optional(),
   message: z.string().max(MAX_POST_LENGTH).optional(),

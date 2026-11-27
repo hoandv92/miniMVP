@@ -4,8 +4,12 @@ import {
   GRAPH_API_BASE,
   LAUNCH_LOCK_LEASE_MIN,
   LaunchStep,
+  MAX_TRANSFER_CALLS,
   MAX_UPLOAD_ATTEMPTS,
   MetaStep,
+  RESUME_PROBE_BYTES,
+  SubStage,
+  VIDEO_CHUNK_MAX_BYTES,
   VIDEO_PROCESSING_MAX_MIN,
   launchFinish,
   launchInputs,
@@ -79,11 +83,10 @@ describe("launchTarget (SCH-1, P5 Task 8)", () => {
     expect(out.target.warning_vi).toMatch(/Đăng bù SKU GF393/);
   });
 
-  it("needs meta_app_id for a real run and refuses unreadable switches", () => {
-    const real = launchTarget({ now: NOW, execution_id: EXEC, settings: { ...baseSettings, meta_dry_run: "false" }, slots, skus });
-    expect(real).toMatchObject({ ok: false, sku: null, error: { code: "META_APP_ID_MISSING" } });
-    const withApp = targetOk(launchTarget({ now: NOW, execution_id: EXEC, settings: { ...baseSettings, meta_dry_run: " FALSE ", meta_app_id: "1686855126287905" }, slots, skus }));
-    expect(withApp).toMatchObject({ dry_run: false, app_id: "1686855126287905" });
+  it("a real run no longer needs meta_app_id (chunked upload on the Page); unreadable switches are refused", () => {
+    const real = targetOk(launchTarget({ now: NOW, execution_id: EXEC, settings: { ...baseSettings, meta_dry_run: " FALSE " }, slots, skus }));
+    expect(real.dry_run).toBe(false);
+    expect("app_id" in real).toBe(false);
     expect(launchTarget({ now: NOW, execution_id: EXEC, settings: { ...baseSettings, meta_dry_run: "maybe" }, slots, skus })).toMatchObject({ ok: false, error: { code: "LAUNCH_SETTING_INVALID" } });
     expect(launchTarget({ now: NOW, execution_id: EXEC, settings: { ...baseSettings, launch_paused: "1" }, slots, skus })).toMatchObject({ ok: false, error: { code: "LAUNCH_SETTING_INVALID" } });
   });
@@ -152,7 +155,7 @@ describe("launchInputs (LCH-1)", () => {
     expect(launchInputs({ ...inputsBase, videos: huge })).toMatchObject({ ok: false, error: { code: "LAUNCH_VIDEO_SIZE_INVALID" } });
   });
 
-  it("a .mov only passes a dry run, with a warning (Resumable Upload lists video/mp4 only)", () => {
+  it("a .mov only passes a dry run, with a warning (.mov not checked with Meta yet)", () => {
     const dry = launchInputs({ ...inputsBase, video_file: "00_source/raw.mov" });
     expect(dry).toMatchObject({ ok: true, video: { file_type: "video/quicktime" } });
     expect(dry.ok && dry.warnings_vi[0]).toMatch(/\.mov/);
@@ -163,7 +166,7 @@ describe("launchInputs (LCH-1)", () => {
 const POST_KM = "សួស្តី ✨ កាបូប\nល្អណាស់\n\n(GF393)";
 const target = { slot_at: "2026-11-28T00:05:00+07:00", run_at: "2026-11-28T00:05:00+07:00", late: false, late_minutes: 0, warning_vi: null };
 const inputs = { page_id: "61594042516099", page_name: "SteelMan", post_path: "03_content/post_km.txt", video: { name: "clip.mp4", path: "video/clip.mp4", bytes: 5_000_000, file_type: "video/mp4" } };
-const planBase = { sku: "GF393", fanpage: "steelman", dry_run: true, now: NOW, app_id: "1686855126287905", rows: [] as Record<string, unknown>[], post_km: POST_KM, target, inputs, warnings_vi: [] as string[] };
+const planBase = { sku: "GF393", fanpage: "steelman", dry_run: true, now: NOW, rows: [] as Record<string, unknown>[], post_km: POST_KM, target, inputs, warnings_vi: [] as string[] };
 const row = (action: string, state: string, external_id: string | null, at = "2026-11-28T00:05:30+07:00", id = 1) => ({ id, idempotency_key: `GF393:steelman:${action}`, state, external_id, created_at: at, updated_at: at });
 
 function planOk(result: ReturnType<typeof planLaunch>) {
@@ -171,8 +174,11 @@ function planOk(result: ReturnType<typeof planLaunch>) {
   return result;
 }
 
+const SESSION = "9001:4417";
+const LEGACY_HANDLE = "4:R0YzOTNfMDMubXA0:dmlkZW8vbXA0:ARa-0Kml";
+
 describe("planLaunch (LCH-1, dedupe rules of data_tables.md)", () => {
-  it("dry run: writes both steps done with DRY_RUN and the parameters a real run would send", () => {
+  it("dry run: writes both steps done with DRY_RUN and the chunked requests a real run would send", () => {
     const out = planOk(planLaunch(planBase));
     expect(out.next).toBe(LaunchStep.Dry);
     expect(out.keys).toEqual({ video_upload: "GF393:steelman:video_upload", post: "GF393:steelman:post" });
@@ -184,10 +190,26 @@ describe("planLaunch (LCH-1, dedupe rules of data_tables.md)", () => {
     expect(file?.path).toBe("04_launch/dry_run_20261128_000520.json");
     const content = file?.content as Record<string, unknown>;
     expect(content).toMatchObject({ dry_run: true, sku: "GF393", fanpage: "steelman", page_id: "61594042516099", slot_at: target.slot_at, run_at: target.run_at, post_text: POST_KM, video: { path: "video/clip.mp4", bytes: 5_000_000, file_type: "video/mp4" } });
+    const steps = content.steps as { action: string; requests: { method: string; url: string; form?: Record<string, unknown> }[]; chunks?: Record<string, unknown> }[];
+    const phases = steps.flatMap((step) => step.requests.map((r) => r.form?.upload_phase).filter(Boolean));
+    expect(phases).toEqual(["start", "transfer", "finish"]);
+    const upload = steps.find((step) => step.action === "video_upload");
+    expect(upload?.requests.find((r) => r.form?.upload_phase === "start")).toMatchObject({ method: "POST", url: `${GRAPH_API_BASE}/61594042516099/videos`, form: { upload_phase: "start", file_size: 5_000_000 } });
+    expect(upload?.chunks).toMatchObject({ max_chunk_bytes: VIDEO_CHUNK_MAX_BYTES, count_estimate: 1 });
+    const finish = steps.find((step) => step.action === "post")?.requests.find((r) => r.form?.upload_phase === "finish");
+    expect(finish?.form).toMatchObject({ description: POST_KM, published: "true" });
     const text = JSON.stringify(content);
-    expect(text).toContain(`${GRAPH_API_BASE}/1686855126287905/uploads`);
-    expect(text).toContain(`${GRAPH_API_BASE}/61594042516099/videos`);
+    expect(text).not.toContain("/uploads");
+    expect(text).not.toContain("graph-video");
     expect(text).not.toMatch(/EAA[A-Za-z0-9]{10,}|access_token=/);
+  });
+
+  it("dry run counts the chunks of a big video at Meta's documented 50 MiB example", () => {
+    const big = { ...inputs, video: { ...inputs.video, bytes: 300 * 1024 * 1024 } };
+    const out = planOk(planLaunch({ ...planBase, inputs: big }));
+    const content = out.dry_run_file?.content as { steps: { action: string; chunks?: Record<string, unknown> }[] } | undefined;
+    const steps = content?.steps ?? [];
+    expect(steps.find((step) => step.action === "video_upload")?.chunks).toMatchObject({ count_estimate: 6 });
   });
 
   it("dry run a second time skips both steps but still writes the file", () => {
@@ -197,13 +219,15 @@ describe("planLaunch (LCH-1, dedupe rules of data_tables.md)", () => {
     expect(out.dry_run_file).not.toBeNull();
   });
 
-  it("real run without rows: upload first, each started record written just before its call", () => {
+  it("real run without rows: open a session first, each started record written just before its call", () => {
     const out = planOk(planLaunch({ ...planBase, dry_run: false }));
     expect(out.next).toBe(LaunchStep.Upload);
     expect(out.records.video_upload).toMatchObject({ state: "started", external_id: "" });
     expect(out.records.post).toMatchObject({ state: "started", external_id: "" });
     expect(out.records_now).toEqual([]);
-    expect(out.upload).toEqual({ file_name: "clip.mp4", file_length: 5_000_000, file_type: "video/mp4" });
+    expect(out.upload).toEqual({ path: "video/clip.mp4", file_size: 5_000_000 });
+    expect(out.upload_session).toBeNull();
+    expect(out.transfer).toBeNull();
     expect(out.dry_run_file).toBeNull();
   });
 
@@ -212,30 +236,54 @@ describe("planLaunch (LCH-1, dedupe rules of data_tables.md)", () => {
     expect(out.next).toBe(LaunchStep.Upload);
   });
 
-  it("an uploaded video goes straight to the post with its handle; a stopped upload starts a new session", () => {
-    const done = planOk(planLaunch({ ...planBase, dry_run: false, rows: [row("video_upload", "done", "h:abc")] }));
-    expect(done).toMatchObject({ next: LaunchStep.Post, upload_handle: "h:abc", records: { video_upload: null, post: { state: "started" } } });
-    const stopped = planOk(planLaunch({ ...planBase, dry_run: false, rows: [row("video_upload", "started", "")] }));
-    expect(stopped).toMatchObject({ next: LaunchStep.Upload, records: { video_upload: null } });
+  it("an open session is resumed, never started again: the first transfer probes from 0 and Meta answers where it stands", () => {
+    const out = planOk(planLaunch({ ...planBase, dry_run: false, rows: [row("video_upload", "done", SESSION)] }));
+    expect(out).toMatchObject({ next: LaunchStep.Resume, upload_session: { video_id: "9001", upload_session_id: "4417" }, records: { video_upload: null, post: { state: "started" } } });
+    expect(out.transfer).toEqual({ start_offset: 0, end_offset: RESUME_PROBE_BYTES, attempt: 1, calls: 0, resume: true });
+    const small = planOk(planLaunch({ ...planBase, dry_run: false, inputs: { ...inputs, video: { ...inputs.video, bytes: 2048 } }, rows: [row("video_upload", "done", SESSION)] }));
+    expect(small.transfer).toMatchObject({ start_offset: 0, end_offset: 2048 });
+    // A started row whose start answer was written but the done write was lost is repaired, then resumed.
+    const lost = planOk(planLaunch({ ...planBase, dry_run: false, rows: [row("video_upload", "started", SESSION)] }));
+    expect(lost.next).toBe(LaunchStep.Resume);
+    expect(lost.records_now).toMatchObject([{ action: "video_upload", state: "done", external_id: SESSION }]);
   });
 
-  it("a post stopped half way is looked up on the feed first, in a window around its start", () => {
-    const out = planOk(planLaunch({ ...planBase, dry_run: false, rows: [row("video_upload", "done", "h:abc"), row("post", "started", null, "2026-11-28T00:06:00+07:00")] }));
-    expect(out).toMatchObject({ next: LaunchStep.LookupPost, after_lookup_miss: LaunchStep.Post, upload_handle: "h:abc", records: { post: null } });
-    expect(out.lookup).toEqual({ since: "2026-11-28T00:01:00+07:00", until: "2026-11-28T00:10:20+07:00", since_unix: Date.parse("2026-11-28T00:01:00+07:00") / 1000, until_unix: Date.parse("2026-11-28T00:10:20+07:00") / 1000 });
+  it("a start that got no answer opens a new session (nothing was published) and says so", () => {
+    const out = planOk(planLaunch({ ...planBase, dry_run: false, rows: [row("video_upload", "started", "")] }));
+    expect(out).toMatchObject({ next: LaunchStep.Upload, records: { video_upload: null } });
+    expect(out.warnings_vi.join(" ")).toMatch(/phiên mới/);
+  });
+
+  it("refuses a done upload row that does not hold video_id:upload_session_id (old resumable handle) instead of guessing", () => {
+    const out = planLaunch({ ...planBase, dry_run: false, rows: [row("video_upload", "done", LEGACY_HANDLE)] });
+    expect(out).toMatchObject({ ok: false, sku: "GF393", error: { code: "LAUNCH_UPLOAD_ID_INVALID" } });
+    expect(!out.ok && out.error.action_vi).toMatch(/failed/);
+    // A finished post does not need the session: it only waits for the video.
+    expect(planOk(planLaunch({ ...planBase, dry_run: false, rows: [row("video_upload", "done", LEGACY_HANDLE), row("post", "done", "9001")] })).next).toBe(LaunchStep.CheckVideo);
+  });
+
+  it("a finish stopped half way is looked up on the feed by the video id first, in a window around its start", () => {
+    const out = planOk(planLaunch({ ...planBase, dry_run: false, rows: [row("video_upload", "done", SESSION), row("post", "started", null, "2026-11-28T00:06:00+07:00")] }));
+    expect(out).toMatchObject({ next: LaunchStep.LookupPost, after_lookup_miss: LaunchStep.Post, upload_session: { video_id: "9001", upload_session_id: "4417" }, records: { post: null } });
+    expect(out.lookup).toEqual({
+      since: "2026-11-28T00:01:00+07:00",
+      until: "2026-11-28T00:10:20+07:00",
+      since_unix: Date.parse("2026-11-28T00:01:00+07:00") / 1000,
+      until_unix: Date.parse("2026-11-28T00:10:20+07:00") / 1000,
+      video_id: "9001",
+    });
     const noUpload = planOk(planLaunch({ ...planBase, dry_run: false, rows: [row("post", "started", null)] }));
-    expect(noUpload.after_lookup_miss).toBe(LaunchStep.Upload);
+    expect(noUpload).toMatchObject({ after_lookup_miss: LaunchStep.Upload, lookup: { video_id: null } });
   });
 
   it("a finished post only waits for the video and the post id", () => {
-    const out = planOk(planLaunch({ ...planBase, dry_run: false, rows: [row("video_upload", "done", "h:abc"), row("post", "done", "9001")] }));
+    const out = planOk(planLaunch({ ...planBase, dry_run: false, rows: [row("video_upload", "done", SESSION), row("post", "done", "9001")] }));
     expect(out).toMatchObject({ next: LaunchStep.CheckVideo, post_video_id: "9001", post_started_at: "2026-11-28T00:05:30+07:00" });
   });
 
-  it("refuses an empty post or one without its (SKU) line, and a real upload without meta_app_id", () => {
+  it("refuses an empty post or one without its (SKU) line", () => {
     expect(planLaunch({ ...planBase, post_km: "  " })).toMatchObject({ ok: false, sku: "GF393", error: { code: "LAUNCH_POST_EMPTY" } });
     expect(planLaunch({ ...planBase, post_km: "សួស្តី" })).toMatchObject({ ok: false, error: { code: "LAUNCH_POST_SKU_MISSING" } });
-    expect(planLaunch({ ...planBase, dry_run: false, app_id: null })).toMatchObject({ ok: false, error: { code: "META_APP_ID_MISSING" } });
   });
 
   it("passes dedupe errors through with the SKU", () => {
@@ -248,33 +296,128 @@ const metaError = (statusCode: number, code: number, message = "Invalid paramete
 const transport = { error: { message: "socket hang up" } };
 
 describe("metaReply (Meta answers of each step)", () => {
-  it("reads the upload session, the file handle and the resume offset", () => {
-    expect(metaReply({ step: MetaStep.UploadSession, relay: ok200({ id: "upload:MTph?sig=AR" }), now: NOW })).toEqual({ ok: true, session_id: "upload:MTph?sig=AR" });
-    expect(metaReply({ step: MetaStep.UploadSession, relay: ok200({ id: "123" }), now: NOW })).toMatchObject({ ok: false, outcome: FailureOutcome.Failed, fail_actions: ["video_upload"] });
-    expect(metaReply({ step: MetaStep.UploadFile, relay: ok200({ h: "2:c2FtcGxl" }), now: NOW, attempt: 1 })).toEqual({ ok: true, done: true, handle: "2:c2FtcGxl" });
-    expect(metaReply({ step: MetaStep.UploadOffset, relay: ok200({ id: "upload:x", file_offset: 4096 }), now: NOW, file_length: 5_000_000 })).toEqual({ ok: true, file_offset: 4096 });
-    expect(metaReply({ step: MetaStep.UploadOffset, relay: ok200({ file_offset: 5_000_000 }), now: NOW, file_length: 5_000_000 })).toMatchObject({ ok: false, error: { code: "META_UPLOAD_HANDLE_LOST" } });
+  const SIZE = 5_000_000;
+  const range = (start_offset: number, end_offset: number) => ({ start_offset, end_offset });
+  const transfer = (relay: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
+    metaReply({ step: MetaStep.UploadTransfer, relay, now: NOW, file_size: SIZE, range: range(0, 1_048_576), attempt: 1, calls: 0, resume: false, ...extra });
+  const offsetError = (start_offset: unknown, end_offset: unknown) => ({
+    statusCode: 400,
+    body: { error: { code: 6001, error_subcode: 1363037, message: "There was a problem uploading your video", error_data: { start_offset, end_offset } } },
   });
 
-  it("resumes a broken upload a bounded number of times", () => {
-    expect(metaReply({ step: MetaStep.UploadFile, relay: transport, now: NOW, attempt: 1 })).toEqual({ ok: true, done: false, retry: true });
-    expect(metaReply({ step: MetaStep.UploadFile, relay: { statusCode: 503, body: {} }, now: NOW, attempt: MAX_UPLOAD_ATTEMPTS - 1 })).toEqual({ ok: true, done: false, retry: true });
-    expect(metaReply({ step: MetaStep.UploadFile, relay: transport, now: NOW, attempt: MAX_UPLOAD_ATTEMPTS })).toMatchObject({ ok: false, outcome: FailureOutcome.Failed, fail_actions: ["video_upload"] });
-    expect(metaReply({ step: MetaStep.UploadFile, relay: metaError(400, 100), now: NOW, attempt: 1 })).toMatchObject({ ok: false, outcome: FailureOutcome.Failed });
+  it("start: reads the session, the video id and the first range Meta wants (offsets come as strings)", () => {
+    const out = metaReply({ step: MetaStep.UploadStart, relay: ok200({ upload_session_id: "4417", video_id: "9001", start_offset: "0", end_offset: "1048576" }), now: NOW, file_size: SIZE });
+    expect(out).toEqual({ ok: true, session: { video_id: "9001", upload_session_id: "4417" }, external_id: "9001:4417", range: range(0, 1_048_576) });
+    for (const body of [
+      { video_id: "9001", start_offset: "0", end_offset: "1" },
+      { upload_session_id: "4417", video_id: "x", start_offset: "0", end_offset: "1" },
+      { upload_session_id: "4417", video_id: "9001", start_offset: "0", end_offset: String(SIZE + 1) },
+      { upload_session_id: "4417", video_id: "9001", start_offset: "5", end_offset: "1048576" },
+    ]) {
+      expect(metaReply({ step: MetaStep.UploadStart, relay: ok200(body), now: NOW, file_size: SIZE })).toMatchObject({ ok: false, outcome: FailureOutcome.Failed, fail_actions: ["video_upload"] });
+    }
+    const tooBig = { upload_session_id: "4417", video_id: "9001", start_offset: "0", end_offset: String(VIDEO_CHUNK_MAX_BYTES + 1) };
+    expect(metaReply({ step: MetaStep.UploadStart, relay: ok200(tooBig), now: NOW, file_size: 3 * VIDEO_CHUNK_MAX_BYTES })).toMatchObject({ ok: false, error: { code: "META_UPLOAD_CHUNK_TOO_LARGE" } });
   });
 
-  it("a post refused by Meta fails both steps; an unclear answer keeps it for the lookup", () => {
-    expect(metaReply({ step: MetaStep.Post, relay: ok200({ id: "9001" }), now: NOW })).toEqual({ ok: true, video_id: "9001" });
-    const refused = metaReply({ step: MetaStep.Post, relay: metaError(400, 100, "Invalid upload handle"), now: NOW });
-    expect(refused).toMatchObject({ ok: false, outcome: FailureOutcome.Failed, fail_actions: ["post", "video_upload"] });
-    expect(!refused.ok && refused.error.message_vi).toMatch(/\(#100\) Invalid upload handle/);
-    for (const relay of [transport, { statusCode: 500, body: {} }, ok200({})]) {
-      expect(metaReply({ step: MetaStep.Post, relay, now: NOW })).toMatchObject({ ok: false, outcome: FailureOutcome.Unknown, fail_actions: [] });
+  it("start: a refusal, a lost answer or a missing Page token fails the upload row only (nothing is published before finish)", () => {
+    for (const relay of [metaError(400, 100), transport, { statusCode: 500, body: {} }]) {
+      expect(metaReply({ step: MetaStep.UploadStart, relay, now: NOW, file_size: SIZE })).toMatchObject({ ok: false, outcome: FailureOutcome.Failed, fail_actions: ["video_upload"] });
+    }
+    const noToken = metaReply({ step: MetaStep.UploadStart, stage: SubStage.PageToken, relay: metaError(400, 190, "Error validating access token"), now: NOW, file_size: SIZE });
+    expect(noToken).toMatchObject({ ok: false, outcome: FailureOutcome.Failed, fail_actions: ["video_upload"], error: { code: "META_PAGE_TOKEN_FAILED" } });
+    expect(!noToken.ok && noToken.error.action_vi).toMatch(/meta_system_user/);
+  });
+
+  it("transfer: follows Meta's next range and finishes when start = end = file size", () => {
+    expect(transfer(ok200({ start_offset: "1048576", end_offset: "2097152" }))).toEqual({ ok: true, complete: false, next: range(1_048_576, 2_097_152), attempt: 1, calls: 1, resume: false });
+    expect(transfer(ok200({ start_offset: String(SIZE), end_offset: String(SIZE) }), { range: range(4_194_304, SIZE), calls: 4 })).toEqual({ ok: true, complete: true, calls: 5 });
+  });
+
+  it("transfer: refuses a reply that does not advance, leaves the file, or is wider than one chunk", () => {
+    const stalled = transfer(ok200({ start_offset: "0", end_offset: "1048576" }));
+    expect(stalled).toMatchObject({ ok: false, outcome: FailureOutcome.None, fail_actions: [], error: { code: "META_UPLOAD_STALLED" } });
+    expect(transfer(ok200({ start_offset: "2097152", end_offset: "1048576" }))).toMatchObject({ ok: false, error: { code: "META_UPLOAD_RANGE_INVALID" } });
+    expect(transfer(ok200({ start_offset: "2097152", end_offset: String(SIZE + 1) }))).toMatchObject({ ok: false, error: { code: "META_UPLOAD_RANGE_INVALID" } });
+    expect(transfer(ok200({ start_offset: "2097152", end_offset: "2097152" }))).toMatchObject({ ok: false, error: { code: "META_UPLOAD_RANGE_INVALID" } });
+    expect(transfer(ok200({}))).toMatchObject({ ok: false, error: { code: "META_UPLOAD_RANGE_INVALID" } });
+    const wide = metaReply({
+      step: MetaStep.UploadTransfer,
+      relay: ok200({ start_offset: "1048576", end_offset: String(1_048_576 + VIDEO_CHUNK_MAX_BYTES + 1) }),
+      now: NOW,
+      file_size: 3 * VIDEO_CHUNK_MAX_BYTES,
+      range: range(0, 1_048_576),
+      attempt: 1,
+      calls: 0,
+      resume: false,
+    });
+    expect(wide).toMatchObject({ ok: false, error: { code: "META_UPLOAD_CHUNK_TOO_LARGE" } });
+  });
+
+  it("transfer: a transient error resends the same chunk a bounded number of times, then stops keeping the session", () => {
+    expect(transfer(transport)).toEqual({ ok: true, complete: false, next: range(0, 1_048_576), attempt: 2, calls: 1, resume: false });
+    expect(transfer({ statusCode: 400, body: { error: { code: 6001, error_subcode: 1363019, message: "problem" } } })).toMatchObject({ ok: true, next: range(0, 1_048_576), attempt: 2 });
+    expect(transfer({ statusCode: 400, body: { error: { code: 100, is_transient: true, message: "x" } } })).toMatchObject({ ok: true, attempt: 2 });
+    const spent = transfer(transport, { attempt: MAX_UPLOAD_ATTEMPTS });
+    expect(spent).toMatchObject({ ok: false, outcome: FailureOutcome.None, fail_actions: [], error: { code: "META_UPLOAD_FAILED" } });
+    expect(!spent.ok && spent.error.action_vi).toMatch(/nối tiếp/);
+    expect(transfer(metaError(400, 100))).toMatchObject({ ok: false, outcome: FailureOutcome.None, fail_actions: [] });
+  });
+
+  it("transfer: Meta's 1363037 error_data gives the range it expects; the run moves there (bounded)", () => {
+    expect(transfer(offsetError("3145728", "4194304"))).toEqual({ ok: true, complete: false, next: range(3_145_728, 4_194_304), attempt: 2, calls: 1, resume: false });
+    expect(transfer(offsetError(String(SIZE), String(SIZE)))).toEqual({ ok: true, complete: true, calls: 1 });
+    expect(transfer(offsetError("3145728", "4194304"), { attempt: MAX_UPLOAD_ATTEMPTS })).toMatchObject({ ok: false, error: { code: "META_UPLOAD_FAILED" } });
+    expect(transfer(offsetError("9", "x"))).toMatchObject({ ok: false });
+  });
+
+  it("transfer: the resume probe that Meta cannot place means the old session is gone; the next /retry opens a new one", () => {
+    const resumed = { resume: true, range: range(0, RESUME_PROBE_BYTES) };
+    expect(transfer(offsetError("2097152", "3145728"), resumed)).toEqual({ ok: true, complete: false, next: range(2_097_152, 3_145_728), attempt: 2, calls: 1, resume: false });
+    expect(transfer(ok200({ start_offset: String(RESUME_PROBE_BYTES), end_offset: "2097152" }), resumed)).toMatchObject({ ok: true, resume: false, attempt: 1 });
+    expect(transfer(transport, resumed)).toMatchObject({ ok: true, resume: true, attempt: 2 });
+    const gone = transfer({ statusCode: 400, body: { error: { code: 6001, error_subcode: 1363045, message: "x" } } }, resumed);
+    expect(gone).toMatchObject({ ok: false, outcome: FailureOutcome.Failed, fail_actions: ["video_upload"], error: { code: "META_UPLOAD_SESSION_LOST" } });
+    expect(!gone.ok && gone.error.message_vi).toMatch(/phiên mới/);
+  });
+
+  it("transfer: stops after the call bound even while advancing", () => {
+    expect(transfer(ok200({ start_offset: "1048576", end_offset: "2097152" }), { calls: MAX_TRANSFER_CALLS - 1 })).toMatchObject({ ok: false, error: { code: "META_UPLOAD_TOO_MANY_CALLS" } });
+  });
+
+  it("transfer: a chunk that could not be read or a missing Page token keeps the session for the next run", () => {
+    for (const stage of [SubStage.VideoRead, SubStage.PageToken, SubStage.Input]) {
+      expect(transfer({ statusCode: 404, body: null }, { stage })).toMatchObject({ ok: false, outcome: FailureOutcome.None, fail_actions: [] });
     }
   });
 
+  it("finish: success publishes the post with the video id of the session", () => {
+    expect(metaReply({ step: MetaStep.UploadFinish, relay: ok200({ success: true }), now: NOW, video_id: "9001" })).toEqual({ ok: true, video_id: "9001" });
+  });
+
+  it("finish: refused by Meta fails both rows (new session next time); an unclear answer keeps the post for the lookup", () => {
+    const refused = metaReply({ step: MetaStep.UploadFinish, relay: metaError(400, 100, "Invalid upload session"), now: NOW, video_id: "9001" });
+    expect(refused).toMatchObject({ ok: false, outcome: FailureOutcome.Failed, fail_actions: ["post", "video_upload"], error: { code: "META_POST_FAILED" } });
+    expect(!refused.ok && refused.error.message_vi).toMatch(/\(#100\) Invalid upload session/);
+    for (const relay of [transport, { statusCode: 500, body: {} }, ok200({}), ok200({ success: false })]) {
+      expect(metaReply({ step: MetaStep.UploadFinish, relay, now: NOW, video_id: "9001" })).toMatchObject({ ok: false, outcome: FailureOutcome.Unknown, fail_actions: [], error: { code: "META_POST_UNCLEAR" } });
+    }
+  });
+
+  it("finish: a refusal of a finish sent again after a lookup miss is unclear (the post may be up), never a new session", () => {
+    const again = metaReply({ step: MetaStep.UploadFinish, relay: metaError(400, 6001, "expired"), now: NOW, video_id: "9001", resent: true });
+    expect(again).toMatchObject({ ok: false, outcome: FailureOutcome.Unknown, fail_actions: [] });
+    expect(!again.ok && again.error.action_vi).toMatch(/9001/);
+  });
+
+  it("finish: no Page token or a bad request means finish was not sent: only the post row fails", () => {
+    expect(metaReply({ step: MetaStep.UploadFinish, stage: SubStage.PageToken, relay: metaError(400, 190), now: NOW, video_id: "9001" })).toMatchObject({ ok: false, outcome: FailureOutcome.Failed, fail_actions: ["post"] });
+    const bad = metaReply({ step: MetaStep.UploadFinish, stage: SubStage.Input, relay: { statusCode: null, body: null, error: { message: "meta_page_post nhận sai op" } }, now: NOW, video_id: "9001" });
+    expect(bad).toMatchObject({ ok: false, fail_actions: ["post"] });
+  });
+
   it("names the credential to fix when the token is refused", () => {
-    const out = metaReply({ step: MetaStep.Post, relay: metaError(401, 190, "Error validating access token"), now: NOW });
+    const out = metaReply({ step: MetaStep.UploadFinish, relay: metaError(401, 190, "Error validating access token"), now: NOW, video_id: "9001" });
     expect(!out.ok && out.error.action_vi).toMatch(/meta_system_user/);
   });
 

@@ -143,7 +143,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "// Before the lock: a failure here stops the run (error_handler alerts; a [sku=...] tag blocks that SKU).\nconst res = $input.first().json ?? {};\nif (res.error || res.statusCode !== 200 || !res.body) {\n  throw new Error('Lỗi gọi /logic/launch-target: ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconst body = res.body;\nif (!body.ok) throw new Error((body.sku ? '[sku=' + body.sku + '] ' : '') + [body.error?.message_vi, body.error?.action_vi].filter(Boolean).join(' '));\n// Paused, another run holds the lock, or no slot is due: nothing to do this minute.\nif (!body.run) return [];\nreturn [{ json: { ...body.target, dry_run: body.dry_run, lock_value: body.lock_value, chat_id: body.chat_id, sku_pattern: body.sku_pattern, app_id: body.app_id } }];\n"
+        "jsCode": "// Before the lock: a failure here stops the run (error_handler alerts; a [sku=...] tag blocks that SKU).\nconst res = $input.first().json ?? {};\nif (res.error || res.statusCode !== 200 || !res.body) {\n  throw new Error('Lỗi gọi /logic/launch-target: ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconst body = res.body;\nif (!body.ok) throw new Error((body.sku ? '[sku=' + body.sku + '] ' : '') + [body.error?.message_vi, body.error?.action_vi].filter(Boolean).join(' '));\n// Paused, another run holds the lock, or no slot is due: nothing to do this minute.\nif (!body.run) return [];\nreturn [{ json: { ...body.target, dry_run: body.dry_run, lock_value: body.lock_value, chat_id: body.chat_id, sku_pattern: body.sku_pattern } }];\n"
       },
       "id": "0a9de56f-e89d-5551-8ce1-9a6950bca2a9",
       "position": [
@@ -584,7 +584,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify((() => { const t = $('Pick launch').first().json; const i = $('Check inputs').first().json; return { sku: t.sku, fanpage: t.fanpage, dry_run: t.dry_run, now: new Date().toISOString(), sku_pattern: t.sku_pattern, app_id: t.app_id, rows: $('Load outbound').all().map((r) => r.json).filter((r) => r.idempotency_key).map((r) => ({ id: r.id, idempotency_key: r.idempotency_key, state: r.state ?? null, external_id: r.external_id ?? null, created_at: r.created_at ? new Date(r.created_at).toISOString() : null, updated_at: r.updated_at ? new Date(r.updated_at).toISOString() : null })), post_km: $('Check texts').first().json.post_km, target: { slot_at: t.slot_at, run_at: t.run_at, late: t.late, late_minutes: t.late_minutes, warning_vi: t.warning_vi }, inputs: { page_id: i.page_id, page_name: i.page_name, post_path: i.post_path, video: i.video }, warnings_vi: i.warnings_vi }; })()) }}",
+        "jsonBody": "={{ JSON.stringify((() => { const t = $('Pick launch').first().json; const i = $('Check inputs').first().json; return { sku: t.sku, fanpage: t.fanpage, dry_run: t.dry_run, now: new Date().toISOString(), sku_pattern: t.sku_pattern, rows: $('Load outbound').all().map((r) => r.json).filter((r) => r.idempotency_key).map((r) => ({ id: r.id, idempotency_key: r.idempotency_key, state: r.state ?? null, external_id: r.external_id ?? null, created_at: r.created_at ? new Date(r.created_at).toISOString() : null, updated_at: r.updated_at ? new Date(r.updated_at).toISOString() : null })), post_km: $('Check texts').first().json.post_km, target: { slot_at: t.slot_at, run_at: t.run_at, late: t.late, late_minutes: t.late_minutes, warning_vi: t.warning_vi }, inputs: { page_id: i.page_id, page_name: i.page_name, post_path: i.post_path, video: i.video }, warnings_vi: i.warnings_vi }; })()) }}",
         "options": {
           "timeout": 30000,
           "response": {
@@ -797,6 +797,30 @@
               },
               "renamedOutput": true,
               "outputKey": "upload"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "5c3f5b13-b6cf-5741-a5bc-1fcbddabdd90",
+                    "leftValue": "={{ $json.next }}",
+                    "rightValue": "resume",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "resume"
             },
             {
               "conditions": {
@@ -1033,177 +1057,104 @@
       ]
     },
     {
-      "name": "Start upload session",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "executeOnce": true,
-      "onError": "continueRegularOutput",
+      "name": "Start request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
       "parameters": {
-        "method": "POST",
-        "url": "=https://graph.facebook.com/v27.0/{{ $('Pick launch').first().json.app_id }}/uploads",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
-        "sendQuery": true,
-        "queryParameters": {
-          "parameters": [
-            {
-              "name": "file_name",
-              "value": "={{ $('Check plan').first().json.upload.file_name }}"
-            },
-            {
-              "name": "file_length",
-              "value": "={{ String($('Check plan').first().json.upload.file_length) }}"
-            },
-            {
-              "name": "file_type",
-              "value": "={{ $('Check plan').first().json.upload.file_type }}"
-            }
-          ]
-        },
-        "options": {
-          "timeout": 60000,
-          "response": {
-            "response": {
-              "fullResponse": true,
-              "neverError": true
-            }
-          }
-        }
+        "jsCode": "// meta_page_post gets the page id and the file size only.\nreturn [{ json: { op: 'start', page_id: String($('Check inputs').first().json.page_id), file_size: $('Check plan').first().json.upload.file_size } }];\n"
       },
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "nZkXMNY9ybDVniib",
-          "name": "meta_system_user"
-        }
-      },
-      "id": "3b6f370e-7973-54d3-a4f4-8363acc533e1",
+      "id": "3cfe49fd-b56b-55f6-a50d-29caa0dfb28a",
       "position": [
         6380,
         500
       ]
     },
     {
-      "name": "Read session",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "executeOnce": true,
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "bTxQuMBtuUO8EsYr",
-          "name": "host_bridge_secret"
-        }
-      },
-      "parameters": {
-        "method": "POST",
-        "url": "http://host.docker.internal:8790/logic/meta-reply",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ step: 'upload_session', relay: { statusCode: $json.statusCode ?? null, body: $json.body ?? null, error: $json.error ? { message: String($json.error.message ?? $json.error) } : undefined }, now: new Date().toISOString() }) }}",
-        "options": {
-          "timeout": 30000,
-          "response": {
-            "response": {
-              "fullResponse": true,
-              "neverError": true
-            }
-          }
-        }
-      },
+      "name": "Start on page",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
       "onError": "continueRegularOutput",
-      "id": "a90d83d7-7336-5e90-a0c2-190710d0d7e9",
+      "alwaysOutputData": true,
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "UJweAeJjyhJTduDf"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "4e1a559e-99c5-5ffd-9ca3-21cde350469f",
       "position": [
         6600,
         500
       ]
     },
     {
-      "name": "Upload state",
+      "name": "Start reply",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "const t = $('Pick launch').first().json;\n// A failed host_bridge call or a refused rule becomes a failure item: the failure tail marks rows, releases the lock, then stops.\nconst fail = (error, actions) => ({ failed: true, message_vi: error?.message_vi || 'Lỗi không rõ.', action_vi: error?.action_vi || '', fail_actions: actions ?? [] });\nconst bridgeFail = (res, route) => (res.error || res.statusCode !== 200 || !res.body)\n  ? fail({ message_vi: 'Lỗi gọi host_bridge ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '.', action_vi: 'Kiểm host_bridge đang chạy rồi gõ /retry ' + t.sku + '.' })\n  : null;\nconst res = $input.first().json ?? {};\nconst bad = bridgeFail(res, '/logic/meta-reply');\nif (bad) return [{ json: bad }];\nconst b = res.body;\nif (!b.ok) return [{ json: fail(b.error, b.fail_actions) }];\nreturn [{ json: { failed: false, session_id: b.session_id, offset: 0 } }];\n"
+        "jsCode": "// meta_page_post answers { stage, relay } with the relay already cut down (no token, no headers).\nconst r = $input.first().json ?? {};\nif (typeof r.stage === 'string' && r.relay && typeof r.relay === 'object') return [{ json: { stage: r.stage, relay: r.relay } }];\n// The sub-workflow broke or gave nothing back: its Meta call may have been made, so it is read as a lost answer.\nconst why = r.error ? String(r.error.message ?? r.error).slice(0, 300) : 'không trả kết quả';\nreturn [{ json: { stage: 'meta', relay: { statusCode: null, body: null, error: { message: 'meta_page_post ' + why } } } }];\n"
       },
-      "id": "8665bb7a-5f42-52bc-b56e-bdec9abab157",
+      "id": "1a3f1eff-93f2-5269-bb80-278db8782a4e",
       "position": [
         6820,
         500
       ]
     },
     {
-      "name": "Session failed?",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
-      "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "loose"
-          },
-          "conditions": [
-            {
-              "id": "adecbab8-3408-5999-99ef-0f2cf5c97d1f",
-              "leftValue": "={{ $json.failed }}",
-              "rightValue": "",
-              "operator": {
-                "type": "boolean",
-                "operation": "true",
-                "singleValue": true
-              }
-            }
-          ],
-          "combinator": "and"
-        },
-        "options": {}
+      "name": "Read start",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
       },
-      "id": "e660043c-2e50-52f0-adbe-b5a9d33f4a9a",
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/meta-reply",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ step: 'upload_start', stage: $json.stage, relay: $json.relay, now: new Date().toISOString(), file_size: $('Check plan').first().json.upload.file_size }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "id": "77d9b50e-038a-5aed-9a69-556b31ad669d",
       "position": [
         7040,
         500
       ]
     },
     {
-      "name": "Read video",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "executeOnce": true,
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "bTxQuMBtuUO8EsYr",
-          "name": "host_bridge_secret"
-        }
-      },
+      "name": "Start result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
       "parameters": {
-        "method": "POST",
-        "url": "http://host.docker.internal:8790/files/read-video",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ sku: $('Pick launch').first().json.sku, path: $('Check inputs').first().json.video.path, offset: Number($json.offset ?? 0), sku_pattern: $('Pick launch').first().json.sku_pattern }) }}",
-        "options": {
-          "timeout": 600000,
-          "response": {
-            "response": {
-              "fullResponse": true,
-              "neverError": true,
-              "responseFormat": "file",
-              "outputPropertyName": "data"
-            }
-          }
-        }
+        "jsCode": "const t = $('Pick launch').first().json;\n// A failed host_bridge call or a refused rule becomes a failure item: the failure tail marks rows, releases the lock, then stops.\nconst fail = (error, actions) => ({ failed: true, message_vi: error?.message_vi || 'Lỗi không rõ.', action_vi: error?.action_vi || '', fail_actions: actions ?? [] });\nconst bridgeFail = (res, route) => (res.error || res.statusCode !== 200 || !res.body)\n  ? fail({ message_vi: 'Lỗi gọi host_bridge ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '.', action_vi: 'Kiểm host_bridge đang chạy rồi gõ /retry ' + t.sku + '.' })\n  : null;\nconst res = $input.first().json ?? {};\nconst bad = bridgeFail(res, '/logic/meta-reply');\nif (bad) return [{ json: bad }];\nconst b = res.body;\nif (!b.ok) return [{ json: fail(b.error, b.fail_actions) }];\nreturn [{ json: { failed: false, external_id: b.external_id, video_id: b.session.video_id, upload_session_id: b.session.upload_session_id, start_offset: b.range.start_offset, end_offset: b.range.end_offset } }];\n"
       },
-      "onError": "continueRegularOutput",
-      "id": "937ec0b4-2756-5514-a37a-cc545bab4554",
+      "id": "84f8d7d8-bc5f-50df-a50d-67e702321a32",
       "position": [
         7260,
         500
       ]
     },
     {
-      "name": "Video bytes ok?",
+      "name": "Start failed?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "parameters": {
@@ -1215,317 +1166,7 @@
           },
           "conditions": [
             {
-              "id": "e7e334aa-c344-58a3-a9a1-8c32fc75ea86",
-              "leftValue": "={{ $json.statusCode }}",
-              "rightValue": 200,
-              "operator": {
-                "type": "number",
-                "operation": "equals"
-              }
-            }
-          ],
-          "combinator": "and"
-        },
-        "options": {}
-      },
-      "id": "1f1492cd-2461-51ab-9fda-40f2a64c629a",
-      "position": [
-        7480,
-        500
-      ]
-    },
-    {
-      "name": "Video read failed",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "parameters": {
-        "jsCode": "const t = $('Pick launch').first().json;\n// A failed host_bridge call or a refused rule becomes a failure item: the failure tail marks rows, releases the lock, then stops.\nconst fail = (error, actions) => ({ failed: true, message_vi: error?.message_vi || 'Lỗi không rõ.', action_vi: error?.action_vi || '', fail_actions: actions ?? [] });\nconst bridgeFail = (res, route) => (res.error || res.statusCode !== 200 || !res.body)\n  ? fail({ message_vi: 'Lỗi gọi host_bridge ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '.', action_vi: 'Kiểm host_bridge đang chạy rồi gõ /retry ' + t.sku + '.' })\n  : null;\nconst res = $input.first().json ?? {};\nreturn [{ json: fail({ message_vi: 'Không đọc được video ' + $('Check inputs').first().json.video.path + ' qua host_bridge (' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + ').', action_vi: 'Kiểm file video và host_bridge rồi gõ /retry ' + t.sku + '.' }, ['video_upload']) }];\n"
-      },
-      "id": "f281b969-6d2b-5522-9613-c74368bab146",
-      "position": [
-        7700,
-        700
-      ]
-    },
-    {
-      "name": "Upload video",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "executeOnce": true,
-      "onError": "continueRegularOutput",
-      "parameters": {
-        "method": "POST",
-        "url": "={{ 'https://graph.facebook.com/v27.0/' + $('Upload state').first().json.session_id }}",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "file_offset",
-              "value": "={{ String($json.headers?.['x-offset'] ?? '0') }}"
-            }
-          ]
-        },
-        "sendBody": true,
-        "contentType": "binaryData",
-        "inputDataFieldName": "data",
-        "options": {
-          "timeout": 1800000,
-          "response": {
-            "response": {
-              "fullResponse": true,
-              "neverError": true
-            }
-          }
-        }
-      },
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "nZkXMNY9ybDVniib",
-          "name": "meta_system_user"
-        }
-      },
-      "id": "e12111fa-0817-5c38-850a-3ae9daeef0b9",
-      "position": [
-        7700,
-        500
-      ]
-    },
-    {
-      "name": "Read upload",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "executeOnce": true,
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "bTxQuMBtuUO8EsYr",
-          "name": "host_bridge_secret"
-        }
-      },
-      "parameters": {
-        "method": "POST",
-        "url": "http://host.docker.internal:8790/logic/meta-reply",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ step: 'upload_file', relay: { statusCode: $json.statusCode ?? null, body: $json.body ?? null, error: $json.error ? { message: String($json.error.message ?? $json.error) } : undefined }, now: new Date().toISOString(), attempt: $runIndex + 1 }) }}",
-        "options": {
-          "timeout": 30000,
-          "response": {
-            "response": {
-              "fullResponse": true,
-              "neverError": true
-            }
-          }
-        }
-      },
-      "onError": "continueRegularOutput",
-      "id": "1ef986a6-8aca-58e9-96a3-c528d5d39226",
-      "position": [
-        7920,
-        500
-      ]
-    },
-    {
-      "name": "Upload result",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "parameters": {
-        "jsCode": "const t = $('Pick launch').first().json;\n// A failed host_bridge call or a refused rule becomes a failure item: the failure tail marks rows, releases the lock, then stops.\nconst fail = (error, actions) => ({ failed: true, message_vi: error?.message_vi || 'Lỗi không rõ.', action_vi: error?.action_vi || '', fail_actions: actions ?? [] });\nconst bridgeFail = (res, route) => (res.error || res.statusCode !== 200 || !res.body)\n  ? fail({ message_vi: 'Lỗi gọi host_bridge ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '.', action_vi: 'Kiểm host_bridge đang chạy rồi gõ /retry ' + t.sku + '.' })\n  : null;\nconst res = $input.first().json ?? {};\nconst bad = bridgeFail(res, '/logic/meta-reply');\nif (bad) return [{ json: { ...bad, kind: 'failed' } }];\nconst b = res.body;\nif (!b.ok) return [{ json: { ...fail(b.error, b.fail_actions), kind: 'failed' } }];\nreturn [{ json: b.done ? { failed: false, kind: 'done', handle: b.handle } : { failed: false, kind: 'resume' } }];\n"
-      },
-      "id": "cb585938-4c1e-5e74-a506-a013c137f473",
-      "position": [
-        8140,
-        500
-      ]
-    },
-    {
-      "name": "Upload kind",
-      "type": "n8n-nodes-base.switch",
-      "typeVersion": 3.2,
-      "parameters": {
-        "rules": {
-          "values": [
-            {
-              "conditions": {
-                "options": {
-                  "caseSensitive": true,
-                  "leftValue": "",
-                  "typeValidation": "strict",
-                  "version": 2
-                },
-                "conditions": [
-                  {
-                    "id": "176d3c0d-9800-509b-b1cc-0cde702deb2a",
-                    "leftValue": "={{ $json.kind }}",
-                    "rightValue": "done",
-                    "operator": {
-                      "type": "string",
-                      "operation": "equals"
-                    }
-                  }
-                ],
-                "combinator": "and"
-              },
-              "renamedOutput": true,
-              "outputKey": "done"
-            },
-            {
-              "conditions": {
-                "options": {
-                  "caseSensitive": true,
-                  "leftValue": "",
-                  "typeValidation": "strict",
-                  "version": 2
-                },
-                "conditions": [
-                  {
-                    "id": "0c6d37b7-55ab-5d0b-932d-86714e1c847f",
-                    "leftValue": "={{ $json.kind }}",
-                    "rightValue": "resume",
-                    "operator": {
-                      "type": "string",
-                      "operation": "equals"
-                    }
-                  }
-                ],
-                "combinator": "and"
-              },
-              "renamedOutput": true,
-              "outputKey": "resume"
-            },
-            {
-              "conditions": {
-                "options": {
-                  "caseSensitive": true,
-                  "leftValue": "",
-                  "typeValidation": "strict",
-                  "version": 2
-                },
-                "conditions": [
-                  {
-                    "id": "d2def335-86dc-5857-8748-faac9135b74a",
-                    "leftValue": "={{ $json.kind }}",
-                    "rightValue": "failed",
-                    "operator": {
-                      "type": "string",
-                      "operation": "equals"
-                    }
-                  }
-                ],
-                "combinator": "and"
-              },
-              "renamedOutput": true,
-              "outputKey": "failed"
-            }
-          ]
-        },
-        "options": {}
-      },
-      "id": "9110802b-b9c5-5360-be17-7f98ee310e64",
-      "position": [
-        8360,
-        500
-      ]
-    },
-    {
-      "name": "Get upload offset",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "executeOnce": true,
-      "onError": "continueRegularOutput",
-      "parameters": {
-        "method": "GET",
-        "url": "={{ 'https://graph.facebook.com/v27.0/' + $('Upload state').first().json.session_id }}",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
-        "options": {
-          "timeout": 60000,
-          "response": {
-            "response": {
-              "fullResponse": true,
-              "neverError": true
-            }
-          }
-        }
-      },
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "nZkXMNY9ybDVniib",
-          "name": "meta_system_user"
-        }
-      },
-      "id": "e13888ee-03ef-5445-8724-512146160ec2",
-      "position": [
-        8580,
-        700
-      ]
-    },
-    {
-      "name": "Read offset",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "executeOnce": true,
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "bTxQuMBtuUO8EsYr",
-          "name": "host_bridge_secret"
-        }
-      },
-      "parameters": {
-        "method": "POST",
-        "url": "http://host.docker.internal:8790/logic/meta-reply",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ step: 'upload_offset', relay: { statusCode: $json.statusCode ?? null, body: $json.body ?? null, error: $json.error ? { message: String($json.error.message ?? $json.error) } : undefined }, now: new Date().toISOString(), file_length: $('Check inputs').first().json.video.bytes }) }}",
-        "options": {
-          "timeout": 30000,
-          "response": {
-            "response": {
-              "fullResponse": true,
-              "neverError": true
-            }
-          }
-        }
-      },
-      "onError": "continueRegularOutput",
-      "id": "6f59e91f-a554-5fe2-a0af-7c974716dd72",
-      "position": [
-        8800,
-        700
-      ]
-    },
-    {
-      "name": "Resume state",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "parameters": {
-        "jsCode": "const t = $('Pick launch').first().json;\n// A failed host_bridge call or a refused rule becomes a failure item: the failure tail marks rows, releases the lock, then stops.\nconst fail = (error, actions) => ({ failed: true, message_vi: error?.message_vi || 'Lỗi không rõ.', action_vi: error?.action_vi || '', fail_actions: actions ?? [] });\nconst bridgeFail = (res, route) => (res.error || res.statusCode !== 200 || !res.body)\n  ? fail({ message_vi: 'Lỗi gọi host_bridge ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '.', action_vi: 'Kiểm host_bridge đang chạy rồi gõ /retry ' + t.sku + '.' })\n  : null;\nconst res = $input.first().json ?? {};\nconst bad = bridgeFail(res, '/logic/meta-reply');\nif (bad) return [{ json: bad }];\nconst b = res.body;\nif (!b.ok) return [{ json: fail(b.error, b.fail_actions) }];\nreturn [{ json: { failed: false, offset: b.file_offset } }];\n"
-      },
-      "id": "47a70a3d-99c3-58f8-a7e3-2ad46bca0561",
-      "position": [
-        9020,
-        700
-      ]
-    },
-    {
-      "name": "Resume failed?",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
-      "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "loose"
-          },
-          "conditions": [
-            {
-              "id": "188ea0f1-6b73-5f7e-b545-c19005fd9c2d",
+              "id": "9ca32c00-a546-5905-b06c-d012ec78a067",
               "leftValue": "={{ $json.failed }}",
               "rightValue": "",
               "operator": {
@@ -1539,14 +1180,14 @@
         },
         "options": {}
       },
-      "id": "a702f667-8bd2-5183-a1b3-c0e64bc0680b",
+      "id": "0873886a-de22-5a16-9530-a5d4ea02a166",
       "position": [
-        9240,
-        700
+        7480,
+        500
       ]
     },
     {
-      "name": "Upload done",
+      "name": "Upload started",
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1,
       "parameters": {
@@ -1576,7 +1217,7 @@
           "mappingMode": "defineBelow",
           "value": {
             "state": "done",
-            "external_id": "={{ $('Upload result').first().json.handle }}",
+            "external_id": "={{ $('Start result').first().json.external_id }}",
             "updated_at": "={{ new Date().toISOString() }}"
           },
           "matchingColumns": [],
@@ -1586,10 +1227,235 @@
       },
       "alwaysOutputData": true,
       "executeOnce": true,
-      "id": "cac97471-28fd-51c1-af7d-e404235170de",
+      "id": "8beb8763-258b-599c-9540-b4f73b688580",
+      "position": [
+        7700,
+        500
+      ]
+    },
+    {
+      "name": "First chunk",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// The first range Meta asked for in its start answer.\nconst s = $('Start result').first().json;\nreturn [{ json: { start_offset: s.start_offset, end_offset: s.end_offset, attempt: 1, calls: 0, resume: false } }];\n"
+      },
+      "id": "b638fd26-32e3-5edd-8b84-bc89200d6e7b",
+      "position": [
+        7920,
+        500
+      ]
+    },
+    {
+      "name": "Resume state",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// An open session: the plan's probe from byte 0 (Meta answers where it stands).\nreturn [{ json: $('Check plan').first().json.transfer }];\n"
+      },
+      "id": "47a70a3d-99c3-58f8-a7e3-2ad46bca0561",
+      "position": [
+        7920,
+        750
+      ]
+    },
+    {
+      "name": "Chunk state",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// The range to send now and the counters /logic/meta-reply needs (from First chunk, Resume state or the previous chunk).\nconst s = $input.first().json;\nreturn [{ json: { start_offset: s.start_offset, end_offset: s.end_offset, attempt: s.attempt ?? 1, calls: s.calls ?? 0, resume: s.resume === true } }];\n"
+      },
+      "id": "922aeea3-f304-57ec-a942-4da650aa9562",
+      "position": [
+        8140,
+        800
+      ]
+    },
+    {
+      "name": "Chunk request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const pick = (name, field) => { try { return $(name).first().json[field] ?? null; } catch { return null; } };\n// meta_page_post reads the chunk from host_bridge itself and sends it; it gets ids and offsets only.\nconst s = $input.first().json;\nconst p = $('Check plan').first().json;\nreturn [{ json: { op: 'transfer', page_id: String($('Check inputs').first().json.page_id), upload_session_id: pick('Start result', 'upload_session_id') || p.upload_session?.upload_session_id || '', start_offset: s.start_offset, end_offset: s.end_offset, sku: $('Pick launch').first().json.sku, path: $('Check inputs').first().json.video.path, sku_pattern: $('Pick launch').first().json.sku_pattern } }];\n"
+      },
+      "id": "5bf07999-b8fc-524c-82de-2d680f696563",
+      "position": [
+        8360,
+        800
+      ]
+    },
+    {
+      "name": "Send chunk",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "UJweAeJjyhJTduDf"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "e44dd791-f0d5-523d-be25-4cbe8d5263c4",
       "position": [
         8580,
-        500
+        800
+      ]
+    },
+    {
+      "name": "Chunk reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// meta_page_post answers { stage, relay } with the relay already cut down (no token, no headers).\nconst r = $input.first().json ?? {};\nif (typeof r.stage === 'string' && r.relay && typeof r.relay === 'object') return [{ json: { stage: r.stage, relay: r.relay } }];\n// The sub-workflow broke or gave nothing back: its Meta call may have been made, so it is read as a lost answer.\nconst why = r.error ? String(r.error.message ?? r.error).slice(0, 300) : 'không trả kết quả';\nreturn [{ json: { stage: 'meta', relay: { statusCode: null, body: null, error: { message: 'meta_page_post ' + why } } } }];\n"
+      },
+      "id": "6390b4cf-48c6-53fd-aca8-ce27f8643608",
+      "position": [
+        8800,
+        800
+      ]
+    },
+    {
+      "name": "Read chunk reply",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/meta-reply",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify((() => { const s = $('Chunk state').first().json; return { step: 'upload_transfer', stage: $json.stage, relay: $json.relay, now: new Date().toISOString(), file_size: $('Check plan').first().json.upload.file_size, range: { start_offset: s.start_offset, end_offset: s.end_offset }, attempt: s.attempt, calls: s.calls, resume: s.resume }; })()) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "id": "af59c5fa-48b6-5da3-b8f9-5e3e70da1f5d",
+      "position": [
+        9020,
+        800
+      ]
+    },
+    {
+      "name": "Chunk result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const t = $('Pick launch').first().json;\n// A failed host_bridge call or a refused rule becomes a failure item: the failure tail marks rows, releases the lock, then stops.\nconst fail = (error, actions) => ({ failed: true, message_vi: error?.message_vi || 'Lỗi không rõ.', action_vi: error?.action_vi || '', fail_actions: actions ?? [] });\nconst bridgeFail = (res, route) => (res.error || res.statusCode !== 200 || !res.body)\n  ? fail({ message_vi: 'Lỗi gọi host_bridge ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '.', action_vi: 'Kiểm host_bridge đang chạy rồi gõ /retry ' + t.sku + '.' })\n  : null;\nconst res = $input.first().json ?? {};\nconst bad = bridgeFail(res, '/logic/meta-reply');\nif (bad) return [{ json: { ...bad, kind: 'failed' } }];\nconst b = res.body;\nif (!b.ok) return [{ json: { ...fail(b.error, b.fail_actions), kind: 'failed' } }];\nif (b.complete) return [{ json: { failed: false, kind: 'complete', calls: b.calls } }];\nreturn [{ json: { failed: false, kind: 'next', start_offset: b.next.start_offset, end_offset: b.next.end_offset, attempt: b.attempt, calls: b.calls, resume: b.resume } }];\n"
+      },
+      "id": "335bb3ef-701a-58a7-8019-ffb988db303f",
+      "position": [
+        9240,
+        800
+      ]
+    },
+    {
+      "name": "Chunk kind",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "35aab32f-e040-598d-8526-d02033872ac9",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "next",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "next"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "24f925cf-a56b-55f7-85f3-8cdb493b1bba",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "complete",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "complete"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "f3cca23e-ea07-566b-97e9-a2aa76df1537",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "failed",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "failed"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "66de24b4-f7f8-5abc-9fa8-e2db4ad050fe",
+      "position": [
+        9460,
+        800
       ]
     },
     {
@@ -1597,7 +1463,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "const t = $('Pick launch').first().json;\n// A failed host_bridge call or a refused rule becomes a failure item: the failure tail marks rows, releases the lock, then stops.\nconst fail = (error, actions) => ({ failed: true, message_vi: error?.message_vi || 'Lỗi không rõ.', action_vi: error?.action_vi || '', fail_actions: actions ?? [] });\nconst bridgeFail = (res, route) => (res.error || res.statusCode !== 200 || !res.body)\n  ? fail({ message_vi: 'Lỗi gọi host_bridge ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '.', action_vi: 'Kiểm host_bridge đang chạy rồi gõ /retry ' + t.sku + '.' })\n  : null;\nconst pick = (name, field) => { try { return $(name).first().json[field] ?? null; } catch { return null; } };\nconst handle = pick('Upload result', 'handle') || $('Check plan').first().json.upload_handle;\nif (!handle) return [{ json: fail({ message_vi: 'Không có handle video để đăng bài.', action_vi: 'Gõ /retry ' + t.sku + ' để tải lại video.' }, ['video_upload']) }];\nreturn [{ json: { failed: false, handle } }];\n"
+        "jsCode": "const t = $('Pick launch').first().json;\n// A failed host_bridge call or a refused rule becomes a failure item: the failure tail marks rows, releases the lock, then stops.\nconst fail = (error, actions) => ({ failed: true, message_vi: error?.message_vi || 'Lỗi không rõ.', action_vi: error?.action_vi || '', fail_actions: actions ?? [] });\nconst bridgeFail = (res, route) => (res.error || res.statusCode !== 200 || !res.body)\n  ? fail({ message_vi: 'Lỗi gọi host_bridge ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '.', action_vi: 'Kiểm host_bridge đang chạy rồi gõ /retry ' + t.sku + '.' })\n  : null;\nconst pick = (name, field) => { try { return $(name).first().json[field] ?? null; } catch { return null; } };\nconst p = $('Check plan').first().json;\nconst upload_session_id = pick('Start result', 'upload_session_id') || p.upload_session?.upload_session_id;\nconst video_id = pick('Start result', 'video_id') || p.upload_session?.video_id;\nif (!upload_session_id || !video_id) return [{ json: fail({ message_vi: 'Không có phiên tải video để đăng bài.', action_vi: 'Gõ /retry ' + t.sku + ' để tải lại video.' }, ['video_upload']) }];\n// Sent again after the post was looked up on /feed and not found: Meta's refusal then is read as unclear.\nconst resent = pick('Feed result', 'kind') === 'post';\nreturn [{ json: { failed: false, upload_session_id, video_id, resent } }];\n"
       },
       "id": "6def3e23-7b53-500a-a37c-585396ad0617",
       "position": [
@@ -1709,20 +1575,20 @@
       ]
     },
     {
-      "name": "Page post request",
+      "name": "Finish request",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "// meta_page_post gets the page id, the handle and the post only; it reads the Page token itself and never returns it.\nreturn [{ json: { page_id: String($('Check inputs').first().json.page_id), handle: $('Post state').first().json.handle, description: $('Check texts').first().json.post_km } }];\n"
+        "jsCode": "// meta_page_post gets the page id, the session and the post only.\nreturn [{ json: { op: 'finish', page_id: String($('Check inputs').first().json.page_id), upload_session_id: $('Post state').first().json.upload_session_id, description: $('Check texts').first().json.post_km } }];\n"
       },
-      "id": "c871702b-7741-5f39-9bb8-c1ea8768dad0",
+      "id": "7adcfbf5-3251-51df-be56-18935606cb78",
       "position": [
         6820,
         1100
       ]
     },
     {
-      "name": "Post on page",
+      "name": "Finish on page",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.1,
       "onError": "continueRegularOutput",
@@ -1737,60 +1603,27 @@
           "waitForSubWorkflow": true
         }
       },
-      "id": "4a305f96-73cd-5c5d-b250-1d750e272517",
+      "id": "48178b9a-d6c0-5040-a6c1-63e3e7d39af0",
       "position": [
         7040,
         1100
       ]
     },
     {
-      "name": "Page post reply",
+      "name": "Finish reply",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "const t = $('Pick launch').first().json;\n// A failed host_bridge call or a refused rule becomes a failure item: the failure tail marks rows, releases the lock, then stops.\nconst fail = (error, actions) => ({ failed: true, message_vi: error?.message_vi || 'Lỗi không rõ.', action_vi: error?.action_vi || '', fail_actions: actions ?? [] });\nconst bridgeFail = (res, route) => (res.error || res.statusCode !== 200 || !res.body)\n  ? fail({ message_vi: 'Lỗi gọi host_bridge ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '.', action_vi: 'Kiểm host_bridge đang chạy rồi gõ /retry ' + t.sku + '.' })\n  : null;\n// meta_page_post answers { stage, relay } with the relay already cut down (no token, no headers).\nconst r = $input.first().json ?? {};\nconst relay = r.relay && typeof r.relay === 'object' ? r.relay : null;\nif (r.stage === 'post' && relay) return [{ json: { failed: false, relay } }];\nif (r.stage === 'page_token' && relay) {\n  const meta = relay.body?.error;\n  const why = relay.error ? 'không gọi được (' + String(relay.error.message ?? 'lỗi mạng') + ')' : meta ? 'trả lỗi (#' + (meta.code ?? '?') + ') ' + (meta.message ?? '') : 'không trả Page token (HTTP ' + (relay.statusCode ?? 'ERR') + ')';\n  return [{ json: fail({ message_vi: 'Meta, bước lấy Page token của ' + t.fanpage + ': ' + why + '.', action_vi: 'Kiểm System User được giao fanpage này và credential meta_system_user còn hạn, rồi gõ /retry ' + t.sku + '.' }, ['post']) }];\n}\nif (r.stage === 'input' && relay) {\n  return [{ json: fail({ message_vi: 'launch_runner gửi dữ liệu sai cho meta_page_post: ' + String(relay.error?.message ?? 'không rõ') + '.', action_vi: 'Kiểm Page id của ' + t.fanpage + ' trong sop/fanpages.json và post_km, rồi gõ /retry ' + t.sku + '.' }, ['post']) }];\n}\n// The sub-workflow broke or gave nothing back: unclear (the post may exist), so /logic/meta-reply keeps the row started.\nconst why = r.error ? String(r.error.message ?? r.error).slice(0, 300) : 'không trả kết quả';\nreturn [{ json: { failed: false, relay: { statusCode: null, body: null, error: { message: 'meta_page_post ' + why } } } }];\n"
+        "jsCode": "// meta_page_post answers { stage, relay } with the relay already cut down (no token, no headers).\nconst r = $input.first().json ?? {};\nif (typeof r.stage === 'string' && r.relay && typeof r.relay === 'object') return [{ json: { stage: r.stage, relay: r.relay } }];\n// The sub-workflow broke or gave nothing back: its Meta call may have been made, so it is read as a lost answer.\nconst why = r.error ? String(r.error.message ?? r.error).slice(0, 300) : 'không trả kết quả';\nreturn [{ json: { stage: 'meta', relay: { statusCode: null, body: null, error: { message: 'meta_page_post ' + why } } } }];\n"
       },
-      "id": "d29c5e3c-5f77-551e-aeca-e679d8531da8",
+      "id": "2eed8b45-e64c-51d1-8cf4-e64e41b21e08",
       "position": [
         7260,
         1100
       ]
     },
     {
-      "name": "Page post failed?",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
-      "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "loose"
-          },
-          "conditions": [
-            {
-              "id": "fb20840c-6b25-5777-9682-4780a43aacbe",
-              "leftValue": "={{ $json.failed }}",
-              "rightValue": "",
-              "operator": {
-                "type": "boolean",
-                "operation": "true",
-                "singleValue": true
-              }
-            }
-          ],
-          "combinator": "and"
-        },
-        "options": {}
-      },
-      "id": "9bb064ad-1430-536d-ae69-18128a5d43eb",
-      "position": [
-        7480,
-        1100
-      ]
-    },
-    {
-      "name": "Read post reply",
+      "name": "Read finish",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "executeOnce": true,
@@ -1807,7 +1640,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ step: 'post', relay: $('Page post reply').first().json.relay, now: new Date().toISOString() }) }}",
+        "jsonBody": "={{ JSON.stringify({ step: 'upload_finish', stage: $json.stage, relay: $json.relay, now: new Date().toISOString(), video_id: $('Post state').first().json.video_id, resent: $('Post state').first().json.resent }) }}",
         "options": {
           "timeout": 30000,
           "response": {
@@ -1819,9 +1652,9 @@
         }
       },
       "onError": "continueRegularOutput",
-      "id": "bda6e5a6-cd42-5f07-9305-9a90f3e79cf5",
+      "id": "8c7bc6e2-c55d-567f-9e36-15df16c864ea",
       "position": [
-        7700,
+        7480,
         1100
       ]
     },
@@ -1834,7 +1667,7 @@
       },
       "id": "ae42e2eb-050f-5869-b4a2-10d9aea3c6ea",
       "position": [
-        7920,
+        7700,
         1100
       ]
     },
@@ -1867,7 +1700,7 @@
       },
       "id": "540b86d6-7ef7-55ec-b435-8c8621ca42f8",
       "position": [
-        8140,
+        7920,
         1100
       ]
     },
@@ -1914,7 +1747,7 @@
       "executeOnce": true,
       "id": "846a133a-9cb1-5bbe-8ebd-67db4795994a",
       "position": [
-        8360,
+        8140,
         1100
       ]
     },
@@ -1990,7 +1823,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ step: 'feed', purpose: 'lookup', relay: { statusCode: $json.statusCode ?? null, body: $json.body ?? null, error: $json.error ? { message: String($json.error.message ?? $json.error) } : undefined }, now: new Date().toISOString(), message: $('Check texts').first().json.post_km, since: $('Check plan').first().json.lookup.since, until: $('Check plan').first().json.lookup.until }) }}",
+        "jsonBody": "={{ JSON.stringify({ step: 'feed', purpose: 'lookup', relay: { statusCode: $json.statusCode ?? null, body: $json.body ?? null, error: $json.error ? { message: String($json.error.message ?? $json.error) } : undefined }, now: new Date().toISOString(), message: $('Check texts').first().json.post_km, video_id: $('Check plan').first().json.lookup.video_id, since: $('Check plan').first().json.lookup.since, until: $('Check plan').first().json.lookup.until }) }}",
         "options": {
           "timeout": 30000,
           "response": {
@@ -2013,7 +1846,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "const t = $('Pick launch').first().json;\n// A failed host_bridge call or a refused rule becomes a failure item: the failure tail marks rows, releases the lock, then stops.\nconst fail = (error, actions) => ({ failed: true, message_vi: error?.message_vi || 'Lỗi không rõ.', action_vi: error?.action_vi || '', fail_actions: actions ?? [] });\nconst bridgeFail = (res, route) => (res.error || res.statusCode !== 200 || !res.body)\n  ? fail({ message_vi: 'Lỗi gọi host_bridge ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '.', action_vi: 'Kiểm host_bridge đang chạy rồi gõ /retry ' + t.sku + '.' })\n  : null;\nconst res = $input.first().json ?? {};\nconst bad = bridgeFail(res, '/logic/meta-reply');\nif (bad) return [{ json: { ...bad, kind: 'failed' } }];\nconst b = res.body;\nif (!b.ok) return [{ json: { ...fail(b.error, b.fail_actions), kind: 'failed' } }];\nif (b.found) return [{ json: { failed: false, kind: 'found', post_id: b.post_id, video_id: b.video_id, posted_at: b.posted_at, next: b.next } }];\n// Not on the Page: post now (handle known) or upload first, as the plan said.\nreturn [{ json: { failed: false, kind: $('Check plan').first().json.after_lookup_miss } }];\n"
+        "jsCode": "const t = $('Pick launch').first().json;\n// A failed host_bridge call or a refused rule becomes a failure item: the failure tail marks rows, releases the lock, then stops.\nconst fail = (error, actions) => ({ failed: true, message_vi: error?.message_vi || 'Lỗi không rõ.', action_vi: error?.action_vi || '', fail_actions: actions ?? [] });\nconst bridgeFail = (res, route) => (res.error || res.statusCode !== 200 || !res.body)\n  ? fail({ message_vi: 'Lỗi gọi host_bridge ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '.', action_vi: 'Kiểm host_bridge đang chạy rồi gõ /retry ' + t.sku + '.' })\n  : null;\nconst res = $input.first().json ?? {};\nconst bad = bridgeFail(res, '/logic/meta-reply');\nif (bad) return [{ json: { ...bad, kind: 'failed' } }];\nconst b = res.body;\nif (!b.ok) return [{ json: { ...fail(b.error, b.fail_actions), kind: 'failed' } }];\nif (b.found) return [{ json: { failed: false, kind: 'found', post_id: b.post_id, video_id: b.video_id, posted_at: b.posted_at, next: b.next } }];\n// Not on the Page: send finish again (session known) or upload first, as the plan said.\nreturn [{ json: { failed: false, kind: $('Check plan').first().json.after_lookup_miss } }];\n"
       },
       "id": "34f311d1-3a71-5511-adc4-9a2d1ac8429f",
       "position": [
@@ -3488,6 +3321,13 @@
         ],
         [
           {
+            "node": "Resume state",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
             "node": "Post state",
             "type": "main",
             "index": 0
@@ -3542,7 +3382,7 @@
         ],
         [
           {
-            "node": "Start upload session",
+            "node": "Start request",
             "type": "main",
             "index": 0
           }
@@ -3553,47 +3393,69 @@
       "main": [
         [
           {
-            "node": "Start upload session",
+            "node": "Start request",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Start upload session": {
+    "Start request": {
       "main": [
         [
           {
-            "node": "Read session",
+            "node": "Start on page",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Read session": {
+    "Start on page": {
       "main": [
         [
           {
-            "node": "Upload state",
+            "node": "Start reply",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Upload state": {
+    "Start reply": {
       "main": [
         [
           {
-            "node": "Session failed?",
+            "node": "Read start",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Session failed?": {
+    "Read start": {
+      "main": [
+        [
+          {
+            "node": "Start result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start result": {
+      "main": [
+        [
+          {
+            "node": "Start failed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start failed?": {
       "main": [
         [
           {
@@ -3604,116 +3466,29 @@
         ],
         [
           {
-            "node": "Read video",
+            "node": "Upload started",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Read video": {
+    "Upload started": {
       "main": [
         [
           {
-            "node": "Video bytes ok?",
+            "node": "First chunk",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Video bytes ok?": {
+    "First chunk": {
       "main": [
         [
           {
-            "node": "Upload video",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Video read failed",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Upload video": {
-      "main": [
-        [
-          {
-            "node": "Read upload",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Read upload": {
-      "main": [
-        [
-          {
-            "node": "Upload result",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Upload result": {
-      "main": [
-        [
-          {
-            "node": "Upload kind",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Upload kind": {
-      "main": [
-        [
-          {
-            "node": "Upload done",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Get upload offset",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Failure info",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Get upload offset": {
-      "main": [
-        [
-          {
-            "node": "Read offset",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Read offset": {
-      "main": [
-        [
-          {
-            "node": "Resume state",
+            "node": "Chunk state",
             "type": "main",
             "index": 0
           }
@@ -3724,36 +3499,98 @@
       "main": [
         [
           {
-            "node": "Resume failed?",
+            "node": "Chunk state",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Resume failed?": {
+    "Chunk state": {
       "main": [
         [
           {
-            "node": "Failure info",
+            "node": "Chunk request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chunk request": {
+      "main": [
+        [
+          {
+            "node": "Send chunk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send chunk": {
+      "main": [
+        [
+          {
+            "node": "Chunk reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chunk reply": {
+      "main": [
+        [
+          {
+            "node": "Read chunk reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read chunk reply": {
+      "main": [
+        [
+          {
+            "node": "Chunk result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chunk result": {
+      "main": [
+        [
+          {
+            "node": "Chunk kind",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chunk kind": {
+      "main": [
+        [
+          {
+            "node": "Chunk state",
             "type": "main",
             "index": 0
           }
         ],
         [
           {
-            "node": "Read video",
+            "node": "Post state",
             "type": "main",
             "index": 0
           }
-        ]
-      ]
-    },
-    "Upload done": {
-      "main": [
+        ],
         [
           {
-            "node": "Post state",
+            "node": "Failure info",
             "type": "main",
             "index": 0
           }
@@ -3800,7 +3637,7 @@
         ],
         [
           {
-            "node": "Page post request",
+            "node": "Finish request",
             "type": "main",
             "index": 0
           }
@@ -3811,65 +3648,47 @@
       "main": [
         [
           {
-            "node": "Page post request",
+            "node": "Finish request",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Page post request": {
+    "Finish request": {
       "main": [
         [
           {
-            "node": "Post on page",
+            "node": "Finish on page",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Post on page": {
+    "Finish on page": {
       "main": [
         [
           {
-            "node": "Page post reply",
+            "node": "Finish reply",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Page post reply": {
+    "Finish reply": {
       "main": [
         [
           {
-            "node": "Page post failed?",
+            "node": "Read finish",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Page post failed?": {
-      "main": [
-        [
-          {
-            "node": "Failure info",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Read post reply",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Read post reply": {
+    "Read finish": {
       "main": [
         [
           {
@@ -4317,17 +4136,6 @@
         [
           {
             "node": "Send notice",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Video read failed": {
-      "main": [
-        [
-          {
-            "node": "Failure info",
             "type": "main",
             "index": 0
           }

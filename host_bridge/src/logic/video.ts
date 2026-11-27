@@ -7,6 +7,12 @@
 export const VIDEO_CHOICE_MAX = 9;
 /** A video sent to the bot can be at most this big (Bot API file download limit). */
 export const TELEGRAM_VIDEO_MAX_MB = 20;
+/**
+ * Largest chunk `/files/read-video` returns, and the largest range launch_runner accepts from Meta in a chunked upload
+ * (decision 0009, update 2026-11-27). Meta chooses each range (`start_offset`..`end_offset`); its documented example uses
+ * 50 MiB (52,428,800 bytes). 64 MiB keeps room above that while bounding what n8n holds in memory for one chunk.
+ */
+export const VIDEO_CHUNK_MAX_BYTES = 64 * 1024 * 1024;
 
 export interface VideoFile {
   name: string;

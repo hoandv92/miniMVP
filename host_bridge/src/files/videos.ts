@@ -4,7 +4,9 @@
 import { createReadStream, type ReadStream } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
-import type { VideoFile } from "../logic/video.js";
+import { VIDEO_CHUNK_MAX_BYTES, type VideoFile } from "../logic/video.js";
+
+export { VIDEO_CHUNK_MAX_BYTES };
 import { FilesError, FilesErrorCode } from "./errors.js";
 import { DataArea, resolveSkuPath } from "./paths.js";
 
@@ -55,17 +57,18 @@ export interface OpenedVideo {
   size: number;
   /** First byte sent. */
   offset: number;
-  /** Bytes in `stream` (size - offset). */
+  /** Bytes in `stream`: `length` when asked (clipped at the end of the file), otherwise size - offset. */
   length: number;
   content_type: string;
   stream: ReadStream;
 }
 
 /**
- * Opens a video of `video\` or `00_source\` (top level only) from `offset` to the end, for the Meta resumable upload
- * (decision 0009: Meta answers the `file_offset` to send next). The caller must consume or destroy `stream`.
+ * Opens a video of `video\` or `00_source\` (top level only) from `offset`, either to the end or for `length` bytes (clipped at
+ * the end of the file, at most `VIDEO_CHUNK_MAX_BYTES`): one chunk of the Meta chunked upload, whose range Meta answers
+ * (decision 0009, update 2026-11-27). The caller must consume or destroy `stream`.
  */
-export async function openSkuVideo(dataRoot: string, sku: string, rel: string, options: { offset?: number; skuPattern?: RegExp } = {}): Promise<OpenedVideo> {
+export async function openSkuVideo(dataRoot: string, sku: string, rel: string, options: { offset?: number; length?: number; skuPattern?: RegExp } = {}): Promise<OpenedVideo> {
   const target = resolveSkuPath(dataRoot, sku, rel, { area: DataArea.Sku, skuPattern: options.skuPattern });
   const normalized = rel.replace(/\\/g, "/");
   const parts = normalized.split("/");
@@ -76,6 +79,10 @@ export async function openSkuVideo(dataRoot: string, sku: string, rel: string, o
   const contentType = VIDEO_CONTENT_TYPES[extension];
   if (!contentType) {
     throw new FilesError(FilesErrorCode.ExtensionNotAllowed, `Chỉ gửi file video ${VIDEO_EXTENSIONS.join(", ")} (nhận "${normalized}").`, "Chọn file .mp4 hoặc .mov trong thư mục video của SKU.");
+  }
+  const wanted = options.length;
+  if (wanted !== undefined && (!Number.isInteger(wanted) || wanted < 1 || wanted > VIDEO_CHUNK_MAX_BYTES)) {
+    throw new FilesError(FilesErrorCode.VideoLengthInvalid, `Độ dài đọc ${wanted} không hợp lệ (cần số nguyên từ 1 tới ${VIDEO_CHUNK_MAX_BYTES} byte).`, "Gửi length = end_offset - start_offset Meta trả về, không quá giới hạn một phần.");
   }
   let size: number;
   try {
@@ -90,7 +97,8 @@ export async function openSkuVideo(dataRoot: string, sku: string, rel: string, o
   }
   const offset = options.offset ?? 0;
   if (!Number.isInteger(offset) || offset < 0 || offset >= size) {
-    throw new FilesError(FilesErrorCode.VideoOffsetInvalid, `Vị trí đọc ${offset} không nằm trong video ${normalized} (${size} byte).`, "Gửi offset từ 0 tới kích thước file trừ 1, đúng số file_offset Meta trả về.");
+    throw new FilesError(FilesErrorCode.VideoOffsetInvalid, `Vị trí đọc ${offset} không nằm trong video ${normalized} (${size} byte).`, "Gửi offset từ 0 tới kích thước file trừ 1, đúng start_offset Meta trả về.");
   }
-  return { sku, path: normalized, name: basename(target), size, offset, length: size - offset, content_type: contentType, stream: createReadStream(target, { start: offset }) };
+  const length = wanted === undefined ? size - offset : Math.min(wanted, size - offset);
+  return { sku, path: normalized, name: basename(target), size, offset, length, content_type: contentType, stream: createReadStream(target, { start: offset, end: offset + length - 1 }) };
 }

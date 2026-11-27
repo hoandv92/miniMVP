@@ -105,6 +105,16 @@ describe("files routes", () => {
     expect(tail.status).toBe(200);
     expect(tail.headers.get("x-offset")).toBe("250");
     expect(Buffer.from(await tail.arrayBuffer()).equals(bytes.subarray(250))).toBe(true);
+    const chunk = await post("/files/read-video", { sku: "R0001", path: "video/clip.mp4", offset: 100, length: 50 });
+    expect(chunk.status).toBe(200);
+    expect(chunk.headers.get("content-length")).toBe("50");
+    expect(chunk.headers.get("x-file-size")).toBe("300");
+    expect(chunk.headers.get("x-offset")).toBe("100");
+    expect(Buffer.from(await chunk.arrayBuffer()).equals(bytes.subarray(100, 150))).toBe(true);
+    const clipped = await post("/files/read-video", { sku: "R0001", path: "video/clip.mp4", offset: 280, length: 50 });
+    expect(clipped.headers.get("content-length")).toBe("20");
+    expect(Buffer.from(await clipped.arrayBuffer()).equals(bytes.subarray(280))).toBe(true);
+    expect((await post("/files/read-video", { sku: "R0001", path: "video/clip.mp4", length: 0 })).status).toBe(400);
     expect((await post("/files/read-video", { sku: "R0001", path: "../x.mp4" })).status).toBe(400);
     expect((await post("/files/read-video", { sku: "R0001", path: "01_analysis/clip.mp4" })).status).toBe(400);
     expect((await post("/files/read-video", { sku: "R0001", path: "video/clip.txt" })).status).toBe(400);

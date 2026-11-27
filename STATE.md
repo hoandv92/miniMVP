@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/start`, `/steps`, `/code`, `/fix`, `/tweak`, `/ship`, `/pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-11-27 14:00` (`/ship`)
+- **Updated At:** `2026-11-27 14:10` (`/pause`)
 - **Active Branch:** `main`
 - **Current Phase:** `IDLE`
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-11-25 — do not run `/spec`)
-- **Active Plan File:** `docs/plans/2026-11-26-p5-schedule-post-plan.md`
+- **Active Plan File:** `docs/plans/2026-11-26-p5-schedule-post-plan.md` (done)
 - **Task Progress:** `P5 shipped`
-- **Last Commit:** `chore(release): merge feat/p5-schedule-post` (a566ba5, pushed)
+- **Last Commit:** `chore(state): p5 shipped, tick vid-1 sch-1 lch-1` (3ff9add, pushed; merge a566ba5)
 
 ## Next Action
 - P5 is built and has run for real once: GF393 was posted on SteelMan as a Reel on 2026-11-27 (`https://www.facebook.com/reel/2202886183639873`, `post_history.post_id` = the video id). `/inspect` of P5 done; its fixes are committed (ed6db95). Gate deviation accepted by Bắp Đại Ca: only 1 SKU was posted for real; the 3-SKU "next day" run (0:05, 0:20, 0:35) and the network-cut `lookup` test are NOT done: do them at the start of P6 (see `docs/runbook/launch.md`). P5 shipped to main 2026-11-27 (a566ba5, pushed). Next: `/start` then `/steps` for P6 (`feat/p6-ads`: camp, nhóm, quảng cáo; ADS-1); do the deferred P5 gate first (3 SKUs "next day" + network-cut lookup test).

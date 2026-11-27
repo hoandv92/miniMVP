@@ -74,7 +74,7 @@ Luật nằm ở `POST /logic/decide-outbound` (`host_bridge/src/logic/outbound.
 `scene_id`, `description_vi`, `description_en` (đưa vào prompt), `categories` (JSON mảng), `uses`, `wins`, `last_used_at`, `active`. Dữ liệu khởi đầu: `sop/scenes_seed.csv`.
 
 ## post_history — bài đã đăng
-`fanpage`, `sku`, `opening_line`, `post_id`, `posted_at`. `launch_runner` ghi một dòng cho mỗi bài thật (không ghi cho chạy thử), đọc trước theo `post_id`; `opening_line` là dòng có chữ đầu tiên của `03_content/post_vi.txt` (tiếng Việt, vì `/logic/check-opening` so với câu mở đầu của bài nháp tiếng Việt); `posted_at` là `created_time` của Meta theo giờ `+07:00` (P5 Task 8).
+`fanpage`, `sku`, `opening_line`, `post_id`, `posted_at`. `post_id` có dấu `_` (`<page_id>_<n>`) là bài `/feed`; chỉ có chữ số là mã video: Reel (mã Reel = mã video, hợp lệ) hoặc video chưa tìm được mã bài; loại cụ thể chỉ nằm trong tin Telegram (không có cột riêng, 2026-11-27), P6 phải kiểm trước khi tạo quảng cáo. `launch_runner` ghi một dòng cho mỗi bài thật (không ghi cho chạy thử), đọc trước theo `post_id`; `opening_line` là dòng có chữ đầu tiên của `03_content/post_vi.txt` (tiếng Việt, vì `/logic/check-opening` so với câu mở đầu của bài nháp tiếng Việt); `posted_at` là `created_time` của Meta theo giờ `+07:00` (P5 Task 8).
 
 ## settings — tham số
 Hai cột `key`, `value`, đều kiểu string (workflow tự đổi sang số hoặc boolean khi đọc). Mỗi khóa một dòng. `n8n/scripts/create-tables.mjs` chỉ thêm khóa còn thiếu, không ghi đè giá trị đã có.

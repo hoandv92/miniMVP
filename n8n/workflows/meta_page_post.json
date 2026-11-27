@@ -20,7 +20,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "// Only the values of the asked phase go on; anything else the caller sent stays behind.\nconst i = $input.first().json ?? {};\nconst op = typeof i.op === 'string' ? i.op : '';\nconst page_id = String(i.page_id ?? '').trim();\nconst digits = (value) => /^\\d+$/.test(String(value ?? '').trim());\nconst offset = (value) => (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null);\nconst wrong = [];\nif (!['start', 'transfer', 'finish', 'video_status', 'feed'].includes(op)) wrong.push('op');\nif (!digits(page_id)) wrong.push('page_id');\nconst out = { ok: true, op, page_id };\nif (op === 'start') {\n  out.file_size = offset(i.file_size);\n  if (!out.file_size) wrong.push('file_size');\n}\nif (op === 'transfer' || op === 'finish') {\n  out.upload_session_id = String(i.upload_session_id ?? '').trim();\n  if (!digits(out.upload_session_id)) wrong.push('upload_session_id');\n}\nif (op === 'transfer') {\n  const start = offset(i.start_offset);\n  const end = offset(i.end_offset);\n  if (start === null || end === null || end <= start) wrong.push('start_offset, end_offset');\n  out.start_offset = start;\n  out.length = start !== null && end !== null ? end - start : null;\n  out.sku = typeof i.sku === 'string' ? i.sku.trim() : '';\n  out.path = typeof i.path === 'string' ? i.path.trim() : '';\n  // host_bridge takes no null sku_pattern: left out, it uses its default.\n  if (typeof i.sku_pattern === 'string' && i.sku_pattern !== '') out.sku_pattern = i.sku_pattern;\n  if (out.sku === '') wrong.push('sku');\n  if (out.path === '') wrong.push('path');\n}\nif (op === 'finish') {\n  out.description = typeof i.description === 'string' ? i.description : '';\n  if (out.description.trim() === '') wrong.push('description');\n}\nif (op === 'video_status') {\n  out.video_id = String(i.video_id ?? '').trim();\n  if (!digits(out.video_id)) wrong.push('video_id');\n}\nif (op === 'feed') {\n  // The query is built from digits only: the fields are fixed, since/until are UNIX seconds, limit 1..100.\n  const limit = offset(i.limit);\n  if (!limit || limit > 100) wrong.push('limit');\n  const parts = ['fields=id,message,created_time,object_id,is_published', 'limit=' + limit];\n  for (const key of ['since', 'until']) {\n    if (i[key] === undefined || i[key] === null) continue;\n    if (offset(i[key]) === null) wrong.push(key);\n    else parts.push(key + '=' + i[key]);\n  }\n  out.query = parts.join('&');\n}\nif (wrong.length > 0) return [{ json: { ok: false, stage: 'input', res: { statusCode: null, body: null, error: { message: 'meta_page_post nhận thiếu hoặc sai ' + wrong.join(', ') } } } }];\nreturn [{ json: out }];\n"
+        "jsCode": "// Only the values of the asked phase go on; anything else the caller sent stays behind.\nconst i = $input.first().json ?? {};\nconst op = typeof i.op === 'string' ? i.op : '';\nconst page_id = String(i.page_id ?? '').trim();\nconst digits = (value) => /^\\d+$/.test(String(value ?? '').trim());\nconst offset = (value) => (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null);\nconst wrong = [];\nif (!['start', 'transfer', 'finish', 'video_status', 'feed', 'video'].includes(op)) wrong.push('op');\nif (!digits(page_id)) wrong.push('page_id');\nconst out = { ok: true, op, page_id };\nif (op === 'start') {\n  out.file_size = offset(i.file_size);\n  if (!out.file_size) wrong.push('file_size');\n}\nif (op === 'transfer' || op === 'finish') {\n  out.upload_session_id = String(i.upload_session_id ?? '').trim();\n  if (!digits(out.upload_session_id)) wrong.push('upload_session_id');\n}\nif (op === 'transfer') {\n  const start = offset(i.start_offset);\n  const end = offset(i.end_offset);\n  if (start === null || end === null || end <= start) wrong.push('start_offset, end_offset');\n  out.start_offset = start;\n  out.length = start !== null && end !== null ? end - start : null;\n  out.sku = typeof i.sku === 'string' ? i.sku.trim() : '';\n  out.path = typeof i.path === 'string' ? i.path.trim() : '';\n  // host_bridge takes no null sku_pattern: left out, it uses its default.\n  if (typeof i.sku_pattern === 'string' && i.sku_pattern !== '') out.sku_pattern = i.sku_pattern;\n  if (out.sku === '') wrong.push('sku');\n  if (out.path === '') wrong.push('path');\n}\nif (op === 'finish') {\n  out.description = typeof i.description === 'string' ? i.description : '';\n  if (out.description.trim() === '') wrong.push('description');\n}\nif (op === 'video_status' || op === 'video') {\n  out.video_id = String(i.video_id ?? '').trim();\n  if (!digits(out.video_id)) wrong.push('video_id');\n}\nif (op === 'feed') {\n  // The query is built from digits only: the fields of each edge are fixed, since/until are UNIX seconds, limit 1..100.\n  // /videos takes no since/until (not documented for it).\n  const FIELDS = { feed: 'id,message,created_time,object_id,is_published', video_reels: 'id,description,updated_time', videos: 'id,description,updated_time' };\n  out.edge = i.edge === undefined || i.edge === null ? 'feed' : String(i.edge);\n  if (!(out.edge in FIELDS)) wrong.push('edge');\n  const limit = offset(i.limit);\n  if (!limit || limit > 100) wrong.push('limit');\n  const parts = ['fields=' + (FIELDS[out.edge] ?? ''), 'limit=' + limit];\n  for (const key of out.edge === 'videos' ? [] : ['since', 'until']) {\n    if (i[key] === undefined || i[key] === null) continue;\n    if (offset(i[key]) === null) wrong.push(key);\n    else parts.push(key + '=' + i[key]);\n  }\n  out.query = parts.join('&');\n}\nif (wrong.length > 0) return [{ json: { ok: false, stage: 'input', res: { statusCode: null, body: null, error: { message: 'meta_page_post nhận thiếu hoặc sai ' + wrong.join(', ') } } } }];\nreturn [{ json: out }];\n"
       },
       "id": "261c10e7-e283-5c12-9b34-7a2088079deb",
       "position": [
@@ -275,6 +275,30 @@
               },
               "renamedOutput": true,
               "outputKey": "feed"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "00ef6fad-399d-517a-a0d1-72f5872de52d",
+                    "leftValue": "={{ $('Check request').first().json.op }}",
+                    "rightValue": "video",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "video"
             }
           ]
         },
@@ -584,7 +608,7 @@
       "onError": "continueRegularOutput",
       "parameters": {
         "method": "GET",
-        "url": "=https://graph.facebook.com/v27.0/{{ $('Check request').first().json.page_id }}/feed?{{ $('Check request').first().json.query }}",
+        "url": "=https://graph.facebook.com/v27.0/{{ $('Check request').first().json.page_id }}/{{ $('Check request').first().json.edge }}?{{ $('Check request').first().json.query }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -611,6 +635,49 @@
       ]
     },
     {
+      "name": "Get video",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": true,
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "GET",
+        "url": "=https://graph.facebook.com/v27.0/{{ $('Check request').first().json.video_id }}",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "fields",
+              "value": "id,created_time,permalink_url"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'OAuth ' + $('Get page token').first().json.body.access_token }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "0e905254-1b13-51ff-a83a-444a852dd487",
+      "position": [
+        1540,
+        700
+      ]
+    },
+    {
       "name": "Meta reply",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -628,7 +695,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "// The only output of meta_page_post, read back by launch_runner (whose failed runs are saved): the stage and a relay cut\n// down to the fields /logic/meta-reply reads. Request and response headers, n8n error internals and anything shaped like\n// a token stay behind.\nlet token = '';\ntry {\n  const value = $('Get page token').first().json?.body?.access_token;\n  token = typeof value === 'string' ? value : '';\n} catch {\n  token = '';\n}\nconst hide = (value) => {\n  let s = value === undefined || value === null ? '' : String(value);\n  if (token !== '') s = s.split(token).join('[hidden]');\n  return s\n    .replace(/(access_token[\"'=:\\s]+)[^&\\s\"',})]+/gi, '$1[hidden]')\n    .replace(/\\b(OAuth|Bearer)\\s+[A-Za-z0-9._~+/=-]{16,}/g, '$1 [hidden]')\n    .replace(/\\bEAA[A-Za-z0-9_-]{8,}/g, '[hidden]')\n    .slice(0, 500);\n};\nconst num = (value) => (typeof value === 'number' && Number.isFinite(value) ? value : null);\nconst idOf = (value) => (typeof value === 'string' || typeof value === 'number' ? hide(value) : null);\n// Post texts are compared with post_km (lookup by text): tokens hidden, kept up to the post limit instead of 500 characters.\nconst hideText = (value) => {\n  let s = typeof value === 'string' ? value : '';\n  if (token !== '') s = s.split(token).join('[hidden]');\n  return s.replace(/(access_token[\"'=:\\s]+)[^&\\s\"',})]+/gi, '$1[hidden]').replace(/\\bEAA[A-Za-z0-9_-]{8,}/g, '[hidden]').slice(0, 20000);\n};\nconst item = $input.first().json ?? {};\nconst res = item.res && typeof item.res === 'object' ? item.res : {};\nconst body = res.body && typeof res.body === 'object' ? res.body : {};\nconst metaError = body.error && typeof body.error === 'object' ? body.error : null;\nlet kept = null;\nif (metaError) {\n  const error = { code: num(metaError.code), error_subcode: num(metaError.error_subcode), type: metaError.type ? hide(metaError.type) : null, message: hide(metaError.message) };\n  if (typeof metaError.is_transient === 'boolean') error.is_transient = metaError.is_transient;\n  const data = metaError.error_data && typeof metaError.error_data === 'object' ? metaError.error_data : null;\n  if (data && 'start_offset' in data) error.error_data = { start_offset: idOf(data.start_offset), end_offset: idOf(data.end_offset) };\n  kept = { error };\n} else {\n  // Chunked upload answers: start (upload_session_id, video_id, start_offset, end_offset), transfer (start_offset, end_offset), finish (success).\n  const fields = {};\n  for (const key of ['id', 'upload_session_id', 'video_id', 'start_offset', 'end_offset']) {\n    const value = idOf(body[key]);\n    if (value !== null && value !== '') fields[key] = value;\n  }\n  if (typeof body.success === 'boolean') fields.success = body.success;\n  // video_status: the status object only.\n  if (body.status && typeof body.status === 'object') {\n    fields.status = { video_status: idOf(body.status.video_status), processing_progress: num(body.status.processing_progress) };\n  }\n  // feed: the posts of the page (paging links carry the token and are dropped).\n  if (Array.isArray(body.data)) {\n    fields.data = body.data.slice(0, 100).filter((post) => post && typeof post === 'object').map((post) => ({\n      id: idOf(post.id),\n      message: hideText(post.message),\n      created_time: idOf(post.created_time),\n      object_id: idOf(post.object_id),\n      is_published: typeof post.is_published === 'boolean' ? post.is_published : null,\n    }));\n  }\n  kept = Object.keys(fields).length > 0 ? fields : null;\n}\nconst relay = { statusCode: num(res.statusCode), body: kept };\nif (res.error !== undefined && res.error !== null) relay.error = { message: hide(typeof res.error === 'object' ? res.error.message ?? 'lỗi mạng' : res.error) };\nreturn [{ json: { stage: ['input', 'page_token', 'video_read', 'meta'].includes(item.stage) ? item.stage : 'meta', relay } }];\n"
+        "jsCode": "// The only output of meta_page_post, read back by launch_runner (whose failed runs are saved): the stage and a relay cut\n// down to the fields /logic/meta-reply reads. Request and response headers, n8n error internals and anything shaped like\n// a token stay behind.\nlet token = '';\ntry {\n  const value = $('Get page token').first().json?.body?.access_token;\n  token = typeof value === 'string' ? value : '';\n} catch {\n  token = '';\n}\nconst hide = (value) => {\n  let s = value === undefined || value === null ? '' : String(value);\n  if (token !== '') s = s.split(token).join('[hidden]');\n  return s\n    .replace(/(access_token[\"'=:\\s]+)[^&\\s\"',})]+/gi, '$1[hidden]')\n    .replace(/\\b(OAuth|Bearer)\\s+[A-Za-z0-9._~+/=-]{16,}/g, '$1 [hidden]')\n    .replace(/\\bEAA[A-Za-z0-9_-]{8,}/g, '[hidden]')\n    .slice(0, 500);\n};\nconst num = (value) => (typeof value === 'number' && Number.isFinite(value) ? value : null);\nconst idOf = (value) => (typeof value === 'string' || typeof value === 'number' ? hide(value) : null);\n// Post texts are compared with post_km (lookup by text): tokens hidden, kept up to the post limit instead of 500 characters.\nconst hideText = (value) => {\n  let s = typeof value === 'string' ? value : '';\n  if (token !== '') s = s.split(token).join('[hidden]');\n  return s.replace(/(access_token[\"'=:\\s]+)[^&\\s\"',})]+/gi, '$1[hidden]').replace(/\\bEAA[A-Za-z0-9_-]{8,}/g, '[hidden]').slice(0, 20000);\n};\nconst item = $input.first().json ?? {};\nconst res = item.res && typeof item.res === 'object' ? item.res : {};\nconst body = res.body && typeof res.body === 'object' ? res.body : {};\nconst metaError = body.error && typeof body.error === 'object' ? body.error : null;\nlet kept = null;\nif (metaError) {\n  const error = { code: num(metaError.code), error_subcode: num(metaError.error_subcode), type: metaError.type ? hide(metaError.type) : null, message: hide(metaError.message) };\n  if (typeof metaError.is_transient === 'boolean') error.is_transient = metaError.is_transient;\n  const data = metaError.error_data && typeof metaError.error_data === 'object' ? metaError.error_data : null;\n  if (data && 'start_offset' in data) error.error_data = { start_offset: idOf(data.start_offset), end_offset: idOf(data.end_offset) };\n  kept = { error };\n} else {\n  // Chunked upload answers: start (upload_session_id, video_id, start_offset, end_offset), transfer (start_offset, end_offset), finish (success).\n  const fields = {};\n  for (const key of ['id', 'upload_session_id', 'video_id', 'start_offset', 'end_offset', 'created_time', 'permalink_url']) {\n    const value = idOf(body[key]);\n    if (value !== null && value !== '') fields[key] = value;\n  }\n  if (typeof body.success === 'boolean') fields.success = body.success;\n  // video_status: the status object only.\n  if (body.status && typeof body.status === 'object') {\n    fields.status = { video_status: idOf(body.status.video_status), processing_progress: num(body.status.processing_progress) };\n  }\n  // feed: the posts of the page (paging links carry the token and are dropped).\n  if (Array.isArray(body.data)) {\n    fields.data = body.data.slice(0, 100).filter((post) => post && typeof post === 'object').map((post) => ({\n      id: idOf(post.id),\n      message: hideText(post.message),\n      created_time: idOf(post.created_time),\n      object_id: idOf(post.object_id),\n      is_published: typeof post.is_published === 'boolean' ? post.is_published : null,\n      description: hideText(post.description),\n      updated_time: idOf(post.updated_time),\n    }));\n  }\n  kept = Object.keys(fields).length > 0 ? fields : null;\n}\nconst relay = { statusCode: num(res.statusCode), body: kept };\nif (res.error !== undefined && res.error !== null) relay.error = { message: hide(typeof res.error === 'object' ? res.error.message ?? 'lỗi mạng' : res.error) };\nreturn [{ json: { stage: ['input', 'page_token', 'video_read', 'meta'].includes(item.stage) ? item.stage : 'meta', relay } }];\n"
       },
       "id": "7892d656-1036-5155-b697-7115ccf87bb5",
       "position": [
@@ -754,6 +821,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Get video",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -842,6 +916,17 @@
       ]
     },
     "Get feed": {
+      "main": [
+        [
+          {
+            "node": "Meta reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get video": {
       "main": [
         [
           {

@@ -632,12 +632,36 @@ describe("logic routes", () => {
       resume: false,
     });
     expect(await chunk.json()).toMatchObject({ ok: true, complete: false, next: { start_offset: 1048576, end_offset: 2097152 } });
+    const node = await post("/logic/meta-reply", {
+      step: "video_node",
+      stage: "meta",
+      relay: { statusCode: 200, body: { id: "2202886183639873", permalink_url: "/reel/2202886183639873/" } },
+      now: "2026-11-28T00:06:00+07:00",
+      page_id: "61594042516099",
+      video_id: "2202886183639873",
+      status_readable: true,
+    });
+    expect(await node.json()).toMatchObject({ ok: true, found: true, post_id: "2202886183639873", post_kind: "reel" });
+    const lookup = await post("/logic/meta-reply", {
+      step: "feed",
+      purpose: "lookup",
+      relay: { statusCode: 200, body: { data: [] } },
+      reels_relay: { statusCode: 200, body: { data: [{ id: "2202886183639873" }] } },
+      videos_relay: null,
+      now: "2026-11-28T00:06:00+07:00",
+      message: "x",
+      video_id: "2202886183639873",
+    });
+    expect(await lookup.json()).toMatchObject({ ok: true, found: true, post_kind: "reel" });
     expect((await post("/logic/meta-reply", { step: "post", relay: {}, now: "2026-11-28T00:06:00+07:00" })).status).toBe(400);
     expect((await post("/logic/meta-reply", { step: "upload_transfer", stage: "elsewhere", relay: {}, now: "2026-11-28T00:06:00+07:00" })).status).toBe(400);
 
     const finishBody = { sku: "GF393", fanpage: "steelman", dry_run: false, now: "2026-11-28T00:07:00+07:00", target, post_id: "6159_1", post_vi: "Mở đầu", history: [] };
     expect(await (await post("/logic/launch-finish", finishBody)).json()).toMatchObject({ ok: true, history_row: { post_id: "6159_1", opening_line: "Mở đầu" }, sku_status: "launching" });
     expect((await post("/logic/launch-finish", { ...finishBody, now: "soon" })).status).toBe(400);
+    const reel = await post("/logic/launch-finish", { ...finishBody, post_id: "2202886183639873", video_id: "2202886183639873", post_kind: "reel" });
+    expect(await reel.json()).toMatchObject({ ok: true, history_row: { post_id: "2202886183639873" } });
+    expect((await post("/logic/launch-finish", { ...finishBody, post_kind: "story" })).status).toBe(400);
   });
 
   it("answers 401 without the secret", async () => {

@@ -28,7 +28,7 @@ import { pickVideo } from "../logic/video.js";
 import { scheduleChoice, videoChoiceButtons, videoWatchTargets } from "../logic/video-watch.js";
 import { ScheduleMode, SlotState, dueSlots, planSlots } from "../logic/schedule.js";
 import { decideOutbound } from "../logic/outbound.js";
-import { FeedPurpose, MetaStep, SubStage, launchFinish, launchInputs, launchTarget, metaReply, planLaunch } from "../logic/launch.js";
+import { FeedPurpose, MetaStep, PostKind, SubStage, launchFinish, launchInputs, launchTarget, metaReply, planLaunch } from "../logic/launch.js";
 import { buildDraftsContext, checkContentInput, checkDrafts, nextContentRound } from "../logic/content-flow.js";
 import { buildKhmerResults, checkKhmerInput, khmerFanpageInputs } from "../logic/khmer-flow.js";
 
@@ -388,9 +388,14 @@ const launchPlanBody = z.strictObject({
   inputs: z.object({ page_id: z.string().max(MAX_ACTION_LENGTH), page_name: z.string().max(MAX_TEXT_LENGTH).nullable().optional(), post_path: z.string().max(MAX_TEXT_LENGTH).nullable().optional(), video: launchVideo }).passthrough(),
   warnings_vi: z.array(z.string().max(MAX_TEXT_LENGTH)).max(MAX_ROWS).optional(),
 });
+const metaRelay = z.object({ statusCode: z.number().int().nullable().optional(), body: z.unknown().optional(), error: z.unknown().optional() }).passthrough();
 const metaReplyBody = z.strictObject({
   step: z.enum(Object.values(MetaStep) as [MetaStep, ...MetaStep[]]),
-  relay: z.object({ statusCode: z.number().int().nullable().optional(), body: z.unknown().optional(), error: z.unknown().optional() }).passthrough(),
+  relay: metaRelay,
+  reels_relay: metaRelay.nullable().optional(),
+  videos_relay: metaRelay.nullable().optional(),
+  page_id: z.string().max(MAX_ACTION_LENGTH).nullable().optional(),
+  status_readable: z.boolean().optional(),
   now: isoDateTime,
   stage: z.enum(Object.values(SubStage) as [SubStage, ...SubStage[]]).optional(),
   file_size: z.number().int().min(0).optional(),
@@ -418,6 +423,7 @@ const launchFinishBody = z.strictObject({
   posted_at: z.union([z.string().max(MAX_TIME_LENGTH), z.number()]).nullable().optional(),
   post_vi: z.string().max(MAX_POST_LENGTH).nullable().optional(),
   history: z.array(z.object({ post_id: z.string().max(MAX_ACTION_LENGTH).nullable().optional() }).passthrough()).max(MAX_ROWS),
+  post_kind: z.enum(Object.values(PostKind) as [PostKind, ...PostKind[]]).nullable().optional(),
   dry_run_path: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
   warnings_vi: z.array(z.string().max(MAX_TEXT_LENGTH)).max(MAX_ROWS).optional(),
 });

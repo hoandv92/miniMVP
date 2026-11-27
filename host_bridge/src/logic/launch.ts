@@ -65,8 +65,16 @@ export const MetaStep = {
   UploadFinish: "upload_finish",
   VideoStatus: "video_status",
   Feed: "feed",
+  VideoNode: "video_node",
 } as const;
 export type MetaStep = (typeof MetaStep)[keyof typeof MetaStep];
+/**
+ * What the published object is: a feed `post` (id `<page_id>_<post_id>`), a `reel` (its id is the video id; GF393's
+ * 1080x1920, 35 s video went live as https://www.facebook.com/reel/<video_id>, 2026-11-27) or only a `video` whose post id
+ * is still unknown (post_history then holds the video id).
+ */
+export const PostKind = { Post: "post", Reel: "reel", Video: "video" } as const;
+export type PostKind = (typeof PostKind)[keyof typeof PostKind];
 /** Where meta_page_post stopped: `meta` = its Meta call was made (the relay is Meta's answer); the others = nothing sent to Meta. */
 export const SubStage = { Meta: "meta", Input: "input", PageToken: "page_token", VideoRead: "video_read" } as const;
 export type SubStage = (typeof SubStage)[keyof typeof SubStage];
@@ -94,6 +102,7 @@ const STEP_LABELS: Readonly<Record<MetaStep, string>> = {
   upload_finish: "đăng bài kèm video (upload_phase=finish)",
   video_status: "chờ Meta xử lý video",
   feed: "tìm bài trên trang",
+  video_node: "đọc chính video",
 };
 
 type Settings = Readonly<Record<string, unknown>>;
@@ -475,6 +484,13 @@ function dryRunContent(input: LaunchPlanInput, upload: OutboundDecisionResult, p
             note_vi: `Bằng Page token. Hỏi tới khi video_status = ready, tối đa ${VIDEO_PROCESSING_MAX_MIN} phút; Meta chưa đọc được video (#100/33) sau ${MAX_STATUS_UNREADABLE_POLLS} lần thì đi tiếp kèm cảnh báo.`,
           },
           { method: "GET", via: "meta_page_post", url: `${GRAPH_API_BASE}/${pageId}/feed`, query: { fields: "id,message,created_time,object_id,is_published", limit: 25 }, note_vi: "Bằng Page token. Tìm mã bài (object_id = mã video)." },
+          {
+            method: "GET",
+            via: "meta_page_post",
+            url: `${GRAPH_API_BASE}/<VIDEO_ID>`,
+            query: { fields: "id,created_time,permalink_url" },
+            note_vi: `Bằng Page token, chỉ khi sau ${VIDEO_PROCESSING_MAX_MIN} phút /feed không có bài (Reel không hiện trên /feed): permalink /reel/<id> = Reel, mã Reel là mã video.`,
+          },
         ],
       },
     ],
@@ -617,6 +633,12 @@ export interface MetaReplyInput {
   resent?: boolean;
   /** video_status, feed confirm: when the post call was made. */
   started_at?: string | null;
+  /** feed lookup: the Page's Reels (`/video_reels`) and videos (`/videos`) lists, read too because a Reel is not on `/feed`. */
+  reels_relay?: MetaRelay | null;
+  videos_relay?: MetaRelay | null;
+  /** video_node: the page (to read a permalink) and whether the status poll could read the video. */
+  page_id?: string | null;
+  status_readable?: boolean;
   /** feed: `post_km` as sent, the video id when known, and the lookup window. */
   purpose?: FeedPurpose;
   message?: string;
@@ -631,8 +653,9 @@ export type MetaReplyResult =
   | { ok: true; complete: true; calls: number }
   | { ok: true; video_id: string }
   | { ok: true; ready: boolean; video_status: string; proceed?: true; warning_vi?: string }
-  | { ok: true; found: true; post_id: string; video_id: string | null; posted_at: string | null; next: "check_video" | "finish" }
-  | { ok: true; found: false; next: "miss" | "wait" }
+  | { ok: true; found: true; post_id: string; video_id: string | null; posted_at: string | null; post_kind: PostKind; next: "check_video" | "finish" }
+  | { ok: true; found: false; next: "miss" | "wait" | "video" }
+  | { ok: true; found: true; post_id: string; video_id: string; posted_at: string | null; post_kind: PostKind; warning_vi: string | null }
   | MetaFailure;
 
 interface MetaErrorInfo {
@@ -835,39 +858,123 @@ function metaTimeMs(value: unknown): number {
 
 const sameMessage = (a: string, b: string) => a.replace(/\r\n/g, "\n").normalize("NFC").trim() === b.replace(/\r\n/g, "\n").normalize("NFC").trim();
 
+const isoOrNull = (ms: number) => (Number.isNaN(ms) ? null : toScheduleIso(ms));
+
+/**
+ * The permalink of a video, read only when it clearly names the object: `/reel/<video_id>` → a Reel (its id is the video id);
+ * `/<page_id>/posts/<n>` or `permalink.php?story_fbid=<n>&id=<page_id>` → the post `<page_id>_<n>`. Anything else is null.
+ */
+export function postIdFromPermalink(url: unknown, pageId: string, videoId: string): { kind: "reel" | "post"; post_id: string } | null {
+  const raw = text(url);
+  if (raw === "") return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(raw, "https://www.facebook.com");
+  } catch {
+    return null;
+  }
+  if (!/(^|\.)facebook\.com$/.test(parsed.hostname)) return null;
+  const parts = parsed.pathname.split("/").filter(Boolean);
+  if (parts.length === 2 && parts[0] === "reel" && DIGITS.test(videoId) && parts[1] === videoId) return { kind: PostKind.Reel, post_id: videoId };
+  if (!DIGITS.test(pageId)) return null;
+  if (parts.length === 3 && parts[0] === pageId && parts[1] === "posts" && DIGITS.test(parts[2] ?? "")) return { kind: PostKind.Post, post_id: `${pageId}_${parts[2]}` };
+  if (parts.length === 1 && parts[0] === "permalink.php") {
+    const story = parsed.searchParams.get("story_fbid") ?? "";
+    if (DIGITS.test(story) && parsed.searchParams.get("id") === pageId) return { kind: PostKind.Post, post_id: `${pageId}_${story}` };
+  }
+  return null;
+}
+
 function readFeed(input: MetaReplyInput): MetaReplyResult {
   const purpose = input.purpose ?? FeedPurpose.Lookup;
   const info = metaErrorOf(input.relay);
   const nowMs = Date.parse(input.now);
   const deadlinePassed = () => nowMs > Date.parse(text(input.started_at) || input.now) + VIDEO_PROCESSING_MAX_MIN * MS_PER_MINUTE;
-  const notFound = (): MetaReplyResult => {
-    if (purpose === FeedPurpose.Lookup) return { ok: true, found: false, next: "miss" };
-    if (!deadlinePassed()) return { ok: true, found: false, next: "wait" };
-    return metaFail(MetaStep.Feed, FailureOutcome.None, [], "META_POST_NOT_FOUND", null, `video ${text(input.video_id)} đã lên nhưng sau ${VIDEO_PROCESSING_MAX_MIN} phút vẫn chưa thấy bài trên /feed`, "Mở fanpage kiểm bài; có bài thì gõ /retry để tìm lại mã bài.");
-  };
-  if (info) {
-    if (purpose === FeedPurpose.Confirm) return notFound();
-    return metaFail(MetaStep.Feed, FailureOutcome.Unknown, [], "META_FEED_UNREADABLE", info, "", "Kiểm mạng và quyền đọc fanpage rồi gõ /retry; bài chưa được tạo lại để tránh đăng trùng.");
-  }
-  const body = isObject(input.relay.body) ? input.relay.body : {};
-  const items = Array.isArray(body.data) ? body.data.filter(isObject) : [];
   const videoId = text(input.video_id);
   const sinceMs = Date.parse(text(input.since));
   const untilMs = Date.parse(text(input.until));
   const inWindow = (ms: number) => !Number.isNaN(ms) && (Number.isNaN(sinceMs) || ms >= sinceMs) && (Number.isNaN(untilMs) || ms <= untilMs);
+  const itemsOf = (relay: MetaRelay | null | undefined) => {
+    if (!relay || metaErrorOf(relay)) return null;
+    const body = isObject(relay.body) ? relay.body : {};
+    return Array.isArray(body.data) ? body.data.filter(isObject) : [];
+  };
+  // A Reel is not on /feed (GF393): its id is the video id. A Page video counts only with post_km as description (finish sets it).
+  const listHit = (relay: MetaRelay | null | undefined, kind: PostKind): MetaReplyResult | null => {
+    const items = itemsOf(relay);
+    if (!items) return null;
+    const timeOf = (item: Record<string, unknown>) => metaTimeMs(item.updated_time ?? item.created_time);
+    const textMatches = (item: Record<string, unknown>) => sameMessage(text(item.description), text(input.message)) && text(input.message) !== "";
+    const hit =
+      kind === PostKind.Reel
+        ? items.find((item) => (videoId !== "" && text(item.id) === videoId) || (textMatches(item) && inWindow(timeOf(item))))
+        : items.find((item) => textMatches(item) && ((videoId !== "" && text(item.id) === videoId) || inWindow(timeOf(item))));
+    if (!hit || !DIGITS.test(text(hit.id))) return null;
+    const id = text(hit.id);
+    return { ok: true, found: true, post_id: id, video_id: id, posted_at: isoOrNull(timeOf(hit)), post_kind: kind, next: "check_video" };
+  };
+  const notFound = (): MetaReplyResult => {
+    if (purpose === FeedPurpose.Lookup) return { ok: true, found: false, next: "miss" };
+    // Not on /feed in time: the video itself is read next (a Reel never shows on /feed).
+    return deadlinePassed() ? { ok: true, found: false, next: "video" } : { ok: true, found: false, next: "wait" };
+  };
+  const others = () => (purpose === FeedPurpose.Lookup ? (listHit(input.reels_relay, PostKind.Reel) ?? listHit(input.videos_relay, PostKind.Video)) : null);
+  if (info) {
+    if (purpose === FeedPurpose.Confirm) return notFound();
+    return others() ?? metaFail(MetaStep.Feed, FailureOutcome.Unknown, [], "META_FEED_UNREADABLE", info, "", "Kiểm mạng và quyền đọc fanpage rồi gõ /retry; bài chưa được tạo lại để tránh đăng trùng.");
+  }
+  const items = itemsOf(input.relay) ?? [];
   const hit =
     (videoId !== "" ? items.find((item) => text(item.object_id) === videoId) : undefined) ??
     items.find((item) => sameMessage(text(item.message), text(input.message)) && inWindow(metaTimeMs(item.created_time)));
-  if (!hit || text(hit.id) === "") return notFound();
-  const createdMs = metaTimeMs(hit.created_time);
+  if (!hit || text(hit.id) === "") return others() ?? notFound();
   const foundVideo = text(hit.object_id) || videoId || null;
   return {
     ok: true,
     found: true,
     post_id: text(hit.id),
     video_id: foundVideo,
-    posted_at: Number.isNaN(createdMs) ? null : toScheduleIso(createdMs),
+    posted_at: isoOrNull(metaTimeMs(hit.created_time)),
+    post_kind: PostKind.Post,
     next: purpose === FeedPurpose.Lookup && foundVideo ? "check_video" : "finish",
+  };
+}
+
+/**
+ * The video itself (`GET /<VIDEO_ID>?fields=id,created_time,permalink_url`, Page token) once `/feed` did not show the post in
+ * time. A Reel permalink gives the Reel (id = video id); a post permalink gives the post id; otherwise the run still ends with
+ * the video id as post id and a loud notice, as long as the video is readable (here, or by the status poll before). Only a
+ * video unreadable both ways is `META_POST_NOT_FOUND`.
+ */
+function readVideoNode(input: MetaReplyInput): MetaReplyResult {
+  const step = MetaStep.VideoNode;
+  const videoId = text(input.video_id);
+  const stage = input.stage ?? SubStage.Meta;
+  const info = metaErrorOf(input.relay);
+  const body = isObject(input.relay.body) ? input.relay.body : {};
+  const readable = stage === SubStage.Meta && !info && DIGITS.test(videoId) && text(body.id) === videoId;
+  if (!readable && input.status_readable !== true) {
+    return metaFail(
+      step,
+      FailureOutcome.None,
+      [],
+      "META_POST_NOT_FOUND",
+      null,
+      `video ${videoId || "?"} không đọc được (cả trạng thái lẫn chính video${info ? `: ${info.detail}` : ""}) và không thấy trên /feed sau ${VIDEO_PROCESSING_MAX_MIN} phút`,
+      "Mở fanpage kiểm video: có thì gõ /retry để đọc lại; không có thì sửa hai dòng outbound_actions (video_upload, post) của SKU thành failed rồi gõ /retry.",
+    );
+  }
+  const posted_at = readable ? isoOrNull(metaTimeMs(body.created_time)) : null;
+  const link = readable ? postIdFromPermalink(body.permalink_url, text(input.page_id), videoId) : null;
+  if (link) return { ok: true, found: true, post_id: link.post_id, video_id: videoId, posted_at, post_kind: link.kind, warning_vi: null };
+  return {
+    ok: true,
+    found: true,
+    post_id: videoId,
+    video_id: videoId,
+    posted_at,
+    post_kind: PostKind.Video,
+    warning_vi: `Video ${videoId} đã lên trang nhưng chưa tìm được mã bài (không có trên /feed, permalink không chỉ ra bài): post_history tạm ghi mã video. P6 phải tìm mã bài thật hoặc dùng video_id trước khi tạo quảng cáo.`,
   };
 }
 
@@ -906,7 +1013,7 @@ export function metaReply(input: MetaReplyInput): MetaReplyResult {
           ready: false,
           video_status: "unreadable",
           proceed: true,
-          warning_vi: `Video ${text(input.video_id) || "vừa đăng"}: trạng thái xử lý chưa đọc được, kiểm trang (Meta ${reason} sau ${MAX_STATUS_UNREADABLE_POLLS} lần hỏi). Lệnh finish đã thành công và bài được tìm thấy trên /feed, nhưng chưa biết video có xử lý xong không: mở fanpage xem video chạy được.`,
+          warning_vi: `Video ${text(input.video_id) || "vừa đăng"}: trạng thái xử lý chưa đọc được, kiểm trang (Meta ${reason} sau ${MAX_STATUS_UNREADABLE_POLLS} lần hỏi). Lệnh finish đã thành công, nhưng chưa biết video có xử lý xong không: mở fanpage xem video chạy được.`,
         };
       }
       if (VIDEO_BROKEN.includes(status)) {
@@ -921,6 +1028,8 @@ export function metaReply(input: MetaReplyInput): MetaReplyResult {
     }
     case MetaStep.Feed:
       return readFeed(input);
+    case MetaStep.VideoNode:
+      return readVideoNode(input);
   }
 }
 
@@ -941,6 +1050,8 @@ export interface LaunchFinishInput {
   /** `03_content/post_vi.txt`: the opening line is compared in Vietnamese (`/logic/check-opening`). */
   post_vi?: string | null;
   history: readonly { post_id?: string | null }[];
+  /** What the post id is (`/logic/meta-reply`); blank = a feed post. post_history has no column for it: the notice says it. */
+  post_kind?: PostKind | null;
   dry_run_path?: string | null;
   warnings_vi?: readonly string[];
 }
@@ -991,6 +1102,19 @@ export function launchFinish(input: LaunchFinishInput): LaunchFinishResult {
   const postedMs = metaTimeMs(input.posted_at);
   const known = input.history.some((row) => text(row.post_id) === postId);
   const historyRow = known ? null : { fanpage, sku, opening_line: openingLine(text(input.post_vi)), post_id: postId, posted_at: toScheduleIso(Number.isNaN(postedMs) ? Date.parse(input.now) : postedMs) };
-  const lines = [`✅ Đã đăng SKU ${sku} lên ${page} (ô ${slotLabel}).`, `Mã bài: ${postId}${text(input.video_id) ? ` · mã video: ${text(input.video_id)}` : ""}.`, `SKU ${sku}: ${LAUNCHED_STATUS}.`, ...extra];
+  const head = (() => {
+    if (input.post_kind === PostKind.Reel) {
+      return [`✅ Đã đăng SKU ${sku} lên ${page} dạng Reel (ô ${slotLabel}).`, `Mã Reel (= mã video): ${postId}.`, "ℹ️ P6: kiểm quảng cáo cần object_story_id hay video_id cho Reel này."];
+    }
+    if (input.post_kind === PostKind.Video) {
+      return [
+        `✅ Đã đăng SKU ${sku} lên ${page} (ô ${slotLabel}).`,
+        `Mã video: ${postId}.`,
+        `⚠️ post_history tạm ghi mã video ${postId} vì chưa tìm được mã bài thật (không có trên /feed, permalink không chỉ ra bài): P6 phải tìm mã bài (object_story_id) hoặc dùng video_id trước khi tạo quảng cáo.`,
+      ];
+    }
+    return [`✅ Đã đăng SKU ${sku} lên ${page} (ô ${slotLabel}).`, `Mã bài: ${postId}${text(input.video_id) ? ` · mã video: ${text(input.video_id)}` : ""}.`];
+  })();
+  const lines = [...head, `SKU ${sku}: ${LAUNCHED_STATUS}.`, ...extra];
   return { ok: true, history_row: historyRow, slot, sku_status: LAUNCHED_STATUS, notice_vi: lines.join("\n") };
 }

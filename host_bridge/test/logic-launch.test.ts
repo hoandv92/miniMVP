@@ -16,6 +16,7 @@ import {
   launchInputs,
   launchTarget,
   metaReply,
+  postIdFromPermalink,
   planLaunch,
 } from "../src/logic/launch.js";
 
@@ -202,8 +203,8 @@ describe("planLaunch (LCH-1, dedupe rules of data_tables.md)", () => {
     const text = JSON.stringify(content);
     const post = steps.find((step) => step.action === "post");
     const reads = post?.requests.filter((r) => r.method === "GET") as { url: string; via?: string }[];
-    expect(reads.map((r) => r.via)).toEqual(["meta_page_post", "meta_page_post"]);
-    expect(reads.map((r) => r.url)).toEqual([`${GRAPH_API_BASE}/<VIDEO_ID>`, `${GRAPH_API_BASE}/61594042516099/feed`]);
+    expect(reads.map((r) => r.via)).toEqual(["meta_page_post", "meta_page_post", "meta_page_post"]);
+    expect(reads.map((r) => r.url)).toEqual([`${GRAPH_API_BASE}/<VIDEO_ID>`, `${GRAPH_API_BASE}/61594042516099/feed`, `${GRAPH_API_BASE}/<VIDEO_ID>`]);
     expect(text).not.toContain("/uploads");
     expect(text).not.toContain("graph-video");
     expect(text).not.toMatch(/EAA[A-Za-z0-9]{10,}|access_token=/);
@@ -473,6 +474,7 @@ describe("metaReply (Meta answers of each step)", () => {
       post_id: "6159_111",
       video_id: "9001",
       posted_at: "2026-11-28T00:06:10+07:00",
+      post_kind: "post",
       next: LaunchStep.CheckVideo,
     });
     const outside = { ...hit, created_time: "2026-11-27T16:00:00+0000" };
@@ -484,12 +486,12 @@ describe("metaReply (Meta answers of each step)", () => {
     expect(metaReply({ step: MetaStep.Feed, purpose: "lookup", relay: transport, now: NOW, message: POST_KM, ...window })).toMatchObject({ ok: false, outcome: FailureOutcome.Unknown });
   });
 
-  it("confirm: waits for the new post to show on the feed, then gives up without touching the rows", () => {
+  it("confirm: waits for the new post to show on the feed, then hands over to the video read (a Reel is not on /feed)", () => {
     const started = "2026-11-28T00:06:00+07:00";
     expect(metaReply({ step: MetaStep.Feed, purpose: "confirm", relay: feed([]), now: NOW, message: POST_KM, video_id: "9001", started_at: started, ...window })).toEqual({ ok: true, found: false, next: "wait" });
     expect(metaReply({ step: MetaStep.Feed, purpose: "confirm", relay: transport, now: NOW, message: POST_KM, video_id: "9001", started_at: started, ...window })).toEqual({ ok: true, found: false, next: "wait" });
     const late = "2026-11-28T00:30:00+07:00";
-    expect(metaReply({ step: MetaStep.Feed, purpose: "confirm", relay: feed([]), now: late, message: POST_KM, video_id: "9001", started_at: started, ...window })).toMatchObject({ ok: false, outcome: FailureOutcome.None, error: { code: "META_POST_NOT_FOUND" } });
+    expect(metaReply({ step: MetaStep.Feed, purpose: "confirm", relay: feed([]), now: late, message: POST_KM, video_id: "9001", started_at: started, ...window })).toEqual({ ok: true, found: false, next: "video" });
     const hit = { id: "6159_111", message: "x", created_time: "2026-11-27T17:06:10+0000", object_id: "9001" };
     expect(metaReply({ step: MetaStep.Feed, purpose: "confirm", relay: feed([hit]), now: NOW, message: POST_KM, video_id: "9001", started_at: started, ...window })).toMatchObject({ found: true, post_id: "6159_111", next: "finish" });
   });
@@ -501,6 +503,88 @@ describe("metaReply feed read through meta_page_post (Page token)", () => {
     const relay = { statusCode: 400, body: { error: { code: 190, message: "bad token" } } };
     expect(metaReply({ step: MetaStep.Feed, purpose: "lookup", stage: SubStage.PageToken, relay, now: NOW, message: POST_KM, ...window })).toMatchObject({ ok: false, outcome: FailureOutcome.Unknown, fail_actions: [] });
     expect(metaReply({ step: MetaStep.Feed, purpose: "confirm", stage: SubStage.PageToken, relay, now: NOW, message: POST_KM, video_id: "9001", started_at: "2026-11-28T00:06:00+07:00", ...window })).toEqual({ ok: true, found: false, next: "wait" });
+  });
+});
+
+// GF393, 2026-11-27: the 1080x1920, 35 s video went live as a Reel, https://www.facebook.com/reel/2202886183639873, and was not on /feed.
+const REEL_ID = "2202886183639873";
+const PAGE = "61594042516099";
+
+describe("postIdFromPermalink", () => {
+  it("reads a Reel, a page post or a story permalink only when it clearly names the page and numeric ids", () => {
+    expect(postIdFromPermalink(`https://www.facebook.com/reel/${REEL_ID}`, PAGE, REEL_ID)).toEqual({ kind: "reel", post_id: REEL_ID });
+    expect(postIdFromPermalink(`/reel/${REEL_ID}/`, PAGE, REEL_ID)).toEqual({ kind: "reel", post_id: REEL_ID });
+    expect(postIdFromPermalink(`https://www.facebook.com/${PAGE}/posts/122100000000000001/`, PAGE, REEL_ID)).toEqual({ kind: "post", post_id: `${PAGE}_122100000000000001` });
+    expect(postIdFromPermalink(`https://www.facebook.com/permalink.php?story_fbid=1221&id=${PAGE}`, PAGE, REEL_ID)).toEqual({ kind: "post", post_id: `${PAGE}_1221` });
+    for (const url of [
+      `/${PAGE}/videos/${REEL_ID}/`,
+      `https://www.facebook.com/reel/1234`,
+      `https://www.facebook.com/SteelMan/posts/pfbid02abc`,
+      `https://www.facebook.com/999/posts/1221`,
+      `https://www.facebook.com/permalink.php?story_fbid=1221&id=999`,
+      "",
+      "not a url",
+    ]) {
+      expect(postIdFromPermalink(url, PAGE, REEL_ID)).toBeNull();
+    }
+  });
+});
+
+describe("metaReply video_node: the video itself when /feed does not show the post", () => {
+  const read = (relay: Record<string, unknown>, extra: Record<string, unknown> = {}) => metaReply({ step: MetaStep.VideoNode, relay, now: NOW, page_id: PAGE, video_id: REEL_ID, status_readable: true, ...extra });
+
+  it("a Reel permalink: the Reel's id is the video id, a legitimate post id", () => {
+    const out = read(ok200({ id: REEL_ID, created_time: "2026-11-27T04:12:30+0000", permalink_url: `/reel/${REEL_ID}/` }));
+    expect(out).toEqual({ ok: true, found: true, post_id: REEL_ID, video_id: REEL_ID, posted_at: "2026-11-27T11:12:30+07:00", post_kind: "reel", warning_vi: null });
+  });
+
+  it("a page-post permalink gives the real post id", () => {
+    expect(read(ok200({ id: REEL_ID, permalink_url: `https://www.facebook.com/${PAGE}/posts/1221` }))).toMatchObject({ found: true, post_id: `${PAGE}_1221`, post_kind: "post", warning_vi: null });
+  });
+
+  it("no usable permalink, or the field read fails while the status was readable: done with the video id and a loud warning", () => {
+    for (const relay of [ok200({ id: REEL_ID, permalink_url: `/${PAGE}/videos/${REEL_ID}/` }), ok200({ id: REEL_ID }), { statusCode: 400, body: { error: { code: 100, message: "(#100) Tried accessing nonexisting field (permalink_url)" } } }]) {
+      const out = read(relay);
+      expect(out).toMatchObject({ ok: true, found: true, post_id: REEL_ID, video_id: REEL_ID, post_kind: "video" });
+      expect("warning_vi" in out && out.warning_vi).toMatch(/mã video/);
+      expect("warning_vi" in out && out.warning_vi).toMatch(/P6/);
+    }
+  });
+
+  it("the video cannot be read at all (status unreadable too, or another video answers): META_POST_NOT_FOUND, rows untouched", () => {
+    const notReadable = { statusCode: 400, body: { error: { code: 100, error_subcode: 33, message: "does not exist" } } };
+    expect(read(notReadable, { status_readable: false })).toMatchObject({ ok: false, outcome: FailureOutcome.None, fail_actions: [], error: { code: "META_POST_NOT_FOUND" } });
+    expect(read(ok200({ id: "1234" }), { status_readable: false })).toMatchObject({ ok: false, error: { code: "META_POST_NOT_FOUND" } });
+    expect(read(notReadable, { stage: SubStage.PageToken, status_readable: false })).toMatchObject({ ok: false, outcome: FailureOutcome.None });
+  });
+});
+
+describe("metaReply feed lookup also reads the Page's Reels and videos (a Reel is not on /feed)", () => {
+  const window = { since: "2026-11-28T00:01:00+07:00", until: "2026-11-28T00:10:20+07:00" };
+  const base = { step: MetaStep.Feed, purpose: "lookup" as const, now: NOW, message: POST_KM, ...window };
+  const empty = ok200({ data: [] });
+
+  it("a Reel listed with the session's video id, or with post_km and a time in the window, is the post", () => {
+    const byId = metaReply({ ...base, video_id: REEL_ID, relay: empty, reels_relay: ok200({ data: [{ id: REEL_ID, updated_time: "2026-11-27T17:07:00+0000" }] }) });
+    expect(byId).toEqual({ ok: true, found: true, post_id: REEL_ID, video_id: REEL_ID, posted_at: "2026-11-28T00:07:00+07:00", post_kind: "reel", next: LaunchStep.CheckVideo });
+    const byText = metaReply({ ...base, video_id: null, relay: empty, reels_relay: ok200({ data: [{ id: REEL_ID, description: POST_KM, updated_time: "2026-11-27T17:07:00+0000" }] }) });
+    expect(byText).toMatchObject({ found: true, post_id: REEL_ID, post_kind: "reel" });
+    const old = metaReply({ ...base, video_id: null, relay: empty, reels_relay: ok200({ data: [{ id: REEL_ID, description: POST_KM, updated_time: "2026-11-27T10:00:00+0000" }] }) });
+    expect(old).toEqual({ ok: true, found: false, next: "miss" });
+  });
+
+  it("a Page video counts only with post_km as its description (finish sets it; an unfinished video has none)", () => {
+    const video = (description: string) => ({ id: REEL_ID, description, updated_time: "2026-11-27T17:07:00+0000" });
+    expect(metaReply({ ...base, video_id: REEL_ID, relay: empty, videos_relay: ok200({ data: [video(POST_KM)] }) })).toMatchObject({ found: true, post_id: REEL_ID, post_kind: "video" });
+    expect(metaReply({ ...base, video_id: REEL_ID, relay: empty, videos_relay: ok200({ data: [video("")] }) })).toEqual({ ok: true, found: false, next: "miss" });
+  });
+
+  it("the feed hit wins; an unreadable Reels or videos list is ignored; nothing readable at all stays unclear", () => {
+    const hit = { id: "6159_111", message: POST_KM, created_time: "2026-11-27T17:06:10+0000", object_id: REEL_ID };
+    expect(metaReply({ ...base, video_id: REEL_ID, relay: ok200({ data: [hit] }), reels_relay: ok200({ data: [{ id: REEL_ID }] }) })).toMatchObject({ post_id: "6159_111", post_kind: "post" });
+    expect(metaReply({ ...base, video_id: REEL_ID, relay: empty, reels_relay: transport, videos_relay: transport })).toEqual({ ok: true, found: false, next: "miss" });
+    expect(metaReply({ ...base, video_id: REEL_ID, relay: transport, reels_relay: ok200({ data: [{ id: REEL_ID, updated_time: "2026-11-27T17:07:00+0000" }] }) })).toMatchObject({ found: true, post_kind: "reel" });
+    expect(metaReply({ ...base, video_id: REEL_ID, relay: transport, reels_relay: transport })).toMatchObject({ ok: false, outcome: FailureOutcome.Unknown });
   });
 });
 
@@ -544,6 +628,21 @@ describe("launchFinish (SCH-1, LCH-1)", () => {
     expect(again).toMatchObject({ ok: true, history_row: null });
     const noTime = launchFinish({ ...finishBase, dry_run: false, dry_run_path: null, post_id: "6159_111" });
     expect(noTime).toMatchObject({ history_row: { posted_at: "2026-11-28T00:05:20+07:00" } });
+  });
+
+  it("a Reel says so; a post id that is only the video id says so loudly; P6 is told which id the ad needs", () => {
+    const reel = launchFinish({ ...finishBase, dry_run: false, dry_run_path: null, post_id: REEL_ID, video_id: REEL_ID, post_kind: "reel" });
+    expect(reel).toMatchObject({ ok: true, history_row: { post_id: REEL_ID } });
+    expect(reel.ok && reel.notice_vi).toMatch(/dạng Reel/);
+    expect(reel.ok && reel.notice_vi).toMatch(new RegExp(`Mã Reel \\(= mã video\\): ${REEL_ID}`));
+    expect(reel.ok && reel.notice_vi).toMatch(/P6.*object_story_id.*video_id/);
+    expect(reel.ok && reel.notice_vi).not.toMatch(/chưa xác định/);
+    const video = launchFinish({ ...finishBase, dry_run: false, dry_run_path: null, post_id: REEL_ID, video_id: REEL_ID, post_kind: "video" });
+    expect(video).toMatchObject({ ok: true, history_row: { post_id: REEL_ID } });
+    expect(video.ok && video.notice_vi).toMatch(/⚠️ post_history tạm ghi mã video/);
+    const post = launchFinish({ ...finishBase, dry_run: false, dry_run_path: null, post_id: "6159_111", video_id: "9001" });
+    expect(post.ok && post.notice_vi).toMatch(/Mã bài: 6159_111 · mã video: 9001/);
+    expect(post.ok && post.notice_vi).not.toMatch(/Reel|P6/);
   });
 
   it("a real finish needs the post id", () => {

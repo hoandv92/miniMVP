@@ -1634,6 +1634,13 @@ describe("video_watch workflow (P5 Task 4, VID-1, SCH-1)", () => {
     assert.equal(run(modeNode, { "Pick target": target }, { choice: "expired" })[0].json.kind, "reply");
   });
 
+  it("the schedule question reads the video from the saved SKU row, never from a node that may not have run", async () => {
+    const wf = await load();
+    const body = String(nodeOf(wf, "Schedule choice").parameters.jsonBody);
+    assert.match(body, /\$\('Mark SKU ready'\)\.first\(\)\.json\.video_file/);
+    assert.doesNotMatch(body, /Unpack video choice|Video decision|try\s*\{/);
+  });
+
   it("only new slots are inserted; the SKU is then scheduled and told", async () => {
     const wf = await load();
     const node = nodeOf(wf, "Slots to reserve");

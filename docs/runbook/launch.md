@@ -24,7 +24,9 @@ Ba SKU thật, `meta_dry_run = true`. Dùng **Đăng ngay** (ô trong ngày) tha
 | Chống trùng | Đặt ô của H013 về `reserved`, để `launch_runner` chạy lại | `outbound_actions` vẫn đúng 2 dòng `done` (video_upload, post) cho H013; chỉ có thêm một file dry run (`…094101.json`); ô lại `used` |
 | Trạng thái sau cùng | Bảng `skus`, `schedule_slots` | 3 SKU `launching`, 3 ô `used`, `post_history` trống (chạy thử không ghi, theo thiết kế) |
 
-**Chưa kiểm ở cổng này:** chạy qua đêm với ô 0:05 ngày 28/11 (giờ thật của "Đăng ngày hôm sau"); tin Telegram "🧪 CHẠY THỬ" do Bắp Đại Ca đối chiếu; mọi lệnh thật tới Meta (Task 10).
+**Chưa kiểm ở cổng này:** chạy qua đêm với ô 0:05 ngày 28/11 (giờ thật của "Đăng ngày hôm sau"); mọi lệnh thật tới Meta (Task 10).
+
+Bắp Đại Ca đã đối chiếu 3 tin Telegram "🧪 CHẠY THỬ" (H018, GM300, H013): đúng cả 3 (2026-11-27).
 
 ## Trước khi bật chạy thật (Task 10)
 1. Credential n8n `meta_system_user` (Header Auth: `Authorization = OAuth <token>`, miền `graph.facebook.com`); `settings.meta_app_id` đã ghi.

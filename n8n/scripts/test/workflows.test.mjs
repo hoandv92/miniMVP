@@ -333,6 +333,83 @@ describe("error_handler alerts a SKU that is about to be blocked", () => {
   });
 });
 
+describe("error_handler releases the launch_lock of a launch_runner run that died (P5 inspect)", () => {
+  const NOW_MS = Date.parse("2026-11-28T00:10:00+07:00");
+  async function load() {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    return JSON.parse(readFileSync(fileURLToPath(new URL("../../workflows/error_handler.json", import.meta.url)), "utf8"));
+  }
+  async function alert({ workflow = "launch_runner", executionId = "1201", lock, message = "Execution timed out" }) {
+    const wf = await load();
+    const node = wf.nodes.find((n) => n.name === "Build alert");
+    const realNow = Date.now;
+    Date.now = () => NOW_MS;
+    try {
+      const execution = { lastNodeExecuted: "Send chunk", error: { message } };
+      if (executionId !== null) execution.id = executionId;
+      const settings = [{ json: { key: "telegram_chat_id", value: "1" } }];
+      if (lock !== undefined) settings.push({ json: { key: "launch_lock", value: lock } });
+      const out = new Function("$", "$getWorkflowStaticData", node.parameters.jsCode)(
+        (name) => {
+          if (name === "Error Trigger") return { first: () => ({ json: { workflow: { id: "x", name: workflow }, execution } }) };
+          if (name === "Load settings") return { all: () => settings };
+          return { all: () => [] };
+        },
+        () => ({}),
+      );
+      return out[0].json;
+    } finally {
+      Date.now = realNow;
+    }
+  }
+  const LIVE = "2026-11-28T01:00:00+07:00";
+  const PAST = "2026-11-28T00:00:00+07:00";
+
+  it("releases a lock that belongs to the failed launch_runner execution, and passes the exact value read", async () => {
+    const out = await alert({ lock: `1201|${LIVE}` });
+    assert.equal(out.release_lock, true);
+    assert.equal(out.lock_value, `1201|${LIVE}`);
+    assert.equal(out.notify, true);
+  });
+
+  it("releases an expired lock of any owner, never a live lock of another run, an empty lock or a lock without an owner match", async () => {
+    assert.equal((await alert({ lock: `999|${PAST}` })).release_lock, true);
+    assert.equal((await alert({ lock: `999|${LIVE}` })).release_lock, false);
+    assert.equal((await alert({ lock: "" })).release_lock, false);
+    assert.equal((await alert({})).release_lock, false);
+    assert.equal((await alert({ executionId: null, lock: `1201|${LIVE}` })).release_lock, false);
+    assert.equal((await alert({ lock: "garbage" })).release_lock, false);
+  });
+
+  it("never releases for another workflow, meta_page_post included (launch_runner is still running and releases it itself)", async () => {
+    assert.equal((await alert({ workflow: "meta_page_post", lock: `1201|${LIVE}` })).release_lock, false);
+    assert.equal((await alert({ workflow: "image_generation", lock: `1201|${PAST}` })).release_lock, false);
+  });
+
+  it("clears the lock only if it still holds the value read (compare and set); alert and block branches are unchanged", async () => {
+    const wf = await load();
+    const targets = (name) => (wf.connections[name]?.main ?? []).map((out) => out.map((t) => t.node));
+    assert.deepEqual(targets("Build alert"), [["Should notify", "Should block", "Should release lock"]]);
+    assert.deepEqual(targets("Should notify"), [["Send alert"]]);
+    assert.deepEqual(targets("Should block"), [["Block SKU"]]);
+    assert.deepEqual(targets("Should release lock"), [["Release launch lock"]]);
+    const gate = wf.nodes.find((n) => n.name === "Should release lock");
+    assert.equal(gate.parameters.conditions.conditions[0].leftValue, "={{ $json.release_lock }}");
+    const release = wf.nodes.find((n) => n.name === "Release launch lock");
+    assert.equal(release.type, "n8n-nodes-base.dataTable");
+    assert.equal(release.parameters.operation, "update");
+    assert.equal(release.parameters.dataTableId.value, "ypqrUvm6vQ2RuXtF");
+    assert.equal(release.parameters.matchType, "allConditions");
+    assert.deepEqual(release.parameters.filters.conditions, [
+      { keyName: "key", condition: "eq", keyValue: "launch_lock" },
+      { keyName: "value", condition: "eq", keyValue: "={{ $json.lock_value }}" },
+    ]);
+    assert.deepEqual(release.parameters.columns.value, { value: "" });
+    assert.equal(wf.id, "y6By28m847mwyJwJ");
+  });
+});
+
 describe("telegram_poller command routing through host_bridge (LOGIC-1)", () => {
   async function loadPoller() {
     const { readFileSync } = await import("node:fs");
@@ -364,6 +441,31 @@ describe("telegram_poller command routing through host_bridge (LOGIC-1)", () => 
       sku_pattern: "^[A-Z][A-Z0-9]{2,15}$",
       sku_row: { sku: "A0123", status: "blocked", status_before_block: "images_review", image_round: 2 },
     });
+  });
+
+  it("a video (or a video file) becomes a video item for /telegram/save-video; the reply shows host_bridge's message (VID-1)", async () => {
+    const wf = await loadPoller();
+    const node = wf.nodes.find((n) => n.name === "Route updates");
+    const fn = new Function("$", "$input", node.parameters.jsCode);
+    const settings = { all: () => [{ json: { key: "telegram_chat_id", value: "7" } }, { json: { key: "sku_pattern", value: "^[A-Z][A-Z0-9]{2,15}$" } }] };
+    const run = (message) =>
+      fn((name) => (name === "Load settings" ? settings : { all: () => [] }), { first: () => ({ json: { updates: [{ update_id: 9, message: { chat: { id: 7 }, ...message } }] } }) });
+    const video = run({ caption: "GF393", video: { file_id: "F1", file_name: "a.mp4", mime_type: "video/mp4", file_size: 10 } });
+    assert.deepEqual(video[0].json, { update_id: 9, next_offset: 10, kind: "video", chat_id: "7", caption: "GF393", file_id: "F1", file_name: "a.mp4", mime_type: "video/mp4", file_size: 10, sku_pattern: "^[A-Z][A-Z0-9]{2,15}$" });
+    const asFile = run({ caption: "GF393", document: { file_id: "F2", file_name: "b.mov", mime_type: "video/quicktime", file_size: 5 } });
+    assert.equal(asFile[0].json.kind, "video");
+    const photo = run({ caption: "GF393", document: { file_id: "F3", file_name: "c.pdf", mime_type: "application/pdf" } });
+    assert.equal(photo[0].json.kind, "noop");
+
+    const reply = wf.nodes.find((n) => n.name === "Build video reply");
+    const answer = (res) => new Function("$", "$input", reply.parameters.jsCode)(() => ({ item: { json: { chat_id: "7" } } }), { item: { json: res } }).json;
+    assert.deepEqual(answer({ statusCode: 200, body: { ok: true, message_vi: "Đã lưu <video>" } }), { chat_id: "7", text: "Đã lưu &lt;video&gt;" });
+    assert.match(answer({ statusCode: 503, body: { error: { message_vi: "Chưa có token", action_vi: "Điền token" } } }).text, /^Không lưu được video: Chưa có token Điền token$/);
+    const routeKind = wf.nodes.find((n) => n.name === "Route kind");
+    const outputs = routeKind.parameters.rules.values.map((r) => r.outputKey);
+    const videoIndex = outputs.indexOf("video");
+    assert.equal(wf.connections["Route kind"].main[videoIndex][0].node, "Save telegram video");
+    assert.equal(wf.connections["Route kind"].main.at(-1)[0].node, "All processed");
   });
 
   it("Merge command route puts the answer back, and turns a failed call into a plain reply", async () => {
@@ -1532,7 +1634,107 @@ describe("khmer_translation workflow (P4 Task 11, KM-1)", () => {
     assert.deepEqual(targets(wf, "Verify Khmer files written"), [["Mark SKU waiting_video"]]);
     assert.deepEqual(nodeOf(wf, "Mark SKU waiting_video").parameters.columns.value, { status: "waiting_video", last_error: "" });
     assert.deepEqual(targets(wf, "Mark SKU waiting_video"), [["Send Khmer done notice"]]);
-    assert.deepEqual(targets(wf, "Send Khmer done notice"), []);
+    // P5 Task 4: the video is looked for right away, quietly (the notice above already says what to do).
+    assert.deepEqual(targets(wf, "Send Khmer done notice"), [["Video watch input"]]);
+    assert.deepEqual(run(nodeOf(wf, "Video watch input"), { "Collect Vietnamese texts": st }, {})[0].json, { sku: "GF393", quiet: true });
+    assert.deepEqual(targets(wf, "Video watch input"), [["Start video watch"]]);
+    assert.equal(nodeOf(wf, "Start video watch").parameters.options.waitForSubWorkflow, false);
+  });
+});
+
+describe("video_watch workflow (P5 Task 4, VID-1, SCH-1)", () => {
+  async function load() {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    return JSON.parse(readFileSync(fileURLToPath(new URL("../../workflows/video_watch.json", import.meta.url)), "utf8"));
+  }
+  const nodeOf = (wf, name) => {
+    const found = wf.nodes.find((n) => n.name === name);
+    assert.ok(found, `node ${name} exists`);
+    return found;
+  };
+  const fake = (refs) => (name) => {
+    if (!(name in refs)) throw new Error(`unexpected $('${name}')`);
+    const list = Array.isArray(refs[name]) ? refs[name] : [refs[name]];
+    return { first: () => ({ json: list[0] }), all: () => list.map((json) => ({ json })) };
+  };
+  const input = (json) => ({ first: () => ({ json }), all: () => [{ json }] });
+  const run = (node, refs, json) => new Function("$", "$input", node.parameters.jsCode)(fake(refs), input(json));
+  const ok = (body) => ({ statusCode: 200, body });
+  const settings = [{ key: "telegram_chat_id", value: "77" }, { key: "sku_pattern", value: "^[A-Z][A-Z0-9]{2,15}$" }];
+  const skus = [{ sku: "GF393", name: "Túi", fanpages: '["steelman"]', status: "waiting_video" }];
+
+  it("tells the schedule run from /video and from khmer_translation", async () => {
+    const wf = await load();
+    const node = nodeOf(wf, "Run input");
+    assert.deepEqual(run(node, {}, {})[0].json, { source: "schedule", sku: null, quiet: true });
+    assert.deepEqual(run(node, { "When called": { sku: "gf393", kind: "video_watch" } }, {})[0].json, { source: "command", sku: "GF393", quiet: false });
+    assert.deepEqual(run(node, { "When called": { sku: "GF393", quiet: true } }, {})[0].json, { source: "command", sku: "GF393", quiet: true });
+  });
+
+  it("Pick target answers a /video that cannot run, stays quiet otherwise, and takes the first target", async () => {
+    const wf = await load();
+    const node = nodeOf(wf, "Pick target");
+    const refs = (run) => ({ "Run input": run, "Load settings": settings, "Load skus": skus });
+    const reply = run(node, refs({ source: "command", sku: "H013", quiet: false }), ok({ targets: [], reply_vi: "SKU H013 đang ở trạng thái scheduled" }));
+    assert.deepEqual(reply[0].json, { kind: "reply", chat_id: "77", text: "SKU H013 đang ở trạng thái scheduled" });
+    assert.deepEqual(run(node, refs({ source: "command", sku: "H013", quiet: true }), ok({ targets: [], reply_vi: "x" })), []);
+    assert.deepEqual(run(node, refs({ source: "schedule", sku: null, quiet: true }), ok({ targets: [], reply_vi: null })), []);
+    const target = run(node, refs({ source: "schedule", sku: null, quiet: true }), ok({ targets: ["GF393"], reply_vi: null }))[0].json;
+    assert.deepEqual(target, { kind: "target", sku: "GF393", name: "Túi", fanpages: ["steelman"], chat_id: "77", quiet: true, sku_pattern: "^[A-Z][A-Z0-9]{2,15}$" });
+    assert.throws(() => run(node, refs({ source: "schedule", sku: null, quiet: true }), { statusCode: 502 }), /Lỗi gọi \/logic\/video-targets/);
+  });
+
+  it("Video decision: wait answers only a loud run, ask and use pass on", async () => {
+    const wf = await load();
+    const node = nodeOf(wf, "Video decision");
+    const target = { sku: "GF393", chat_id: "77", quiet: false };
+    const refs = { "Pick target": target, "List videos": ok({}) };
+    assert.deepEqual(run(node, refs, ok({ decision: "wait", message_vi: "chưa có video" }))[0].json, { kind: "reply", chat_id: "77", text: "chưa có video" });
+    assert.deepEqual(run(node, { ...refs, "Pick target": { ...target, quiet: true } }, ok({ decision: "wait", message_vi: "x" })), []);
+    const file = { name: "a.mp4", path: "video/a.mp4", bytes: 1 };
+    assert.deepEqual(run(node, refs, ok({ decision: "use", file }))[0].json, { kind: "use", file });
+    assert.equal(run(node, refs, ok({ decision: "ask", choices: [file], message_vi: "chọn" }))[0].json.kind, "ask");
+  });
+
+  it("an expired or unknown answer becomes a notice; a known one picks the video or the mode", async () => {
+    const wf = await load();
+    const target = { sku: "GF393", chat_id: "77" };
+    const file = { name: "a.mp4", path: "video/a.mp4", bytes: 1 };
+    const videoNode = nodeOf(wf, "Unpack video choice");
+    const videoRefs = { "Pick target": target, "Video decision": { choices: [file] } };
+    assert.deepEqual(run(videoNode, videoRefs, { choice: "v1" })[0].json, { kind: "use", file });
+    assert.match(run(videoNode, videoRefs, { choice: "expired" })[0].json.text, /hết hạn.*\/video GF393/);
+    const modeNode = nodeOf(wf, "Unpack schedule choice");
+    assert.deepEqual(run(modeNode, { "Pick target": target }, { choice: "next" })[0].json, { kind: "plan", mode: "next_day" });
+    assert.deepEqual(run(modeNode, { "Pick target": target }, { choice: "now" })[0].json, { kind: "plan", mode: "now" });
+    assert.equal(run(modeNode, { "Pick target": target }, { choice: "expired" })[0].json.kind, "reply");
+  });
+
+  it("the schedule question reads the video from the saved SKU row, never from a node that may not have run", async () => {
+    const wf = await load();
+    const body = String(nodeOf(wf, "Schedule choice").parameters.jsonBody);
+    assert.match(body, /\$\('Mark SKU ready'\)\.first\(\)\.json\.video_file/);
+    assert.doesNotMatch(body, /Unpack video choice|Video decision|try\s*\{/);
+  });
+
+  it("only new slots are inserted; the SKU is then scheduled and told", async () => {
+    const wf = await load();
+    const node = nodeOf(wf, "Slots to reserve");
+    const refs = { "Pick target": { sku: "GF393", chat_id: "77" } };
+    const slots = [
+      { sku: "GF393", fanpage: "steelman", slot_at: "2026-11-27T00:05:00+07:00", already_reserved: false },
+      { sku: "GF393", fanpage: "koko", slot_at: "2026-11-27T00:20:00+07:00", already_reserved: true },
+    ];
+    const out = run(node, refs, ok({ ok: true, slots, message_vi: "0:05 ngày 27/11" }));
+    assert.deepEqual(out.map((i) => i.json), [{ write: true, slot_at: "2026-11-27T00:05:00+07:00", sku: "GF393", fanpage: "steelman", state: "reserved", message_vi: "0:05 ngày 27/11" }]);
+    assert.deepEqual(run(node, refs, ok({ ok: true, slots: [slots[1]], message_vi: "m" }))[0].json, { write: false, message_vi: "m" });
+    assert.throws(() => run(node, refs, ok({ ok: false, error: { message_vi: "Giờ sai", action_vi: "Sửa" } })), /\[sku=GF393\] Giờ sai Sửa/);
+    const con = wf.connections;
+    assert.deepEqual(con["Need insert"].main.map((o) => o.map((c) => c.node)), [["Insert slots"], ["Mark SKU scheduled"]]);
+    assert.equal(nodeOf(wf, "Mark SKU scheduled").parameters.columns.value.status, "scheduled");
+    assert.equal(nodeOf(wf, "Mark SKU ready").parameters.columns.value.video_file, "={{ $json.file.path }}");
+    assert.equal(wf.settings.errorWorkflow, "y6By28m847mwyJwJ");
   });
 });
 
@@ -1603,5 +1805,752 @@ describe("khmer_translation is started after content_writing and by /retry (P4 T
       { item: { json: {} } },
     );
     assert.deepEqual(out.json, { sku: "GF393", chat_id: "7", notice_text: "🔄 Đang chạy lại bước dịch Khmer cho SKU GF393..." });
+  });
+});
+
+describe("telegram_poller replies for /video (P5 inspect)", () => {
+  it("answers a /video without a valid SKU with the right syntax and lists /video among the commands", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const wf = JSON.parse(readFileSync(fileURLToPath(new URL("../../workflows/telegram_poller.json", import.meta.url)), "utf8"));
+    const code = wf.nodes.find((n) => n.name === "Build reply").parameters.jsCode;
+    const reply = (route) => new Function("$", "$input", code)((name) => ({ item: { json: route }, first: () => ({ json: route }), all: () => [] }), { item: { json: {} } })?.json?.text;
+    assert.match(String(reply({ command: "video_bad", arg: "x", chat_id: "1", known: true, supported: true })), /Dùng: \/video A0123/);
+    assert.match(String(reply({ command: "zzz", arg: "", chat_id: "1", known: false })), /\/video A0123/);
+  });
+});
+
+describe("telegram_poller /retry of the posting steps (P5)", () => {
+  async function load() {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    return JSON.parse(readFileSync(fileURLToPath(new URL("../../workflows/telegram_poller.json", import.meta.url)), "utf8"));
+  }
+  const nodeOf = (wf, name) => {
+    const found = wf.nodes.find((n) => n.name === name);
+    assert.ok(found, `node ${name} exists`);
+    return found;
+  };
+  const targets = (wf, name) => (wf.connections[name]?.main ?? []).map((out) => out.map((t) => t.node));
+
+  it("kind retry_launch gives the SKU its old status back, says so, and starts nothing (launch_runner continues by itself)", async () => {
+    const wf = await load();
+    const keys = nodeOf(wf, "Route kind").parameters.rules.values.map((r) => r.outputKey);
+    const outs = targets(wf, "Route kind");
+    assert.equal(outs.length, keys.length + 1, "one output per rule plus the fallback");
+    assert.deepEqual(outs[keys.indexOf("retry_launch")], ["Reset SKU for launch retry"]);
+    assert.deepEqual(outs[keys.length], ["All processed"], "the fallback output still ends the update");
+    assert.deepEqual(outs[keys.indexOf("retry_translation")], ["Reset SKU for translation retry"], "the other retries keep their branches");
+    assert.deepEqual(nodeOf(wf, "Reset SKU for launch retry").parameters.columns.value, { status: "={{ $json.restore_status }}", last_error: "" });
+    assert.deepEqual(targets(wf, "Reset SKU for launch retry"), [["Build launch retry input"]]);
+    assert.deepEqual(targets(wf, "Build launch retry input"), [["Send launch retry notice"]]);
+    assert.deepEqual(targets(wf, "Send launch retry notice"), [["All processed"]]);
+    const inputs = Object.values(wf.connections).flatMap((c) => c.main.flat()).filter((t) => t.node === "All processed").map((t) => t.index);
+    assert.equal(new Set(inputs).size, inputs.length, "every branch has its own input of All processed");
+    assert.equal(nodeOf(wf, "All processed").parameters.numberInputs, Math.max(...inputs) + 1);
+    assert.equal(wf.nodes.some((n) => n.type === "n8n-nodes-base.executeWorkflow" && targets(wf, "Build launch retry input").flat().includes(n.name)), false);
+    const out = new Function("$", "$input", nodeOf(wf, "Build launch retry input").parameters.jsCode)(
+      (name) => {
+        assert.equal(name, "Merge command route");
+        return { item: { json: { kind: "retry_launch", sku: "GF393", chat_id: " 7 ", restore_status: "scheduled" } } };
+      },
+      { item: { json: {} } },
+    );
+    assert.equal(out.json.sku, "GF393");
+    assert.equal(out.json.chat_id, "7");
+    assert.match(out.json.notice_text, /GF393.*1 phút/);
+  });
+});
+
+describe("launch_runner workflow (P5 Task 8, SCH-1, LCH-1; chunked upload, decision 0009 update 2026-11-27)", () => {
+  const GRAPH = "https://graph.facebook.com/v27.0/";
+  async function load() {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    return JSON.parse(readFileSync(fileURLToPath(new URL("../../workflows/launch_runner.json", import.meta.url)), "utf8"));
+  }
+  async function loadSub() {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    return JSON.parse(readFileSync(fileURLToPath(new URL("../../workflows/meta_page_post.json", import.meta.url)), "utf8"));
+  }
+  const nodeOf = (wf, name) => {
+    const found = wf.nodes.find((n) => n.name === name);
+    assert.ok(found, `node ${name} exists`);
+    return found;
+  };
+  const fake = (refs) => (name) => {
+    if (!(name in refs)) throw new Error(`unexpected $('${name}')`);
+    const list = Array.isArray(refs[name]) ? refs[name] : [refs[name]];
+    return { first: () => ({ json: list[0] }), all: () => list.map((json) => ({ json })) };
+  };
+  const input = (json) => ({ first: () => ({ json }), all: () => [{ json }] });
+  const run = (node, refs, json) => new Function("$", "$input", node.parameters.jsCode)(fake(refs), input(json));
+  // A jsonBody "={{ JSON.stringify(<expr>) }}" evaluated with fake node references and $json.
+  const body = (node, refs, json = {}) => {
+    const expr = node.parameters.jsonBody.replace(/^=\{\{ JSON\.stringify\(/, "").replace(/\) \}\}$/, "");
+    return new Function("$", "$json", `return (${expr});`)(fake(refs), json);
+  };
+  const ok = (body) => ({ statusCode: 200, body });
+  const targets = (wf, name) => (wf.connections[name]?.main ?? []).map((out) => out.map((t) => t.node));
+  const urlOf = (node) => String(node.parameters.url ?? "");
+  const isMeta = (node) => node.type === "n8n-nodes-base.httpRequest" && urlOf(node).includes("graph.facebook.com");
+  const SUB_CALLS = ["Find on page", "Finish on page", "Lookup on page", "Reels on page", "Send chunk", "Start on page", "Status on page", "Video on page", "Videos on page"];
+  const pick = {
+    sku: "GF393",
+    fanpage: "steelman",
+    slot_at: "2026-11-28T00:05:00+07:00",
+    run_at: "2026-11-28T00:05:00+07:00",
+    late: false,
+    late_minutes: 0,
+    warning_vi: null,
+    dry_run: true,
+    chat_id: "77",
+    sku_pattern: "^[A-Z][A-Z0-9]{2,15}$",
+    video_file: "video/clip.mp4",
+  };
+  const checkInputs = {
+    failed: false,
+    page_id: "61594042516099",
+    page_name: "SteelMan",
+    post_path: "03_content/post_km.txt",
+    video: { name: "clip.mp4", path: "video/clip.mp4", bytes: 5000000, file_type: "video/mp4" },
+    warnings_vi: [],
+  };
+  const keys = { video_upload: "GF393:steelman:video_upload", post: "GF393:steelman:post" };
+  const plan = { keys, upload: { path: "video/clip.mp4", file_size: 5000000 }, upload_session: null, transfer: null, records: {} };
+
+  it("runs every minute, one run at a time, keeps no data of successful runs and reports errors to error_handler", async () => {
+    const wf = await load();
+    assert.equal(wf.name, "launch_runner");
+    assert.deepEqual(nodeOf(wf, "Every minute").parameters.rule.interval, [{ field: "minutes", minutesInterval: 1 }]);
+    assert.equal(wf.settings.errorWorkflow, "y6By28m847mwyJwJ");
+    assert.equal(wf.settings.saveDataSuccessExecution, "none");
+    assert.equal(wf.settings.executionTimeout, 3600);
+    assert.deepEqual(targets(wf, "Pick launch"), [["Take lock"]]);
+    const lock = nodeOf(wf, "Take lock");
+    assert.equal(lock.parameters.operation, "upsert");
+    assert.deepEqual(lock.parameters.filters.conditions, [{ keyName: "key", condition: "eq", keyValue: "launch_lock" }]);
+    assert.equal(lock.parameters.columns.value.value, "={{ $json.lock_value }}");
+    for (const name of ["Release lock", "Release lock (failed)"]) assert.equal(nodeOf(wf, name).parameters.columns.value.value, "");
+  });
+
+  it("calls Meta only through meta_page_post (Page token): the upload, the video status and the feed; no video byte either", async () => {
+    const wf = await load();
+    // The System User token could not read the new video (#100/33, GF393 2026-11-27): every read of a Page object uses the Page token.
+    assert.deepEqual(wf.nodes.filter(isMeta).map((n) => n.name), []);
+    assert.ok(!JSON.stringify(wf.nodes).includes("meta_system_user"), "launch_runner needs no Meta credential");
+    // A failed run of launch_runner is saved (saveDataErrorExecution = all): nothing in it may carry a Page token or video bytes.
+    const text = JSON.stringify(wf.nodes);
+    assert.ok(!/access_token/i.test(text), "no node of launch_runner outputs or reads an access_token field");
+    assert.ok(!text.includes("Get page token"), "no node reads a Page token node");
+    assert.ok(!/OAuth /.test(text), "no node builds an OAuth header");
+    assert.ok(!text.includes("/files/read-video"), "launch_runner never holds video bytes");
+    assert.ok(!text.includes("/uploads") && !text.includes("upload:") && !text.includes("graph-video"), "the old resumable upload is gone");
+    const subId = (await loadSub()).id;
+    const calls = wf.nodes.filter((n) => n.type === "n8n-nodes-base.executeWorkflow");
+    assert.deepEqual(calls.map((n) => n.name).sort(), SUB_CALLS);
+    for (const node of calls) {
+      assert.deepEqual(node.parameters.workflowId, { __rl: true, mode: "id", value: subId }, node.name);
+      assert.equal(node.parameters.options.waitForSubWorkflow, true, node.name);
+      assert.equal(node.onError, "continueRegularOutput", `${node.name}: a broken sub-workflow still reaches the failure tail`);
+      assert.equal(node.alwaysOutputData, true, `${node.name}: no answer still goes on (the lock is released)`);
+    }
+    assert.deepEqual(targets(wf, "Start request"), [["Start on page"]]);
+    assert.deepEqual(targets(wf, "Start on page"), [["Start reply"]]);
+    assert.deepEqual(targets(wf, "Chunk request"), [["Send chunk"]]);
+    assert.deepEqual(targets(wf, "Send chunk"), [["Chunk reply"]]);
+    assert.deepEqual(targets(wf, "Finish request"), [["Finish on page"]]);
+    assert.deepEqual(targets(wf, "Finish on page"), [["Finish reply"]]);
+    for (const [request, call, reply, next] of [
+      ["Lookup request", "Lookup on page", "Lookup reply", "Reels request"],
+      ["Reels request", "Reels on page", "Reels reply", "Videos request"],
+      ["Videos request", "Videos on page", "Videos reply", "Read feed"],
+      ["Status request", "Status on page", "Status reply", "Read video status"],
+      ["Find request", "Find on page", "Find reply", "Read found post"],
+      ["Video request", "Video on page", "Video reply", "Read video node"],
+    ]) {
+      assert.deepEqual(targets(wf, request), [[call]]);
+      assert.deepEqual(targets(wf, call), [[reply]]);
+      assert.deepEqual(targets(wf, reply), [[next]]);
+    }
+    for (const read of ["Read video status", "Read found post", "Read video node"]) assert.match(nodeOf(wf, read).parameters.jsonBody, /stage: \$json\.stage, relay: \$json\.relay/, read);
+    const bridgeNodes = wf.nodes.filter((n) => n.type === "n8n-nodes-base.httpRequest" && urlOf(n).startsWith("http://host.docker.internal:8790/"));
+    for (const node of bridgeNodes) assert.deepEqual(node.credentials, { httpHeaderAuth: { id: "bTxQuMBtuUO8EsYr", name: "host_bridge_secret" } }, node.name);
+    for (const node of bridgeNodes.filter((n) => n.name !== "Launch target")) assert.equal(node.onError, "continueRegularOutput", `${node.name} cannot leave the lock held`);
+  });
+
+  it("a dry run reaches no Meta node and does not call meta_page_post", async () => {
+    const wf = await load();
+    const seen = new Set();
+    const queue = [...targets(wf, "Launch step")[0]];
+    while (queue.length > 0) {
+      const name = queue.shift();
+      if (seen.has(name)) continue;
+      seen.add(name);
+      for (const out of targets(wf, name)) queue.push(...out);
+    }
+    assert.ok(seen.has("Write dry run") && seen.has("Send notice") && seen.has("Stop launch"));
+    assert.deepEqual([...seen].filter((name) => isMeta(nodeOf(wf, name)) || nodeOf(wf, name).type === "n8n-nodes-base.executeWorkflow"), []);
+  });
+
+  it("Launch step sends each plan step to its branch; every failure goes through the tail that releases the lock", async () => {
+    const wf = await load();
+    const keysOf = nodeOf(wf, "Launch step").parameters.rules.values.map((r) => r.outputKey);
+    assert.deepEqual(keysOf, ["dry", "upload", "resume", "post", "lookup_post", "check_video"]);
+    assert.deepEqual(targets(wf, "Launch step"), [["Write dry run"], ["Upload needs record?"], ["Resume state"], ["Post state"], ["Lookup request"], ["Video state"]]);
+    const into = Object.entries(wf.connections)
+      .filter(([, c]) => c.main.flat().some((t) => t.node === "Failure info"))
+      .map(([name]) => name);
+    assert.ok(into.length >= 12, `${into.length} failure entries`);
+    for (const name of ["Start failed?", "Chunk kind", "Post state failed?", "Post failed?", "Feed kind"]) assert.ok(into.includes(name), name);
+    assert.deepEqual(targets(wf, "Failure info"), [["Mark failed?"]]);
+    assert.deepEqual(targets(wf, "Mark failed?"), [["Mark outbound failed"], ["Release lock (failed)"]]);
+    assert.deepEqual(targets(wf, "Release lock (failed)"), [["Stop launch"]]);
+    assert.deepEqual(targets(wf, "Mark slot used"), [["Mark SKU launching"]]);
+    assert.deepEqual(targets(wf, "Mark SKU launching"), [["Release lock"]]);
+    // The state comes from /logic/launch-finish (used, or dry_run for a dry run that consumes nothing) and the update only
+    // touches the slot in the state the run picked it in (reserved, or dry_run when a real run takes a dry-run slot).
+    const markSlot = nodeOf(wf, "Mark slot used");
+    assert.deepEqual(markSlot.parameters.columns.value, { state: "={{ $('Check finish').first().json.slot.state }}", used_at: "={{ $('Check finish').first().json.slot.used_at }}" });
+    assert.deepEqual(markSlot.parameters.filters.conditions, [
+      { keyName: "sku", condition: "eq", keyValue: "={{ $('Pick launch').first().json.sku }}" },
+      { keyName: "fanpage", condition: "eq", keyValue: "={{ $('Pick launch').first().json.fanpage }}" },
+      { keyName: "state", condition: "eq", keyValue: "={{ $('Pick launch').first().json.slot_state || 'reserved' }}" },
+    ]);
+    assert.equal(nodeOf(wf, "Mark SKU launching").parameters.columns.value.status, "={{ $('Check finish').first().json.sku_status }}");
+    const finishBody = body(
+      nodeOf(wf, "Finish plan"),
+      { "Pick launch": { ...pick, sku_status: "scheduled", slot_state: "reserved" }, "Check inputs": checkInputs, "Check texts": { post_vi: "Mở đầu" }, "Load history": [] },
+      { failed: false, post_id: null, dry_run_path: "04_launch/dry_run_x.json" },
+    );
+    // Inside target (a passthrough object): a host_bridge that is not restarted yet still accepts the body.
+    assert.equal(finishBody.target.sku_status, "scheduled");
+    assert.equal("sku_status" in finishBody, false);
+    assert.equal(finishBody.dry_run, true);
+    assert.deepEqual(targets(wf, "Feed kind"), [["Post found"], ["Upload needs record?"], ["Post state"], ["Failure info"]]);
+    assert.deepEqual(targets(wf, "Wait for Meta"), [["Status request"]]);
+    assert.deepEqual(targets(wf, "Video state"), [["Status request"]]);
+    assert.deepEqual(nodeOf(wf, "Status kind").parameters.rules.values.map((r) => r.outputKey), ["ready", "wait", "unreadable", "failed"]);
+    // Unreadable after the bound goes on like ready (find the post), never to the failure tail.
+    assert.deepEqual(targets(wf, "Status kind"), [["Post id known?"], ["Wait for Meta"], ["Post id known?"], ["Failure info"]]);
+    assert.deepEqual(targets(wf, "Post id known?"), [["Real outcome"], ["Find request"]]);
+  });
+
+  it("Pick launch stops quietly when there is nothing to do, tags SKU errors and passes the target on (no app id any more)", async () => {
+    const wf = await load();
+    const node = nodeOf(wf, "Pick launch");
+    assert.deepEqual(run(node, {}, ok({ ok: true, run: false, reason: "paused" })), []);
+    assert.throws(
+      () => run(node, {}, ok({ ok: false, sku: "GF393", error: { message_vi: "Thiếu video.", action_vi: "Gõ /video GF393." } })),
+      (error) => error.message === "[sku=GF393] Thiếu video. Gõ /video GF393.",
+    );
+    assert.throws(
+      () => run(node, {}, ok({ ok: false, sku: null, error: { message_vi: "Thiếu chat." } })),
+      (error) => !error.message.includes("[sku="),
+    );
+    assert.throws(() => run(node, {}, { statusCode: 502 }), /Lỗi gọi \/logic\/launch-target/);
+    const out = run(node, {}, ok({ ok: true, run: true, dry_run: true, lock_value: "1|x", chat_id: "77", sku_pattern: "p", target: { sku: "GF393", fanpage: "steelman", slot_at: "s" } }));
+    assert.deepEqual(out[0].json, { sku: "GF393", fanpage: "steelman", slot_at: "s", dry_run: true, lock_value: "1|x", chat_id: "77", sku_pattern: "p" });
+    assert.ok(!nodeOf(wf, "Launch plan").parameters.jsonBody.includes("app_id"));
+  });
+
+  it("after the lock, a host_bridge failure or a refused rule becomes a failure item instead of an exception", async () => {
+    const wf = await load();
+    const node = nodeOf(wf, "Check inputs");
+    const refs = { "Pick launch": pick };
+    const down = run(node, refs, { error: { message: "ECONNREFUSED" } })[0].json;
+    assert.equal(down.failed, true);
+    assert.match(down.message_vi, /host_bridge \/logic\/launch-inputs: ECONNREFUSED/);
+    assert.deepEqual(down.fail_actions, []);
+    const refused = run(node, refs, ok({ ok: false, sku: "GF393", error: { code: "LAUNCH_PAGE_ID_MISSING", message_vi: "Thiếu page id.", action_vi: "Điền." } }))[0].json;
+    assert.deepEqual(refused, { failed: true, message_vi: "Thiếu page id.", action_vi: "Điền.", fail_actions: [] });
+    const fine = run(node, refs, ok({ ok: true, ...checkInputs, ad_account_id: "1" }))[0].json;
+    assert.deepEqual(fine, checkInputs);
+  });
+
+  it("Plan records writes the dry-run and repair rows with a summary, or nothing", async () => {
+    const wf = await load();
+    const node = nodeOf(wf, "Plan records");
+    const refs = { "Pick launch": pick, "Check inputs": checkInputs };
+    const record = { idempotency_key: keys.video_upload, sku: "GF393", fanpage: "steelman", action: "video_upload", state: "done", external_id: "DRY_RUN" };
+    const out = run(node, refs, { records_now: [record] });
+    assert.equal(out.length, 1);
+    assert.equal(out[0].json.write, true);
+    assert.equal(out[0].json.external_id, "DRY_RUN");
+    assert.equal(out[0].json.payload_summary, "ô 2026-11-28T00:05:00+07:00 · video/clip.mp4 (5000000 byte)");
+    assert.deepEqual(run(node, refs, { records_now: [] }), [{ json: { write: false } }]);
+    assert.deepEqual(Object.keys(nodeOf(wf, "Save plan records").parameters.columns.value).sort(), [
+      "action",
+      "created_at",
+      "external_id",
+      "fanpage",
+      "idempotency_key",
+      "payload_summary",
+      "sku",
+      "state",
+      "updated_at",
+    ]);
+  });
+
+  it("start: the started row is written before the call and marked done with video_id:upload_session_id as soon as Meta answers", async () => {
+    const wf = await load();
+    assert.deepEqual(targets(wf, "Upload needs record?"), [["Save upload record"], ["Start request"]]);
+    assert.deepEqual(targets(wf, "Save upload record"), [["Start request"]]);
+    assert.deepEqual(run(nodeOf(wf, "Start request"), { "Check inputs": checkInputs, "Check plan": plan }, {}), [{ json: { op: "start", page_id: "61594042516099", file_size: 5000000 } }]);
+    const read = body(nodeOf(wf, "Read start"), { "Check plan": plan }, { stage: "meta", relay: { statusCode: 200, body: { video_id: "9001" } } });
+    assert.equal(read.step, "upload_start");
+    assert.deepEqual([read.stage, read.file_size, read.relay.body.video_id], ["meta", 5000000, "9001"]);
+    const result = nodeOf(wf, "Start result");
+    const answer = { ok: true, session: { video_id: "9001", upload_session_id: "4417" }, external_id: "9001:4417", range: { start_offset: 0, end_offset: 1048576 } };
+    assert.deepEqual(run(result, { "Pick launch": pick }, ok(answer))[0].json, { failed: false, external_id: "9001:4417", video_id: "9001", upload_session_id: "4417", start_offset: 0, end_offset: 1048576 });
+    assert.deepEqual(targets(wf, "Start failed?"), [["Failure info"], ["Upload started"]]);
+    const started = nodeOf(wf, "Upload started");
+    assert.equal(started.parameters.operation, "update");
+    assert.deepEqual(started.parameters.columns.value.external_id, "={{ $('Start result').first().json.external_id }}");
+    assert.equal(started.parameters.columns.value.state, "done");
+    assert.deepEqual(started.parameters.filters.conditions, [
+      { keyName: "idempotency_key", condition: "eq", keyValue: "={{ $('Check plan').first().json.keys.video_upload }}" },
+      { keyName: "state", condition: "eq", keyValue: "started" },
+    ]);
+    assert.deepEqual(targets(wf, "Upload started"), [["First chunk"]]);
+    const first = run(nodeOf(wf, "First chunk"), { "Start result": { start_offset: 0, end_offset: 1048576 } }, {});
+    assert.deepEqual(first, [{ json: { start_offset: 0, end_offset: 1048576, attempt: 1, calls: 0, resume: false } }]);
+    const probe = { start_offset: 0, end_offset: 1048576, attempt: 1, calls: 0, resume: true };
+    assert.deepEqual(run(nodeOf(wf, "Resume state"), { "Check plan": { ...plan, transfer: probe } }, {}), [{ json: probe }]);
+  });
+
+  it("transfer loop: one chunk per meta_page_post call over Meta's ranges, back to Chunk state until complete", async () => {
+    const wf = await load();
+    assert.deepEqual(targets(wf, "First chunk"), [["Chunk state"]]);
+    assert.deepEqual(targets(wf, "Resume state"), [["Chunk state"]]);
+    assert.deepEqual(targets(wf, "Chunk state"), [["Chunk request"]]);
+    assert.deepEqual(targets(wf, "Chunk kind"), [["Chunk state"], ["Post state"], ["Failure info"]]);
+    assert.deepEqual(nodeOf(wf, "Chunk kind").parameters.rules.values.map((r) => r.outputKey), ["next", "complete", "failed"]);
+    const state = run(nodeOf(wf, "Chunk state"), {}, { start_offset: 5, end_offset: 9, kind: "next", failed: false });
+    assert.deepEqual(state, [{ json: { start_offset: 5, end_offset: 9, attempt: 1, calls: 0, resume: false } }]);
+    const request = nodeOf(wf, "Chunk request");
+    const refs = { "Pick launch": pick, "Check inputs": checkInputs, "Check plan": plan, "Start result": { upload_session_id: "4417" } };
+    const sent = run(request, refs, { start_offset: 1048576, end_offset: 2097152 });
+    assert.deepEqual(sent, [
+      { json: { op: "transfer", page_id: "61594042516099", upload_session_id: "4417", start_offset: 1048576, end_offset: 2097152, sku: "GF393", path: "video/clip.mp4", sku_pattern: "^[A-Z][A-Z0-9]{2,15}$" } },
+    ]);
+    // A resumed session has no Start result in this run: the plan's session is used.
+    const { "Start result": _unused, ...resumedRefs } = refs;
+    const resumed = run(request, { ...resumedRefs, "Check plan": { ...plan, upload_session: { video_id: "9001", upload_session_id: "7777" } } }, { start_offset: 0, end_offset: 1048576 });
+    assert.equal(resumed[0].json.upload_session_id, "7777");
+    const read = body(nodeOf(wf, "Read chunk reply"), { "Chunk state": { start_offset: 0, end_offset: 1048576, attempt: 2, calls: 3, resume: true }, "Check plan": plan }, { stage: "meta", relay: { statusCode: 200, body: {} } });
+    assert.deepEqual({ ...read, now: undefined }, { step: "upload_transfer", stage: "meta", relay: { statusCode: 200, body: {} }, now: undefined, file_size: 5000000, range: { start_offset: 0, end_offset: 1048576 }, attempt: 2, calls: 3, resume: true });
+    const result = nodeOf(wf, "Chunk result");
+    assert.deepEqual(run(result, { "Pick launch": pick }, ok({ ok: true, complete: false, next: { start_offset: 9, end_offset: 12 }, attempt: 1, calls: 4, resume: false }))[0].json, {
+      failed: false,
+      kind: "next",
+      start_offset: 9,
+      end_offset: 12,
+      attempt: 1,
+      calls: 4,
+      resume: false,
+    });
+    assert.deepEqual(run(result, { "Pick launch": pick }, ok({ ok: true, complete: true, calls: 5 }))[0].json, { failed: false, kind: "complete", calls: 5 });
+    const failed = run(result, { "Pick launch": pick }, ok({ ok: false, fail_actions: [], error: { message_vi: "Meta lỗi.", action_vi: "Thử lại." } }))[0].json;
+    assert.deepEqual(failed, { failed: true, message_vi: "Meta lỗi.", action_vi: "Thử lại.", fail_actions: [], kind: "failed" });
+  });
+
+  it("each meta_page_post answer is reshaped to { stage, relay }; a broken or silent sub-workflow reads as a lost Meta answer", async () => {
+    const wf = await load();
+    for (const name of ["Start reply", "Chunk reply", "Finish reply"]) {
+      const node = nodeOf(wf, name);
+      const relay = { statusCode: 200, body: { success: true } };
+      assert.deepEqual(run(node, {}, { stage: "meta", relay }), [{ json: { stage: "meta", relay } }], name);
+      assert.deepEqual(run(node, {}, { stage: "page_token", relay: { statusCode: 400, body: null } }), [{ json: { stage: "page_token", relay: { statusCode: 400, body: null } } }], name);
+      for (const broken of [{ error: { message: "Workflow did not finish" } }, {}]) {
+        const out = run(node, {}, broken)[0].json;
+        assert.equal(out.stage, "meta", name);
+        assert.equal(out.relay.statusCode, null, name);
+        assert.match(out.relay.error.message, /^meta_page_post /, name);
+      }
+    }
+  });
+
+  it("finish: the session comes from this run or the plan; the post row is started just before; a finish sent again after a lookup miss says so", async () => {
+    const wf = await load();
+    const post = nodeOf(wf, "Post state");
+    const refs = { "Pick launch": pick, "Check plan": plan };
+    assert.deepEqual(run(post, { ...refs, "Start result": { upload_session_id: "4417", video_id: "9001" } }, {})[0].json, { failed: false, upload_session_id: "4417", video_id: "9001", resent: false });
+    const fromPlan = run(post, { ...refs, "Check plan": { ...plan, upload_session: { video_id: "9002", upload_session_id: "4418" } }, "Feed result": { kind: "post" } }, {})[0].json;
+    assert.deepEqual(fromPlan, { failed: false, upload_session_id: "4418", video_id: "9002", resent: true });
+    const none = run(post, refs, {})[0].json;
+    assert.equal(none.failed, true);
+    assert.deepEqual(none.fail_actions, ["video_upload"]);
+    assert.deepEqual(targets(wf, "Post state failed?"), [["Failure info"], ["Post needs record?"]]);
+    assert.deepEqual(targets(wf, "Post needs record?"), [["Save post record"], ["Finish request"]]);
+    assert.deepEqual(targets(wf, "Save post record"), [["Finish request"]]);
+    const request = run(nodeOf(wf, "Finish request"), { "Check inputs": checkInputs, "Post state": { upload_session_id: "4417" }, "Check texts": { post_km: "ប្រកាស" } }, {});
+    assert.deepEqual(request, [{ json: { op: "finish", page_id: "61594042516099", upload_session_id: "4417", description: "ប្រកាស" } }]);
+    const read = body(nodeOf(wf, "Read finish"), { "Post state": { video_id: "9001", resent: true } }, { stage: "meta", relay: { statusCode: 200, body: { success: true } } });
+    assert.deepEqual([read.step, read.stage, read.video_id, read.resent], ["upload_finish", "meta", "9001", true]);
+    assert.deepEqual(targets(wf, "Post failed?"), [["Failure info"], ["Post done"]]);
+    assert.equal(nodeOf(wf, "Post done").parameters.columns.value.external_id, "={{ $('Post result').first().json.video_id }}");
+    assert.deepEqual(targets(wf, "Post done"), [["Video state"]]);
+  });
+
+  it("a post looked up and missed goes where the plan said; the lookup searches by the session's video id; a found post records its ids", async () => {
+    const wf = await load();
+    const node = nodeOf(wf, "Feed result");
+    const refs = { "Pick launch": pick, "Check plan": { after_lookup_miss: "post" } };
+    assert.deepEqual(run(node, refs, ok({ ok: true, found: false, next: "miss" }))[0].json, { failed: false, kind: "post" });
+    const found = run(node, refs, ok({ ok: true, found: true, post_id: "p1", video_id: "v1", posted_at: "t", next: "check_video" }))[0].json;
+    assert.deepEqual(found, { failed: false, kind: "found", post_id: "p1", video_id: "v1", posted_at: "t", post_kind: null, next: "check_video" });
+    const reel = run(node, refs, ok({ ok: true, found: true, post_id: "220", video_id: "220", posted_at: "t", post_kind: "reel", next: "check_video" }))[0].json;
+    assert.equal(reel.post_kind, "reel");
+    assert.equal(run(node, refs, ok({ ok: false, fail_actions: [], error: { message_vi: "x" } }))[0].json.kind, "failed");
+    assert.match(nodeOf(wf, "Read feed").parameters.jsonBody, /video_id: \$\('Check plan'\)\.first\(\)\.json\.lookup\.video_id/);
+    const video = nodeOf(wf, "Video state");
+    assert.deepEqual(run(video, { "Check plan": { post_video_id: null }, "Post result": { video_id: "v2", post_started_at: "t2" } }, {})[0].json, { video_id: "v2", started_at: "t2", post_id: null });
+    assert.deepEqual(run(video, { "Check plan": { post_video_id: "v3", post_started_at: "t3" } }, {})[0].json, { video_id: "v3", started_at: "t3", post_id: null });
+  });
+
+  it("status and feed reads: request contents, poll number, unreadable status goes on with its warning to the notice", async () => {
+    const wf = await load();
+    const refs = { "Check inputs": checkInputs, "Check plan": { ...plan, lookup: { since_unix: 100, until_unix: 200 } }, "Video state": { video_id: "2202886183639873" } };
+    assert.deepEqual(run(nodeOf(wf, "Lookup request"), refs, {}), [{ json: { op: "feed", page_id: "61594042516099", since: 100, until: 200, limit: 100 } }]);
+    assert.deepEqual(run(nodeOf(wf, "Status request"), refs, {}), [{ json: { op: "video_status", page_id: "61594042516099", video_id: "2202886183639873" } }]);
+    assert.deepEqual(run(nodeOf(wf, "Find request"), refs, {}), [{ json: { op: "feed", page_id: "61594042516099", limit: 25 } }]);
+    const status = nodeOf(wf, "Read video status").parameters.jsonBody;
+    assert.match(status, /attempt: \$runIndex \+ 1/);
+    assert.match(status, /video_id: \$\('Video state'\)\.first\(\)\.json\.video_id/);
+    const result = nodeOf(wf, "Status result");
+    const r = (b) => run(result, { "Pick launch": pick }, ok(b))[0].json;
+    assert.deepEqual(r({ ok: true, ready: true, video_status: "ready" }), { failed: false, kind: "ready", warning_vi: null });
+    assert.deepEqual(r({ ok: true, ready: false, video_status: "unreadable" }), { failed: false, kind: "wait", warning_vi: null });
+    assert.deepEqual(r({ ok: true, ready: false, video_status: "unreadable", proceed: true, warning_vi: "kiểm trang" }), { failed: false, kind: "unreadable", warning_vi: "kiểm trang" });
+    assert.equal(r({ ok: false, fail_actions: [], error: { message_vi: "x" } }).kind, "failed");
+    const outcome = nodeOf(wf, "Real outcome");
+    const withWarning = run(outcome, { "Status result": { warning_vi: "trạng thái xử lý chưa đọc được, kiểm trang" }, "Found result": { post_id: "615_1", posted_at: "t" }, "Video state": { video_id: "v1" } }, {})[0].json;
+    assert.deepEqual(withWarning, { failed: false, post_id: "615_1", video_id: "v1", posted_at: "t", post_kind: null, dry_run_path: null, warnings_vi: ["trạng thái xử lý chưa đọc được, kiểm trang"] });
+    const plain = run(outcome, { "Status result": { warning_vi: null }, "Found result": { post_id: "615_1" }, "Video state": { video_id: "v1" } }, {})[0].json;
+    assert.deepEqual(plain.warnings_vi, []);
+    assert.match(nodeOf(wf, "Finish plan").parameters.jsonBody, /warnings_vi: \[\.\.\.\(i\.warnings_vi \?\? \[\]\), \.\.\.\(\$json\.warnings_vi \?\? \[\]\)\]/);
+  });
+
+  it("lookup reads the Page's Reels and videos too and passes only lists meta_page_post really read (a Reel is not on /feed)", async () => {
+    const wf = await load();
+    const refs = { "Check inputs": checkInputs, "Check plan": { ...plan, lookup: { since_unix: 100, until_unix: 200 } } };
+    assert.deepEqual(run(nodeOf(wf, "Reels request"), refs, {}), [{ json: { op: "feed", edge: "video_reels", page_id: "61594042516099", since: 100, until: 200, limit: 100 } }]);
+    assert.deepEqual(run(nodeOf(wf, "Videos request"), refs, {}), [{ json: { op: "feed", edge: "videos", page_id: "61594042516099", limit: 25 } }]);
+    const feedRelay = { statusCode: 200, body: { data: [] } };
+    const reelsRelay = { statusCode: 200, body: { data: [{ id: "220" }] } };
+    const sent = body(
+      nodeOf(wf, "Read feed"),
+      {
+        "Lookup reply": { stage: "meta", relay: feedRelay },
+        "Reels reply": { stage: "meta", relay: reelsRelay },
+        "Videos reply": { stage: "page_token", relay: { statusCode: 400, body: null } },
+        "Check plan": { ...plan, lookup: { video_id: "220", since: "a", until: "b" } },
+        "Check texts": { post_km: "ប្រកាស" },
+      },
+      {},
+    );
+    assert.deepEqual([sent.step, sent.purpose, sent.stage, sent.video_id], ["feed", "lookup", "meta", "220"]);
+    assert.deepEqual(sent.relay, feedRelay);
+    assert.deepEqual(sent.reels_relay, reelsRelay);
+    assert.equal(sent.videos_relay, null, "a list meta_page_post could not read is left out");
+  });
+
+  it("not on /feed in time: the video itself is read; a Reel or a video id ends the run, an unreadable video goes to the failure tail", async () => {
+    const wf = await load();
+    assert.deepEqual(nodeOf(wf, "Found kind").parameters.rules.values.map((r) => r.outputKey), ["found", "wait", "video", "failed"]);
+    assert.deepEqual(targets(wf, "Found kind"), [["Real outcome"], ["Wait for Meta"], ["Video request"], ["Failure info"]]);
+    assert.deepEqual(targets(wf, "Video kind"), [["Real outcome"], ["Failure info"]]);
+    const found = nodeOf(wf, "Found result");
+    assert.equal(run(found, { "Pick launch": pick }, ok({ ok: true, found: false, next: "video" }))[0].json.kind, "video");
+    assert.equal(run(found, { "Pick launch": pick }, ok({ ok: true, found: false, next: "wait" }))[0].json.kind, "wait");
+    assert.deepEqual(run(nodeOf(wf, "Video request"), { "Check inputs": checkInputs, "Video state": { video_id: "220" } }, {}), [{ json: { op: "video", page_id: "61594042516099", video_id: "220" } }]);
+    const read = body(nodeOf(wf, "Read video node"), { "Check inputs": checkInputs, "Video state": { video_id: "220" }, "Status result": { kind: "ready" } }, { stage: "meta", relay: { statusCode: 200, body: { id: "220" } } });
+    assert.deepEqual([read.step, read.page_id, read.video_id, read.status_readable], ["video_node", "61594042516099", "220", true]);
+    assert.equal(body(nodeOf(wf, "Read video node"), { "Check inputs": checkInputs, "Video state": { video_id: "220" }, "Status result": { kind: "unreadable" } }, {}).status_readable, false);
+    const result = run(nodeOf(wf, "Video result"), { "Pick launch": pick }, ok({ ok: true, found: true, post_id: "220", video_id: "220", posted_at: "t", post_kind: "reel", warning_vi: null }))[0].json;
+    assert.deepEqual(result, { failed: false, kind: "found", post_id: "220", video_id: "220", posted_at: "t", post_kind: "reel" });
+    const outcome = run(nodeOf(wf, "Real outcome"), { "Video result": result, "Status result": { warning_vi: null }, "Video state": { video_id: "220" } }, {})[0].json;
+    assert.deepEqual(outcome, { failed: false, post_id: "220", video_id: "220", posted_at: "t", post_kind: "reel", dry_run_path: null, warnings_vi: [] });
+    assert.match(nodeOf(wf, "Finish plan").parameters.jsonBody, /post_kind: \$json\.post_kind \?\? null/);
+  });
+
+  it("the failure tail marks the rows host_bridge named and stops with the SKU tag", async () => {
+    const wf = await load();
+    const info = nodeOf(wf, "Failure info");
+    const failure = { failed: true, message_vi: "Meta từ chối bài.", action_vi: "Gõ /retry GF393.", fail_actions: ["post", "video_upload"] };
+    const out = run(info, { "Check plan": { keys } }, failure).map((i) => i.json);
+    assert.deepEqual(out.map((i) => [i.mark, i.key]), [[true, keys.post], [true, keys.video_upload]]);
+    assert.deepEqual(run(info, {}, { ...failure, fail_actions: ["post"] })[0].json, { message_vi: "Meta từ chối bài.", action_vi: "Gõ /retry GF393.", mark: false });
+    // Only the row this run started: DRY_RUN rows (state done) and finished rows of the same key are never touched.
+    const markFailed = nodeOf(wf, "Mark outbound failed");
+    assert.equal(markFailed.parameters.matchType, "allConditions");
+    assert.deepEqual(markFailed.parameters.filters.conditions, [
+      { keyName: "idempotency_key", condition: "eq", keyValue: "={{ $json.key }}" },
+      { keyName: "state", condition: "eq", keyValue: "started" },
+    ]);
+    const stop = nodeOf(wf, "Stop launch");
+    assert.throws(() => run(stop, { "Pick launch": pick, "Failure info": out[0] }, {}), (error) => error.message === "[sku=GF393] Meta từ chối bài. Gõ /retry GF393.");
+  });
+});
+
+describe("meta_page_post sub-workflow: one chunked-upload call per run; the Page token never leaves it (P5 Task 8)", () => {
+  const GRAPH = "https://graph.facebook.com/v27.0/";
+  const META = { httpHeaderAuth: { id: "nZkXMNY9ybDVniib", name: "meta_system_user" } };
+  const BRIDGE = { httpHeaderAuth: { id: "bTxQuMBtuUO8EsYr", name: "host_bridge_secret" } };
+  const C = "$('Check request').first().json";
+  const AUTH = [{ name: "Authorization", value: "={{ 'OAuth ' + $('Get page token').first().json.body.access_token }}" }];
+  // Built at run time, so no token-shaped string sits in the repo.
+  const TOKEN = "EAA" + "FakePageToken".repeat(3);
+  const OTHER = "EAA" + "SomeOtherToken".repeat(3);
+  async function load() {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    return JSON.parse(readFileSync(fileURLToPath(new URL("../../workflows/meta_page_post.json", import.meta.url)), "utf8"));
+  }
+  const nodeOf = (wf, name) => {
+    const found = wf.nodes.find((n) => n.name === name);
+    assert.ok(found, `node ${name} exists`);
+    return found;
+  };
+  const fake = (refs) => (name) => {
+    if (!(name in refs)) throw new Error(`unexecuted $('${name}')`);
+    return { first: () => ({ json: refs[name] }), all: () => [{ json: refs[name] }] };
+  };
+  const input = (json) => ({ first: () => ({ json }), all: () => [{ json }] });
+  const run = (node, refs, json) => new Function("$", "$input", node.parameters.jsCode)(fake(refs), input(json));
+  const targets = (wf, name) => (wf.connections[name]?.main ?? []).map((out) => out.map((t) => t.node));
+  const clean = (value) => {
+    const text = JSON.stringify(value);
+    assert.ok(!text.includes(TOKEN) && !text.includes(OTHER), `no token in ${text}`);
+    return value;
+  };
+
+  it("keeps no execution data of its own and reports to error_handler", async () => {
+    const wf = await load();
+    assert.equal(wf.name, "meta_page_post");
+    assert.equal(wf.id, "UJweAeJjyhJTduDf", "keeps the id n8n gave it (launch_runner calls it by id)");
+    assert.equal(wf.settings.saveDataSuccessExecution, "none");
+    assert.equal(wf.settings.saveDataErrorExecution, "none");
+    assert.equal(wf.settings.saveManualExecutions, false);
+    assert.equal(wf.settings.saveExecutionProgress, false);
+    assert.equal(wf.settings.errorWorkflow, "y6By28m847mwyJwJ");
+    const trigger = nodeOf(wf, "When called");
+    assert.equal(trigger.type, "n8n-nodes-base.executeWorkflowTrigger");
+    assert.equal(trigger.parameters.inputSource, "passthrough");
+  });
+
+  it("reads the Page token with the System User credential and sends it only in the Authorization header of its Meta calls", async () => {
+    const wf = await load();
+    const http = wf.nodes.filter((n) => n.type === "n8n-nodes-base.httpRequest");
+    assert.deepEqual(http.map((n) => n.name).sort(), ["Finish upload", "Get feed", "Get page token", "Get status", "Get video", "Read chunk", "Send chunk", "Start upload"]);
+    for (const node of http) assert.equal(node.onError, "continueRegularOutput", `${node.name} never throws (an n8n error could carry the request)`);
+    assert.ok(!JSON.stringify(wf.nodes).includes("graph-video"), "graph-video.facebook.com is deprecated and not allowed by the credential");
+    const get = nodeOf(wf, "Get page token");
+    assert.equal(get.parameters.url, `=${GRAPH}{{ ${C}.page_id }}`);
+    assert.deepEqual(get.parameters.queryParameters.parameters, [{ name: "fields", value: "access_token" }]);
+    assert.deepEqual(get.credentials, META);
+    for (const name of ["Start upload", "Send chunk", "Finish upload"]) {
+      const node = nodeOf(wf, name);
+      assert.equal(node.parameters.method, "POST", name);
+      assert.equal(node.parameters.url, `=${GRAPH}{{ ${C}.page_id }}/videos`, name);
+      assert.equal(node.credentials, undefined, name);
+      assert.deepEqual(node.parameters.headerParameters.parameters, AUTH, name);
+    }
+    const start = nodeOf(wf, "Start upload");
+    assert.equal(start.parameters.contentType, "form-urlencoded");
+    assert.deepEqual(start.parameters.bodyParameters.parameters, [
+      { name: "upload_phase", value: "start" },
+      { name: "file_size", value: `={{ String(${C}.file_size) }}` },
+    ]);
+    const chunk = nodeOf(wf, "Send chunk");
+    assert.equal(chunk.parameters.contentType, "multipart-form-data");
+    assert.deepEqual(chunk.parameters.bodyParameters.parameters, [
+      { name: "upload_phase", value: "transfer" },
+      { name: "upload_session_id", value: `={{ ${C}.upload_session_id }}` },
+      { name: "start_offset", value: `={{ String(${C}.start_offset) }}` },
+      { parameterType: "formBinaryData", name: "video_file_chunk", inputDataFieldName: "data" },
+    ]);
+    const finish = nodeOf(wf, "Finish upload");
+    assert.equal(finish.parameters.contentType, "form-urlencoded");
+    assert.deepEqual(finish.parameters.bodyParameters.parameters, [
+      { name: "upload_phase", value: "finish" },
+      { name: "upload_session_id", value: `={{ ${C}.upload_session_id }}` },
+      { name: "description", value: `={{ ${C}.description }}` },
+      { name: "published", value: "true" },
+    ]);
+    const read = nodeOf(wf, "Read chunk");
+    assert.equal(read.parameters.url, "http://host.docker.internal:8790/files/read-video");
+    assert.deepEqual(read.credentials, BRIDGE);
+    assert.equal(read.parameters.options.response.response.responseFormat, "file");
+    assert.equal(read.parameters.options.response.response.outputPropertyName, "data");
+    assert.equal(read.parameters.jsonBody, `={{ JSON.stringify({ sku: ${C}.sku, path: ${C}.path, offset: ${C}.start_offset, length: ${C}.length, sku_pattern: ${C}.sku_pattern }) }}`);
+    for (const name of ["Get status", "Get feed", "Get video"]) {
+      const node = nodeOf(wf, name);
+      assert.equal(node.parameters.method, "GET", name);
+      assert.equal(node.credentials, undefined, name);
+      assert.deepEqual(node.parameters.headerParameters.parameters, AUTH, name);
+    }
+    assert.equal(nodeOf(wf, "Get status").parameters.url, `=${GRAPH}{{ ${C}.video_id }}`);
+    assert.deepEqual(nodeOf(wf, "Get status").parameters.queryParameters.parameters, [{ name: "fields", value: "status" }]);
+    assert.equal(nodeOf(wf, "Get feed").parameters.url, `=${GRAPH}{{ ${C}.page_id }}/{{ ${C}.edge }}?{{ ${C}.query }}`);
+    assert.equal(nodeOf(wf, "Get video").parameters.url, `=${GRAPH}{{ ${C}.video_id }}`);
+    assert.deepEqual(nodeOf(wf, "Get video").parameters.queryParameters.parameters, [{ name: "fields", value: "id,created_time,permalink_url" }]);
+    const readers = wf.nodes.filter((n) => JSON.stringify(n.parameters).includes("$('Get page token')")).map((n) => n.name).sort();
+    assert.deepEqual(readers, ["Finish upload", "Get feed", "Get status", "Get video", "Page post result", "Send chunk", "Start upload"]);
+  });
+
+  it("every path ends in Page post result, the only node whose output goes back to launch_runner", async () => {
+    const wf = await load();
+    const ends = wf.nodes.map((n) => n.name).filter((name) => targets(wf, name).flat().length === 0);
+    assert.deepEqual(ends, ["Page post result"]);
+    assert.deepEqual(targets(wf, "When called"), [["Check request"]]);
+    assert.deepEqual(targets(wf, "Check request"), [["Request ok?"]]);
+    assert.deepEqual(targets(wf, "Request ok?"), [["Get page token"], ["Page post result"]]);
+    assert.deepEqual(targets(wf, "Get page token"), [["Check page token"]]);
+    assert.deepEqual(targets(wf, "Check page token"), [["Token ok?"]]);
+    assert.deepEqual(targets(wf, "Token ok?"), [["Phase"], ["Page post result"]]);
+    assert.deepEqual(nodeOf(wf, "Phase").parameters.rules.values.map((r) => r.outputKey), ["start", "transfer", "finish", "video_status", "feed", "video"]);
+    assert.deepEqual(targets(wf, "Phase"), [["Start upload"], ["Read chunk"], ["Finish upload"], ["Get status"], ["Get feed"], ["Get video"]]);
+    assert.deepEqual(targets(wf, "Read chunk"), [["Chunk ok?"]]);
+    assert.deepEqual(targets(wf, "Chunk ok?"), [["Send chunk"], ["Chunk read failed"]]);
+    for (const name of ["Start upload", "Send chunk", "Finish upload", "Get status", "Get feed", "Get video"]) assert.deepEqual(targets(wf, name), [["Meta reply"]], name);
+    assert.deepEqual(targets(wf, "Meta reply"), [["Page post result"]]);
+    assert.deepEqual(targets(wf, "Chunk read failed"), [["Page post result"]]);
+  });
+
+  it("Check request passes on only the values of the asked phase, and refuses missing or odd ones", async () => {
+    const wf = await load();
+    const node = nodeOf(wf, "Check request");
+    assert.deepEqual(run(node, {}, { op: "start", page_id: 61594042516099, file_size: 44916599, access_token: TOKEN }), [{ json: { ok: true, op: "start", page_id: "61594042516099", file_size: 44916599 } }]);
+    const chunk = run(node, {}, { op: "transfer", page_id: "615", upload_session_id: "4417", start_offset: 1048576, end_offset: 2097152, sku: "GF393", path: "video/clip.mp4", sku_pattern: "", extra: TOKEN });
+    assert.deepEqual(chunk, [{ json: { ok: true, op: "transfer", page_id: "615", upload_session_id: "4417", start_offset: 1048576, length: 1048576, sku: "GF393", path: "video/clip.mp4" } }]);
+    assert.equal(run(node, {}, { op: "transfer", page_id: "615", upload_session_id: "4417", start_offset: 0, end_offset: 9, sku: "GF393", path: "video/clip.mp4", sku_pattern: "^A$" })[0].json.sku_pattern, "^A$");
+    assert.deepEqual(run(node, {}, { op: "finish", page_id: "615", upload_session_id: 4417, description: "ប្រកាស 🎉" }), [
+      { json: { ok: true, op: "finish", page_id: "615", upload_session_id: "4417", description: "ប្រកាស 🎉" } },
+    ]);
+    assert.deepEqual(run(node, {}, { op: "video_status", page_id: "615", video_id: 2202886183639873 }), [{ json: { ok: true, op: "video_status", page_id: "615", video_id: "2202886183639873" } }]);
+    assert.deepEqual(run(node, {}, { op: "feed", page_id: "615", limit: 25 }), [{ json: { ok: true, op: "feed", page_id: "615", edge: "feed", query: "fields=id,message,created_time,object_id,is_published&limit=25" } }]);
+    assert.equal(run(node, {}, { op: "feed", edge: "video_reels", page_id: "615", since: 100, until: 200, limit: 100 })[0].json.query, "fields=id,description,updated_time&limit=100&since=100&until=200");
+    assert.equal(run(node, {}, { op: "feed", edge: "videos", page_id: "615", since: 100, limit: 25 })[0].json.query, "fields=id,description,updated_time&limit=25");
+    assert.match(run(node, {}, { op: "feed", edge: "me/accounts", page_id: "615", limit: 25 })[0].json.res.error.message, /edge/);
+    assert.deepEqual(run(node, {}, { op: "video", page_id: "615", video_id: "220" }), [{ json: { ok: true, op: "video", page_id: "615", video_id: "220" } }]);
+    assert.equal(run(node, {}, { op: "feed", page_id: "615", since: 100, until: 200, limit: 100 })[0].json.query, "fields=id,message,created_time,object_id,is_published&limit=100&since=100&until=200");
+    const bad = (json) => run(node, {}, json)[0].json;
+    assert.match(bad({ op: "video_status", page_id: "615", video_id: "me" }).res.error.message, /video_id/);
+    assert.match(bad({ op: "feed", page_id: "615", since: "1&access_token=x", limit: 500 }).res.error.message, /limit, since/);
+    assert.match(bad({ op: "post", page_id: "me/accounts" }).res.error.message, /op, page_id/);
+    assert.match(bad({ op: "start", page_id: "615", file_size: 0 }).res.error.message, /file_size/);
+    assert.match(bad({ op: "transfer", page_id: "615", upload_session_id: "x", start_offset: 5, end_offset: 5, sku: "", path: "" }).res.error.message, /upload_session_id, start_offset, end_offset, sku, path/);
+    const refused = bad({ op: "finish", page_id: "615", upload_session_id: "4417", description: " " });
+    assert.equal(refused.ok, false);
+    assert.equal(refused.stage, "input");
+    assert.match(refused.res.error.message, /description/);
+  });
+
+  it("Check page token says yes or no and never passes the token on", async () => {
+    const wf = await load();
+    const node = nodeOf(wf, "Check page token");
+    assert.deepEqual(run(node, {}, { statusCode: 200, body: { access_token: TOKEN, id: "1" }, headers: {} }), [{ json: { ok: true } }]);
+    const no = clean(run(node, {}, { statusCode: 400, body: { error: { code: 190, message: "Error validating access token" } } })[0].json);
+    assert.equal(no.ok, false);
+    assert.equal(no.stage, "page_token");
+    assert.equal(no.res.body.error.code, 190);
+    const empty = run(node, {}, { statusCode: 200, body: { id: "1", access_token: "" } })[0].json;
+    assert.deepEqual(empty, { ok: false, stage: "page_token", res: { statusCode: 200, body: null, error: null } });
+  });
+
+  it("a chunk goes to Meta only when host_bridge gave exactly the asked bytes at the asked offset", async () => {
+    const wf = await load();
+    const expr = nodeOf(wf, "Chunk ok?").parameters.conditions.conditions[0].leftValue.replace(/^=\{\{ /, "").replace(/ \}\}$/, "");
+    const okFor = (json) => new Function("$", "$json", `return (${expr});`)(fake({ "Check request": { start_offset: 1048576, length: 1048576 } }), json);
+    assert.equal(okFor({ statusCode: 200, headers: { "content-length": "1048576", "x-offset": "1048576" } }), true);
+    assert.equal(okFor({ statusCode: 200, headers: { "content-length": "1000", "x-offset": "1048576" } }), false);
+    assert.equal(okFor({ statusCode: 200, headers: { "content-length": "1048576", "x-offset": "0" } }), false);
+    assert.equal(okFor({ statusCode: 404, headers: {} }), false);
+    const failed = nodeOf(wf, "Chunk read failed");
+    assert.deepEqual(run(failed, {}, { statusCode: 404 }), [{ json: { stage: "video_read", res: { statusCode: 404, body: null, error: { message: "host_bridge /files/read-video: HTTP 404" } } } }]);
+    assert.match(run(failed, {}, { statusCode: 200 })[0].json.res.error.message, /độ dài hoặc vị trí/);
+  });
+
+  it("Page post result keeps the chunked-upload fields, cuts Meta and n8n errors down and hides any token", async () => {
+    const wf = await load();
+    const node = nodeOf(wf, "Page post result");
+    const withToken = { "Get page token": { statusCode: 200, body: { access_token: TOKEN, id: "1" } } };
+    const refused = {
+      stage: "meta",
+      res: {
+        statusCode: 400,
+        headers: { "www-authenticate": 'OAuth "Facebook Platform" "invalid_token"', "x-fb-debug": "abc" },
+        body: {
+          error: {
+            message: `Invalid OAuth access token - Cannot parse access token: ${TOKEN}`,
+            type: "OAuthException",
+            code: 190,
+            error_subcode: 463,
+            fbtrace_id: "Axyz",
+            error_data: { access_token: TOKEN },
+          },
+        },
+      },
+    };
+    assert.deepEqual(clean(run(node, withToken, refused)), [
+      { json: { stage: "meta", relay: { statusCode: 400, body: { error: { code: 190, error_subcode: 463, type: "OAuthException", message: "Invalid OAuth access token - Cannot parse access token: [hidden]" } } } } },
+    ]);
+    // 1363037: Meta names the range it wants in error_data; is_transient goes on too.
+    const offsets = { stage: "meta", res: { statusCode: 400, body: { error: { code: 6001, error_subcode: 1363037, message: "x", is_transient: false, error_data: { start_offset: "2097152", end_offset: 3145728 } } } } };
+    assert.deepEqual(run(node, withToken, offsets)[0].json.relay.body.error, { code: 6001, error_subcode: 1363037, type: null, message: "x", is_transient: false, error_data: { start_offset: "2097152", end_offset: "3145728" } });
+    // An n8n HTTP error item (network, timeout) may hold the request: only its message goes back, with tokens hidden.
+    const broken = {
+      stage: "meta",
+      res: {
+        error: {
+          name: "RequestError",
+          message: `getaddrinfo ENOTFOUND graph.facebook.com?access_token=${OTHER} (Bearer ${OTHER}, OAuth ${TOKEN})`,
+          options: { headers: { Authorization: `OAuth ${TOKEN}` } },
+          cause: { config: { headers: { Authorization: `Bearer ${OTHER}` } } },
+          stack: `Error: x\n at ${TOKEN}`,
+        },
+      },
+    };
+    assert.deepEqual(clean(run(node, withToken, broken)), [
+      { json: { stage: "meta", relay: { statusCode: null, body: null, error: { message: "getaddrinfo ENOTFOUND graph.facebook.com?access_token=[hidden] (Bearer [hidden], OAuth [hidden])" } } } },
+    ]);
+    const started = { stage: "meta", res: { statusCode: 200, headers: { "x-app-usage": "{}" }, body: { upload_session_id: "4417", video_id: "9001", start_offset: "0", end_offset: "1048576", note: TOKEN } } };
+    assert.deepEqual(clean(run(node, withToken, started)), [{ json: { stage: "meta", relay: { statusCode: 200, body: { upload_session_id: "4417", video_id: "9001", start_offset: "0", end_offset: "1048576" } } } }]);
+    assert.deepEqual(run(node, withToken, { stage: "meta", res: { statusCode: 200, body: { success: true } } })[0].json.relay.body, { success: true });
+    assert.equal(run(node, withToken, { stage: "meta", res: { statusCode: 200, body: { other: 1 } } })[0].json.relay.body, null);
+    // video_status: the status object only; feed: the posts, with post texts kept long (lookup by text) and paging (token in its links) dropped.
+    const status = { stage: "meta", res: { statusCode: 200, body: { id: "220", status: { video_status: "ready", processing_progress: 100, uploading_phase: { status: "complete" } } } } };
+    assert.deepEqual(run(node, withToken, status)[0].json.relay.body, { id: "220", status: { video_status: "ready", processing_progress: 100 } });
+    const longText = "ប្រកាស ".repeat(200);
+    const feedReply = {
+      stage: "meta",
+      res: {
+        statusCode: 200,
+        body: {
+          data: [{ id: "615_1", message: `${longText}${TOKEN}`, created_time: "2026-11-27T17:06:10+0000", object_id: "220", is_published: true, likes: 3 }, "junk"],
+          paging: { next: `${GRAPH}615/feed?access_token=${TOKEN}&after=x` },
+        },
+      },
+    };
+    const feedBody = clean(run(node, withToken, feedReply))[0].json.relay.body;
+    assert.deepEqual(Object.keys(feedBody), ["data"]);
+    assert.deepEqual(feedBody.data, [{ id: "615_1", message: `${longText}[hidden]`, created_time: "2026-11-27T17:06:10+0000", object_id: "220", is_published: true, description: "", updated_time: null }]);
+    const reels = run(node, withToken, { stage: "meta", res: { statusCode: 200, body: { data: [{ id: "220", description: "ប្រកាស", updated_time: "2026-11-27T17:07:00+0000" }] } } })[0].json.relay.body.data;
+    assert.deepEqual(reels, [{ id: "220", message: "", created_time: null, object_id: null, is_published: null, description: "ប្រកាស", updated_time: "2026-11-27T17:07:00+0000" }]);
+    const video = run(node, withToken, { stage: "meta", res: { statusCode: 200, body: { id: "220", created_time: "2026-11-27T04:12:30+0000", permalink_url: "/reel/220/", from: { id: "615" } } } })[0].json.relay.body;
+    assert.deepEqual(video, { id: "220", created_time: "2026-11-27T04:12:30+0000", permalink_url: "/reel/220/" });
+    // Get page token never ran (or failed): an unknown token shape is still hidden.
+    const noToken = { stage: "page_token", res: { statusCode: 401, body: { error: { code: 190, message: `Bad token ${OTHER}` } }, error: null } };
+    assert.deepEqual(clean(run(node, {}, noToken)), [{ json: { stage: "page_token", relay: { statusCode: 401, body: { error: { code: 190, error_subcode: null, type: null, message: "Bad token [hidden]" } } } } }]);
+    const refusedInput = { ok: false, stage: "input", res: { statusCode: null, body: null, error: { message: "meta_page_post nhận thiếu hoặc sai op" } } };
+    assert.deepEqual(run(node, {}, refusedInput), [{ json: { stage: "input", relay: { statusCode: null, body: null, error: { message: "meta_page_post nhận thiếu hoặc sai op" } } } }]);
+    const unread = { stage: "video_read", res: { statusCode: 404, body: null, error: { message: "host_bridge /files/read-video: HTTP 404" } } };
+    assert.equal(run(node, {}, unread)[0].json.stage, "video_read");
+    assert.equal(run(node, {}, { stage: "post", res: {} })[0].json.stage, "meta");
+    const long = run(node, withToken, { stage: "meta", res: { statusCode: 500, body: { error: { code: 2, message: "x".repeat(2000) } } } })[0].json;
+    assert.ok(long.relay.body.error.message.length <= 500);
   });
 });

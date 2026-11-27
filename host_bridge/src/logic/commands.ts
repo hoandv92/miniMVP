@@ -26,6 +26,8 @@ const IMAGE_STEPS: readonly string[] = ["images", "images_review"];
 const CONTENT_STEPS: readonly string[] = ["content", "content_review"];
 /** `status_before_block` whose retry runs the Khmer translation again (P4 Task 11, KM-1). */
 const TRANSLATION_STEP = "translating";
+/** `status_before_block` values of the posting steps (P5): retry gives the SKU its old status back and launch_runner (every minute) continues from the failed step. */
+const LAUNCH_STEPS: readonly string[] = ["scheduled", "launching"];
 
 export interface SkuRow {
   sku?: string;
@@ -46,7 +48,7 @@ export interface RouteCommandInput {
   sku_row?: SkuRow | null;
 }
 
-/** Fields the Code node merges into its item; `kind` picks the branch of the `Route kind` switch (retry_translation since P4 Task 11). */
+/** Fields the Code node merges into its item; `kind` picks the branch of the `Route kind` switch (retry_translation since P4 Task 11, retry_launch since P5). */
 export type RouteCommandResult = { kind: string } & Record<string, unknown>;
 
 const reply = (command: string, extra: Record<string, unknown>): RouteCommandResult => ({ kind: "reply", command, ...extra, supported: true, known: true });
@@ -84,6 +86,9 @@ function routeRetry(arg: string, pattern: RegExp, row: SkuRow | null | undefined
   if (before === TRANSLATION_STEP) {
     return { kind: "retry_translation", sku };
   }
+  if (LAUNCH_STEPS.includes(before)) {
+    return { kind: "retry_launch", sku, restore_status: before };
+  }
   return reply("retry_unsupported", { arg: sku, status_before_block: before || STATUS_UNKNOWN_VI });
 }
 
@@ -106,6 +111,11 @@ export function routeCommand(input: RouteCommandInput): RouteCommandResult {
   }
   if (command === "retry") {
     return routeRetry(arg, pattern, input.sku_row);
+  }
+  if (command === "video") {
+    // `/video SKU` looks for the video again and asks the schedule (VID-1, P5 Task 4); the SKU's state is checked by video_watch.
+    const sku = arg.toUpperCase();
+    return pattern.test(sku) ? { kind: "video_watch", sku } : reply("video_bad", { arg });
   }
   return {
     kind: "reply",

@@ -22,14 +22,14 @@ Telegram đặt token trong đường dẫn URL (`/bot<TOKEN>/...`). Node HTTP R
 | --- | --- | --- |
 | `/ping` | Trả "pong" + giờ máy + trạng thái host_bridge và cầu dao Flow | `telegram_poller` |
 | `/intake A0123` | Nhập SKU | `sku_intake` |
-| `/video A0123` | Tìm video lại ngay | `khmer_translation` (nhánh video) |
+| `/video A0123` | Tìm video lại ngay (SKU `waiting_video` hoặc `ready`; hỏi lại câu chọn giờ nếu câu cũ đã hết hạn) | `video_watch` (P5 Task 4) |
 | `/status A0123` | Trạng thái, vòng ảnh, ô giờ, mã bài, mã camp, lỗi gần nhất | `telegram_poller` |
 | `/today` | Số SKU theo trạng thái, ô giờ đã xếp, SKU `blocked`, lượt chờ duyệt quá 12 giờ | `telegram_poller` |
 | `/win A0123` | Đánh dấu win | `verdict` |
 | `/fail A0123 <lý do>` | Đánh dấu failed, bắt buộc có lý do | `verdict` |
 | `/relaunch A0123` | Lên lại mã win | `relaunch_winner` |
 | `/addpage A0123 homehub` | Thêm fanpage cho mã đã lên sóng | `relaunch_winner` (nhánh addpage) |
-| `/retry A0123` | Chạy lại từ bước bị `blocked` | theo `status_before_block` |
+| `/retry A0123` | Chạy lại từ bước bị `blocked` | theo `status_before_block`: ảnh, nội dung, dịch Khmer chạy lại workflow tương ứng; `scheduled` hoặc `launching` (lỗi lúc đăng bài, P5) đặt SKU về đúng trạng thái đó rồi `launch_runner` (mỗi phút) tự làm tiếp từ bước lỗi nhờ các dòng `outbound_actions` |
 | `/pause`, `/resume` | Dừng hoặc chạy lại việc lên sóng | `settings.launch_paused` |
 | `/resume_flow` | Mở lại cầu dao sinh ảnh | gọi `POST /flow/resume` |
 | `/login_flow` | Mở Chrome của module để đăng nhập Google | gọi `POST /flow/open-login` |
@@ -49,7 +49,7 @@ Lệnh sai cú pháp: trả lời mẫu đúng, không làm gì.
 - **Duyệt ảnh (IMG-2):** album 6 ảnh (gửi qua `POST /telegram/send-media-group` của `host_bridge`), chú thích ảnh đầu "A0123 · vòng 2 · bối cảnh: …". Tin sau có điểm AI chấm và lý do của từng ảnh. Nút: `Duyệt`, `Góp ý`, `Làm lại cả bộ`. Ví dụ góp ý: `2,4: tay méo; 4: sai màu nắp`.
 - **Chọn bài (TXT-1):** 3 tin, mỗi tin một bài tiếng Việt có ghi kiểu bài. Tin cuối có nút `Bài 1`, `Bài 2`, `Bài 3`, `Viết lại`.
 - **Chọn giờ (SCH-1):** tóm tắt (tên, fanpage, video, giá trong mẫu) + giờ dự kiến của cả hai lựa chọn. Nút: `Đăng ngay`, `Đăng ngày hôm sau`.
-- **Báo lên sóng:** từng fanpage: giờ đăng, mã bài, tên camp, ngân sách. Có cảnh báo nếu đang `meta_dry_run`.
+- **Báo lên sóng:** từng fanpage: giờ đăng, mã bài, tên camp, ngân sách. Có cảnh báo nếu đang `meta_dry_run`. P5 (`launch_runner`, trước khi có camp): `✅ Đã đăng SKU <SKU> lên <fanpage> (ô <giờ>)` + mã bài, mã video, trạng thái SKU; chạy thử thì `🧪 CHẠY THỬ (meta_dry_run = true), không gửi gì lên Meta` + tên file `04_launch/dry_run_*.json`; đăng bù thì thêm dòng `⚠️` cảnh báo trễ.
 - **Báo lỗi (OPS-1):** `⛔ A0123 · <workflow> · <bước>` + `message_vi` + `action_vi` + gợi ý `/retry A0123`.
 
 ## Giới hạn đã biết

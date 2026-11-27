@@ -1,0 +1,960 @@
+{
+  "id": "UJweAeJjyhJTduDf",
+  "name": "meta_page_post",
+  "nodes": [
+    {
+      "name": "When called",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "ad7f924a-d251-5df7-a34f-a0675f7d948a",
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "Check request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// Only the values of the asked phase go on; anything else the caller sent stays behind.\nconst i = $input.first().json ?? {};\nconst op = typeof i.op === 'string' ? i.op : '';\nconst page_id = String(i.page_id ?? '').trim();\nconst digits = (value) => /^\\d+$/.test(String(value ?? '').trim());\nconst offset = (value) => (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null);\nconst wrong = [];\nif (!['start', 'transfer', 'finish', 'video_status', 'feed', 'video'].includes(op)) wrong.push('op');\nif (!digits(page_id)) wrong.push('page_id');\nconst out = { ok: true, op, page_id };\nif (op === 'start') {\n  out.file_size = offset(i.file_size);\n  if (!out.file_size) wrong.push('file_size');\n}\nif (op === 'transfer' || op === 'finish') {\n  out.upload_session_id = String(i.upload_session_id ?? '').trim();\n  if (!digits(out.upload_session_id)) wrong.push('upload_session_id');\n}\nif (op === 'transfer') {\n  const start = offset(i.start_offset);\n  const end = offset(i.end_offset);\n  if (start === null || end === null || end <= start) wrong.push('start_offset, end_offset');\n  out.start_offset = start;\n  out.length = start !== null && end !== null ? end - start : null;\n  out.sku = typeof i.sku === 'string' ? i.sku.trim() : '';\n  out.path = typeof i.path === 'string' ? i.path.trim() : '';\n  // host_bridge takes no null sku_pattern: left out, it uses its default.\n  if (typeof i.sku_pattern === 'string' && i.sku_pattern !== '') out.sku_pattern = i.sku_pattern;\n  if (out.sku === '') wrong.push('sku');\n  if (out.path === '') wrong.push('path');\n}\nif (op === 'finish') {\n  out.description = typeof i.description === 'string' ? i.description : '';\n  if (out.description.trim() === '') wrong.push('description');\n}\nif (op === 'video_status' || op === 'video') {\n  out.video_id = String(i.video_id ?? '').trim();\n  if (!digits(out.video_id)) wrong.push('video_id');\n}\nif (op === 'feed') {\n  // The query is built from digits only: the fields of each edge are fixed, since/until are UNIX seconds, limit 1..100.\n  // /videos takes no since/until (not documented for it).\n  const FIELDS = { feed: 'id,message,created_time,object_id,is_published', video_reels: 'id,description,updated_time', videos: 'id,description,updated_time' };\n  out.edge = i.edge === undefined || i.edge === null ? 'feed' : String(i.edge);\n  if (!(out.edge in FIELDS)) wrong.push('edge');\n  const limit = offset(i.limit);\n  if (!limit || limit > 100) wrong.push('limit');\n  const parts = ['fields=' + (FIELDS[out.edge] ?? ''), 'limit=' + limit];\n  for (const key of out.edge === 'videos' ? [] : ['since', 'until']) {\n    if (i[key] === undefined || i[key] === null) continue;\n    if (offset(i[key]) === null) wrong.push(key);\n    else parts.push(key + '=' + i[key]);\n  }\n  out.query = parts.join('&');\n}\nif (wrong.length > 0) return [{ json: { ok: false, stage: 'input', res: { statusCode: null, body: null, error: { message: 'meta_page_post nhận thiếu hoặc sai ' + wrong.join(', ') } } } }];\nreturn [{ json: out }];\n"
+      },
+      "id": "261c10e7-e283-5c12-9b34-7a2088079deb",
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "name": "Request ok?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "77eb530b-e163-5972-be6a-5aa0fa1c05db",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "5ec61a81-1137-51cb-9ce0-2ad676414916",
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "name": "Get page token",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": true,
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "GET",
+        "url": "=https://graph.facebook.com/v27.0/{{ $('Check request').first().json.page_id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "fields",
+              "value": "access_token"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "nZkXMNY9ybDVniib",
+          "name": "meta_system_user"
+        }
+      },
+      "id": "d2629d42-dd34-592c-94a7-ce2429e41834",
+      "position": [
+        660,
+        -200
+      ]
+    },
+    {
+      "name": "Check page token",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// Says only whether Meta gave a Page token; the token itself stays in the output of Get page token.\nconst res = $input.first().json ?? {};\nif (!res.error && res.statusCode === 200 && typeof res.body?.access_token === 'string' && res.body.access_token !== '') return [{ json: { ok: true } }];\nreturn [{ json: { ok: false, stage: 'page_token', res: { statusCode: res.statusCode ?? null, body: res.body?.error ? { error: res.body.error } : null, error: res.error ?? null } } }];\n"
+      },
+      "id": "7efc5708-9f0d-53bb-af45-49049994be1c",
+      "position": [
+        880,
+        -200
+      ]
+    },
+    {
+      "name": "Token ok?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "26a21fc0-9242-5da5-be31-fe186afbd14b",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f708ce91-bdf3-5cba-be26-2572c77c24ed",
+      "position": [
+        1100,
+        -200
+      ]
+    },
+    {
+      "name": "Phase",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "0e5baea2-f52d-58fd-ad92-ed60916dd0c0",
+                    "leftValue": "={{ $('Check request').first().json.op }}",
+                    "rightValue": "start",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "start"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "f4658bd0-5214-5ece-b5a5-671baf7c668b",
+                    "leftValue": "={{ $('Check request').first().json.op }}",
+                    "rightValue": "transfer",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "transfer"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "57f504d5-b903-5ec3-9312-75fa0a921ac1",
+                    "leftValue": "={{ $('Check request').first().json.op }}",
+                    "rightValue": "finish",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "finish"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "ac2b44f6-7f68-5cd2-8e6b-de44e00a8286",
+                    "leftValue": "={{ $('Check request').first().json.op }}",
+                    "rightValue": "video_status",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "video_status"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "2105a677-359a-5d27-95aa-4b6ea8088a93",
+                    "leftValue": "={{ $('Check request').first().json.op }}",
+                    "rightValue": "feed",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "feed"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "00ef6fad-399d-517a-a0d1-72f5872de52d",
+                    "leftValue": "={{ $('Check request').first().json.op }}",
+                    "rightValue": "video",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "video"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "29aa2e41-56ba-50a6-bf84-effad09be843",
+      "position": [
+        1320,
+        -200
+      ]
+    },
+    {
+      "name": "Start upload",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": true,
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v27.0/{{ $('Check request').first().json.page_id }}/videos",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'OAuth ' + $('Get page token').first().json.body.access_token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "specifyBody": "keypair",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "upload_phase",
+              "value": "start"
+            },
+            {
+              "name": "file_size",
+              "value": "={{ String($('Check request').first().json.file_size) }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "be6dc5e0-fcec-5536-93a9-e16c054291e0",
+      "position": [
+        1540,
+        -500
+      ]
+    },
+    {
+      "name": "Read chunk",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": true,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/read-video",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $('Check request').first().json.sku, path: $('Check request').first().json.path, offset: $('Check request').first().json.start_offset, length: $('Check request').first().json.length, sku_pattern: $('Check request').first().json.sku_pattern }) }}",
+        "options": {
+          "timeout": 120000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "id": "32efbbcf-544c-598a-9823-f555420f5a97",
+      "position": [
+        1540,
+        -200
+      ]
+    },
+    {
+      "name": "Chunk ok?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "4e77b717-2222-5b91-b6d7-fa159374498c",
+              "leftValue": "={{ $json.statusCode === 200 && String($json.headers?.['content-length'] ?? '') === String($('Check request').first().json.length) && String($json.headers?.['x-offset'] ?? '') === String($('Check request').first().json.start_offset) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "2df1e71b-0529-523c-b954-619e7857954a",
+      "position": [
+        1760,
+        -200
+      ]
+    },
+    {
+      "name": "Chunk read failed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// host_bridge did not give exactly the asked bytes: nothing goes to Meta.\nconst res = $input.first().json ?? {};\nconst why = res.error ? String(res.error.message ?? res.error) : res.statusCode === 200 ? 'độ dài hoặc vị trí phần đọc khác yêu cầu' : 'HTTP ' + (res.statusCode ?? 'ERR');\nreturn [{ json: { stage: 'video_read', res: { statusCode: res.statusCode ?? null, body: null, error: { message: 'host_bridge /files/read-video: ' + why } } } }];\n"
+      },
+      "id": "8356ca43-ce10-5484-a57c-8fe4a7880c52",
+      "position": [
+        1980,
+        0
+      ]
+    },
+    {
+      "name": "Send chunk",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": true,
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v27.0/{{ $('Check request').first().json.page_id }}/videos",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'OAuth ' + $('Get page token').first().json.body.access_token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "upload_phase",
+              "value": "transfer"
+            },
+            {
+              "name": "upload_session_id",
+              "value": "={{ $('Check request').first().json.upload_session_id }}"
+            },
+            {
+              "name": "start_offset",
+              "value": "={{ String($('Check request').first().json.start_offset) }}"
+            },
+            {
+              "parameterType": "formBinaryData",
+              "name": "video_file_chunk",
+              "inputDataFieldName": "data"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 600000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "9608212b-69bc-5ae9-8b4c-7eb2f7d0298e",
+      "position": [
+        1980,
+        -200
+      ]
+    },
+    {
+      "name": "Finish upload",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": true,
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v27.0/{{ $('Check request').first().json.page_id }}/videos",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'OAuth ' + $('Get page token').first().json.body.access_token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "specifyBody": "keypair",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "upload_phase",
+              "value": "finish"
+            },
+            {
+              "name": "upload_session_id",
+              "value": "={{ $('Check request').first().json.upload_session_id }}"
+            },
+            {
+              "name": "description",
+              "value": "={{ $('Check request').first().json.description }}"
+            },
+            {
+              "name": "published",
+              "value": "true"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 300000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "0c5ca47e-ecd6-53f4-b48b-a28de7c6c8e6",
+      "position": [
+        1540,
+        100
+      ]
+    },
+    {
+      "name": "Get status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": true,
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "GET",
+        "url": "=https://graph.facebook.com/v27.0/{{ $('Check request').first().json.video_id }}",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "fields",
+              "value": "status"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'OAuth ' + $('Get page token').first().json.body.access_token }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "0acc26d5-20b5-530c-9a8c-0af2844653df",
+      "position": [
+        1540,
+        300
+      ]
+    },
+    {
+      "name": "Get feed",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": true,
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "GET",
+        "url": "=https://graph.facebook.com/v27.0/{{ $('Check request').first().json.page_id }}/{{ $('Check request').first().json.edge }}?{{ $('Check request').first().json.query }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'OAuth ' + $('Get page token').first().json.body.access_token }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "677fa5f6-6aef-547b-9511-314c107fe73e",
+      "position": [
+        1540,
+        500
+      ]
+    },
+    {
+      "name": "Get video",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": true,
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "GET",
+        "url": "=https://graph.facebook.com/v27.0/{{ $('Check request').first().json.video_id }}",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "fields",
+              "value": "id,created_time,permalink_url"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'OAuth ' + $('Get page token').first().json.body.access_token }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "0e905254-1b13-51ff-a83a-444a852dd487",
+      "position": [
+        1540,
+        700
+      ]
+    },
+    {
+      "name": "Meta reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// The raw reply goes to Page post result, which keeps only what launch_runner may see.\nreturn [{ json: { stage: 'meta', res: $input.first().json ?? {} } }];\n"
+      },
+      "id": "28903d27-d233-57ac-8ace-a786cec1c994",
+      "position": [
+        2200,
+        -400
+      ]
+    },
+    {
+      "name": "Page post result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// The only output of meta_page_post, read back by launch_runner (whose failed runs are saved): the stage and a relay cut\n// down to the fields /logic/meta-reply reads. Request and response headers, n8n error internals and anything shaped like\n// a token stay behind.\nlet token = '';\ntry {\n  const value = $('Get page token').first().json?.body?.access_token;\n  token = typeof value === 'string' ? value : '';\n} catch {\n  token = '';\n}\nconst hide = (value) => {\n  let s = value === undefined || value === null ? '' : String(value);\n  if (token !== '') s = s.split(token).join('[hidden]');\n  return s\n    .replace(/(access_token[\"'=:\\s]+)[^&\\s\"',})]+/gi, '$1[hidden]')\n    .replace(/\\b(OAuth|Bearer)\\s+[A-Za-z0-9._~+/=-]{16,}/g, '$1 [hidden]')\n    .replace(/\\bEAA[A-Za-z0-9_-]{8,}/g, '[hidden]')\n    .slice(0, 500);\n};\nconst num = (value) => (typeof value === 'number' && Number.isFinite(value) ? value : null);\nconst idOf = (value) => (typeof value === 'string' || typeof value === 'number' ? hide(value) : null);\n// Post texts are compared with post_km (lookup by text): tokens hidden, kept up to the post limit instead of 500 characters.\nconst hideText = (value) => {\n  let s = typeof value === 'string' ? value : '';\n  if (token !== '') s = s.split(token).join('[hidden]');\n  return s.replace(/(access_token[\"'=:\\s]+)[^&\\s\"',})]+/gi, '$1[hidden]').replace(/\\bEAA[A-Za-z0-9_-]{8,}/g, '[hidden]').slice(0, 20000);\n};\nconst item = $input.first().json ?? {};\nconst res = item.res && typeof item.res === 'object' ? item.res : {};\nconst body = res.body && typeof res.body === 'object' ? res.body : {};\nconst metaError = body.error && typeof body.error === 'object' ? body.error : null;\nlet kept = null;\nif (metaError) {\n  const error = { code: num(metaError.code), error_subcode: num(metaError.error_subcode), type: metaError.type ? hide(metaError.type) : null, message: hide(metaError.message) };\n  if (typeof metaError.is_transient === 'boolean') error.is_transient = metaError.is_transient;\n  const data = metaError.error_data && typeof metaError.error_data === 'object' ? metaError.error_data : null;\n  if (data && 'start_offset' in data) error.error_data = { start_offset: idOf(data.start_offset), end_offset: idOf(data.end_offset) };\n  kept = { error };\n} else {\n  // Chunked upload answers: start (upload_session_id, video_id, start_offset, end_offset), transfer (start_offset, end_offset), finish (success).\n  const fields = {};\n  for (const key of ['id', 'upload_session_id', 'video_id', 'start_offset', 'end_offset', 'created_time', 'permalink_url']) {\n    const value = idOf(body[key]);\n    if (value !== null && value !== '') fields[key] = value;\n  }\n  if (typeof body.success === 'boolean') fields.success = body.success;\n  // video_status: the status object only.\n  if (body.status && typeof body.status === 'object') {\n    fields.status = { video_status: idOf(body.status.video_status), processing_progress: num(body.status.processing_progress) };\n  }\n  // feed: the posts of the page (paging links carry the token and are dropped).\n  if (Array.isArray(body.data)) {\n    fields.data = body.data.slice(0, 100).filter((post) => post && typeof post === 'object').map((post) => ({\n      id: idOf(post.id),\n      message: hideText(post.message),\n      created_time: idOf(post.created_time),\n      object_id: idOf(post.object_id),\n      is_published: typeof post.is_published === 'boolean' ? post.is_published : null,\n      description: hideText(post.description),\n      updated_time: idOf(post.updated_time),\n    }));\n  }\n  kept = Object.keys(fields).length > 0 ? fields : null;\n}\nconst relay = { statusCode: num(res.statusCode), body: kept };\nif (res.error !== undefined && res.error !== null) relay.error = { message: hide(typeof res.error === 'object' ? res.error.message ?? 'lỗi mạng' : res.error) };\nreturn [{ json: { stage: ['input', 'page_token', 'video_read', 'meta'].includes(item.stage) ? item.stage : 'meta', relay } }];\n"
+      },
+      "id": "7892d656-1036-5155-b697-7115ccf87bb5",
+      "position": [
+        2420,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "When called": {
+      "main": [
+        [
+          {
+            "node": "Check request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check request": {
+      "main": [
+        [
+          {
+            "node": "Request ok?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Request ok?": {
+      "main": [
+        [
+          {
+            "node": "Get page token",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Page post result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get page token": {
+      "main": [
+        [
+          {
+            "node": "Check page token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check page token": {
+      "main": [
+        [
+          {
+            "node": "Token ok?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Token ok?": {
+      "main": [
+        [
+          {
+            "node": "Phase",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Page post result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Phase": {
+      "main": [
+        [
+          {
+            "node": "Start upload",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read chunk",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Finish upload",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get status",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get feed",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read chunk": {
+      "main": [
+        [
+          {
+            "node": "Chunk ok?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chunk ok?": {
+      "main": [
+        [
+          {
+            "node": "Send chunk",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Chunk read failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chunk read failed": {
+      "main": [
+        [
+          {
+            "node": "Page post result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start upload": {
+      "main": [
+        [
+          {
+            "node": "Meta reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send chunk": {
+      "main": [
+        [
+          {
+            "node": "Meta reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Finish upload": {
+      "main": [
+        [
+          {
+            "node": "Meta reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get status": {
+      "main": [
+        [
+          {
+            "node": "Meta reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get feed": {
+      "main": [
+        [
+          {
+            "node": "Meta reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get video": {
+      "main": [
+        [
+          {
+            "node": "Meta reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Meta reply": {
+      "main": [
+        [
+          {
+            "node": "Page post result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "y6By28m847mwyJwJ",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  }
+}

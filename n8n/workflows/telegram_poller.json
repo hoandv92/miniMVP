@@ -139,7 +139,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Shapes the Telegram updates into one item each. Hard business rules live in host_bridge, not here.\nconst CALLBACK_PATTERN = /^a:([a-z0-9]{1,16}):([a-z0-9]{1,16})$/;\nconst STATE_WAITING = 'waiting';\nconst STATE_AWAITING_TEXT = 'awaiting_text';\nconst STATE_ANSWERED = 'answered';\nconst STATE_EXPIRED = 'expired';\nconst N8N_LOCAL_ORIGIN = 'http://localhost:5678';\nconst NEEDS_TEXT = {\n  edit: 'Gõ nội dung cần sửa, ví dụ:\\ncolors: đen, bạc',\n  fb: 'Gõ góp ý theo từng ảnh, ví dụ:\\n2,4: tay méo; 4: sai màu nắp',\n};\n// The content stage asks for rewrite notes instead of per-image notes (\"Viết lại\" uses the fb choice).\nconst NEEDS_TEXT_BY_STAGE = {\n  content: { fb: 'Gõ góp ý cho lần viết lại, ví dụ:\\nmở đầu bằng câu hỏi, nhấn mạnh da mềm' },\n};\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst allowedChat = String(settings.telegram_chat_id ?? '').trim();\nconst skuPattern = new RegExp(String(settings.sku_pattern || '^[A-Z][A-Z0-9]{2,15}$'));\nconst skus = $('Load skus').all().map((i) => i.json).filter((row) => row.sku);\n// Working copy of the approvals so that two updates in one batch cannot both resume the same approval.\nconst live = new Map($('Load approvals').all().map((i) => i.json).filter((row) => row.approval_id).map((row) => [row.approval_id, { ...row }]));\n// Only the origin is rewritten; path and signature query stay as n8n produced them.\nconst localResumeUrl = (url) => {\n  const parsed = /^https?:\\/\\/[^\\/?#]+(\\/webhook-waiting\\/[^\\s#]+)$/.exec(String(url));\n  return parsed ? N8N_LOCAL_ORIGIN + parsed[1] : null;\n};\nconst updates = $input.first()?.json?.updates ?? [];\nif (updates.length === 0) return [];\nconst nextOffset = Math.max(...updates.map((u) => u.update_id)) + 1;\nconst out = [];\nfor (const update of updates) {\n  const message = update.message;\n  const query = update.callback_query;\n  const chatId = String(message?.chat?.id ?? query?.message?.chat?.id ?? '');\n  const base = { update_id: update.update_id, next_offset: nextOffset };\n  if (allowedChat === '' || chatId !== allowedChat) {\n    console.warn('telegram_poller: update ' + update.update_id + ' from a chat that is not telegram_chat_id was ignored');\n    out.push({ json: { ...base, kind: 'noop' } });\n    continue;\n  }\n  if (query) {\n    const match = CALLBACK_PATTERN.exec(String(query.data ?? ''));\n    const row = match ? live.get(match[1]) : undefined;\n    const stale = (answerText) => out.push({ json: { ...base, kind: 'callback', action: 'stale', callback_query_id: query.id, answer_text: answerText } });\n    if (!match) { stale('Nút không hợp lệ'); continue; }\n    if (!row) { stale('Không tìm thấy lượt duyệt'); continue; }\n    if (row.state === STATE_EXPIRED) { stale('Đã hết hạn'); continue; }\n    if (row.state !== STATE_WAITING) { stale('Đã xử lý'); continue; }\n    const resumeUrl = localResumeUrl(row.resume_url);\n    if (resumeUrl === null) { console.warn('telegram_poller: approval ' + row.approval_id + ' has an unusable resume_url'); stale('Lỗi địa chỉ tiếp tục, báo MeoHuHong'); continue; }\n    const choice = match[2];\n    const buttons = (query.message?.reply_markup?.inline_keyboard ?? []).flat();\n    const label = buttons.find((b) => b.callback_data === query.data)?.text ?? choice;\n    const question = NEEDS_TEXT_BY_STAGE[row.stage]?.[choice] ?? NEEDS_TEXT[choice];\n    row.state = question ? STATE_AWAITING_TEXT + ':' + choice : STATE_ANSWERED;\n    out.push({ json: { ...base, kind: 'callback', action: question ? 'ask' : 'resume', callback_query_id: query.id, answer_text: question ? 'Đang chờ nội dung' : 'Đã nhận', approval_id: row.approval_id, choice, resume_url: resumeUrl, chat_id: allowedChat, message_id: query.message?.message_id, edited_text: escape(query.message?.text ?? '') + '\\n\\n<i>Đã chọn: ' + escape(label) + '</i>', question: escape(question ?? ''), new_state: row.state } });\n    continue;\n  }\n  const text = (message?.text ?? '').trim();\n  const match = /^\\/([a-zA-Z_]+)(?:@\\w+)?(?:\\s+([\\s\\S]*))?$/.exec(text);\n  if (!match) {\n    const awaiting = [...live.values()]\n      .filter((r) => String(r.state).startsWith(STATE_AWAITING_TEXT + ':'))\n      .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];\n    const resumeUrl = awaiting ? localResumeUrl(awaiting.resume_url) : null;\n    if (text !== '' && awaiting && resumeUrl !== null) {\n      const choiceOfAwaiting = String(awaiting.state).slice(STATE_AWAITING_TEXT.length + 1);\n      awaiting.state = STATE_ANSWERED;\n      out.push({ json: { ...base, kind: 'text_answer', approval_id: awaiting.approval_id, choice: choiceOfAwaiting, resume_url: resumeUrl, text } });\n      continue;\n    }\n    out.push({ json: { ...base, kind: 'noop' } });\n    continue;\n  }\n  const command = match[1].toLowerCase();\n  const arg = (match[2] ?? '').trim();\n  // Command rules (intake, retry, flow commands, unknown) live in host_bridge: POST /logic/route-command.\n  const skuArg = arg.toUpperCase();\n  out.push({ json: { ...base, kind: 'command', chat_id: allowedChat, command, arg, sku_pattern: skuPattern.source, sku_row: skus.find((r) => r.sku === skuArg) ?? null } });\n}\nreturn out;"
+        "jsCode": "// Shapes the Telegram updates into one item each. Hard business rules live in host_bridge, not here.\nconst CALLBACK_PATTERN = /^a:([a-z0-9]{1,16}):([a-z0-9]{1,16})$/;\nconst STATE_WAITING = 'waiting';\nconst STATE_AWAITING_TEXT = 'awaiting_text';\nconst STATE_ANSWERED = 'answered';\nconst STATE_EXPIRED = 'expired';\nconst N8N_LOCAL_ORIGIN = 'http://localhost:5678';\nconst NEEDS_TEXT = {\n  edit: 'Gõ nội dung cần sửa, ví dụ:\\ncolors: đen, bạc',\n  fb: 'Gõ góp ý theo từng ảnh, ví dụ:\\n2,4: tay méo; 4: sai màu nắp',\n};\n// The content stage asks for rewrite notes instead of per-image notes (\"Viết lại\" uses the fb choice).\nconst NEEDS_TEXT_BY_STAGE = {\n  content: { fb: 'Gõ góp ý cho lần viết lại, ví dụ:\\nmở đầu bằng câu hỏi, nhấn mạnh da mềm' },\n};\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst allowedChat = String(settings.telegram_chat_id ?? '').trim();\nconst skuPattern = new RegExp(String(settings.sku_pattern || '^[A-Z][A-Z0-9]{2,15}$'));\nconst skus = $('Load skus').all().map((i) => i.json).filter((row) => row.sku);\n// Working copy of the approvals so that two updates in one batch cannot both resume the same approval.\nconst live = new Map($('Load approvals').all().map((i) => i.json).filter((row) => row.approval_id).map((row) => [row.approval_id, { ...row }]));\n// Only the origin is rewritten; path and signature query stay as n8n produced them.\nconst localResumeUrl = (url) => {\n  const parsed = /^https?:\\/\\/[^\\/?#]+(\\/webhook-waiting\\/[^\\s#]+)$/.exec(String(url));\n  return parsed ? N8N_LOCAL_ORIGIN + parsed[1] : null;\n};\nconst updates = $input.first()?.json?.updates ?? [];\nif (updates.length === 0) return [];\nconst nextOffset = Math.max(...updates.map((u) => u.update_id)) + 1;\nconst out = [];\nfor (const update of updates) {\n  const message = update.message;\n  const query = update.callback_query;\n  const chatId = String(message?.chat?.id ?? query?.message?.chat?.id ?? '');\n  const base = { update_id: update.update_id, next_offset: nextOffset };\n  if (allowedChat === '' || chatId !== allowedChat) {\n    console.warn('telegram_poller: update ' + update.update_id + ' from a chat that is not telegram_chat_id was ignored');\n    out.push({ json: { ...base, kind: 'noop' } });\n    continue;\n  }\n  if (query) {\n    const match = CALLBACK_PATTERN.exec(String(query.data ?? ''));\n    const row = match ? live.get(match[1]) : undefined;\n    const stale = (answerText) => out.push({ json: { ...base, kind: 'callback', action: 'stale', callback_query_id: query.id, answer_text: answerText } });\n    if (!match) { stale('Nút không hợp lệ'); continue; }\n    if (!row) { stale('Không tìm thấy lượt duyệt'); continue; }\n    if (row.state === STATE_EXPIRED) { stale('Đã hết hạn'); continue; }\n    if (row.state !== STATE_WAITING) { stale('Đã xử lý'); continue; }\n    const resumeUrl = localResumeUrl(row.resume_url);\n    if (resumeUrl === null) { console.warn('telegram_poller: approval ' + row.approval_id + ' has an unusable resume_url'); stale('Lỗi địa chỉ tiếp tục, báo MeoHuHong'); continue; }\n    const choice = match[2];\n    const buttons = (query.message?.reply_markup?.inline_keyboard ?? []).flat();\n    const label = buttons.find((b) => b.callback_data === query.data)?.text ?? choice;\n    const question = NEEDS_TEXT_BY_STAGE[row.stage]?.[choice] ?? NEEDS_TEXT[choice];\n    row.state = question ? STATE_AWAITING_TEXT + ':' + choice : STATE_ANSWERED;\n    out.push({ json: { ...base, kind: 'callback', action: question ? 'ask' : 'resume', callback_query_id: query.id, answer_text: question ? 'Đang chờ nội dung' : 'Đã nhận', approval_id: row.approval_id, choice, resume_url: resumeUrl, chat_id: allowedChat, message_id: query.message?.message_id, edited_text: escape(query.message?.text ?? '') + '\\n\\n<i>Đã chọn: ' + escape(label) + '</i>', question: escape(question ?? ''), new_state: row.state } });\n    continue;\n  }\n  // A video (or a video sent as a file) goes to host_bridge POST /telegram/save-video, which checks the caption (VID-1).\n  const media = message?.video ?? (/^video\\//.test(String(message?.document?.mime_type ?? '')) ? message.document : null);\n  if (media) {\n    out.push({ json: { ...base, kind: 'video', chat_id: allowedChat, caption: message.caption ?? '', file_id: media.file_id, file_name: media.file_name ?? null, mime_type: media.mime_type ?? null, file_size: media.file_size ?? null, sku_pattern: skuPattern.source } });\n    continue;\n  }\n  const text = (message?.text ?? '').trim();\n  const match = /^\\/([a-zA-Z_]+)(?:@\\w+)?(?:\\s+([\\s\\S]*))?$/.exec(text);\n  if (!match) {\n    const awaiting = [...live.values()]\n      .filter((r) => String(r.state).startsWith(STATE_AWAITING_TEXT + ':'))\n      .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];\n    const resumeUrl = awaiting ? localResumeUrl(awaiting.resume_url) : null;\n    if (text !== '' && awaiting && resumeUrl !== null) {\n      const choiceOfAwaiting = String(awaiting.state).slice(STATE_AWAITING_TEXT.length + 1);\n      awaiting.state = STATE_ANSWERED;\n      out.push({ json: { ...base, kind: 'text_answer', approval_id: awaiting.approval_id, choice: choiceOfAwaiting, resume_url: resumeUrl, text } });\n      continue;\n    }\n    out.push({ json: { ...base, kind: 'noop' } });\n    continue;\n  }\n  const command = match[1].toLowerCase();\n  const arg = (match[2] ?? '').trim();\n  // Command rules (intake, retry, flow commands, unknown) live in host_bridge: POST /logic/route-command.\n  const skuArg = arg.toUpperCase();\n  out.push({ json: { ...base, kind: 'command', chat_id: allowedChat, command, arg, sku_pattern: skuPattern.source, sku_row: skus.find((r) => r.sku === skuArg) ?? null } });\n}\nreturn out;"
       }
     },
     {
@@ -345,6 +345,78 @@
               },
               "renamedOutput": true,
               "outputKey": "retry_translation"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "62f137b7-5fb6-5a7b-90cc-44d3c6c6b8b1",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "video",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "video"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "3b83c798-dc8b-5d62-96ee-5a04b5cb3c5b",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "video_watch",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "video_watch"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "568047e6-53cf-5aa7-bcac-da6df10aab11",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "retry_launch",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "retry_launch"
             }
           ]
         },
@@ -382,7 +454,7 @@
       ],
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "const route = $('Merge command route').item.json;\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst skus = $('Load skus').all().map((i) => i.json).filter((row) => row.sku);\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nlet text;\nif (route.command === 'ping') {\n  const health = $input.item.json;\n  const timeZone = settings.timezone || 'UTC';\n  const now = new Date().toLocaleString('vi-VN', { timeZone });\n  let bridge = 'host_bridge: KHÔNG TRẢ LỜI (kiểm host_bridge)';\n  if (health && health.ok === true) {\n    const flow = health.flow ?? {};\n    const gem = health.gemini ?? {};\n    bridge = 'host_bridge: OK v' + health.version + '\\nCầu dao Flow: ' + (flow.state ?? 'không rõ') + (flow.reason_vi ? ' (' + flow.reason_vi + ')' : '') + '\\nKhóa Gemini: ' + (gem.available ?? 0) + '/' + (gem.configured ?? 0) + ' sẵn sàng';\n  }\n  text = 'pong\\nGiờ máy: ' + now + ' (' + timeZone + ')\\n' + bridge;\n} else if (route.command === 'status') {\n  const sku = route.arg.toUpperCase();\n  const pattern = new RegExp(String(settings.sku_pattern || '^[A-Z][A-Z0-9]{2,15}$'));\n  if (!pattern.test(sku)) {\n    text = 'Dùng: /status A0123 (mã SKU đúng dạng, ví dụ A0123).';\n  } else {\n    const row = skus.find((r) => r.sku === sku);\n    text = row\n      ? sku + (row.name ? ' · ' + row.name : '') + '\\nTrạng thái: ' + (row.status || 'không rõ') + '\\nVòng ảnh: ' + (row.image_round ?? 0) + '\\nLỗi gần nhất: ' + (row.last_error || 'không')\n      : 'Không thấy SKU ' + sku + '.';\n  }\n} else if (route.command === 'intake_bad') {\n  text = 'Dùng: /intake A0123 (mã SKU đúng dạng, ví dụ H013).';\n} else if (route.command === 'intake_exists') {\n  text = 'SKU ' + route.arg + ' đã tồn tại (trạng thái: ' + route.existing_status + '), không nhập đè.';\n} else if (route.command === 'retry_bad') {\n  text = 'Dùng: /retry A0123 (mã SKU đúng dạng, ví dụ A0123).';\n} else if (route.command === 'retry_missing') {\n  text = 'Không thấy SKU ' + route.arg + '.';\n} else if (route.command === 'retry_not_blocked') {\n  text = 'SKU ' + route.arg + ' đang ở trạng thái ' + route.current_status + ', chỉ /retry khi đang blocked.';\n} else if (route.command === 'retry_unsupported') {\n  text = 'SKU ' + route.arg + ' bị blocked ở bước \"' + route.status_before_block + '\", chưa hỗ trợ /retry tự động (sẽ hoàn thiện ở P8).';\n} else if (route.known) {\n  text = 'Lệnh /' + route.command + ' chưa hỗ trợ ở bản hiện tại.';\n} else {\n  text = 'Lệnh không hợp lệ. Dùng /ping, /intake A0123, /status A0123, /retry A0123, /resume_flow hoặc /login_flow.';\n}\nreturn { json: { chat_id: route.chat_id, text: escape(text) } };"
+        "jsCode": "const route = $('Merge command route').item.json;\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst skus = $('Load skus').all().map((i) => i.json).filter((row) => row.sku);\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nlet text;\nif (route.command === 'ping') {\n  const health = $input.item.json;\n  const timeZone = settings.timezone || 'UTC';\n  const now = new Date().toLocaleString('vi-VN', { timeZone });\n  let bridge = 'host_bridge: KHÔNG TRẢ LỜI (kiểm host_bridge)';\n  if (health && health.ok === true) {\n    const flow = health.flow ?? {};\n    const gem = health.gemini ?? {};\n    bridge = 'host_bridge: OK v' + health.version + '\\nCầu dao Flow: ' + (flow.state ?? 'không rõ') + (flow.reason_vi ? ' (' + flow.reason_vi + ')' : '') + '\\nKhóa Gemini: ' + (gem.available ?? 0) + '/' + (gem.configured ?? 0) + ' sẵn sàng';\n  }\n  text = 'pong\\nGiờ máy: ' + now + ' (' + timeZone + ')\\n' + bridge;\n} else if (route.command === 'status') {\n  const sku = route.arg.toUpperCase();\n  const pattern = new RegExp(String(settings.sku_pattern || '^[A-Z][A-Z0-9]{2,15}$'));\n  if (!pattern.test(sku)) {\n    text = 'Dùng: /status A0123 (mã SKU đúng dạng, ví dụ A0123).';\n  } else {\n    const row = skus.find((r) => r.sku === sku);\n    text = row\n      ? sku + (row.name ? ' · ' + row.name : '') + '\\nTrạng thái: ' + (row.status || 'không rõ') + '\\nVòng ảnh: ' + (row.image_round ?? 0) + '\\nLỗi gần nhất: ' + (row.last_error || 'không')\n      : 'Không thấy SKU ' + sku + '.';\n  }\n} else if (route.command === 'intake_bad') {\n  text = 'Dùng: /intake A0123 (mã SKU đúng dạng, ví dụ H013).';\n} else if (route.command === 'intake_exists') {\n  text = 'SKU ' + route.arg + ' đã tồn tại (trạng thái: ' + route.existing_status + '), không nhập đè.';\n} else if (route.command === 'retry_bad') {\n  text = 'Dùng: /retry A0123 (mã SKU đúng dạng, ví dụ A0123).';\n} else if (route.command === 'video_bad') {\n  text = 'Dùng: /video A0123 (mã SKU đúng dạng, ví dụ GF393).';\n} else if (route.command === 'retry_missing') {\n  text = 'Không thấy SKU ' + route.arg + '.';\n} else if (route.command === 'retry_not_blocked') {\n  text = 'SKU ' + route.arg + ' đang ở trạng thái ' + route.current_status + ', chỉ /retry khi đang blocked.';\n} else if (route.command === 'retry_unsupported') {\n  text = 'SKU ' + route.arg + ' bị blocked ở bước \"' + route.status_before_block + '\", chưa hỗ trợ /retry tự động (sẽ hoàn thiện ở P8).';\n} else if (route.known) {\n  text = 'Lệnh /' + route.command + ' chưa hỗ trợ ở bản hiện tại.';\n} else {\n  text = 'Lệnh không hợp lệ. Dùng /ping, /intake A0123, /video A0123, /status A0123, /retry A0123, /resume_flow hoặc /login_flow.';\n}\nreturn { json: { chat_id: route.chat_id, text: escape(text) } };"
       }
     },
     {
@@ -959,7 +1031,7 @@
       ],
       "parameters": {
         "mode": "append",
-        "numberInputs": 11
+        "numberInputs": 14
       }
     },
     {
@@ -1289,6 +1361,175 @@
         }
       },
       "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/telegram/save-video",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ caption: $json.caption, file_id: $json.file_id, file_name: $json.file_name, mime_type: $json.mime_type, file_size: $json.file_size, sku_pattern: $json.sku_pattern }) }}",
+        "options": {
+          "timeout": 120000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "bcb8da3b-0ea7-5a15-9255-97b258828cf5",
+      "name": "Save telegram video",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1560,
+        1400
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Shapes the host_bridge answer into the reply; the rules are in POST /telegram/save-video (VID-1).\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst chatId = $('Route updates').item.json.chat_id;\nconst res = $input.item.json ?? {};\nconst text = res.statusCode === 200 && typeof res.body?.message_vi === 'string'\n  ? res.body.message_vi\n  : 'Không lưu được video: ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + (res.body?.error?.action_vi ? ' ' + res.body.error.action_vi : '');\nreturn { json: { chat_id: chatId, text: escape(text) } };\n",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "2e501442-c48c-5eea-96d1-a8b95e760f48",
+      "name": "Build video reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1780,
+        1400
+      ]
+    },
+    {
+      "id": "48c18c93-b959-593c-9a22-a64f5f7c2929",
+      "name": "Send video reply",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2000,
+        1400
+      ],
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "telegram_bot"
+        }
+      }
+    },
+    {
+      "id": "45b32548-e145-559e-ac09-ccf457e8410c",
+      "name": "Start video watch",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1560,
+        1600
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "pDK7iGl4x2BJeBDI"
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        },
+        "mode": "each"
+      }
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "3fue6piiRntYFHx5"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sku",
+              "condition": "eq",
+              "keyValue": "={{ $json.sku }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "={{ $json.restore_status }}",
+            "last_error": ""
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "c6f5cedf-e08f-5bec-b90e-a1be6e3f84c6",
+      "name": "Reset SKU for launch retry",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        1560,
+        1440
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $('Merge command route').item.json;\nconst escape = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n// kind retry_launch comes from host_bridge (/logic/route-command): the SKU was blocked while posting.\n// launch_runner runs every minute and continues from the step that failed, so nothing is started here.\nreturn {\n  json: {\n    sku: String(item.sku ?? ''),\n    chat_id: String(item.chat_id ?? '').trim(),\n    notice_text: escape('🔄 SKU ' + item.sku + ' sẽ được đăng lại từ bước lỗi trong vòng 1 phút (launch_runner chạy mỗi phút).'),\n  },\n};\n",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "3c3fe190-8b43-5791-af05-d64cdb36dfdc",
+      "name": "Build launch retry input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1780,
+        1440
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Build launch retry input').item.json.chat_id }}",
+        "text": "={{ $('Build launch retry input').item.json.notice_text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "894ce636-7ce6-5057-ba01-47ba8e905281",
+      "name": "Send launch retry notice",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2000,
+        1440
+      ],
+      "credentials": {
+        "telegramApi": {
+          "name": "telegram_bot"
+        }
+      },
+      "onError": "continueRegularOutput"
     }
   ],
   "connections": {
@@ -1401,6 +1642,27 @@
         [
           {
             "node": "Reset SKU for translation retry",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Save telegram video",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Start video watch",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reset SKU for launch retry",
             "type": "main",
             "index": 0
           }
@@ -1816,6 +2078,83 @@
             "node": "All processed",
             "type": "main",
             "index": 10
+          }
+        ]
+      ]
+    },
+    "Save telegram video": {
+      "main": [
+        [
+          {
+            "node": "Build video reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build video reply": {
+      "main": [
+        [
+          {
+            "node": "Send video reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send video reply": {
+      "main": [
+        [
+          {
+            "node": "All processed",
+            "type": "main",
+            "index": 11
+          }
+        ]
+      ]
+    },
+    "Start video watch": {
+      "main": [
+        [
+          {
+            "node": "All processed",
+            "type": "main",
+            "index": 12
+          }
+        ]
+      ]
+    },
+    "Reset SKU for launch retry": {
+      "main": [
+        [
+          {
+            "node": "Build launch retry input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build launch retry input": {
+      "main": [
+        [
+          {
+            "node": "Send launch retry notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send launch retry notice": {
+      "main": [
+        [
+          {
+            "node": "All processed",
+            "type": "main",
+            "index": 13
           }
         ]
       ]

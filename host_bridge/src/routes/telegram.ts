@@ -3,21 +3,24 @@
  * with the token from the environment. n8n cannot read the Telegram credential's token, so it never calls
  * Telegram directly for these (and Telegram's n8n node v1.2 lacks binaryData support on sendMediaGroup).
  */
-import { readFile, stat } from "node:fs/promises";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { basename, extname } from "node:path";
 import { z } from "zod";
 import { GEMINI_IMAGE_MIME } from "../files/analysis.js";
 import { FilesError, FilesErrorCode } from "../files/errors.js";
-import { DataArea, resolveSkuPath } from "../files/paths.js";
+import { DEFAULT_SKU_PATTERN, DataArea, isValidSku, resolveSkuPath } from "../files/paths.js";
 import { readJsonObject } from "../http/body.js";
 import { ApiError, ErrorCode, HttpStatus, sendJson, telegramUnavailableError } from "../http/errors.js";
 import { MAX_PATH_LENGTH, MAX_SKU_LENGTH, skuPatternSchema } from "../http/schemas.js";
+import { checkTelegramVideo, TELEGRAM_VIDEO_MAX_BYTES } from "../logic/video.js";
 import type { SendMediaGroupFile, TelegramApi } from "../telegram/client.js";
 
 export const ROUTE_TELEGRAM_GET_UPDATES = "/telegram/get-updates";
 export const ROUTE_TELEGRAM_DELETE_WEBHOOK = "/telegram/delete-webhook";
 export const ROUTE_TELEGRAM_SEND_MEDIA_GROUP = "/telegram/send-media-group";
+/** Saves a video sent to the bot into sku\<SKU>\video\ (VID-1, P5 Task 2). */
+export const ROUTE_TELEGRAM_SAVE_VIDEO = "/telegram/save-video";
 
 const MIN_MEDIA_GROUP_FILES = 2;
 const MAX_MEDIA_GROUP_FILES = 10;
@@ -37,6 +40,19 @@ export interface TelegramRouteContext {
 }
 
 const getUpdatesBody = z.strictObject({ offset: z.number().int().min(0) });
+const MAX_FILE_ID_LENGTH = 256;
+const MAX_FILE_NAME_LENGTH = 255;
+const MAX_MIME_LENGTH = 100;
+/** Highest `-N` suffix tried before giving up on a free file name. */
+const MAX_NAME_SUFFIX = 99;
+const saveVideoBody = z.strictObject({
+  caption: z.string().max(MAX_CAPTION_LENGTH).nullable().optional(),
+  file_id: z.string().min(1).max(MAX_FILE_ID_LENGTH),
+  file_name: z.string().max(MAX_FILE_NAME_LENGTH).nullable().optional(),
+  mime_type: z.string().max(MAX_MIME_LENGTH).nullable().optional(),
+  file_size: z.number().int().min(0).nullable().optional(),
+  sku_pattern: skuPatternSchema,
+});
 const emptyBody = z.strictObject({});
 const sendMediaGroupBody = z.strictObject({
   chat_id: z.string().trim().min(1).max(64),
@@ -107,6 +123,30 @@ async function readMediaFiles(
   return loaded;
 }
 
+async function isDirectory(path: string): Promise<boolean> {
+  try {
+    return (await stat(path)).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/** `clip.mp4`, then `clip-2.mp4`, `clip-3.mp4`…: a video already in video\ is never overwritten. */
+async function freeVideoPath(dataRoot: string, sku: string, fileName: string, skuPattern?: RegExp): Promise<{ rel: string; abs: string }> {
+  const ext = extname(fileName);
+  const stem = fileName.slice(0, fileName.length - ext.length);
+  for (let n = 1; n <= MAX_NAME_SUFFIX; n += 1) {
+    const rel = `video/${n === 1 ? fileName : `${stem}-${n}${ext}`}`;
+    const abs = resolveSkuPath(dataRoot, sku, rel, { area: DataArea.Sku, skuPattern });
+    try {
+      await stat(abs);
+    } catch {
+      return { rel, abs };
+    }
+  }
+  throw new FilesError(FilesErrorCode.WriteFailed, `Thư mục video của SKU ${sku} đã có quá nhiều file tên ${fileName}.`, "Dọn bớt file trùng tên trong thư mục video rồi gửi lại.");
+}
+
 export async function handleTelegramRoute(
   req: IncomingMessage,
   res: ServerResponse,
@@ -116,7 +156,8 @@ export async function handleTelegramRoute(
   const isTelegramPath =
     ctx.path === ROUTE_TELEGRAM_GET_UPDATES ||
     ctx.path === ROUTE_TELEGRAM_DELETE_WEBHOOK ||
-    ctx.path === ROUTE_TELEGRAM_SEND_MEDIA_GROUP;
+    ctx.path === ROUTE_TELEGRAM_SEND_MEDIA_GROUP ||
+    ctx.path === ROUTE_TELEGRAM_SAVE_VIDEO;
   if (ctx.method !== "POST" || !isTelegramPath) {
     return false;
   }
@@ -139,6 +180,41 @@ export async function handleTelegramRoute(
     }
     await telegram.deleteWebhook();
     sendJson(res, HttpStatus.Ok, { ok: true });
+    return true;
+  }
+
+  if (ctx.path === ROUTE_TELEGRAM_SAVE_VIDEO) {
+    const body = saveVideoBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    const pattern = body.data.sku_pattern ?? DEFAULT_SKU_PATTERN;
+    const captionSku = String(body.data.caption ?? "").trim().toUpperCase();
+    const skuExists = isValidSku(captionSku, pattern) && (await isDirectory(resolveSkuPath(deps.dataRoot, captionSku, "", { area: DataArea.Sku, skuPattern: pattern })));
+    const verdict = checkTelegramVideo({
+      caption: body.data.caption,
+      file_name: body.data.file_name,
+      mime_type: body.data.mime_type,
+      file_size: body.data.file_size,
+      sku_pattern: pattern.source,
+      sku_exists: skuExists,
+    });
+    if (!verdict.ok) {
+      sendJson(res, HttpStatus.Ok, { ok: false, message_vi: verdict.message_vi });
+      return true;
+    }
+    ctx.sku = verdict.sku;
+    const target = await freeVideoPath(deps.dataRoot, verdict.sku, verdict.file_name, pattern);
+    const file = await telegram.downloadFile(body.data.file_id, TELEGRAM_VIDEO_MAX_BYTES);
+    await mkdir(resolveSkuPath(deps.dataRoot, verdict.sku, "video", { area: DataArea.Sku, skuPattern: pattern }), { recursive: true });
+    await writeFile(target.abs, file.data);
+    sendJson(res, HttpStatus.Ok, {
+      ok: true,
+      sku: verdict.sku,
+      path: target.rel,
+      bytes: file.data.byteLength,
+      message_vi: `Đã lưu video cho SKU ${verdict.sku}: ${target.rel} (${Math.round(file.data.byteLength / 1024)} KB). Gõ /video ${verdict.sku} để chọn giờ đăng.`,
+    });
     return true;
   }
 

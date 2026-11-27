@@ -227,6 +227,92 @@ describe("logic routes", () => {
     expect((await post("/logic/pick-scenes", { category: "" })).status).toBe(400);
   });
 
+  it("video-targets, video-buttons and schedule-choice drive video_watch (P5 Task 4)", async () => {
+    const targets = (await (await post("/logic/video-targets", { source: "schedule", rows: [{ sku: "GF393", status: "waiting_video" }], open_approvals: [] })).json()) as { targets: string[] };
+    expect(targets.targets).toEqual(["GF393"]);
+    expect((await post("/logic/video-targets", { source: "later", rows: [], open_approvals: [] })).status).toBe(400);
+    const buttons = (await (await post("/logic/video-buttons", { files: [{ name: "a.mp4" }] })).json()) as { buttons: unknown[] };
+    expect(buttons.buttons).toEqual([{ label: "1. a.mp4", choice: "v1" }]);
+    const choice = (await (
+      await post("/logic/schedule-choice", { sku: "GF393", fanpages: ["steelman"], video_name: "a.mp4", price: 11, now: "2026-11-26T10:07:00+07:00", slots: [] })
+    ).json()) as { ok: boolean; buttons: unknown[] };
+    expect(choice.ok).toBe(true);
+    expect(choice.buttons).toHaveLength(2);
+    expect((await post("/logic/schedule-choice", { sku: "GF393", fanpages: [], video_name: "a.mp4", now: "x", slots: [] })).status).toBe(400);
+  });
+
+  it("pick-video answers the video decision of a SKU (VID-1)", async () => {
+    const one = { name: "a.mp4", path: "video/a.mp4", bytes: 1 };
+    const res = (await (await post("/logic/pick-video", { sku: "GF393", video: [one], source: [] })).json()) as { decision: string; file: unknown };
+    expect(res).toMatchObject({ decision: "use", file: one });
+    expect((await post("/logic/pick-video", { sku: "GF393", video: [{ name: "a" }], source: [] })).status).toBe(400);
+  });
+
+  it("plan-slots reserves the next-day slots of a SKU and 400 on a bad body (SCH-1)", async () => {
+    const body = { mode: "next_day", sku: "GF393", fanpages: ["golden_home", "homehub"], now: "2026-11-26T15:00:00Z", slots: [], settings: { start_time: "00:05", interval_min: "15" } };
+    const ok = await post("/logic/plan-slots", body);
+    expect(ok.status).toBe(200);
+    const res = (await ok.json()) as { ok: boolean; slots: { slot_at: string }[]; message_vi: string };
+    expect(res.ok).toBe(true);
+    expect(res.slots.map((slot) => slot.slot_at)).toEqual(["2026-11-27T00:05:00+07:00", "2026-11-27T00:20:00+07:00"]);
+    const badSetting = (await (await post("/logic/plan-slots", { ...body, settings: { start_time: "99:00" } })).json()) as { ok: boolean; error: { code: string } };
+    expect(badSetting).toMatchObject({ ok: false, error: { code: "SCHEDULE_START_TIME_INVALID" } });
+    expect((await post("/logic/plan-slots", { ...body, mode: "later" })).status).toBe(400);
+    expect((await post("/logic/plan-slots", { ...body, slots: [{ slot_at: "x", sku: "A", fanpage: "b", state: "reserved" }] })).status).toBe(400);
+  });
+
+  it("due-slots answers the slot to post now with catch-up spacing (SCH-1)", async () => {
+    const slots = [
+      { slot_at: "2026-11-27T00:05:00+07:00", sku: "A001", fanpage: "golden_home", state: "reserved", id: 1 },
+      { slot_at: "2026-11-27T00:20:00+07:00", sku: "B002", fanpage: "golden_home", state: "reserved", id: 2 },
+    ];
+    const ok = await post("/logic/due-slots", { now: "2026-11-27T01:00:00+07:00", slots, settings: {} });
+    expect(ok.status).toBe(200);
+    const res = (await ok.json()) as { ok: boolean; due: { sku: string; late: boolean; late_minutes: number }[]; next_slot_at: string };
+    expect(res).toMatchObject({ ok: true, due: [{ sku: "A001", late: true, late_minutes: 55 }], next_slot_at: "2026-11-27T01:15:00+07:00" });
+    expect((await post("/logic/due-slots", { now: "2026-11-27T01:00:00+07:00", slots: [{ ...slots[0], state: "posted" }] })).status).toBe(400);
+    const dry = [{ ...slots[0], state: "dry_run", used_at: "2026-11-27T00:05:00+07:00" }];
+    expect(await (await post("/logic/due-slots", { now: "2026-11-27T01:00:00+07:00", slots: dry })).json()).toMatchObject({ ok: true, due: [] });
+    expect(await (await post("/logic/due-slots", { now: "2026-11-27T01:00:00+07:00", slots: dry, dry_run: "false" })).json()).toMatchObject({ ok: true, due: [{ sku: "A001", late: true }] });
+    expect((await post("/logic/due-slots", { now: "2026-11-27T01:00:00+07:00", slots: dry, dry_run: "maybe" })).status).toBe(400);
+    const plan = await post("/logic/plan-slots", { mode: "next_day", sku: "A001", fanpages: ["golden_home"], now: "2026-11-26T22:00:00+07:00", slots: dry });
+    expect(await plan.json()).toMatchObject({ ok: true, slots: [{ already_reserved: true }] });
+  });
+
+  it("decide-outbound answers create, skip and lookup by the dedupe rules (LCH-1)", async () => {
+    const body = { sku: "gf393", fanpage: "Golden_Home", action: "post", rows: [], dry_run: false };
+    const created = await post("/logic/decide-outbound", body);
+    expect(created.status).toBe(200);
+    expect(await created.json()).toMatchObject({
+      ok: true,
+      key: "GF393:golden_home:post",
+      decision: "create",
+      external_id: null,
+      record: { idempotency_key: "GF393:golden_home:post", state: "started", external_id: "" },
+    });
+    const done = { id: 7, idempotency_key: "GF393:golden_home:post", state: "done", external_id: "post_1", updated_at: "2026-11-27T00:06:00+07:00" };
+    const skipped = (await (await post("/logic/decide-outbound", { ...body, rows: [done] })).json()) as { decision: string; external_id: string; row: { id: number } };
+    expect(skipped).toMatchObject({ decision: "skip", external_id: "post_1", row: { id: 7 } });
+    const started = { idempotency_key: "GF393:golden_home:post", state: "started", external_id: null };
+    expect(await (await post("/logic/decide-outbound", { ...body, rows: [started] })).json()).toMatchObject({ decision: "lookup" });
+    const dry = await (await post("/logic/decide-outbound", { ...body, dry_run: "true" })).json();
+    expect(dry).toMatchObject({ decision: "create", external_id: "DRY_RUN", dry_run: true, record: { state: "done", external_id: "DRY_RUN" } });
+    const seq = await (await post("/logic/decide-outbound", { ...body, action: "adset", seq: 2 })).json();
+    expect(seq).toMatchObject({ key: "GF393:golden_home:adset:02" });
+  });
+
+  it("decide-outbound answers an issue for a bad action and 400 on a bad body", async () => {
+    const body = { sku: "GF393", fanpage: "golden_home", action: "boost", rows: [], dry_run: false };
+    const bad = await post("/logic/decide-outbound", body);
+    expect(bad.status).toBe(200);
+    expect(await bad.json()).toMatchObject({ ok: false, error: { code: "OUTBOUND_ACTION_INVALID" } });
+    expect((await post("/logic/decide-outbound", { ...body, action: "post", dry_run: undefined })).status).toBe(400);
+    expect((await post("/logic/decide-outbound", { ...body, action: "post", dry_run: "yes" })).status).toBe(400);
+    expect((await post("/logic/decide-outbound", { ...body, action: "post", extra: 1 })).status).toBe(400);
+    expect((await post("/logic/decide-outbound", { ...body, action: "post", rows: "x" })).status).toBe(400);
+    expect((await post("/logic/decide-outbound", { ...body, action: "post", sku_pattern: "([" })).status).toBe(400);
+  });
+
   it("check-post answers the problems of a draft and 400 on a bad body", async () => {
     const ok = await post("/logic/check-post", { text_vi: SHORT_POST.replace("nhé!", "nhé! Chỉ còn 50 suất."), promo: "Chỉ còn 50 suất" });
     expect(ok.status).toBe(200);
@@ -496,6 +582,96 @@ describe("logic routes", () => {
     expect(blocked).toMatchObject({ ok: false, files: [] });
     expect(blocked.message_vi).toContain("KHMER_NUMBER_NOT_ALLOWED");
     expect((await post("/logic/khmer-results", { sku: "GF393", now: "not a date", price: 29, expected_fanpages: [], results: [] })).status).toBe(400);
+  });
+
+  it("launch-target answers the slot to post now, or why not (SCH-1, P5 Task 8)", async () => {
+    const body = {
+      now: "2026-11-28T00:05:20+07:00",
+      execution_id: "1201",
+      settings: { telegram_chat_id: "77" },
+      slots: [{ id: 11, slot_at: "2026-11-28T00:05:00+07:00", sku: "GF393", fanpage: "steelman", state: "reserved", used_at: null }],
+      skus: [{ sku: "GF393", status: "scheduled", video_file: "video/clip.mp4" }],
+    };
+    const ok = await post("/logic/launch-target", body);
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({ ok: true, run: true, dry_run: true, target: { sku: "GF393", slot_id: 11 } });
+    expect(await (await post("/logic/launch-target", { ...body, settings: { telegram_chat_id: "77", launch_paused: "true" } })).json()).toMatchObject({ run: false, reason: "paused" });
+    expect((await post("/logic/launch-target", { ...body, execution_id: undefined })).status).toBe(400);
+    expect((await post("/logic/launch-target", { ...body, extra: 1 })).status).toBe(400);
+    const real = { ...body, now: "2026-11-28T09:00:10+07:00", settings: { telegram_chat_id: "77", meta_dry_run: "false" }, slots: [{ ...body.slots[0], state: "dry_run", used_at: "2026-11-28T00:05:00+07:00" }] };
+    expect(await (await post("/logic/launch-target", real)).json()).toMatchObject({ ok: true, run: true, dry_run: false, target: { slot_id: 11, slot_state: "dry_run", late: true } });
+  });
+
+  it("launch-inputs, launch-plan, meta-reply and launch-finish answer 200 and refuse bad bodies (LCH-1)", async () => {
+    const fanpages = JSON.stringify({ steelman: { display_name: "SteelMan", facebook_page_id: "61594042516099", ad_account_id: "1" } });
+    const checks = { ok: true, layout: "single", fanpages: [{ fanpage: "steelman", ok: true, files: ["03_content/post_km.txt"] }] };
+    const videos = { sku: "GF393", video: [{ name: "clip.mp4", path: "video/clip.mp4", bytes: 5000 }], source: [] };
+    const inputsBody = { sku: "GF393", fanpage: "steelman", dry_run: "true", fanpages_json_text: fanpages, checks, videos, video_file: "video/clip.mp4" };
+    const inputs = (await (await post("/logic/launch-inputs", inputsBody)).json()) as Record<string, unknown>;
+    expect(inputs).toMatchObject({ ok: true, page_id: "61594042516099", post_path: "03_content/post_km.txt", video: { file_type: "video/mp4" } });
+    expect((await post("/logic/launch-inputs", { ...inputsBody, dry_run: "yes" })).status).toBe(400);
+
+    const target = { slot_at: "2026-11-28T00:05:00+07:00", run_at: "2026-11-28T00:05:00+07:00", late: false, late_minutes: 0, warning_vi: null };
+    const planBody = { sku: "GF393", fanpage: "steelman", dry_run: false, now: "2026-11-28T00:05:20+07:00", rows: [], post_km: "សួស្តី\n\n(GF393)", target, inputs };
+    expect(await (await post("/logic/launch-plan", planBody)).json()).toMatchObject({ ok: true, next: "upload", keys: { post: "GF393:steelman:post" } });
+    expect((await post("/logic/launch-plan", { ...planBody, rows: "x" })).status).toBe(400);
+    // A done video_upload row of the old resumable upload holds Meta's long handle (one ~207-character line per 1 MB; 9,359 characters
+    // for 45 MB): it is still read, and refused with a clear message instead of a 400.
+    const longHandle = Array.from({ length: 45 }, (_, i) => `4:${"h".repeat(204 - String(i).length)}${i}`).join("\n");
+    const doneRows = [{ idempotency_key: "GF393:steelman:video_upload", state: "done", external_id: longHandle }];
+    const withHandle = await post("/logic/launch-plan", { ...planBody, rows: doneRows });
+    expect(withHandle.status).toBe(200);
+    expect(await withHandle.json()).toMatchObject({ ok: false, error: { code: "LAUNCH_UPLOAD_ID_INVALID" } });
+    const resumed = await post("/logic/launch-plan", { ...planBody, rows: [{ idempotency_key: "GF393:steelman:video_upload", state: "done", external_id: "9001:4417" }] });
+    expect(await resumed.json()).toMatchObject({ ok: true, next: "resume", upload_session: { video_id: "9001", upload_session_id: "4417" } });
+    expect((await post("/logic/launch-plan", { ...planBody, app_id: "1" })).status).toBe(400);
+
+    const reply = await post("/logic/meta-reply", { step: "upload_finish", relay: { statusCode: 200, body: { success: true } }, now: "2026-11-28T00:06:00+07:00", video_id: "9001" });
+    expect(await reply.json()).toEqual({ ok: true, video_id: "9001" });
+    const chunk = await post("/logic/meta-reply", {
+      step: "upload_transfer",
+      stage: "meta",
+      relay: { statusCode: 200, body: { start_offset: "1048576", end_offset: "2097152" } },
+      now: "2026-11-28T00:06:00+07:00",
+      file_size: 5000000,
+      range: { start_offset: 0, end_offset: 1048576 },
+      attempt: 1,
+      calls: 0,
+      resume: false,
+    });
+    expect(await chunk.json()).toMatchObject({ ok: true, complete: false, next: { start_offset: 1048576, end_offset: 2097152 } });
+    const node = await post("/logic/meta-reply", {
+      step: "video_node",
+      stage: "meta",
+      relay: { statusCode: 200, body: { id: "2202886183639873", permalink_url: "/reel/2202886183639873/" } },
+      now: "2026-11-28T00:06:00+07:00",
+      page_id: "61594042516099",
+      video_id: "2202886183639873",
+      status_readable: true,
+    });
+    expect(await node.json()).toMatchObject({ ok: true, found: true, post_id: "2202886183639873", post_kind: "reel" });
+    const lookup = await post("/logic/meta-reply", {
+      step: "feed",
+      purpose: "lookup",
+      relay: { statusCode: 200, body: { data: [] } },
+      reels_relay: { statusCode: 200, body: { data: [{ id: "2202886183639873" }] } },
+      videos_relay: null,
+      now: "2026-11-28T00:06:00+07:00",
+      message: "x",
+      video_id: "2202886183639873",
+    });
+    expect(await lookup.json()).toMatchObject({ ok: true, found: true, post_kind: "reel" });
+    expect((await post("/logic/meta-reply", { step: "post", relay: {}, now: "2026-11-28T00:06:00+07:00" })).status).toBe(400);
+    expect((await post("/logic/meta-reply", { step: "upload_transfer", stage: "elsewhere", relay: {}, now: "2026-11-28T00:06:00+07:00" })).status).toBe(400);
+
+    const finishBody = { sku: "GF393", fanpage: "steelman", dry_run: false, now: "2026-11-28T00:07:00+07:00", target, post_id: "6159_1", post_vi: "Mở đầu", history: [] };
+    expect(await (await post("/logic/launch-finish", finishBody)).json()).toMatchObject({ ok: true, history_row: { post_id: "6159_1", opening_line: "Mở đầu" }, sku_status: "launching" });
+    expect((await post("/logic/launch-finish", { ...finishBody, now: "soon" })).status).toBe(400);
+    const dryFinish = await post("/logic/launch-finish", { ...finishBody, dry_run: "true", post_id: null, target: { ...target, sku_status: "scheduled" }, dry_run_path: "04_launch/dry_run_x.json" });
+    expect(await dryFinish.json()).toMatchObject({ ok: true, history_row: null, slot: { state: "dry_run" }, sku_status: "scheduled" });
+    const reel = await post("/logic/launch-finish", { ...finishBody, post_id: "2202886183639873", video_id: "2202886183639873", post_kind: "reel" });
+    expect(await reel.json()).toMatchObject({ ok: true, history_row: { post_id: "2202886183639873" } });
+    expect((await post("/logic/launch-finish", { ...finishBody, post_kind: "story" })).status).toBe(400);
   });
 
   it("answers 401 without the secret", async () => {

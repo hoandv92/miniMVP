@@ -67,6 +67,11 @@ describe("routeCommand: /retry", () => {
     expect(retry(row({ status: "blocked", status_before_block: "translating", content_round: 2 }))).toEqual({ kind: "retry_translation", sku: "A0123" });
     expect(retry(row({ status: "translating", status_before_block: "" }))).toMatchObject({ kind: "reply", command: "retry_not_blocked", current_status: "translating" });
   });
+  it("blocked at the posting steps goes back to that status so launch_runner continues from the failed step (P5)", () => {
+    expect(retry(row({ status: "blocked", status_before_block: "scheduled" }))).toEqual({ kind: "retry_launch", sku: "A0123", restore_status: "scheduled" });
+    expect(retry(row({ status: "blocked", status_before_block: "launching" }))).toEqual({ kind: "retry_launch", sku: "A0123", restore_status: "launching" });
+    expect(retry(row({ status: "scheduled", status_before_block: "" }))).toMatchObject({ kind: "reply", command: "retry_not_blocked", current_status: "scheduled" });
+  });
   it("blocked at a later step is not supported yet and names the step", () => {
     expect(retry(row({ status: "blocked", status_before_block: "waiting_video" }))).toEqual({ kind: "reply", command: "retry_unsupported", arg: "A0123", status_before_block: "waiting_video", supported: true, known: true });
     expect(retry(row({ status: "blocked", status_before_block: "video", image_round: 0 }))).toMatchObject({ status_before_block: "video" });
@@ -81,3 +86,12 @@ describe("routeCommand: other commands", () => {
     expect(routeCommand({ command: "zzz", arg: "", sku_pattern: PATTERN })).toMatchObject({ supported: false, known: false });
   });
 });
+
+describe("routeCommand /video (VID-1, P5 Task 4)", () => {
+  const pattern = "^[A-Z][A-Z0-9]{2,15}$";
+  it("starts video_watch for a well-formed SKU and answers the usage otherwise", () => {
+    expect(routeCommand({ command: "video", arg: "gf393", sku_pattern: pattern })).toEqual({ kind: "video_watch", sku: "GF393" });
+    expect(routeCommand({ command: "video", arg: "", sku_pattern: pattern })).toMatchObject({ kind: "reply", command: "video_bad" });
+  });
+});
+

@@ -1,6 +1,6 @@
 # Hợp đồng: n8n Data Tables
 
-Data Tables là bộ nhớ chính, **chỉ workflow ghi**. Không có ràng buộc duy nhất, nên mọi lần ghi bảng `outbound_actions` và `schedule_slots` đều phải **đọc trước rồi mới ghi**, và workflow `launch_runner` chạy từng lượt một (không chạy song song).
+Data Tables là bộ nhớ chính, **chỉ workflow ghi**. Không có ràng buộc duy nhất, nên mọi lần ghi bảng `outbound_actions` và `schedule_slots` đều phải **đọc trước rồi mới ghi**, và workflow `launch_runner` chạy từng lượt một (không chạy song song). n8n không có tùy chọn "một lượt một lúc" cho từng workflow (đã xem cài đặt workflow của n8n 3.2.2), nên `launch_runner` tự giữ khóa ở settings `launch_lock` (P5 Task 8, xem bảng settings).
 
 Định nghĩa bảng lưu trong repo ở `n8n/data_tables/<table>.json`. Một script tạo bảng nếu chưa có (task P0). Kiểu cột: `string`, `number`, `boolean`, `date`. Danh sách và JSON lưu dạng `string` (JSON đã mã hóa).
 
@@ -23,6 +23,7 @@ Thời gian lưu ISO 8601 có múi giờ. Giờ đăng tính theo `Asia/Phnom_Pe
 | `verdict` | string | `win` \| `failed` \| rỗng |
 | `verdict_reason` | string | |
 | `last_error` | string | Thông điệp tiếng Việt, kèm workflow và bước |
+| `video_file` | string | Video sẽ đăng, đường dẫn tương đối trong thư mục SKU, ví dụ `video/clip.mp4`; `video_watch` ghi khi SKU sang `ready` (VID-1, P5 Task 4) |
 
 **Enum `status`:** `intake`, `analyzing`, `info_review`, `images`, `images_review`, `content`, `content_review`, `translating`, `waiting_video`, `ready`, `scheduled`, `launching`, `live`, `win`, `failed`, `cleaned`, `blocked`.
 
@@ -33,21 +34,30 @@ Thời gian lưu ISO 8601 có múi giờ. Giờ đăng tính theo `Asia/Phnom_Pe
 | `sku`, `fanpage` | string | |
 | `action` | string | `video_upload`, `post`, `message_template`, `campaign`, `adset`, `ad`, `pancake_photos`, `pancake_quick_reply`, `report_row` |
 | `state` | string | `started` → `done` \| `failed` |
-| `external_id` | string | Mã do Meta / Pancake trả về |
-| `payload_summary` | string | Tóm tắt không chứa secret (tên camp, ngân sách, giờ) |
+| `external_id` | string | Mã do Meta / Pancake trả về. Với `video_upload` là `<video_id>:<upload_session_id>` của phiên tải nhiều phần trên Page (quyết định 0009, cập nhật 2026-11-27), ghi ngay khi lệnh `start` trả lời. Hàng cũ của cách tải Resumable giữ handle dài (mỗi khúc 1 MB một dòng khoảng 207 ký tự): host_bridge vẫn đọc tối đa 200.000 ký tự để báo `LAUNCH_UPLOAD_ID_INVALID` rõ ràng |
+| `payload_summary` | string | Tóm tắt không chứa secret (tên camp, ngân sách, giờ). `launch_runner`: `ô <slot_at> · <video> (<byte> byte)` hoặc `ô <slot_at> · post_km <fanpage>` |
 | `created_at`, `updated_at` | date | |
 
 **Quy tắc chống trùng:**
 1. Tìm theo `idempotency_key`. `done` thì bỏ qua và dùng `external_id`.
 2. `started` mà không có `external_id` (đứt giữa chừng): **tra phía ngoài trước** (Meta: tìm camp hoặc nhóm theo tên; bài đăng: tìm theo nội dung và thời điểm; Pancake: tìm phím tắt). Thấy thì ghi `done` + `external_id`. Không thấy mới gọi tạo.
 3. Chưa có dòng: ghi `started` trước, gọi API, rồi ghi `done`.
+4. `failed`: tạo lại (ghi `started`, gọi API, ghi `done`).
+5. `started` mà đã có `external_id` (API đã trả mã nhưng chưa kịp ghi `done`): coi như xong, bỏ qua, dùng mã đó và sửa dòng thành `done`.
+6. Nhiều dòng cùng khóa: dòng đã xong (`done`, hoặc `started` có `external_id`) thắng vì vật đã có ở phía ngoài; ngoài ra dùng dòng mới nhất theo `updated_at` (rồi `created_at`). `state` lạ thì dừng, không đoán.
+7. Chạy thử (`meta_dry_run`, `pancake_dry_run`): không gửi gì ra ngoài, ghi thẳng `done` với `external_id = "DRY_RUN"`; chạy thử lần hai bỏ qua. Chạy thật bỏ qua mọi dòng `DRY_RUN`, nên tắt chạy thử thì hành động được tạo thật đúng một lần.
+
+Luật nằm ở `POST /logic/decide-outbound` (`host_bridge/src/logic/outbound.ts`, P5 Task 5); khóa: SKU in hoa, fanpage chữ thường, `seq` hai chữ số.
 
 ## schedule_slots — ô giờ đăng
 | Cột | Kiểu | Ghi chú |
 | --- | --- | --- |
 | `slot_at` | date | Giờ Campuchia, đúng mốc 15 phút |
 | `sku`, `fanpage` | string | |
-| `state` | string | `reserved` → `used` \| `released` |
+| `state` | string | `reserved` → `used` \| `released`; chạy thử: `reserved` → `dry_run` (→ `used` khi tắt chạy thử rồi đăng thật) |
+| `used_at` | date | `run_at` của lượt `launch_runner` đã dùng ô (ghi khi `state` thành `used` hoặc `dry_run`): là lúc lượt **bắt đầu**, không phải lúc bài lên trên Meta (bài lên sau vài phút tải và xử lý video). `/logic/due-slots` đo khoảng cách `interval_min` (15 phút) của đăng bù từ cột này, làm tròn xuống phút (P5 Task 3) |
+
+**Trạng thái `dry_run` (P5 inspect 2026-11-27):** lượt chạy thử (`meta_dry_run = true`) không tiêu ô giờ và không đổi SKU: ô thành `dry_run` với `used_at` = `run_at` của lượt thử, SKU giữ `scheduled` (hoặc `launching` nếu là fanpage thứ hai sau một bài thật). Khi chạy thử còn bật, ô `dry_run` không bao giờ tới hạn lại (mỗi ô chạy thử đúng một lần, không lặp mỗi phút) nhưng vẫn giữ khoảng cách 15 phút cho các ô sau như một hàng `used`. Khi `meta_dry_run = false`, `/logic/launch-target` (và `/logic/due-slots` với `dry_run: false`) coi ô `dry_run` như `reserved`: tới hạn lại, đã qua giờ thì đăng bù với cảnh báo trễ như thường, và khoảng cách tính từ các hàng `used` thật. Lượt thật xong thì ô thành `used`. Các hàng `outbound_actions` `DRY_RUN` của lượt thử vẫn nằm đó; chạy thật bỏ qua chúng (quy tắc 7). `/logic/plan-slots` coi ô `dry_run` là ô đã giữ của cặp (sku, fanpage) đó và là ô bận với SKU khác.
 
 ## approvals — lượt chờ duyệt
 | Cột | Kiểu | Ghi chú |
@@ -66,7 +76,7 @@ Thời gian lưu ISO 8601 có múi giờ. Giờ đăng tính theo `Asia/Phnom_Pe
 `scene_id`, `description_vi`, `description_en` (đưa vào prompt), `categories` (JSON mảng), `uses`, `wins`, `last_used_at`, `active`. Dữ liệu khởi đầu: `sop/scenes_seed.csv`.
 
 ## post_history — bài đã đăng
-`fanpage`, `sku`, `opening_line`, `post_id`, `posted_at`.
+`fanpage`, `sku`, `opening_line`, `post_id`, `posted_at`. `post_id` có dấu `_` (`<page_id>_<n>`) là bài `/feed`; chỉ có chữ số là mã video: Reel (mã Reel = mã video, hợp lệ) hoặc video chưa tìm được mã bài; loại cụ thể chỉ nằm trong tin Telegram (không có cột riêng, 2026-11-27), P6 phải kiểm trước khi tạo quảng cáo. `launch_runner` ghi một dòng cho mỗi bài thật (không ghi cho chạy thử), đọc trước theo `post_id`; `opening_line` là dòng có chữ đầu tiên của `03_content/post_vi.txt` (tiếng Việt, vì `/logic/check-opening` so với câu mở đầu của bài nháp tiếng Việt); `posted_at` là `created_time` của Meta theo giờ `+07:00` (P5 Task 8).
 
 ## settings — tham số
 Hai cột `key`, `value`, đều kiểu string (workflow tự đổi sang số hoặc boolean khi đọc). Mỗi khóa một dòng. `n8n/scripts/create-tables.mjs` chỉ thêm khóa còn thiếu, không ghi đè giá trị đã có.
@@ -99,7 +109,9 @@ Hai cột `key`, `value`, đều kiểu string (workflow tự đổi sang số h
 | `flow_mode` | `agent` | `agent` (chính: lô prompt JSON, một lần Send mỗi lô) hoặc `direct` (dự phòng: Direct Canvas, một lần Send mỗi cảnh). n8n đưa vào `defaults.flowMode` của job Flow; một job giữ nguyên chế độ từ đầu đến cuối, không tự đổi khi lô hỏng (FLW-7) |
 | `flow_agent_batch_size` | `3` | Số cảnh tối đa mỗi lần Send ở chế độ `agent` (1–5; bộ 6 ảnh chạy 3 + 3). n8n đưa vào `defaults.agentBatchSize` (kiểu số) của job Flow |
 | `gemini_model_text`, `gemini_model_vision` | (model Flash hiện hành) | Tra khi cài; không ghi cứng trong workflow |
+| `meta_app_id` | (mã app Meta) | Không phải secret. Từ 2026-11-27 không còn dùng: tải video nhiều phần trên `/<PAGE_ID>/videos` không cần mã app (quyết định 0009, cập nhật 2026-11-27). Giữ hàng để dùng sau |
 | `meta_dry_run` | `true` | `true`: ghi lệnh định gọi vào nhật ký thay vì gọi Meta |
 | `pancake_dry_run` | `true` | Tương tự cho Pancake |
 | `launch_paused` | `false` | `/pause`, `/resume` |
+| `launch_lock` | (trống) | Chỉ `launch_runner` ghi (upsert, không cần có sẵn trong `settings.rows.json`): `<execution id>\|<hạn ISO>` khi bắt đầu một lượt có ô tới hạn, trống khi xong hoặc khi dừng vì lỗi đã biết. Lượt khác thấy khóa còn hạn thì bỏ qua phút đó. Hạn 65 phút, dài hơn `executionTimeout` 60 phút của workflow, nên lượt chết giữa chừng không giữ khóa mãi. Lượt `launch_runner` hỏng mà chưa tự nhả khóa (lỗi không bắt được, quá giờ) thì `error_handler` nhả: chỉ khi khóa là của chính execution hỏng (`execution.id` của Error Trigger trùng phần trước `\|`) hoặc đã hết hạn, và chỉ ghi trống nếu ô vẫn còn đúng giá trị đã đọc (update lọc `key` + `value`), nên khóa của lượt mới không bị xóa. Lỗi của `meta_page_post` không nhả (lượt `launch_runner` gọi nó vẫn đang chạy và tự nhả). Không sửa tay trừ khi chắc không có lượt nào đang chạy |
 | `sku_pattern` | `^[A-Z][A-Z0-9]{2,15}$` | Giả định |

@@ -78,7 +78,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Shapes the failure into a Telegram alert. Convention: a workflow that handles a SKU throws errors that carry [sku=A0123].\nconst THROTTLE_MS = 10 * 60 * 1000;\n// The poller runs every 10 seconds: a network or Telegram outage would otherwise alert again and again.\nconst POLLER_THROTTLE_MS = 60 * 60 * 1000;\nconst POLLER_WORKFLOW = 'telegram_poller';\nconst MESSAGE_LIMIT = 300;\nconst BLOCKING_SKIP = ['blocked', 'win', 'fail', 'cleaned'];\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst skus = $('Load skus').all().map((i) => i.json).filter((row) => row.sku);\nconst input = $('Error Trigger').first().json;\nconst error = input.execution?.error ?? {};\nconst raw = String(error.message ?? 'lỗi không rõ') + ' ' + String(error.description ?? '');\nconst workflowName = input.workflow?.name ?? 'workflow không rõ';\nconst step = input.execution?.lastNodeExecuted ?? error.node?.name ?? 'bước không rõ';\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst skuMatch = /\\[sku=([A-Z0-9]{3,16})\\]/.exec(raw);\nconst sku = skuMatch ? skuMatch[1] : null;\nconst field = (name) => { const m = new RegExp(name + '\\\\\\\\*\"\\\\s*:\\\\s*\\\\\\\\*\"(.+?)\\\\\\\\*\"\\\\s*[,}]').exec(raw); return m ? m[1] : null; };\nconst messageVi = field('message_vi') ?? raw.replace(/\\[sku=[A-Z0-9]+\\]/, '').trim().slice(0, MESSAGE_LIMIT);\nconst actionVi = field('action_vi');\nconst staticData = $getWorkflowStaticData('global');\nstaticData.sent = staticData.sent ?? {};\nconst now = Date.now();\nfor (const [key, at] of Object.entries(staticData.sent)) { if (now - at > POLLER_THROTTLE_MS) delete staticData.sent[key]; }\n// The wording of a failure changes (\"connection aborted\", then a 502), so the key is the place of the failure, not its text.\nconst key = workflowName + '|' + step + '|' + (sku ?? '-');\nconst windowMs = workflowName === POLLER_WORKFLOW && !sku ? POLLER_THROTTLE_MS : THROTTLE_MS;\nconst row = sku ? skus.find((r) => r.sku === sku) : undefined;\nconst block = Boolean(row) && !BLOCKING_SKIP.includes(row.status);\n// A failure that blocks a SKU is never silenced: a retry that fails again within the window must still tell Bắp Đại Ca.\nconst notify = block || !(staticData.sent[key] && now - staticData.sent[key] < windowMs);\nif (notify) staticData.sent[key] = now;\nlet text = '⛔ ' + (sku ?? 'không rõ SKU') + ' · ' + workflowName + ' · ' + step + '\\n' + messageVi;\nif (actionVi) text += '\\n' + actionVi;\nif (sku) text += '\\nGõ /retry ' + sku + ' sau khi sửa.';\nreturn [{ json: { notify, block, chat_id: String(settings.telegram_chat_id ?? '').trim(), text: escape(text), sku, status_before_block: row?.status ?? '', last_error: messageVi.slice(0, MESSAGE_LIMIT) } }];"
+        "jsCode": "// Shapes the failure into a Telegram alert. Convention: a workflow that handles a SKU throws errors that carry [sku=A0123].\nconst THROTTLE_MS = 10 * 60 * 1000;\n// The poller runs every 10 seconds: a network or Telegram outage would otherwise alert again and again.\nconst POLLER_THROTTLE_MS = 60 * 60 * 1000;\nconst POLLER_WORKFLOW = 'telegram_poller';\nconst MESSAGE_LIMIT = 300;\nconst BLOCKING_SKIP = ['blocked', 'win', 'fail', 'cleaned'];\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst skus = $('Load skus').all().map((i) => i.json).filter((row) => row.sku);\nconst input = $('Error Trigger').first().json;\nconst error = input.execution?.error ?? {};\nconst raw = String(error.message ?? 'lỗi không rõ') + ' ' + String(error.description ?? '');\nconst workflowName = input.workflow?.name ?? 'workflow không rõ';\nconst step = input.execution?.lastNodeExecuted ?? error.node?.name ?? 'bước không rõ';\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst skuMatch = /\\[sku=([A-Z0-9]{3,16})\\]/.exec(raw);\nconst sku = skuMatch ? skuMatch[1] : null;\nconst field = (name) => { const m = new RegExp(name + '\\\\\\\\*\"\\\\s*:\\\\s*\\\\\\\\*\"(.+?)\\\\\\\\*\"\\\\s*[,}]').exec(raw); return m ? m[1] : null; };\nconst messageVi = field('message_vi') ?? raw.replace(/\\[sku=[A-Z0-9]+\\]/, '').trim().slice(0, MESSAGE_LIMIT);\nconst actionVi = field('action_vi');\nconst staticData = $getWorkflowStaticData('global');\nstaticData.sent = staticData.sent ?? {};\nconst now = Date.now();\nfor (const [key, at] of Object.entries(staticData.sent)) { if (now - at > POLLER_THROTTLE_MS) delete staticData.sent[key]; }\n// The wording of a failure changes (\"connection aborted\", then a 502), so the key is the place of the failure, not its text.\nconst key = workflowName + '|' + step + '|' + (sku ?? '-');\nconst windowMs = workflowName === POLLER_WORKFLOW && !sku ? POLLER_THROTTLE_MS : THROTTLE_MS;\nconst row = sku ? skus.find((r) => r.sku === sku) : undefined;\nconst block = Boolean(row) && !BLOCKING_SKIP.includes(row.status);\n// A failure that blocks a SKU is never silenced: a retry that fails again within the window must still tell Bắp Đại Ca.\nconst notify = block || !(staticData.sent[key] && now - staticData.sent[key] < windowMs);\nif (notify) staticData.sent[key] = now;\nlet text = '⛔ ' + (sku ?? 'không rõ SKU') + ' · ' + workflowName + ' · ' + step + '\\n' + messageVi;\nif (actionVi) text += '\\n' + actionVi;\nif (sku) text += '\\nGõ /retry ' + sku + ' sau khi sửa.';\n// launch_runner keeps one run at a time with settings.launch_lock = '<execution id>|<lease end>'. A run that died (uncaught\n// error, timeout) would hold it for the whole lease (65 min): release it when it is this execution's lock or already expired.\n// Only for launch_runner itself: when meta_page_post fails, launch_runner is still running and releases the lock on its own\n// paths. Release launch lock clears it only if it still holds the value read here (a new run's lock is never cleared).\nconst LAUNCH_WORKFLOW = 'launch_runner';\nconst lockValue = String(settings.launch_lock ?? '');\nconst [lockOwner = '', lockUntil = ''] = lockValue.split('|');\nconst lockUntilMs = Date.parse(lockUntil);\nconst failedExecution = input.execution?.id === undefined || input.execution?.id === null ? '' : String(input.execution.id);\nconst ownLock = failedExecution !== '' && lockOwner === failedExecution;\nconst release_lock = workflowName === LAUNCH_WORKFLOW && lockOwner !== '' && !Number.isNaN(lockUntilMs) && (ownLock || lockUntilMs <= now);\nreturn [{ json: { notify, block, chat_id: String(settings.telegram_chat_id ?? '').trim(), text: escape(text), sku, status_before_block: row?.status ?? '', last_error: messageVi.slice(0, MESSAGE_LIMIT), release_lock, lock_value: lockValue } }];"
       }
     },
     {
@@ -209,6 +209,82 @@
         },
         "options": {}
       }
+    },
+    {
+      "id": "b48724d1-bd14-578e-b240-cce8686dfe84",
+      "name": "Should release lock",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        360
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "7d5f7b7f-e4c2-517d-bd95-b4bb79a737a5",
+              "leftValue": "={{ $json.release_lock }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "6f3cf84c-5f47-5171-8470-10608a5a6cd4",
+      "name": "Release launch lock",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        360
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ypqrUvm6vQ2RuXtF"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "key",
+              "condition": "eq",
+              "keyValue": "launch_lock"
+            },
+            {
+              "keyName": "value",
+              "condition": "eq",
+              "keyValue": "={{ $json.lock_value }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "value": ""
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      }
     }
   ],
   "connections": {
@@ -257,6 +333,11 @@
             "node": "Should block",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "Should release lock",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -277,6 +358,17 @@
         [
           {
             "node": "Block SKU",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Should release lock": {
+      "main": [
+        [
+          {
+            "node": "Release launch lock",
             "type": "main",
             "index": 0
           }

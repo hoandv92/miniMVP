@@ -27,6 +27,7 @@
   { "key": "flow_agent_batch_size", "value": "3" },
   { "key": "gemini_model_text", "value": "" },
   { "key": "gemini_model_vision", "value": "" },
+  { "key": "meta_app_id", "value": "1686855126287905" },
   { "key": "meta_dry_run", "value": "true" },
   { "key": "pancake_dry_run", "value": "true" },
   { "key": "launch_paused", "value": "false" },

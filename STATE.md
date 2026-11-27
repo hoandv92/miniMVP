@@ -1,16 +1,16 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/start`, `/steps`, `/code`, `/fix`, `/tweak`, `/ship`, `/pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-11-27 14:10` (`/pause`)
-- **Active Branch:** `main`
-- **Current Phase:** `IDLE`
+- **Updated At:** `2026-11-27 14:30` (`/steps`)
+- **Active Branch:** `feat/p6-ads`
+- **Current Phase:** `READY_TO_BUILD`
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-11-25 — do not run `/spec`)
-- **Active Plan File:** `docs/plans/2026-11-26-p5-schedule-post-plan.md` (done)
-- **Task Progress:** `P5 shipped`
+- **Active Plan File:** `docs/plans/2026-11-27-p6-ads-plan.md`
+- **Task Progress:** `0/9`
 - **Last Commit:** `chore(state): p5 shipped, tick vid-1 sch-1 lch-1` (3ff9add, pushed; merge a566ba5)
 
 ## Next Action
-- P5 is built and has run for real once: GF393 was posted on SteelMan as a Reel on 2026-11-27 (`https://www.facebook.com/reel/2202886183639873`, `post_history.post_id` = the video id). `/inspect` of P5 done; its fixes are committed (ed6db95). Gate deviation accepted by Bắp Đại Ca: only 1 SKU was posted for real; the 3-SKU "next day" run (0:05, 0:20, 0:35) and the network-cut `lookup` test are NOT done: do them at the start of P6 (see `docs/runbook/launch.md`). P5 shipped to main 2026-11-27 (a566ba5, pushed). Next: `/start` then `/steps` for P6 (`feat/p6-ads`: camp, nhóm, quảng cáo; ADS-1); do the deferred P5 gate first (3 SKUs "next day" + network-cut lookup test).
+- P5 is built and has run for real once: GF393 was posted on SteelMan as a Reel on 2026-11-27 (`https://www.facebook.com/reel/2202886183639873`, `post_history.post_id` = the video id). `/inspect` of P5 done; its fixes are committed (ed6db95). Gate deviation accepted by Bắp Đại Ca: only 1 SKU was posted for real; the 3-SKU "next day" run (0:05, 0:20, 0:35) and the network-cut `lookup` test are NOT done: do them at the start of P6 (see `docs/runbook/launch.md`). P5 shipped to main 2026-11-27 (a566ba5, pushed). P6 planned (`docs/plans/2026-11-27-p6-ads-plan.md`, 9 tasks; the deferred P5 gate is folded into Tasks 8–9). Next: `/code all` (Task 1 needs the ad accounts' currency/timezone and the message template text from Bắp Đại Ca).
 - **Before shipping or leaving the machine:** `settings.meta_dry_run` is still `false` (only Bắp Đại Ca changes it): set it back to `true`; while `false`, any `reserved` slot posts for real. H018, GM300, H013 are `ready` again with their slots released; GF393 is `launching`.
 - Open P5 items: check the Reel shows the `post_km` description (the `lookup` matches by description); `ffprobe` check of a video before upload (GF393_03.mp4 was corrupt, `moov atom not found`); P6 must check whether the ad needs `object_story_id` or `video_id` (a Reel's id is the video id); `/status` does not show the slot time and post id (P8); `.mov` is refused for real runs; workflow builder scripts live in the scratchpad outside the repo (`build_launch_runner.py`, `build_video_watch.py`): move them into the repo; keep the workflow ids in the JSON files when rebuilding (a missing id makes `push.mjs` create a duplicate).
 - Meta: System User token in n8n credential `meta_system_user` (Header Auth `Authorization: OAuth <token>`, domain `graph.facebook.com`), `settings.meta_app_id` set, `fanpages.json` holds the real Page ids (copy of the Pancake ids); fanpage golden_home has no ids yet. Page token lives only in the `meta_page_post` sub-workflow, which saves no execution data. Meta MCP (Ads MCP) was studied and deliberately left out of the project for now.

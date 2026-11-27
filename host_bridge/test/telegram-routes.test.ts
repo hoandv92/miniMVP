@@ -138,7 +138,7 @@ describe("telegram routes", () => {
 });
 
 describe("telegram save-video route (VID-1)", () => {
-  it("saves a video sent with its SKU caption into video\, never overwriting, and refuses a bad caption", async () => {
+  it("saves a video sent with its SKU caption into video/, never overwriting, and refuses a bad caption", async () => {
     mkdirSync(join(dataRoot, "sku", "GF393"), { recursive: true });
     const fake = new FakeTelegram();
     const base = await start(fake);

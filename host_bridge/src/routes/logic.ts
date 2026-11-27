@@ -283,7 +283,7 @@ const slotRow = z.object({
   slot_at: z.string().max(100),
   sku: z.string().max(MAX_SKU_LENGTH),
   fanpage: z.string().max(MAX_TEXT_LENGTH),
-  state: z.enum(["reserved", "used", "released"]),
+  state: z.enum([SlotState.Reserved, SlotState.Used, SlotState.Released, SlotState.DryRun]),
   used_at: z.string().max(100).nullable().optional(),
 });
 const scheduleChoiceBody = z.strictObject({
@@ -309,7 +309,7 @@ const scheduleSlotRows = z
         slot_at: isoDateTime,
         sku: z.string().max(MAX_SKU_LENGTH),
         fanpage: z.string().max(MAX_FANPAGE_KEY_LENGTH),
-        state: z.enum([SlotState.Reserved, SlotState.Used, SlotState.Released]),
+        state: z.enum([SlotState.Reserved, SlotState.Used, SlotState.Released, SlotState.DryRun]),
         used_at: isoDateTime.nullable().optional(),
       })
       .passthrough(),
@@ -323,13 +323,14 @@ const planSlotsBody = z.strictObject({
   slots: scheduleSlotRows,
   settings: settingsRecord.optional(),
 });
-const dueSlotsBody = z.strictObject({ now: isoDateTime, slots: scheduleSlotRows, settings: settingsRecord.optional() });
 const MAX_ACTION_LENGTH = 64;
 const MAX_KEY_LENGTH = 200;
 const MAX_TIME_LENGTH = 64;
 const BOOLEAN_TEXT = { true: "true", false: "false" } as const;
 /** `settings.meta_dry_run` may arrive as text; anything but a boolean or "true"/"false" is a bad body (no default). */
 const dryRunFlag = z.union([z.boolean(), z.enum([BOOLEAN_TEXT.true, BOOLEAN_TEXT.false]).transform((value) => value === BOOLEAN_TEXT.true)]);
+/** `dry_run` absent = true: `dry_run` slots stay done (the default of `meta_dry_run`). */
+const dueSlotsBody = z.strictObject({ now: isoDateTime, slots: scheduleSlotRows, settings: settingsRecord.optional(), dry_run: dryRunFlag.optional() });
 /** `outbound_actions` rows as n8n returns them: other columns (id, payload_summary, ...) pass through. */
 const outboundRow = z
   .object({
@@ -373,7 +374,14 @@ const launchInputsBody = z.strictObject({
   video_file: z.string().max(MAX_TEXT_LENGTH),
 });
 const launchSlotTarget = z
-  .object({ slot_at: isoDateTime, run_at: isoDateTime, late: z.boolean(), late_minutes: z.number().int().min(0), warning_vi: z.string().max(MAX_TEXT_LENGTH).nullable().optional() })
+  .object({
+    slot_at: isoDateTime,
+    run_at: isoDateTime,
+    late: z.boolean(),
+    late_minutes: z.number().int().min(0),
+    warning_vi: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
+    sku_status: z.string().max(MAX_ACTION_LENGTH).nullable().optional(),
+  })
   .passthrough();
 const launchVideo = z.object({ name: z.string().min(1).max(MAX_TEXT_LENGTH), path: z.string().min(1).max(MAX_TEXT_LENGTH), bytes: z.number().int().min(0), file_type: z.string().max(MAX_ACTION_LENGTH) }).passthrough();
 const launchPlanBody = z.strictObject({

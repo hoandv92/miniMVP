@@ -23,7 +23,7 @@ import {
 const NOW = "2026-11-28T00:05:20+07:00";
 const EXEC = "1201";
 const baseSettings = { telegram_chat_id: "77", sku_pattern: "^[A-Z][A-Z0-9]{2,15}$" };
-const slot = (sku: string, fanpage: string, slot_at: string, state: "reserved" | "used" = "reserved", id: unknown = undefined, used_at: string | null = null) => ({
+const slot = (sku: string, fanpage: string, slot_at: string, state: "reserved" | "used" | "dry_run" = "reserved", id: unknown = undefined, used_at: string | null = null) => ({
   id,
   slot_at,
   sku,
@@ -96,6 +96,26 @@ describe("launchTarget (SCH-1, P5 Task 8)", () => {
   it("refuses a run without a chat to tell, and blocks a due SKU without a video file", () => {
     expect(launchTarget({ now: NOW, execution_id: EXEC, settings: { sku_pattern: "^[A-Z][A-Z0-9]{2,15}$" }, slots, skus })).toMatchObject({ ok: false, sku: null, error: { code: "LAUNCH_CHAT_ID_MISSING" } });
     expect(launchTarget({ now: NOW, execution_id: EXEC, settings: baseSettings, slots, skus: [sku("GF393", "scheduled", ""), sku("H013")] })).toMatchObject({ ok: false, sku: "GF393", error: { code: "LAUNCH_VIDEO_FILE_MISSING" } });
+  });
+
+  it("dry run: a slot already dry-run is not picked again; the queue moves on with the usual spacing", () => {
+    const dry = slot("GF393", "steelman", "2026-11-28T00:05:00+07:00", "dry_run", 11, "2026-11-28T00:05:00+07:00");
+    const h013 = slot("H013", "koko", "2026-11-28T00:20:00+07:00", "reserved", 12);
+    expect(launchTarget({ now: "2026-11-28T00:06:00+07:00", execution_id: EXEC, settings: baseSettings, slots: [dry, h013], skus })).toMatchObject({ ok: true, run: false, reason: "idle", next_slot_at: "2026-11-28T00:20:00+07:00" });
+    expect(launchTarget({ now: "2026-11-28T03:00:00+07:00", execution_id: EXEC, settings: baseSettings, slots: [dry], skus })).toMatchObject({ ok: true, run: false, reason: "idle", next_slot_at: null });
+    const next = targetOk(launchTarget({ now: "2026-11-28T00:20:05+07:00", execution_id: EXEC, settings: baseSettings, slots: [dry, h013], skus }));
+    expect(next.target).toMatchObject({ sku: "H013", slot_id: 12, slot_state: "reserved" });
+  });
+
+  it("real run: a dry_run slot is due again as a reserved one, with the catch-up warning when late", () => {
+    const dry = slot("GF393", "steelman", "2026-11-28T00:05:00+07:00", "dry_run", 11, "2026-11-28T00:05:00+07:00");
+    const real = { ...baseSettings, meta_dry_run: "false" };
+    const out = targetOk(launchTarget({ now: "2026-11-28T09:00:10+07:00", execution_id: EXEC, settings: real, slots: [dry], skus }));
+    expect(out.dry_run).toBe(false);
+    expect(out.target).toMatchObject({ sku: "GF393", fanpage: "steelman", slot_id: 11, slot_state: "dry_run", run_at: "2026-11-28T09:00:00+07:00", late: true, sku_status: "scheduled" });
+    expect(out.target.warning_vi).toMatch(/Đăng bù SKU GF393/);
+    const blocked = launchTarget({ now: "2026-11-28T09:00:10+07:00", execution_id: EXEC, settings: real, slots: [dry], skus: [sku("GF393", "blocked")] });
+    expect(blocked).toMatchObject({ ok: true, run: false, reason: "idle" });
   });
 
   it("passes schedule errors through", () => {
@@ -605,12 +625,27 @@ const finishBase = {
 };
 
 describe("launchFinish (SCH-1, LCH-1)", () => {
-  it("dry run: slot used at run_at, SKU launching, no post_history row, a notice that says it was a dry run", () => {
-    const out = launchFinish(finishBase);
-    expect(out).toMatchObject({ ok: true, history_row: null, slot: { state: "used", used_at: target.run_at }, sku_status: "launching" });
+  it("dry run: slot dry_run at run_at, the SKU keeps its status, no post_history row, a notice that says so", () => {
+    const out = launchFinish({ ...finishBase, target: { ...target, sku_status: "scheduled" } });
+    expect(out).toMatchObject({ ok: true, history_row: null, slot: { state: "dry_run", used_at: target.run_at }, sku_status: "scheduled" });
     expect(out.ok && out.notice_vi).toMatch(/CHẠY THỬ/);
     expect(out.ok && out.notice_vi).toMatch(/dry_run_20261128_000520\.json/);
     expect(out.ok && out.notice_vi).toMatch(/không gửi gì lên Meta/);
+    expect(out.ok && out.notice_vi).toMatch(/SKU GF393 vẫn ở scheduled/);
+    expect(out.ok && out.notice_vi).toMatch(/tắt chạy thử.*ô giờ này mở lại/);
+    expect(out.ok && out.notice_vi).not.toMatch(/: launching\./);
+  });
+
+  it("dry run of the 2nd fanpage keeps launching; an unknown or blank status falls back to scheduled", () => {
+    expect(launchFinish({ ...finishBase, target: { ...target, sku_status: "launching" } })).toMatchObject({ ok: true, slot: { state: "dry_run" }, sku_status: "launching" });
+    expect(launchFinish({ ...finishBase, target: { ...target, sku_status: null } })).toMatchObject({ ok: true, sku_status: "scheduled" });
+    expect(launchFinish(finishBase)).toMatchObject({ ok: true, sku_status: "scheduled" });
+    expect(launchFinish({ ...finishBase, target: { ...target, sku_status: "blocked" } })).toMatchObject({ ok: true, sku_status: "scheduled" });
+  });
+
+  it("real run: slot used at run_at and SKU launching, whatever the status was", () => {
+    const out = launchFinish({ ...finishBase, dry_run: false, dry_run_path: null, post_id: "6159_111", target: { ...target, sku_status: "scheduled" } });
+    expect(out).toMatchObject({ ok: true, slot: { state: "used", used_at: target.run_at }, sku_status: "launching" });
   });
 
   it("adds the late warning and other warnings to the notice", () => {

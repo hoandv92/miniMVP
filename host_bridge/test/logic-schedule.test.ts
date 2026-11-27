@@ -75,6 +75,14 @@ describe("planSlots next_day (SCH-1)", () => {
     expect(result.slots.map((slot) => slot.slot_at)).toEqual([at("00:35:00")]);
   });
 
+  it("treats a dry_run slot as still reserved: taken for others, kept for its own SKU and fanpage", () => {
+    const slots: ScheduleSlotRow[] = [{ slot_at: at("00:05:00"), sku: "A001", fanpage: "golden_home", state: "dry_run", used_at: at("00:05:00") }];
+    const own = planOk(planSlots({ mode: "next_day", sku: "A001", fanpages: ["golden_home"], now: EVENING, slots, settings: {} }));
+    expect(own.slots).toEqual([{ sku: "A001", fanpage: "golden_home", slot_at: at("00:05:00"), already_reserved: true }]);
+    const other = planOk(planSlots({ mode: "next_day", sku: "B002", fanpages: ["koko"], now: EVENING, slots, settings: {} }));
+    expect(other.slots.map((slot) => slot.slot_at)).toEqual([at("00:20:00")]);
+  });
+
   it("gives a SKU with 2 fanpages 2 consecutive slots", () => {
     const result = planOk(
       planSlots({ mode: "next_day", sku: "A001", fanpages: ["golden_home", "homehub"], now: EVENING, slots: [reserved(at("00:05:00"))], settings: {} }),
@@ -233,6 +241,28 @@ describe("dueSlots (SCH-1 catch-up)", () => {
     const result = dueOk(dueSlots({ now: at("00:10:00"), slots, settings: {} }));
     expect(result.due).toEqual([]);
     expect(result.next_slot_at).toBe(at("00:20:00"));
+  });
+
+  it("while dry run is on, a dry_run slot is never due again but keeps the spacing from its used_at", () => {
+    const dry: ScheduleSlotRow = { ...first, state: "dry_run", used_at: at("00:05:00") };
+    const alone = dueOk(dueSlots({ now: at("00:30:00"), slots: [dry], settings: {} }));
+    expect(alone).toEqual({ ok: true, due: [], next_slot_at: null });
+    expect(dueOk(dueSlots({ now: at("00:30:00"), slots: [dry], settings: {}, dry_run: true })).due).toEqual([]);
+    const near: ScheduleSlotRow = reserved(at("00:10:00"), "B002");
+    const waiting = dueOk(dueSlots({ now: at("00:12:00"), slots: [dry, near], settings: {} }));
+    expect(waiting).toEqual({ ok: true, due: [], next_slot_at: at("00:20:00") });
+    expect(dueOk(dueSlots({ now: at("00:20:00"), slots: [dry, near], settings: {} })).due[0]).toMatchObject({ sku: "B002", run_at: at("00:20:00"), late_minutes: 10, late: true });
+  });
+
+  it("once dry run is off, a dry_run slot is due again like a reserved one, late when its time has passed", () => {
+    const dry: ScheduleSlotRow = { ...first, state: "dry_run", used_at: at("00:05:00") };
+    const result = dueOk(dueSlots({ now: at("00:40:00"), slots: [dry, second], settings: {}, dry_run: false }));
+    expect(result.due).toEqual([
+      { sku: "A001", fanpage: "golden_home", slot_at: at("00:05:00"), run_at: at("00:40:00"), late_minutes: 35, late: true, warning_vi: expect.stringContaining("35 phút") },
+    ]);
+    expect(result.next_slot_at).toBe(at("00:55:00"));
+    const onTime = dueOk(dueSlots({ now: at("00:05:30"), slots: [dry], settings: {}, dry_run: false }));
+    expect(onTime.due[0]).toMatchObject({ sku: "A001", run_at: at("00:05:00"), late: false });
   });
 
   it("refuses an unreadable now, a bad used_at or bad settings", () => {

@@ -23,6 +23,8 @@ const LOCK_SEPARATOR = "|";
 /** `skus.status` whose reserved slots may run; `launching` covers the 2nd, 3rd... fanpage of a SKU. */
 export const LAUNCHABLE_STATUSES: readonly string[] = ["scheduled", "launching"];
 export const LAUNCHED_STATUS = "launching";
+/** What a dry run leaves a SKU at when the status it started from is unknown (only launchable SKUs reach a run). */
+const DRY_RUN_KEPT_STATUS = "scheduled";
 /** Pinned Graph version (launch_meta_pancake.md, "Đã kiểm"); the workflow URLs use the same base. */
 export const GRAPH_API_BASE = "https://graph.facebook.com/v27.0";
 /** Video API error codes 1363022 (min 1 KB) and 1363023 (max 2 GB). */
@@ -151,8 +153,10 @@ export interface LaunchTargetInput {
 export interface LaunchTarget {
   sku: string;
   fanpage: string;
-  /** `id` of the `schedule_slots` row to mark `used`. */
+  /** `id` of the `schedule_slots` row to mark `used` (or `dry_run`). */
   slot_id: unknown;
+  /** State of that row now (`reserved`, or `dry_run` when a real run takes a slot that was dry-run): the update filters on it. */
+  slot_state: string;
   slot_at: string;
   run_at: string;
   late: boolean;
@@ -186,7 +190,8 @@ function lockHeld(value: unknown, executionId: string, nowMs: number): boolean {
 /**
  * The slot launch_runner posts in this run: `launch_paused` and a live lock stop it; only reserved slots of SKUs that are
  * `scheduled`/`launching` queue (a blocked SKU keeps its slot until `/retry` but does not hold the others back); `used`
- * slots of every SKU keep the catch-up spacing of `/logic/due-slots`. `meta_dry_run` blank means true.
+ * slots of every SKU keep the catch-up spacing of `/logic/due-slots`. `meta_dry_run` blank means true. A `dry_run` slot is
+ * a run already done while dry run is on (spacing only, never picked again) and a reserved slot once it is off.
  */
 export function launchTarget(input: LaunchTargetInput): LaunchTargetResult {
   const settings = input.settings;
@@ -208,8 +213,10 @@ export function launchTarget(input: LaunchTargetInput): LaunchTargetResult {
 
   const statusOf = new Map(input.skus.map((row) => [text(row.sku).toUpperCase(), row]));
   const launchable = (sku: string) => LAUNCHABLE_STATUSES.includes(text(statusOf.get(sku.toUpperCase())?.status));
-  const queue = input.slots.filter((slot) => slot.state === SlotState.Used || (slot.state === SlotState.Reserved && launchable(slot.sku)));
-  const due = dueSlots({ now: input.now, slots: queue, settings });
+  const waiting = (slot: ScheduleSlotRow) => slot.state === SlotState.Reserved || (slot.state === SlotState.DryRun && !dryRun);
+  const ran = (slot: ScheduleSlotRow) => slot.state === SlotState.Used || (slot.state === SlotState.DryRun && dryRun);
+  const queue = input.slots.filter((slot) => ran(slot) || (waiting(slot) && launchable(slot.sku)));
+  const due = dueSlots({ now: input.now, slots: queue, settings, dry_run: dryRun });
   if (!due.ok) return { ok: false, sku: null, error: due.error };
   const first = due.due[0];
   if (!first) {
@@ -220,7 +227,7 @@ export function launchTarget(input: LaunchTargetInput): LaunchTargetResult {
   if (videoFile === "") {
     return fail(first.sku, "LAUNCH_VIDEO_FILE_MISSING", `SKU ${first.sku} tới giờ đăng nhưng skus.video_file trống.`, `Gõ /video ${first.sku} để chọn lại video.`);
   }
-  const slotRow = input.slots.find((slot) => slot.state === SlotState.Reserved && slot.sku === first.sku && slot.fanpage === first.fanpage && sameInstant(slot.slot_at, first.slot_at));
+  const slotRow = input.slots.find((slot) => waiting(slot) && slot.sku === first.sku && slot.fanpage === first.fanpage && sameInstant(slot.slot_at, first.slot_at));
   const nextSlot = due.next_slot_at;
   return {
     ok: true,
@@ -233,6 +240,7 @@ export function launchTarget(input: LaunchTargetInput): LaunchTargetResult {
       sku: first.sku,
       fanpage: first.fanpage,
       slot_id: slotRow?.id ?? null,
+      slot_state: slotRow?.state ?? SlotState.Reserved,
       slot_at: first.slot_at,
       run_at: first.run_at,
       late: first.late,
@@ -1042,7 +1050,8 @@ export interface LaunchFinishInput {
   page_name?: string | null;
   dry_run: boolean;
   now: string;
-  target: { slot_at: string; run_at: string; late: boolean; late_minutes: number; warning_vi?: string | null };
+  /** `sku_status`: `skus.status` when the run started (launch-target's `target.sku_status`); a dry run keeps it. */
+  target: { slot_at: string; run_at: string; late: boolean; late_minutes: number; warning_vi?: string | null; sku_status?: string | null };
   post_id: string | null;
   video_id?: string | null;
   /** `created_time` of the post on Meta, any Meta time format. */
@@ -1060,7 +1069,7 @@ export type LaunchFinishResult =
   | {
       ok: true;
       history_row: { fanpage: string; sku: string; opening_line: string; post_id: string; posted_at: string } | null;
-      slot: { state: "used"; used_at: string };
+      slot: { state: typeof SlotState.Used | typeof SlotState.DryRun; used_at: string };
       sku_status: string;
       notice_vi: string;
     }
@@ -1079,6 +1088,7 @@ function openingLine(post: string): string {
 /**
  * The end of one launch: slot `used` at `run_at` (catch-up spacing reads it), SKU `launching`, a `post_history` row for a real
  * post (read before write by `post_id`; none for a dry run, it would block the opening line for 60 days), and the notice.
+ * A dry run consumes nothing: the slot becomes `dry_run` (due again once dry run is off) and the SKU keeps its status.
  */
 export function launchFinish(input: LaunchFinishInput): LaunchFinishResult {
   const { sku, fanpage } = input;
@@ -1087,13 +1097,15 @@ export function launchFinish(input: LaunchFinishInput): LaunchFinishResult {
   const extra = [input.target.late && input.target.warning_vi ? `⚠️ ${input.target.warning_vi}` : "", ...(input.warnings_vi ?? []).map((w) => `⚠️ ${w}`)].filter(Boolean);
   const slot = { state: SlotState.Used, used_at: input.target.run_at } as const;
   if (input.dry_run) {
+    const before = text(input.target.sku_status);
+    const kept = LAUNCHABLE_STATUSES.includes(before) ? before : DRY_RUN_KEPT_STATUS;
     const lines = [
       `🧪 CHẠY THỬ (meta_dry_run = true), không gửi gì lên Meta: SKU ${sku} · ${page} · ô ${slotLabel}.`,
       `Đã ghi ${text(input.dry_run_path)} với video, Page id và nội dung bài sẽ gửi. Mở file để duyệt trước khi Bắp Đại Ca tắt chạy thử.`,
-      `SKU ${sku}: ${LAUNCHED_STATUS}.`,
+      `SKU ${sku} vẫn ở ${kept}: chạy thử không dùng mất ô giờ. Khi Bắp Đại Ca tắt chạy thử (meta_dry_run = false), ô giờ này mở lại và được đăng thật (đăng bù nếu đã qua giờ).`,
       ...extra,
     ];
-    return { ok: true, history_row: null, slot, sku_status: LAUNCHED_STATUS, notice_vi: lines.join("\n") };
+    return { ok: true, history_row: null, slot: { state: SlotState.DryRun, used_at: input.target.run_at }, sku_status: kept, notice_vi: lines.join("\n") };
   }
   const postId = text(input.post_id);
   if (postId === "") {

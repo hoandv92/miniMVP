@@ -271,6 +271,12 @@ describe("logic routes", () => {
     const res = (await ok.json()) as { ok: boolean; due: { sku: string; late: boolean; late_minutes: number }[]; next_slot_at: string };
     expect(res).toMatchObject({ ok: true, due: [{ sku: "A001", late: true, late_minutes: 55 }], next_slot_at: "2026-11-27T01:15:00+07:00" });
     expect((await post("/logic/due-slots", { now: "2026-11-27T01:00:00+07:00", slots: [{ ...slots[0], state: "posted" }] })).status).toBe(400);
+    const dry = [{ ...slots[0], state: "dry_run", used_at: "2026-11-27T00:05:00+07:00" }];
+    expect(await (await post("/logic/due-slots", { now: "2026-11-27T01:00:00+07:00", slots: dry })).json()).toMatchObject({ ok: true, due: [] });
+    expect(await (await post("/logic/due-slots", { now: "2026-11-27T01:00:00+07:00", slots: dry, dry_run: "false" })).json()).toMatchObject({ ok: true, due: [{ sku: "A001", late: true }] });
+    expect((await post("/logic/due-slots", { now: "2026-11-27T01:00:00+07:00", slots: dry, dry_run: "maybe" })).status).toBe(400);
+    const plan = await post("/logic/plan-slots", { mode: "next_day", sku: "A001", fanpages: ["golden_home"], now: "2026-11-26T22:00:00+07:00", slots: dry });
+    expect(await plan.json()).toMatchObject({ ok: true, slots: [{ already_reserved: true }] });
   });
 
   it("decide-outbound answers create, skip and lookup by the dedupe rules (LCH-1)", async () => {
@@ -592,6 +598,8 @@ describe("logic routes", () => {
     expect(await (await post("/logic/launch-target", { ...body, settings: { telegram_chat_id: "77", launch_paused: "true" } })).json()).toMatchObject({ run: false, reason: "paused" });
     expect((await post("/logic/launch-target", { ...body, execution_id: undefined })).status).toBe(400);
     expect((await post("/logic/launch-target", { ...body, extra: 1 })).status).toBe(400);
+    const real = { ...body, now: "2026-11-28T09:00:10+07:00", settings: { telegram_chat_id: "77", meta_dry_run: "false" }, slots: [{ ...body.slots[0], state: "dry_run", used_at: "2026-11-28T00:05:00+07:00" }] };
+    expect(await (await post("/logic/launch-target", real)).json()).toMatchObject({ ok: true, run: true, dry_run: false, target: { slot_id: 11, slot_state: "dry_run", late: true } });
   });
 
   it("launch-inputs, launch-plan, meta-reply and launch-finish answer 200 and refuse bad bodies (LCH-1)", async () => {
@@ -659,6 +667,8 @@ describe("logic routes", () => {
     const finishBody = { sku: "GF393", fanpage: "steelman", dry_run: false, now: "2026-11-28T00:07:00+07:00", target, post_id: "6159_1", post_vi: "Mở đầu", history: [] };
     expect(await (await post("/logic/launch-finish", finishBody)).json()).toMatchObject({ ok: true, history_row: { post_id: "6159_1", opening_line: "Mở đầu" }, sku_status: "launching" });
     expect((await post("/logic/launch-finish", { ...finishBody, now: "soon" })).status).toBe(400);
+    const dryFinish = await post("/logic/launch-finish", { ...finishBody, dry_run: "true", post_id: null, target: { ...target, sku_status: "scheduled" }, dry_run_path: "04_launch/dry_run_x.json" });
+    expect(await dryFinish.json()).toMatchObject({ ok: true, history_row: null, slot: { state: "dry_run" }, sku_status: "scheduled" });
     const reel = await post("/logic/launch-finish", { ...finishBody, post_id: "2202886183639873", video_id: "2202886183639873", post_kind: "reel" });
     expect(await reel.json()).toMatchObject({ ok: true, history_row: { post_id: "2202886183639873" } });
     expect((await post("/logic/launch-finish", { ...finishBody, post_kind: "story" })).status).toBe(400);

@@ -54,8 +54,10 @@ Luật nằm ở `POST /logic/decide-outbound` (`host_bridge/src/logic/outbound.
 | --- | --- | --- |
 | `slot_at` | date | Giờ Campuchia, đúng mốc 15 phút |
 | `sku`, `fanpage` | string | |
-| `state` | string | `reserved` → `used` \| `released` |
-| `used_at` | date | Giờ bài thật sự lên (ghi khi `state = used`); `/logic/due-slots` đo khoảng cách 15 phút của đăng bù từ cột này (P5 Task 3) |
+| `state` | string | `reserved` → `used` \| `released`; chạy thử: `reserved` → `dry_run` (→ `used` khi tắt chạy thử rồi đăng thật) |
+| `used_at` | date | `run_at` của lượt `launch_runner` đã dùng ô (ghi khi `state` thành `used` hoặc `dry_run`): là lúc lượt **bắt đầu**, không phải lúc bài lên trên Meta (bài lên sau vài phút tải và xử lý video). `/logic/due-slots` đo khoảng cách `interval_min` (15 phút) của đăng bù từ cột này, làm tròn xuống phút (P5 Task 3) |
+
+**Trạng thái `dry_run` (P5 inspect 2026-11-27):** lượt chạy thử (`meta_dry_run = true`) không tiêu ô giờ và không đổi SKU: ô thành `dry_run` với `used_at` = `run_at` của lượt thử, SKU giữ `scheduled` (hoặc `launching` nếu là fanpage thứ hai sau một bài thật). Khi chạy thử còn bật, ô `dry_run` không bao giờ tới hạn lại (mỗi ô chạy thử đúng một lần, không lặp mỗi phút) nhưng vẫn giữ khoảng cách 15 phút cho các ô sau như một hàng `used`. Khi `meta_dry_run = false`, `/logic/launch-target` (và `/logic/due-slots` với `dry_run: false`) coi ô `dry_run` như `reserved`: tới hạn lại, đã qua giờ thì đăng bù với cảnh báo trễ như thường, và khoảng cách tính từ các hàng `used` thật. Lượt thật xong thì ô thành `used`. Các hàng `outbound_actions` `DRY_RUN` của lượt thử vẫn nằm đó; chạy thật bỏ qua chúng (quy tắc 7). `/logic/plan-slots` coi ô `dry_run` là ô đã giữ của cặp (sku, fanpage) đó và là ô bận với SKU khác.
 
 ## approvals — lượt chờ duyệt
 | Cột | Kiểu | Ghi chú |
@@ -111,5 +113,5 @@ Hai cột `key`, `value`, đều kiểu string (workflow tự đổi sang số h
 | `meta_dry_run` | `true` | `true`: ghi lệnh định gọi vào nhật ký thay vì gọi Meta |
 | `pancake_dry_run` | `true` | Tương tự cho Pancake |
 | `launch_paused` | `false` | `/pause`, `/resume` |
-| `launch_lock` | (trống) | Chỉ `launch_runner` ghi (upsert, không cần có sẵn trong `settings.rows.json`): `<execution id>\|<hạn ISO>` khi bắt đầu một lượt có ô tới hạn, trống khi xong hoặc khi dừng vì lỗi đã biết. Lượt khác thấy khóa còn hạn thì bỏ qua phút đó. Hạn 65 phút, dài hơn `executionTimeout` 60 phút của workflow, nên lượt chết giữa chừng không giữ khóa mãi. Không sửa tay trừ khi chắc không có lượt nào đang chạy |
+| `launch_lock` | (trống) | Chỉ `launch_runner` ghi (upsert, không cần có sẵn trong `settings.rows.json`): `<execution id>\|<hạn ISO>` khi bắt đầu một lượt có ô tới hạn, trống khi xong hoặc khi dừng vì lỗi đã biết. Lượt khác thấy khóa còn hạn thì bỏ qua phút đó. Hạn 65 phút, dài hơn `executionTimeout` 60 phút của workflow, nên lượt chết giữa chừng không giữ khóa mãi. Lượt `launch_runner` hỏng mà chưa tự nhả khóa (lỗi không bắt được, quá giờ) thì `error_handler` nhả: chỉ khi khóa là của chính execution hỏng (`execution.id` của Error Trigger trùng phần trước `\|`) hoặc đã hết hạn, và chỉ ghi trống nếu ô vẫn còn đúng giá trị đã đọc (update lọc `key` + `value`), nên khóa của lượt mới không bị xóa. Lỗi của `meta_page_post` không nhả (lượt `launch_runner` gọi nó vẫn đang chạy và tự nhả). Không sửa tay trừ khi chắc không có lượt nào đang chạy |
 | `sku_pattern` | `^[A-Z][A-Z0-9]{2,15}$` | Giả định |

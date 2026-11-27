@@ -333,6 +333,83 @@ describe("error_handler alerts a SKU that is about to be blocked", () => {
   });
 });
 
+describe("error_handler releases the launch_lock of a launch_runner run that died (P5 inspect)", () => {
+  const NOW_MS = Date.parse("2026-11-28T00:10:00+07:00");
+  async function load() {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    return JSON.parse(readFileSync(fileURLToPath(new URL("../../workflows/error_handler.json", import.meta.url)), "utf8"));
+  }
+  async function alert({ workflow = "launch_runner", executionId = "1201", lock, message = "Execution timed out" }) {
+    const wf = await load();
+    const node = wf.nodes.find((n) => n.name === "Build alert");
+    const realNow = Date.now;
+    Date.now = () => NOW_MS;
+    try {
+      const execution = { lastNodeExecuted: "Send chunk", error: { message } };
+      if (executionId !== null) execution.id = executionId;
+      const settings = [{ json: { key: "telegram_chat_id", value: "1" } }];
+      if (lock !== undefined) settings.push({ json: { key: "launch_lock", value: lock } });
+      const out = new Function("$", "$getWorkflowStaticData", node.parameters.jsCode)(
+        (name) => {
+          if (name === "Error Trigger") return { first: () => ({ json: { workflow: { id: "x", name: workflow }, execution } }) };
+          if (name === "Load settings") return { all: () => settings };
+          return { all: () => [] };
+        },
+        () => ({}),
+      );
+      return out[0].json;
+    } finally {
+      Date.now = realNow;
+    }
+  }
+  const LIVE = "2026-11-28T01:00:00+07:00";
+  const PAST = "2026-11-28T00:00:00+07:00";
+
+  it("releases a lock that belongs to the failed launch_runner execution, and passes the exact value read", async () => {
+    const out = await alert({ lock: `1201|${LIVE}` });
+    assert.equal(out.release_lock, true);
+    assert.equal(out.lock_value, `1201|${LIVE}`);
+    assert.equal(out.notify, true);
+  });
+
+  it("releases an expired lock of any owner, never a live lock of another run, an empty lock or a lock without an owner match", async () => {
+    assert.equal((await alert({ lock: `999|${PAST}` })).release_lock, true);
+    assert.equal((await alert({ lock: `999|${LIVE}` })).release_lock, false);
+    assert.equal((await alert({ lock: "" })).release_lock, false);
+    assert.equal((await alert({})).release_lock, false);
+    assert.equal((await alert({ executionId: null, lock: `1201|${LIVE}` })).release_lock, false);
+    assert.equal((await alert({ lock: "garbage" })).release_lock, false);
+  });
+
+  it("never releases for another workflow, meta_page_post included (launch_runner is still running and releases it itself)", async () => {
+    assert.equal((await alert({ workflow: "meta_page_post", lock: `1201|${LIVE}` })).release_lock, false);
+    assert.equal((await alert({ workflow: "image_generation", lock: `1201|${PAST}` })).release_lock, false);
+  });
+
+  it("clears the lock only if it still holds the value read (compare and set); alert and block branches are unchanged", async () => {
+    const wf = await load();
+    const targets = (name) => (wf.connections[name]?.main ?? []).map((out) => out.map((t) => t.node));
+    assert.deepEqual(targets("Build alert"), [["Should notify", "Should block", "Should release lock"]]);
+    assert.deepEqual(targets("Should notify"), [["Send alert"]]);
+    assert.deepEqual(targets("Should block"), [["Block SKU"]]);
+    assert.deepEqual(targets("Should release lock"), [["Release launch lock"]]);
+    const gate = wf.nodes.find((n) => n.name === "Should release lock");
+    assert.equal(gate.parameters.conditions.conditions[0].leftValue, "={{ $json.release_lock }}");
+    const release = wf.nodes.find((n) => n.name === "Release launch lock");
+    assert.equal(release.type, "n8n-nodes-base.dataTable");
+    assert.equal(release.parameters.operation, "update");
+    assert.equal(release.parameters.dataTableId.value, "ypqrUvm6vQ2RuXtF");
+    assert.equal(release.parameters.matchType, "allConditions");
+    assert.deepEqual(release.parameters.filters.conditions, [
+      { keyName: "key", condition: "eq", keyValue: "launch_lock" },
+      { keyName: "value", condition: "eq", keyValue: "={{ $json.lock_value }}" },
+    ]);
+    assert.deepEqual(release.parameters.columns.value, { value: "" });
+    assert.equal(wf.id, "y6By28m847mwyJwJ");
+  });
+});
+
 describe("telegram_poller command routing through host_bridge (LOGIC-1)", () => {
   async function loadPoller() {
     const { readFileSync } = await import("node:fs");
@@ -1731,6 +1808,18 @@ describe("khmer_translation is started after content_writing and by /retry (P4 T
   });
 });
 
+describe("telegram_poller replies for /video (P5 inspect)", () => {
+  it("answers a /video without a valid SKU with the right syntax and lists /video among the commands", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const wf = JSON.parse(readFileSync(fileURLToPath(new URL("../../workflows/telegram_poller.json", import.meta.url)), "utf8"));
+    const code = wf.nodes.find((n) => n.name === "Build reply").parameters.jsCode;
+    const reply = (route) => new Function("$", "$input", code)((name) => ({ item: { json: route }, first: () => ({ json: route }), all: () => [] }), { item: { json: {} } })?.json?.text;
+    assert.match(String(reply({ command: "video_bad", arg: "x", chat_id: "1", known: true, supported: true })), /Dùng: \/video A0123/);
+    assert.match(String(reply({ command: "zzz", arg: "", chat_id: "1", known: false })), /\/video A0123/);
+  });
+});
+
 describe("telegram_poller /retry of the posting steps (P5)", () => {
   async function load() {
     const { readFileSync } = await import("node:fs");
@@ -1920,7 +2009,25 @@ describe("launch_runner workflow (P5 Task 8, SCH-1, LCH-1; chunked upload, decis
     assert.deepEqual(targets(wf, "Release lock (failed)"), [["Stop launch"]]);
     assert.deepEqual(targets(wf, "Mark slot used"), [["Mark SKU launching"]]);
     assert.deepEqual(targets(wf, "Mark SKU launching"), [["Release lock"]]);
-    assert.deepEqual(nodeOf(wf, "Mark slot used").parameters.columns.value, { state: "used", used_at: "={{ $('Check finish').first().json.slot.used_at }}" });
+    // The state comes from /logic/launch-finish (used, or dry_run for a dry run that consumes nothing) and the update only
+    // touches the slot in the state the run picked it in (reserved, or dry_run when a real run takes a dry-run slot).
+    const markSlot = nodeOf(wf, "Mark slot used");
+    assert.deepEqual(markSlot.parameters.columns.value, { state: "={{ $('Check finish').first().json.slot.state }}", used_at: "={{ $('Check finish').first().json.slot.used_at }}" });
+    assert.deepEqual(markSlot.parameters.filters.conditions, [
+      { keyName: "sku", condition: "eq", keyValue: "={{ $('Pick launch').first().json.sku }}" },
+      { keyName: "fanpage", condition: "eq", keyValue: "={{ $('Pick launch').first().json.fanpage }}" },
+      { keyName: "state", condition: "eq", keyValue: "={{ $('Pick launch').first().json.slot_state || 'reserved' }}" },
+    ]);
+    assert.equal(nodeOf(wf, "Mark SKU launching").parameters.columns.value.status, "={{ $('Check finish').first().json.sku_status }}");
+    const finishBody = body(
+      nodeOf(wf, "Finish plan"),
+      { "Pick launch": { ...pick, sku_status: "scheduled", slot_state: "reserved" }, "Check inputs": checkInputs, "Check texts": { post_vi: "Mở đầu" }, "Load history": [] },
+      { failed: false, post_id: null, dry_run_path: "04_launch/dry_run_x.json" },
+    );
+    // Inside target (a passthrough object): a host_bridge that is not restarted yet still accepts the body.
+    assert.equal(finishBody.target.sku_status, "scheduled");
+    assert.equal("sku_status" in finishBody, false);
+    assert.equal(finishBody.dry_run, true);
     assert.deepEqual(targets(wf, "Feed kind"), [["Post found"], ["Upload needs record?"], ["Post state"], ["Failure info"]]);
     assert.deepEqual(targets(wf, "Wait for Meta"), [["Status request"]]);
     assert.deepEqual(targets(wf, "Video state"), [["Status request"]]);
@@ -2176,7 +2283,13 @@ describe("launch_runner workflow (P5 Task 8, SCH-1, LCH-1; chunked upload, decis
     const out = run(info, { "Check plan": { keys } }, failure).map((i) => i.json);
     assert.deepEqual(out.map((i) => [i.mark, i.key]), [[true, keys.post], [true, keys.video_upload]]);
     assert.deepEqual(run(info, {}, { ...failure, fail_actions: ["post"] })[0].json, { message_vi: "Meta từ chối bài.", action_vi: "Gõ /retry GF393.", mark: false });
-    assert.deepEqual(nodeOf(wf, "Mark outbound failed").parameters.filters.conditions, [{ keyName: "idempotency_key", condition: "eq", keyValue: "={{ $json.key }}" }]);
+    // Only the row this run started: DRY_RUN rows (state done) and finished rows of the same key are never touched.
+    const markFailed = nodeOf(wf, "Mark outbound failed");
+    assert.equal(markFailed.parameters.matchType, "allConditions");
+    assert.deepEqual(markFailed.parameters.filters.conditions, [
+      { keyName: "idempotency_key", condition: "eq", keyValue: "={{ $json.key }}" },
+      { keyName: "state", condition: "eq", keyValue: "started" },
+    ]);
     const stop = nodeOf(wf, "Stop launch");
     assert.throws(() => run(stop, { "Pick launch": pick, "Failure info": out[0] }, {}), (error) => error.message === "[sku=GF393] Meta từ chối bài. Gõ /retry GF393.");
   });

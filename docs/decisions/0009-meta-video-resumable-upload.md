@@ -1,6 +1,6 @@
-# 0009 — Tải video lên Page bằng Resumable Upload API, không dùng `file_url`
+# 0009 — Tải video lên Page: không dùng `file_url`; Resumable (C) hỏng ở cổng thật, đang dùng tải từng khúc `upload_phase` (D)
 - **Date:** 2026-11-26
-- **Status:** `ACCEPTED`
+- **Status:** `ACCEPTED` (phần "không dùng `file_url`"); phương án C đã được **thay bằng D** ngày 2026-11-27, xem mục Update ở cuối
 
 ## Context
 P5 phải tải video sản phẩm (vài trăm MB; video gửi qua Telegram ≤ 20 MB) lên 4 fanpage rồi đăng bài kèm `post_km`. File nằm ở `D:\camflow`, host_bridge chỉ nghe ở loopback và n8n gọi qua `host.docker.internal` (quyết định 0007), nên máy chủ Meta không tải được file theo URL. Tài liệu Meta Graph `v27.0` (tra 2026-11-26, xem `launch_meta_pancake.md` mục "Đã kiểm") có ba cách: `file_url`, `source` gửi một lần, và Resumable Upload API (`/<APP_ID>/uploads` → handle `h` → `POST /<PAGE_ID>/videos` với `fbuploader_video_file_chunk`). Trang tham chiếu còn giữ cách tải nhiều phần cũ `upload_phase` = `start` / `transfer` / `finish`.

@@ -2843,7 +2843,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify((() => { const t = $('Pick launch').first().json; const i = $('Check inputs').first().json; return { sku: t.sku, fanpage: t.fanpage, page_name: i.page_name, dry_run: t.dry_run, now: new Date().toISOString(), target: { slot_at: t.slot_at, run_at: t.run_at, late: t.late, late_minutes: t.late_minutes, warning_vi: t.warning_vi }, post_id: $json.post_id ?? null, video_id: $json.video_id ?? null, posted_at: $json.posted_at ?? null, post_kind: $json.post_kind ?? null, post_vi: $('Check texts').first().json.post_vi, history: $('Load history').all().map((r) => ({ post_id: r.json.post_id ?? null })), dry_run_path: $json.dry_run_path ?? null, warnings_vi: [...(i.warnings_vi ?? []), ...($json.warnings_vi ?? [])] }; })()) }}",
+        "jsonBody": "={{ JSON.stringify((() => { const t = $('Pick launch').first().json; const i = $('Check inputs').first().json; return { sku: t.sku, fanpage: t.fanpage, page_name: i.page_name, dry_run: t.dry_run, now: new Date().toISOString(), target: { slot_at: t.slot_at, run_at: t.run_at, late: t.late, late_minutes: t.late_minutes, warning_vi: t.warning_vi, sku_status: t.sku_status ?? null }, post_id: $json.post_id ?? null, video_id: $json.video_id ?? null, posted_at: $json.posted_at ?? null, post_kind: $json.post_kind ?? null, post_vi: $('Check texts').first().json.post_vi, history: $('Load history').all().map((r) => ({ post_id: r.json.post_id ?? null })), dry_run_path: $json.dry_run_path ?? null, warnings_vi: [...(i.warnings_vi ?? []), ...($json.warnings_vi ?? [])] }; })()) }}",
         "options": {
           "timeout": 30000,
           "response": {
@@ -3001,14 +3001,14 @@
             {
               "keyName": "state",
               "condition": "eq",
-              "keyValue": "reserved"
+              "keyValue": "={{ $('Pick launch').first().json.slot_state || 'reserved' }}"
             }
           ]
         },
         "columns": {
           "mappingMode": "defineBelow",
           "value": {
-            "state": "used",
+            "state": "={{ $('Check finish').first().json.slot.state }}",
             "used_at": "={{ $('Check finish').first().json.slot.used_at }}"
           },
           "matchingColumns": [],
@@ -3220,6 +3220,11 @@
               "keyName": "idempotency_key",
               "condition": "eq",
               "keyValue": "={{ $json.key }}"
+            },
+            {
+              "keyName": "state",
+              "condition": "eq",
+              "keyValue": "started"
             }
           ]
         },

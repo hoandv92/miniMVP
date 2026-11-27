@@ -52,7 +52,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **Config / constants:** chạy mỗi 10 phút và khi gõ `/video SKU`; nút `v1`…`v9`, `now`, `next`.
 - **Red / verification step:** SKU `waiting_video` không có video → giữ nguyên, không nhắn lặp; có video → tin tóm tắt (tên, fanpage, video, giá trong mẫu) + giờ dự kiến của cả hai lựa chọn; bấm "Đăng ngày hôm sau" → ghi `schedule_slots` (đọc trước rồi ghi), SKU `scheduled`; nhiều video → hỏi chọn; validate và test workflow đạt.
 - **Green implementation:** dùng `/files/list-videos`, `/logic/pick-video`, `/logic/plan-slots`, `request_approval`.
-- **How to see:** gõ `/video GF393` khi đã có video → Telegram hiện tóm tắt và hai nút giờ đăng; bấm một nút → `/status GF393` báo `scheduled` kèm giờ.
+- **How to see:** gõ `/video GF393` khi đã có video → Telegram hiện tóm tắt và hai nút giờ đăng; bấm một nút → bot báo giờ đã xếp (ô cũng nằm ở bảng `schedule_slots`, SKU `scheduled` ở bảng `skus`). `/status` chưa hiện giờ ô và mã bài (làm ở P8, `/status` đầy đủ).
 - **Planned commit:** `feat(n8n): add video watch and the schedule choice`
 
 ### [x] Task 5: Outbound dedupe rules for the launch steps
@@ -119,4 +119,5 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **Red / verification step:** cổng P5 theo roadmap: 3 SKU "ngày hôm sau" lên đúng 0:05, 0:20, 0:35 trên fanpage thật; ngắt mạng giữa lúc đăng rồi chạy lại → vẫn chỉ một bài (bước `lookup` tìm thấy bài đã đăng). Ghi mã bài và giờ vào runbook.
 - **Green implementation:** không có code mới.
 - **How to see:** trang fanpage có đúng một bài kèm video cho mỗi SKU, đúng giờ.
+- **Kết quả 2026-11-27 (lệch cổng, Bắp Đại Ca chấp nhận):** chỉ đăng thật 1 SKU (GF393, steelman) dưới dạng Reel; chưa chạy cổng đủ 3 SKU "ngày hôm sau" 0:05/0:20/0:35 trên fanpage thật, chưa ngắt mạng giữa chừng để thử bước `lookup`. Phần còn lại làm ở đầu P6 khi đã có camp thật. Chi tiết ở `docs/runbook/launch.md`.
 - **Planned commit:** `docs(runbook): record the p5 real gate`

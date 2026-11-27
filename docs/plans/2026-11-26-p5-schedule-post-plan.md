@@ -99,7 +99,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** với `meta_dry_run = true`: tới giờ ô, `D:\camflow\sku\GF393\04_launch\` có file `dry_run_*.json` đúng nội dung `post_km` và video; Telegram báo đã chạy thử.
 - **Planned commit:** `feat(n8n): post the video and text at the slot time`
 
-### [ ] Task 9: Dry-run gate on three SKUs
+### [x] Task 9: Dry-run gate on three SKUs
 - **Criteria:** `SCH-1`, `LCH-1`
 - **Tier:** standard
 - **Check:** Verify

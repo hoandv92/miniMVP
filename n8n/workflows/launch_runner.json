@@ -1709,62 +1709,55 @@
       ]
     },
     {
-      "name": "Get page token",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "executeOnce": true,
-      "onError": "continueRegularOutput",
+      "name": "Page post request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
       "parameters": {
-        "method": "GET",
-        "url": "=https://graph.facebook.com/v27.0/{{ $('Check inputs').first().json.page_id }}",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
-        "sendQuery": true,
-        "queryParameters": {
-          "parameters": [
-            {
-              "name": "fields",
-              "value": "access_token"
-            }
-          ]
-        },
-        "options": {
-          "timeout": 60000,
-          "response": {
-            "response": {
-              "fullResponse": true,
-              "neverError": true
-            }
-          }
-        }
+        "jsCode": "// meta_page_post gets the page id, the handle and the post only; it reads the Page token itself and never returns it.\nreturn [{ json: { page_id: String($('Check inputs').first().json.page_id), handle: $('Post state').first().json.handle, description: $('Check texts').first().json.post_km } }];\n"
       },
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "nZkXMNY9ybDVniib",
-          "name": "meta_system_user"
-        }
-      },
-      "id": "1ab9b0ab-486b-5caa-91c1-d1ed28bbce40",
+      "id": "c871702b-7741-5f39-9bb8-c1ea8768dad0",
       "position": [
         6820,
         1100
       ]
     },
     {
-      "name": "Check page token",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
+      "name": "Post on page",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
       "parameters": {
-        "jsCode": "const t = $('Pick launch').first().json;\n// A failed host_bridge call or a refused rule becomes a failure item: the failure tail marks rows, releases the lock, then stops.\nconst fail = (error, actions) => ({ failed: true, message_vi: error?.message_vi || 'Lỗi không rõ.', action_vi: error?.action_vi || '', fail_actions: actions ?? [] });\nconst bridgeFail = (res, route) => (res.error || res.statusCode !== 200 || !res.body)\n  ? fail({ message_vi: 'Lỗi gọi host_bridge ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '.', action_vi: 'Kiểm host_bridge đang chạy rồi gõ /retry ' + t.sku + '.' })\n  : null;\n// The Page token stays in the output of Get page token only: this node passes on a yes/no, never the token.\nconst res = $input.first().json ?? {};\nif (!res.error && res.statusCode === 200 && typeof res.body?.access_token === 'string' && res.body.access_token !== '') return [{ json: { failed: false } }];\nconst meta = res.body?.error;\nconst why = res.error ? 'không gọi được (' + String(res.error.message ?? 'lỗi mạng') + ')' : meta ? 'trả lỗi (#' + (meta.code ?? '?') + ') ' + (meta.message ?? '') : 'không trả Page token (HTTP ' + (res.statusCode ?? 'ERR') + ')';\nreturn [{ json: fail({ message_vi: 'Meta, bước lấy Page token của ' + t.fanpage + ': ' + why + '.', action_vi: 'Kiểm System User được giao fanpage này và credential meta_system_user còn hạn, rồi gõ /retry ' + t.sku + '.' }, ['post']) }];\n"
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "UJweAeJjyhJTduDf"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
       },
-      "id": "d36714f7-b99d-5580-81e0-915f8b9e1be7",
+      "id": "4a305f96-73cd-5c5d-b250-1d750e272517",
       "position": [
         7040,
         1100
       ]
     },
     {
-      "name": "Token failed?",
+      "name": "Page post reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const t = $('Pick launch').first().json;\n// A failed host_bridge call or a refused rule becomes a failure item: the failure tail marks rows, releases the lock, then stops.\nconst fail = (error, actions) => ({ failed: true, message_vi: error?.message_vi || 'Lỗi không rõ.', action_vi: error?.action_vi || '', fail_actions: actions ?? [] });\nconst bridgeFail = (res, route) => (res.error || res.statusCode !== 200 || !res.body)\n  ? fail({ message_vi: 'Lỗi gọi host_bridge ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '.', action_vi: 'Kiểm host_bridge đang chạy rồi gõ /retry ' + t.sku + '.' })\n  : null;\n// meta_page_post answers { stage, relay } with the relay already cut down (no token, no headers).\nconst r = $input.first().json ?? {};\nconst relay = r.relay && typeof r.relay === 'object' ? r.relay : null;\nif (r.stage === 'post' && relay) return [{ json: { failed: false, relay } }];\nif (r.stage === 'page_token' && relay) {\n  const meta = relay.body?.error;\n  const why = relay.error ? 'không gọi được (' + String(relay.error.message ?? 'lỗi mạng') + ')' : meta ? 'trả lỗi (#' + (meta.code ?? '?') + ') ' + (meta.message ?? '') : 'không trả Page token (HTTP ' + (relay.statusCode ?? 'ERR') + ')';\n  return [{ json: fail({ message_vi: 'Meta, bước lấy Page token của ' + t.fanpage + ': ' + why + '.', action_vi: 'Kiểm System User được giao fanpage này và credential meta_system_user còn hạn, rồi gõ /retry ' + t.sku + '.' }, ['post']) }];\n}\nif (r.stage === 'input' && relay) {\n  return [{ json: fail({ message_vi: 'launch_runner gửi dữ liệu sai cho meta_page_post: ' + String(relay.error?.message ?? 'không rõ') + '.', action_vi: 'Kiểm Page id của ' + t.fanpage + ' trong sop/fanpages.json và post_km, rồi gõ /retry ' + t.sku + '.' }, ['post']) }];\n}\n// The sub-workflow broke or gave nothing back: unclear (the post may exist), so /logic/meta-reply keeps the row started.\nconst why = r.error ? String(r.error.message ?? r.error).slice(0, 300) : 'không trả kết quả';\nreturn [{ json: { failed: false, relay: { statusCode: null, body: null, error: { message: 'meta_page_post ' + why } } } }];\n"
+      },
+      "id": "d29c5e3c-5f77-551e-aeca-e679d8531da8",
+      "position": [
+        7260,
+        1100
+      ]
+    },
+    {
+      "name": "Page post failed?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "parameters": {
@@ -1776,7 +1769,7 @@
           },
           "conditions": [
             {
-              "id": "3a5cf1e1-16ec-5a82-a0be-462ccbdafb9b",
+              "id": "fb20840c-6b25-5777-9682-4780a43aacbe",
               "leftValue": "={{ $json.failed }}",
               "rightValue": "",
               "operator": {
@@ -1790,60 +1783,7 @@
         },
         "options": {}
       },
-      "id": "24748f37-589d-577f-b641-d552747e81ee",
-      "position": [
-        7260,
-        1100
-      ]
-    },
-    {
-      "name": "Post video",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "executeOnce": true,
-      "onError": "continueRegularOutput",
-      "parameters": {
-        "method": "POST",
-        "url": "=https://graph.facebook.com/v27.0/{{ $('Check inputs').first().json.page_id }}/videos",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "Authorization",
-              "value": "={{ 'OAuth ' + $('Get page token').first().json.body.access_token }}"
-            }
-          ]
-        },
-        "sendBody": true,
-        "contentType": "form-urlencoded",
-        "specifyBody": "keypair",
-        "bodyParameters": {
-          "parameters": [
-            {
-              "name": "fbuploader_video_file_chunk",
-              "value": "={{ $('Post state').first().json.handle }}"
-            },
-            {
-              "name": "description",
-              "value": "={{ $('Check texts').first().json.post_km }}"
-            },
-            {
-              "name": "published",
-              "value": "true"
-            }
-          ]
-        },
-        "options": {
-          "timeout": 300000,
-          "response": {
-            "response": {
-              "fullResponse": true,
-              "neverError": true
-            }
-          }
-        }
-      },
-      "id": "1524a124-f6fa-5319-aebe-e49f7e9422e3",
+      "id": "9bb064ad-1430-536d-ae69-18128a5d43eb",
       "position": [
         7480,
         1100
@@ -1867,7 +1807,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ step: 'post', relay: { statusCode: $json.statusCode ?? null, body: $json.body ?? null, error: $json.error ? { message: String($json.error.message ?? $json.error) } : undefined }, now: new Date().toISOString() }) }}",
+        "jsonBody": "={{ JSON.stringify({ step: 'post', relay: $('Page post reply').first().json.relay, now: new Date().toISOString() }) }}",
         "options": {
           "timeout": 30000,
           "response": {
@@ -3860,7 +3800,7 @@
         ],
         [
           {
-            "node": "Get page token",
+            "node": "Page post request",
             "type": "main",
             "index": 0
           }
@@ -3871,36 +3811,47 @@
       "main": [
         [
           {
-            "node": "Get page token",
+            "node": "Page post request",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Get page token": {
+    "Page post request": {
       "main": [
         [
           {
-            "node": "Check page token",
+            "node": "Post on page",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Check page token": {
+    "Post on page": {
       "main": [
         [
           {
-            "node": "Token failed?",
+            "node": "Page post reply",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Token failed?": {
+    "Page post reply": {
+      "main": [
+        [
+          {
+            "node": "Page post failed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Page post failed?": {
       "main": [
         [
           {
@@ -3909,17 +3860,6 @@
             "index": 0
           }
         ],
-        [
-          {
-            "node": "Post video",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Post video": {
-      "main": [
         [
           {
             "node": "Read post reply",

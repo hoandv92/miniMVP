@@ -1724,12 +1724,59 @@ describe("khmer_translation is started after content_writing and by /retry (P4 T
   });
 });
 
+describe("telegram_poller /retry of the posting steps (P5)", () => {
+  async function load() {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    return JSON.parse(readFileSync(fileURLToPath(new URL("../../workflows/telegram_poller.json", import.meta.url)), "utf8"));
+  }
+  const nodeOf = (wf, name) => {
+    const found = wf.nodes.find((n) => n.name === name);
+    assert.ok(found, `node ${name} exists`);
+    return found;
+  };
+  const targets = (wf, name) => (wf.connections[name]?.main ?? []).map((out) => out.map((t) => t.node));
+
+  it("kind retry_launch gives the SKU its old status back, says so, and starts nothing (launch_runner continues by itself)", async () => {
+    const wf = await load();
+    const keys = nodeOf(wf, "Route kind").parameters.rules.values.map((r) => r.outputKey);
+    const outs = targets(wf, "Route kind");
+    assert.equal(outs.length, keys.length + 1, "one output per rule plus the fallback");
+    assert.deepEqual(outs[keys.indexOf("retry_launch")], ["Reset SKU for launch retry"]);
+    assert.deepEqual(outs[keys.length], ["All processed"], "the fallback output still ends the update");
+    assert.deepEqual(outs[keys.indexOf("retry_translation")], ["Reset SKU for translation retry"], "the other retries keep their branches");
+    assert.deepEqual(nodeOf(wf, "Reset SKU for launch retry").parameters.columns.value, { status: "={{ $json.restore_status }}", last_error: "" });
+    assert.deepEqual(targets(wf, "Reset SKU for launch retry"), [["Build launch retry input"]]);
+    assert.deepEqual(targets(wf, "Build launch retry input"), [["Send launch retry notice"]]);
+    assert.deepEqual(targets(wf, "Send launch retry notice"), [["All processed"]]);
+    const inputs = Object.values(wf.connections).flatMap((c) => c.main.flat()).filter((t) => t.node === "All processed").map((t) => t.index);
+    assert.equal(new Set(inputs).size, inputs.length, "every branch has its own input of All processed");
+    assert.equal(nodeOf(wf, "All processed").parameters.numberInputs, Math.max(...inputs) + 1);
+    assert.equal(wf.nodes.some((n) => n.type === "n8n-nodes-base.executeWorkflow" && targets(wf, "Build launch retry input").flat().includes(n.name)), false);
+    const out = new Function("$", "$input", nodeOf(wf, "Build launch retry input").parameters.jsCode)(
+      (name) => {
+        assert.equal(name, "Merge command route");
+        return { item: { json: { kind: "retry_launch", sku: "GF393", chat_id: " 7 ", restore_status: "scheduled" } } };
+      },
+      { item: { json: {} } },
+    );
+    assert.equal(out.json.sku, "GF393");
+    assert.equal(out.json.chat_id, "7");
+    assert.match(out.json.notice_text, /GF393.*1 phút/);
+  });
+});
+
 describe("launch_runner workflow (P5 Task 8, SCH-1, LCH-1)", () => {
   const GRAPH = "https://graph.facebook.com/v27.0/";
   async function load() {
     const { readFileSync } = await import("node:fs");
     const { fileURLToPath } = await import("node:url");
     return JSON.parse(readFileSync(fileURLToPath(new URL("../../workflows/launch_runner.json", import.meta.url)), "utf8"));
+  }
+  async function loadSub() {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    return JSON.parse(readFileSync(fileURLToPath(new URL("../../workflows/meta_page_post.json", import.meta.url)), "utf8"));
   }
   const nodeOf = (wf, name) => {
     const found = wf.nodes.find((n) => n.name === name);
@@ -1786,28 +1833,40 @@ describe("launch_runner workflow (P5 Task 8, SCH-1, LCH-1)", () => {
     for (const name of ["Release lock", "Release lock (failed)"]) assert.equal(nodeOf(wf, name).parameters.columns.value.value, "");
   });
 
-  it("calls Meta only through the pinned v27.0 base, with the meta_system_user credential, and keeps the Page token in one node", async () => {
+  it("calls Meta only through the pinned v27.0 base with the meta_system_user credential; no node holds or reads a Page token", async () => {
     const wf = await load();
     const metaNodes = wf.nodes.filter(isMeta);
-    assert.ok(metaNodes.length >= 8);
+    assert.deepEqual(metaNodes.map((n) => n.name).sort(), ["Find post", "Get upload offset", "Get video status", "Search feed", "Start upload session", "Upload video"]);
     for (const node of metaNodes) {
       assert.ok(urlOf(node).replace(/^=\{\{ '/, "").replace(/^=/, "").startsWith(GRAPH), `${node.name} uses ${GRAPH}`);
       assert.equal(node.onError, "continueRegularOutput", `${node.name} hands failures to the workflow`);
-      if (node.name === "Post video") {
-        assert.equal(node.credentials, undefined);
-        assert.deepEqual(node.parameters.headerParameters.parameters, [{ name: "Authorization", value: "={{ 'OAuth ' + $('Get page token').first().json.body.access_token }}" }]);
-      } else {
-        assert.deepEqual(node.credentials, { httpHeaderAuth: { id: "nZkXMNY9ybDVniib", name: "meta_system_user" } }, node.name);
-      }
+      // The System User token lives in the credential only: n8n adds the header, it is never a parameter or an item field.
+      assert.deepEqual(node.credentials, { httpHeaderAuth: { id: "nZkXMNY9ybDVniib", name: "meta_system_user" } }, node.name);
+      assert.equal(node.parameters.authentication, "genericCredentialType", node.name);
+      assert.ok(!(node.parameters.headerParameters?.parameters ?? []).some((h) => /authorization/i.test(h.name)), `${node.name} sets no Authorization header itself`);
     }
-    const tokenUsers = wf.nodes.filter((n) => JSON.stringify(n.parameters).includes("access_token") && n.name !== "Get page token");
-    assert.deepEqual(tokenUsers.map((n) => n.name).sort(), ["Check page token", "Post video"]);
+    // A failed run of launch_runner is saved (saveDataErrorExecution = all): nothing in it may carry a Page token.
+    const text = JSON.stringify(wf.nodes);
+    assert.ok(!/access_token/i.test(text), "no node of launch_runner outputs or reads an access_token field");
+    assert.ok(!text.includes("Get page token"), "no node reads a Page token node");
+    assert.ok(!/OAuth /.test(text), "no node builds an OAuth header");
+    const post = nodeOf(wf, "Post on page");
+    assert.equal(post.type, "n8n-nodes-base.executeWorkflow");
+    assert.deepEqual(post.parameters.workflowId, { __rl: true, mode: "id", value: (await loadSub()).id });
+    assert.equal(post.parameters.options.waitForSubWorkflow, true);
+    assert.equal(post.onError, "continueRegularOutput", "a broken sub-workflow still reaches the failure tail");
+    assert.equal(post.alwaysOutputData, true, "no answer from the sub-workflow still goes on (the lock is released)");
+    assert.deepEqual(targets(wf, "Page post request"), [["Post on page"]]);
+    assert.deepEqual(targets(wf, "Post on page"), [["Page post reply"]]);
+    assert.deepEqual(targets(wf, "Page post reply"), [["Page post failed?"]]);
+    assert.deepEqual(targets(wf, "Page post failed?"), [["Failure info"], ["Read post reply"]]);
+    assert.match(nodeOf(wf, "Read post reply").parameters.jsonBody, /step: 'post', relay: \$\('Page post reply'\)\.first\(\)\.json\.relay/);
     const bridgeNodes = wf.nodes.filter((n) => n.type === "n8n-nodes-base.httpRequest" && urlOf(n).startsWith("http://host.docker.internal:8790/"));
     for (const node of bridgeNodes) assert.deepEqual(node.credentials, { httpHeaderAuth: { id: "bTxQuMBtuUO8EsYr", name: "host_bridge_secret" } }, node.name);
     for (const node of bridgeNodes.filter((n) => n.name !== "Launch target")) assert.equal(node.onError, "continueRegularOutput", `${node.name} cannot leave the lock held`);
   });
 
-  it("a dry run reaches no Meta node", async () => {
+  it("a dry run reaches no Meta node and does not call meta_page_post", async () => {
     const wf = await load();
     const seen = new Set();
     const queue = [...targets(wf, "Launch step")[0]];
@@ -1818,7 +1877,7 @@ describe("launch_runner workflow (P5 Task 8, SCH-1, LCH-1)", () => {
       for (const out of targets(wf, name)) queue.push(...out);
     }
     assert.ok(seen.has("Write dry run") && seen.has("Send notice") && seen.has("Stop launch"));
-    assert.deepEqual([...seen].filter((name) => isMeta(nodeOf(wf, name))), []);
+    assert.deepEqual([...seen].filter((name) => isMeta(nodeOf(wf, name)) || nodeOf(wf, name).type === "n8n-nodes-base.executeWorkflow"), []);
   });
 
   it("Launch step sends each plan step to its branch; every failure goes through the tail that releases the lock", async () => {
@@ -1914,23 +1973,38 @@ describe("launch_runner workflow (P5 Task 8, SCH-1, LCH-1)", () => {
     assert.deepEqual(run(post, { ...refs, "Upload result": { handle: "h1" }, "Check plan": { upload_handle: null } }, {})[0].json, { failed: false, handle: "h1" });
     assert.deepEqual(run(post, { ...refs, "Check plan": { upload_handle: "h0" } }, {})[0].json, { failed: false, handle: "h0" });
     assert.equal(run(post, { ...refs, "Check plan": { upload_handle: null } }, {})[0].json.failed, true);
-    assert.deepEqual(
-      nodeOf(wf, "Post video").parameters.bodyParameters.parameters.map((p) => p.name),
-      ["fbuploader_video_file_chunk", "description", "published"],
-    );
+    assert.deepEqual(targets(wf, "Post state failed?"), [["Failure info"], ["Post needs record?"]]);
+    assert.deepEqual(targets(wf, "Post needs record?"), [["Save post record"], ["Page post request"]]);
+    assert.deepEqual(targets(wf, "Save post record"), [["Page post request"]]);
   });
 
-  it("Check page token answers yes or no and never passes the token on", async () => {
+  it("Page post request sends only the page id, handle and post; Page post reply passes the cleaned relay on or fails the post", async () => {
     const wf = await load();
-    const node = nodeOf(wf, "Check page token");
+    const request = nodeOf(wf, "Page post request");
+    const sent = run(request, { "Check inputs": checkInputs, "Post state": { failed: false, handle: "h1" }, "Check texts": { post_km: "ប្រកាស" } }, {});
+    assert.deepEqual(sent, [{ json: { page_id: "61594042516099", handle: "h1", description: "ប្រកាស" } }]);
+    const node = nodeOf(wf, "Page post reply");
     const refs = { "Pick launch": pick };
-    const yes = run(node, refs, ok({ access_token: "PAGE-TOKEN-VALUE", id: "61594042516099" }));
-    assert.deepEqual(yes, [{ json: { failed: false } }]);
-    const no = run(node, refs, { statusCode: 400, body: { error: { code: 190, message: "Error validating access token" } } })[0].json;
+    const relay = { statusCode: 200, body: { id: "v1" } };
+    assert.deepEqual(run(node, refs, { stage: "post", relay }), [{ json: { failed: false, relay } }]);
+    const refusal = { statusCode: 400, body: { error: { code: 190, error_subcode: null, type: "OAuthException", message: "Error validating access token" } } };
+    const no = run(node, refs, { stage: "page_token", relay: refusal })[0].json;
     assert.equal(no.failed, true);
-    assert.deepEqual(no.fail_actions, ["post"]);
-    assert.match(no.message_vi, /\(#190\) Error validating access token/);
-    assert.ok(!JSON.stringify(no).includes("PAGE-TOKEN-VALUE"));
+    assert.deepEqual(no.fail_actions, ["post"], "no Page token: nothing was posted, the post row can be made again");
+    assert.match(no.message_vi, /Page token của steelman: trả lỗi \(#190\) Error validating access token/);
+    assert.match(run(node, refs, { stage: "page_token", relay: { statusCode: 200, body: null } })[0].json.message_vi, /không trả Page token \(HTTP 200\)/);
+    const bad = run(node, refs, { stage: "input", relay: { statusCode: null, body: null, error: { message: "meta_page_post nhận thiếu hoặc sai handle" } } })[0].json;
+    assert.equal(bad.failed, true);
+    assert.deepEqual(bad.fail_actions, ["post"]);
+    assert.match(bad.message_vi, /handle/);
+    // A sub-workflow that broke or gave no answer is unclear (the post may exist): /logic/meta-reply keeps the row started.
+    for (const broken of [{ error: { message: "Workflow did not finish" } }, {}]) {
+      const out = run(node, refs, broken)[0].json;
+      assert.equal(out.failed, false);
+      assert.equal(out.relay.statusCode, null);
+      assert.equal(out.relay.body, null);
+      assert.match(out.relay.error.message, /^meta_page_post /);
+    }
   });
 
   it("a post looked up and missed goes where the plan said; a found post records its ids", async () => {
@@ -1956,5 +2030,162 @@ describe("launch_runner workflow (P5 Task 8, SCH-1, LCH-1)", () => {
     assert.deepEqual(nodeOf(wf, "Mark outbound failed").parameters.filters.conditions, [{ keyName: "idempotency_key", condition: "eq", keyValue: "={{ $json.key }}" }]);
     const stop = nodeOf(wf, "Stop launch");
     assert.throws(() => run(stop, { "Pick launch": pick, "Failure info": out[0] }, {}), (error) => error.message === "[sku=GF393] Meta từ chối bài. Gõ /retry GF393.");
+  });
+});
+
+describe("meta_page_post sub-workflow: the Page token never leaves it (P5 Task 8)", () => {
+  const GRAPH = "https://graph.facebook.com/v27.0/";
+  const META = { httpHeaderAuth: { id: "nZkXMNY9ybDVniib", name: "meta_system_user" } };
+  // Built at run time, so no token-shaped string sits in the repo.
+  const TOKEN = "EAA" + "FakePageToken".repeat(3);
+  const OTHER = "EAA" + "SomeOtherToken".repeat(3);
+  async function load() {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    return JSON.parse(readFileSync(fileURLToPath(new URL("../../workflows/meta_page_post.json", import.meta.url)), "utf8"));
+  }
+  const nodeOf = (wf, name) => {
+    const found = wf.nodes.find((n) => n.name === name);
+    assert.ok(found, `node ${name} exists`);
+    return found;
+  };
+  const fake = (refs) => (name) => {
+    if (!(name in refs)) throw new Error(`unexecuted $('${name}')`);
+    return { first: () => ({ json: refs[name] }), all: () => [{ json: refs[name] }] };
+  };
+  const input = (json) => ({ first: () => ({ json }), all: () => [{ json }] });
+  const run = (node, refs, json) => new Function("$", "$input", node.parameters.jsCode)(fake(refs), input(json));
+  const targets = (wf, name) => (wf.connections[name]?.main ?? []).map((out) => out.map((t) => t.node));
+  const clean = (value) => {
+    const text = JSON.stringify(value);
+    assert.ok(!text.includes(TOKEN) && !text.includes(OTHER), `no token in ${text}`);
+    return value;
+  };
+
+  it("keeps no execution data of its own and reports to error_handler", async () => {
+    const wf = await load();
+    assert.equal(wf.name, "meta_page_post");
+    assert.ok(wf.id, "pushed once, so launch_runner calls it by id");
+    assert.equal(wf.settings.saveDataSuccessExecution, "none");
+    assert.equal(wf.settings.saveDataErrorExecution, "none");
+    assert.equal(wf.settings.saveManualExecutions, false);
+    assert.equal(wf.settings.saveExecutionProgress, false);
+    assert.equal(wf.settings.errorWorkflow, "y6By28m847mwyJwJ");
+    const trigger = nodeOf(wf, "When called");
+    assert.equal(trigger.type, "n8n-nodes-base.executeWorkflowTrigger");
+    assert.equal(trigger.parameters.inputSource, "passthrough");
+  });
+
+  it("reads the Page token with the System User credential and sends it only in the Post video header", async () => {
+    const wf = await load();
+    const http = wf.nodes.filter((n) => n.type === "n8n-nodes-base.httpRequest");
+    assert.deepEqual(http.map((n) => n.name).sort(), ["Get page token", "Post video"]);
+    for (const node of http) {
+      assert.ok(String(node.parameters.url).replace(/^=/, "").startsWith(GRAPH), `${node.name} uses ${GRAPH}`);
+      assert.equal(node.onError, "continueRegularOutput", `${node.name} never throws (an n8n error could carry the request)`);
+    }
+    const get = nodeOf(wf, "Get page token");
+    assert.equal(get.parameters.url, `=${GRAPH}{{ $('Check request').first().json.page_id }}`);
+    assert.deepEqual(get.parameters.queryParameters.parameters, [{ name: "fields", value: "access_token" }]);
+    assert.deepEqual(get.credentials, META);
+    const post = nodeOf(wf, "Post video");
+    assert.equal(post.parameters.url, `=${GRAPH}{{ $('Check request').first().json.page_id }}/videos`);
+    assert.equal(post.credentials, undefined);
+    assert.deepEqual(post.parameters.headerParameters.parameters, [{ name: "Authorization", value: "={{ 'OAuth ' + $('Get page token').first().json.body.access_token }}" }]);
+    assert.deepEqual(post.parameters.bodyParameters.parameters, [
+      { name: "fbuploader_video_file_chunk", value: "={{ $('Check request').first().json.handle }}" },
+      { name: "description", value: "={{ $('Check request').first().json.description }}" },
+      { name: "published", value: "true" },
+    ]);
+    const readers = wf.nodes.filter((n) => JSON.stringify(n.parameters).includes("$('Get page token')")).map((n) => n.name).sort();
+    assert.deepEqual(readers, ["Page post result", "Post video"]);
+  });
+
+  it("every path ends in Page post result, the only node whose output goes back to launch_runner", async () => {
+    const wf = await load();
+    const ends = wf.nodes.map((n) => n.name).filter((name) => targets(wf, name).flat().length === 0);
+    assert.deepEqual(ends, ["Page post result"]);
+    assert.deepEqual(targets(wf, "When called"), [["Check request"]]);
+    assert.deepEqual(targets(wf, "Check request"), [["Request ok?"]]);
+    assert.deepEqual(targets(wf, "Request ok?"), [["Get page token"], ["Page post result"]]);
+    assert.deepEqual(targets(wf, "Get page token"), [["Check page token"]]);
+    assert.deepEqual(targets(wf, "Check page token"), [["Token ok?"]]);
+    assert.deepEqual(targets(wf, "Token ok?"), [["Post video"], ["Page post result"]]);
+    assert.deepEqual(targets(wf, "Post video"), [["Post reply"]]);
+    assert.deepEqual(targets(wf, "Post reply"), [["Page post result"]]);
+  });
+
+  it("Check request passes on only the page id, handle and post, and refuses missing or odd ones", async () => {
+    const wf = await load();
+    const node = nodeOf(wf, "Check request");
+    const fine = run(node, {}, { page_id: 61594042516099, handle: " h1 ", description: "ប្រកាស 🎉", access_token: TOKEN });
+    assert.deepEqual(fine, [{ json: { ok: true, page_id: "61594042516099", handle: "h1", description: "ប្រកាស 🎉" } }]);
+    const bad = run(node, {}, { page_id: "me/accounts", handle: "", description: " " })[0].json;
+    assert.equal(bad.ok, false);
+    assert.equal(bad.stage, "input");
+    assert.match(bad.res.error.message, /page_id, handle, description/);
+  });
+
+  it("Check page token says yes or no and never passes the token on", async () => {
+    const wf = await load();
+    const node = nodeOf(wf, "Check page token");
+    assert.deepEqual(run(node, {}, { statusCode: 200, body: { access_token: TOKEN, id: "1" }, headers: {} }), [{ json: { ok: true } }]);
+    const no = clean(run(node, {}, { statusCode: 400, body: { error: { code: 190, message: "Error validating access token" } } })[0].json);
+    assert.equal(no.ok, false);
+    assert.equal(no.stage, "page_token");
+    assert.equal(no.res.body.error.code, 190);
+    const empty = run(node, {}, { statusCode: 200, body: { id: "1", access_token: "" } })[0].json;
+    assert.deepEqual(empty, { ok: false, stage: "page_token", res: { statusCode: 200, body: null, error: null } });
+  });
+
+  it("Page post result cuts Meta and n8n errors down to code and message and hides any token", async () => {
+    const wf = await load();
+    const node = nodeOf(wf, "Page post result");
+    const withToken = { "Get page token": { statusCode: 200, body: { access_token: TOKEN, id: "1" } } };
+    const refused = {
+      stage: "post",
+      res: {
+        statusCode: 400,
+        headers: { "www-authenticate": 'OAuth "Facebook Platform" "invalid_token"', "x-fb-debug": "abc" },
+        body: {
+          error: {
+            message: `Invalid OAuth access token - Cannot parse access token: ${TOKEN}`,
+            type: "OAuthException",
+            code: 190,
+            error_subcode: 463,
+            fbtrace_id: "Axyz",
+            error_data: { access_token: TOKEN },
+          },
+        },
+      },
+    };
+    assert.deepEqual(clean(run(node, withToken, refused)), [
+      { json: { stage: "post", relay: { statusCode: 400, body: { error: { code: 190, error_subcode: 463, type: "OAuthException", message: "Invalid OAuth access token - Cannot parse access token: [hidden]" } } } } },
+    ]);
+    // An n8n HTTP error item (network, timeout) may hold the request: only its message goes back, with tokens hidden.
+    const broken = {
+      stage: "post",
+      res: {
+        error: {
+          name: "RequestError",
+          message: `getaddrinfo ENOTFOUND graph.facebook.com?access_token=${OTHER} (Bearer ${OTHER}, OAuth ${TOKEN})`,
+          options: { headers: { Authorization: `OAuth ${TOKEN}` } },
+          cause: { config: { headers: { Authorization: `Bearer ${OTHER}` } } },
+          stack: `Error: x\n at ${TOKEN}`,
+        },
+      },
+    };
+    assert.deepEqual(clean(run(node, withToken, broken)), [
+      { json: { stage: "post", relay: { statusCode: null, body: null, error: { message: "getaddrinfo ENOTFOUND graph.facebook.com?access_token=[hidden] (Bearer [hidden], OAuth [hidden])" } } } },
+    ]);
+    const posted = { stage: "post", res: { statusCode: 200, headers: { "x-app-usage": "{}" }, body: { id: "v1", note: TOKEN } } };
+    assert.deepEqual(clean(run(node, withToken, posted)), [{ json: { stage: "post", relay: { statusCode: 200, body: { id: "v1" } } } }]);
+    // Get page token never ran (or failed): an unknown token shape is still hidden.
+    const noToken = { stage: "page_token", res: { statusCode: 401, body: { error: { code: 190, message: `Bad token ${OTHER}` } }, error: null } };
+    assert.deepEqual(clean(run(node, {}, noToken)), [{ json: { stage: "page_token", relay: { statusCode: 401, body: { error: { code: 190, error_subcode: null, type: null, message: "Bad token [hidden]" } } } } }]);
+    const refusedInput = { ok: false, stage: "input", res: { statusCode: null, body: null, error: { message: "meta_page_post nhận thiếu hoặc sai handle" } } };
+    assert.deepEqual(run(node, {}, refusedInput), [{ json: { stage: "input", relay: { statusCode: null, body: null, error: { message: "meta_page_post nhận thiếu hoặc sai handle" } } } }]);
+    const long = run(node, withToken, { stage: "post", res: { statusCode: 500, body: { error: { code: 2, message: "x".repeat(2000) } } } })[0].json;
+    assert.ok(long.relay.body.error.message.length <= 500);
   });
 });

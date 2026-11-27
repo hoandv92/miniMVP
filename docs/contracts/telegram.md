@@ -29,7 +29,7 @@ Telegram đặt token trong đường dẫn URL (`/bot<TOKEN>/...`). Node HTTP R
 | `/fail A0123 <lý do>` | Đánh dấu failed, bắt buộc có lý do | `verdict` |
 | `/relaunch A0123` | Lên lại mã win | `relaunch_winner` |
 | `/addpage A0123 homehub` | Thêm fanpage cho mã đã lên sóng | `relaunch_winner` (nhánh addpage) |
-| `/retry A0123` | Chạy lại từ bước bị `blocked` | theo `status_before_block` |
+| `/retry A0123` | Chạy lại từ bước bị `blocked` | theo `status_before_block`: ảnh, nội dung, dịch Khmer chạy lại workflow tương ứng; `scheduled` hoặc `launching` (lỗi lúc đăng bài, P5) đặt SKU về đúng trạng thái đó rồi `launch_runner` (mỗi phút) tự làm tiếp từ bước lỗi nhờ các dòng `outbound_actions` |
 | `/pause`, `/resume` | Dừng hoặc chạy lại việc lên sóng | `settings.launch_paused` |
 | `/resume_flow` | Mở lại cầu dao sinh ảnh | gọi `POST /flow/resume` |
 | `/login_flow` | Mở Chrome của module để đăng nhập Google | gọi `POST /flow/open-login` |

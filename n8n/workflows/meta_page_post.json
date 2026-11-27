@@ -1,0 +1,344 @@
+{
+  "id": "UJweAeJjyhJTduDf",
+  "name": "meta_page_post",
+  "nodes": [
+    {
+      "name": "When called",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "ad7f924a-d251-5df7-a34f-a0675f7d948a",
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "Check request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// Only the three values the post needs go on; anything else the caller sent stays behind.\nconst i = $input.first().json ?? {};\nconst page_id = String(i.page_id ?? '').trim();\nconst handle = typeof i.handle === 'string' ? i.handle.trim() : '';\nconst description = typeof i.description === 'string' ? i.description : '';\nconst wrong = [];\nif (!/^\\d+$/.test(page_id)) wrong.push('page_id');\nif (handle === '') wrong.push('handle');\nif (description.trim() === '') wrong.push('description');\nif (wrong.length > 0) return [{ json: { ok: false, stage: 'input', res: { statusCode: null, body: null, error: { message: 'meta_page_post nhận thiếu hoặc sai ' + wrong.join(', ') } } } }];\nreturn [{ json: { ok: true, page_id, handle, description } }];\n"
+      },
+      "id": "261c10e7-e283-5c12-9b34-7a2088079deb",
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "name": "Request ok?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "77eb530b-e163-5972-be6a-5aa0fa1c05db",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "5ec61a81-1137-51cb-9ce0-2ad676414916",
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "name": "Get page token",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": true,
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "GET",
+        "url": "=https://graph.facebook.com/v27.0/{{ $('Check request').first().json.page_id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "fields",
+              "value": "access_token"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "nZkXMNY9ybDVniib",
+          "name": "meta_system_user"
+        }
+      },
+      "id": "d2629d42-dd34-592c-94a7-ce2429e41834",
+      "position": [
+        660,
+        -200
+      ]
+    },
+    {
+      "name": "Check page token",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// Says only whether Meta gave a Page token; the token itself stays in the output of Get page token.\nconst res = $input.first().json ?? {};\nif (!res.error && res.statusCode === 200 && typeof res.body?.access_token === 'string' && res.body.access_token !== '') return [{ json: { ok: true } }];\nreturn [{ json: { ok: false, stage: 'page_token', res: { statusCode: res.statusCode ?? null, body: res.body?.error ? { error: res.body.error } : null, error: res.error ?? null } } }];\n"
+      },
+      "id": "7efc5708-9f0d-53bb-af45-49049994be1c",
+      "position": [
+        880,
+        -200
+      ]
+    },
+    {
+      "name": "Token ok?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "26a21fc0-9242-5da5-be31-fe186afbd14b",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f708ce91-bdf3-5cba-be26-2572c77c24ed",
+      "position": [
+        1100,
+        -200
+      ]
+    },
+    {
+      "name": "Post video",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": true,
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v27.0/{{ $('Check request').first().json.page_id }}/videos",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'OAuth ' + $('Get page token').first().json.body.access_token }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "specifyBody": "keypair",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "fbuploader_video_file_chunk",
+              "value": "={{ $('Check request').first().json.handle }}"
+            },
+            {
+              "name": "description",
+              "value": "={{ $('Check request').first().json.description }}"
+            },
+            {
+              "name": "published",
+              "value": "true"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 300000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "089beb47-1664-5dc7-8f62-8f87984b9457",
+      "position": [
+        1320,
+        -400
+      ]
+    },
+    {
+      "name": "Post reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// The raw reply goes to Page post result, which keeps only what launch_runner may see.\nreturn [{ json: { stage: 'post', res: $input.first().json ?? {} } }];\n"
+      },
+      "id": "0879cf8c-a68e-54c2-afba-eee5c5945921",
+      "position": [
+        1540,
+        -400
+      ]
+    },
+    {
+      "name": "Page post result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// The only output of meta_page_post, read back by launch_runner (whose failed runs are saved): the stage and a relay cut\n// down to the fields /logic/meta-reply reads. Request and response headers, n8n error internals and anything shaped like\n// a token stay behind.\nlet token = '';\ntry {\n  const value = $('Get page token').first().json?.body?.access_token;\n  token = typeof value === 'string' ? value : '';\n} catch {\n  token = '';\n}\nconst hide = (value) => {\n  let s = value === undefined || value === null ? '' : String(value);\n  if (token !== '') s = s.split(token).join('[hidden]');\n  return s\n    .replace(/(access_token[\"'=:\\s]+)[^&\\s\"',})]+/gi, '$1[hidden]')\n    .replace(/\\b(OAuth|Bearer)\\s+[A-Za-z0-9._~+/=-]{16,}/g, '$1 [hidden]')\n    .replace(/\\bEAA[A-Za-z0-9_-]{8,}/g, '[hidden]')\n    .slice(0, 500);\n};\nconst num = (value) => (typeof value === 'number' && Number.isFinite(value) ? value : null);\nconst item = $input.first().json ?? {};\nconst res = item.res && typeof item.res === 'object' ? item.res : {};\nconst body = res.body && typeof res.body === 'object' ? res.body : {};\nconst metaError = body.error && typeof body.error === 'object' ? body.error : null;\nconst id = typeof body.id === 'string' || typeof body.id === 'number' ? hide(body.id) : '';\nconst relay = {\n  statusCode: num(res.statusCode),\n  body: metaError\n    ? { error: { code: num(metaError.code), error_subcode: num(metaError.error_subcode), type: metaError.type ? hide(metaError.type) : null, message: hide(metaError.message) } }\n    : id !== '' ? { id } : null,\n};\nif (res.error !== undefined && res.error !== null) relay.error = { message: hide(typeof res.error === 'object' ? res.error.message ?? 'lỗi mạng' : res.error) };\nreturn [{ json: { stage: ['input', 'page_token', 'post'].includes(item.stage) ? item.stage : 'post', relay } }];\n"
+      },
+      "id": "7892d656-1036-5155-b697-7115ccf87bb5",
+      "position": [
+        1760,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "When called": {
+      "main": [
+        [
+          {
+            "node": "Check request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check request": {
+      "main": [
+        [
+          {
+            "node": "Request ok?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Request ok?": {
+      "main": [
+        [
+          {
+            "node": "Get page token",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Page post result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get page token": {
+      "main": [
+        [
+          {
+            "node": "Check page token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check page token": {
+      "main": [
+        [
+          {
+            "node": "Token ok?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Token ok?": {
+      "main": [
+        [
+          {
+            "node": "Post video",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Page post result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post video": {
+      "main": [
+        [
+          {
+            "node": "Post reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post reply": {
+      "main": [
+        [
+          {
+            "node": "Page post result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "y6By28m847mwyJwJ",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  }
+}

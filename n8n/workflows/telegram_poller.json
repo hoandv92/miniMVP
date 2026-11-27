@@ -393,6 +393,30 @@
               },
               "renamedOutput": true,
               "outputKey": "video_watch"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "568047e6-53cf-5aa7-bcac-da6df10aab11",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "retry_launch",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "retry_launch"
             }
           ]
         },
@@ -1007,7 +1031,7 @@
       ],
       "parameters": {
         "mode": "append",
-        "numberInputs": 13
+        "numberInputs": 14
       }
     },
     {
@@ -1429,6 +1453,83 @@
         },
         "mode": "each"
       }
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "3fue6piiRntYFHx5"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sku",
+              "condition": "eq",
+              "keyValue": "={{ $json.sku }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "={{ $json.restore_status }}",
+            "last_error": ""
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "c6f5cedf-e08f-5bec-b90e-a1be6e3f84c6",
+      "name": "Reset SKU for launch retry",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        1560,
+        1440
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $('Merge command route').item.json;\nconst escape = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n// kind retry_launch comes from host_bridge (/logic/route-command): the SKU was blocked while posting.\n// launch_runner runs every minute and continues from the step that failed, so nothing is started here.\nreturn {\n  json: {\n    sku: String(item.sku ?? ''),\n    chat_id: String(item.chat_id ?? '').trim(),\n    notice_text: escape('🔄 SKU ' + item.sku + ' sẽ được đăng lại từ bước lỗi trong vòng 1 phút (launch_runner chạy mỗi phút).'),\n  },\n};\n",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "3c3fe190-8b43-5791-af05-d64cdb36dfdc",
+      "name": "Build launch retry input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1780,
+        1440
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Build launch retry input').item.json.chat_id }}",
+        "text": "={{ $('Build launch retry input').item.json.notice_text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "894ce636-7ce6-5057-ba01-47ba8e905281",
+      "name": "Send launch retry notice",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2000,
+        1440
+      ],
+      "credentials": {
+        "telegramApi": {
+          "name": "telegram_bot"
+        }
+      },
+      "onError": "continueRegularOutput"
     }
   ],
   "connections": {
@@ -1555,6 +1656,13 @@
         [
           {
             "node": "Start video watch",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reset SKU for launch retry",
             "type": "main",
             "index": 0
           }
@@ -2014,6 +2122,39 @@
             "node": "All processed",
             "type": "main",
             "index": 12
+          }
+        ]
+      ]
+    },
+    "Reset SKU for launch retry": {
+      "main": [
+        [
+          {
+            "node": "Build launch retry input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build launch retry input": {
+      "main": [
+        [
+          {
+            "node": "Send launch retry notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send launch retry notice": {
+      "main": [
+        [
+          {
+            "node": "All processed",
+            "type": "main",
+            "index": 13
           }
         ]
       ]

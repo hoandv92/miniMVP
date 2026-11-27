@@ -36,6 +36,14 @@ export const MAX_TRANSFER_CALLS = 2500;
 export const RESUME_PROBE_BYTES = 1024 * 1024;
 /** Chunk size of Meta's documented chunked-upload example (start answers end_offset 52428800): only for the dry-run estimate. */
 export const META_EXAMPLE_CHUNK_BYTES = 52_428_800;
+/**
+ * Status polls (20 s apart) that may fail to read the video before the run goes on without `ready`: right after a successful
+ * `finish`, `GET /<VIDEO_ID>?fields=status` answered `#100/33` "does not exist" (GF393, 2026-11-27). After this many polls
+ * the post is looked up on `/feed` anyway and the notice carries a warning.
+ */
+export const MAX_STATUS_UNREADABLE_POLLS = 15;
+/** Graph error `#100` with subcode `33`: object missing or not readable with this token (yet). */
+const META_NOT_READABLE = { code: 100, subcode: 33 } as const;
 /** How long the run waits for `video_status = ready` and for the post on `/feed`, from the post call. */
 export const VIDEO_PROCESSING_MAX_MIN = 20;
 /** The lookup window around a post that stopped half way. */
@@ -459,8 +467,14 @@ function dryRunContent(input: LaunchPlanInput, upload: OutboundDecisionResult, p
         decision: post.decision,
         requests: [
           { method: "POST", url: videosUrl, form: { upload_phase: "finish", upload_session_id: "<upload_session_id>", description: input.post_km, published: "true" }, note_vi: "Đăng bài; trả success: true. external_id = video_id." },
-          { method: "GET", url: `${GRAPH_API_BASE}/<VIDEO_ID>`, query: { fields: "status" }, note_vi: `Hỏi tới khi video_status = ready, tối đa ${VIDEO_PROCESSING_MAX_MIN} phút.` },
-          { method: "GET", url: `${GRAPH_API_BASE}/${pageId}/feed`, query: { fields: "id,message,created_time,object_id,is_published", limit: 100 }, note_vi: "Tìm mã bài (object_id = mã video)." },
+          {
+            method: "GET",
+            via: "meta_page_post",
+            url: `${GRAPH_API_BASE}/<VIDEO_ID>`,
+            query: { fields: "status" },
+            note_vi: `Bằng Page token. Hỏi tới khi video_status = ready, tối đa ${VIDEO_PROCESSING_MAX_MIN} phút; Meta chưa đọc được video (#100/33) sau ${MAX_STATUS_UNREADABLE_POLLS} lần thì đi tiếp kèm cảnh báo.`,
+          },
+          { method: "GET", via: "meta_page_post", url: `${GRAPH_API_BASE}/${pageId}/feed`, query: { fields: "id,message,created_time,object_id,is_published", limit: 25 }, note_vi: "Bằng Page token. Tìm mã bài (object_id = mã video)." },
         ],
       },
     ],
@@ -598,7 +612,7 @@ export interface MetaReplyInput {
   attempt?: number;
   calls?: number;
   resume?: boolean;
-  /** upload_finish: the video of the session; `resent` when finish is sent again after a lookup miss. */
+  /** upload_finish: the video of the session; `resent` when finish is sent again after a lookup miss. video_status: poll number (1 first). */
   video_id?: string | null;
   resent?: boolean;
   /** video_status, feed confirm: when the post call was made. */
@@ -616,7 +630,7 @@ export type MetaReplyResult =
   | { ok: true; complete: false; next: ChunkRange; attempt: number; calls: number; resume: boolean }
   | { ok: true; complete: true; calls: number }
   | { ok: true; video_id: string }
-  | { ok: true; ready: boolean; video_status: string }
+  | { ok: true; ready: boolean; video_status: string; proceed?: true; warning_vi?: string }
   | { ok: true; found: true; post_id: string; video_id: string | null; posted_at: string | null; next: "check_video" | "finish" }
   | { ok: true; found: false; next: "miss" | "wait" }
   | MetaFailure;
@@ -877,8 +891,23 @@ export function metaReply(input: MetaReplyInput): MetaReplyResult {
       return readFinish(input);
     case MetaStep.VideoStatus: {
       const status = isObject(body.status) ? text(body.status.video_status) : "";
+      const stage = input.stage ?? SubStage.Meta;
+      if (stage !== SubStage.Meta) return subStageFail(input.step, stage, input.relay, FailureOutcome.None, [], "Bài đã đăng; không đụng dòng outbound_actions nào.");
       if (info) {
-        return metaFail(input.step, FailureOutcome.None, [], "META_VIDEO_STATUS_UNREADABLE", info, "", "Bài đã đăng. Kiểm mạng rồi gõ /retry để hỏi lại trạng thái video.");
+        const notReadable = info.code === META_NOT_READABLE.code && info.subcode === META_NOT_READABLE.subcode;
+        if (!notReadable && !isTransient(info)) {
+          return metaFail(input.step, FailureOutcome.None, [], "META_VIDEO_STATUS_UNREADABLE", info, "", "Bài đã đăng. Kiểm mạng rồi gõ /retry để hỏi lại trạng thái video.");
+        }
+        // finish already succeeded for this video: an object Meta cannot show yet is waited for, then the post is looked up anyway.
+        if ((input.attempt ?? 1) < MAX_STATUS_UNREADABLE_POLLS) return { ok: true, ready: false, video_status: "unreadable" };
+        const reason = info.transport ? `không gọi được (${info.detail})` : `lỗi ${info.detail}`;
+        return {
+          ok: true,
+          ready: false,
+          video_status: "unreadable",
+          proceed: true,
+          warning_vi: `Video ${text(input.video_id) || "vừa đăng"}: trạng thái xử lý chưa đọc được, kiểm trang (Meta ${reason} sau ${MAX_STATUS_UNREADABLE_POLLS} lần hỏi). Lệnh finish đã thành công và bài được tìm thấy trên /feed, nhưng chưa biết video có xử lý xong không: mở fanpage xem video chạy được.`,
+        };
       }
       if (VIDEO_BROKEN.includes(status)) {
         return metaFail(input.step, FailureOutcome.None, [], "META_VIDEO_FAILED", null, `video_status = ${status}`, "Mở fanpage, xóa bài lỗi, sửa hai dòng outbound_actions (video_upload, post) của SKU thành failed rồi gõ /retry.");

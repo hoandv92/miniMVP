@@ -1752,57 +1752,51 @@
       ]
     },
     {
-      "name": "Search feed",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "executeOnce": true,
-      "onError": "continueRegularOutput",
+      "name": "Lookup request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
       "parameters": {
-        "method": "GET",
-        "url": "=https://graph.facebook.com/v27.0/{{ $('Check inputs').first().json.page_id }}/feed",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
-        "sendQuery": true,
-        "queryParameters": {
-          "parameters": [
-            {
-              "name": "fields",
-              "value": "id,message,created_time,object_id,is_published"
-            },
-            {
-              "name": "since",
-              "value": "={{ String($('Check plan').first().json.lookup.since_unix) }}"
-            },
-            {
-              "name": "until",
-              "value": "={{ String($('Check plan').first().json.lookup.until_unix) }}"
-            },
-            {
-              "name": "limit",
-              "value": "100"
-            }
-          ]
-        },
-        "options": {
-          "timeout": 60000,
-          "response": {
-            "response": {
-              "fullResponse": true,
-              "neverError": true
-            }
-          }
-        }
+        "jsCode": "// The feed around the time the post row was started, read by meta_page_post with the Page token.\nreturn [{ json: { op: 'feed', page_id: String($('Check inputs').first().json.page_id), since: $('Check plan').first().json.lookup.since_unix, until: $('Check plan').first().json.lookup.until_unix, limit: 100 } }];\n"
       },
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "nZkXMNY9ybDVniib",
-          "name": "meta_system_user"
-        }
-      },
-      "id": "464d7bbc-11a5-54bd-83f9-17cb02d9b184",
+      "id": "1ec7b663-8d9e-5acf-8061-fbfadcf7f94c",
       "position": [
         5940,
         1700
+      ]
+    },
+    {
+      "name": "Lookup on page",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "UJweAeJjyhJTduDf"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "3b8cc148-1eaa-516f-9e1c-3aae679a9939",
+      "position": [
+        6050,
+        1850
+      ]
+    },
+    {
+      "name": "Lookup reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// meta_page_post answers { stage, relay } with the relay already cut down (no token, no headers).\nconst r = $input.first().json ?? {};\nif (typeof r.stage === 'string' && r.relay && typeof r.relay === 'object') return [{ json: { stage: r.stage, relay: r.relay } }];\n// The sub-workflow broke or gave nothing back: its Meta call may have been made, so it is read as a lost answer.\nconst why = r.error ? String(r.error.message ?? r.error).slice(0, 300) : 'không trả kết quả';\nreturn [{ json: { stage: 'meta', relay: { statusCode: null, body: null, error: { message: 'meta_page_post ' + why } } } }];\n"
+      },
+      "id": "c3c551cb-2eb3-55e2-be61-5e452feaf42c",
+      "position": [
+        6160,
+        1850
       ]
     },
     {
@@ -1823,7 +1817,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ step: 'feed', purpose: 'lookup', relay: { statusCode: $json.statusCode ?? null, body: $json.body ?? null, error: $json.error ? { message: String($json.error.message ?? $json.error) } : undefined }, now: new Date().toISOString(), message: $('Check texts').first().json.post_km, video_id: $('Check plan').first().json.lookup.video_id, since: $('Check plan').first().json.lookup.since, until: $('Check plan').first().json.lookup.until }) }}",
+        "jsonBody": "={{ JSON.stringify({ step: 'feed', purpose: 'lookup', stage: $json.stage, relay: $json.relay, now: new Date().toISOString(), message: $('Check texts').first().json.post_km, video_id: $('Check plan').first().json.lookup.video_id, since: $('Check plan').first().json.lookup.since, until: $('Check plan').first().json.lookup.until }) }}",
         "options": {
           "timeout": 30000,
           "response": {
@@ -2093,45 +2087,51 @@
       ]
     },
     {
-      "name": "Get video status",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "executeOnce": true,
-      "onError": "continueRegularOutput",
+      "name": "Status request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
       "parameters": {
-        "method": "GET",
-        "url": "={{ 'https://graph.facebook.com/v27.0/' + $('Video state').first().json.video_id }}",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
-        "sendQuery": true,
-        "queryParameters": {
-          "parameters": [
-            {
-              "name": "fields",
-              "value": "status"
-            }
-          ]
+        "jsCode": "// meta_page_post reads the status with the Page token.\nreturn [{ json: { op: 'video_status', page_id: String($('Check inputs').first().json.page_id), video_id: $('Video state').first().json.video_id } }];\n"
+      },
+      "id": "814dff78-856d-56cc-9ec5-2679aea2b38f",
+      "position": [
+        6050,
+        2150
+      ]
+    },
+    {
+      "name": "Status on page",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "UJweAeJjyhJTduDf"
         },
         "options": {
-          "timeout": 60000,
-          "response": {
-            "response": {
-              "fullResponse": true,
-              "neverError": true
-            }
-          }
+          "waitForSubWorkflow": true
         }
       },
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "nZkXMNY9ybDVniib",
-          "name": "meta_system_user"
-        }
-      },
-      "id": "d19ee35a-976d-5c25-9715-715617034782",
+      "id": "e5e94d88-4655-5c96-8948-e2cad3b80089",
       "position": [
         6160,
-        2300
+        2150
+      ]
+    },
+    {
+      "name": "Status reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// meta_page_post answers { stage, relay } with the relay already cut down (no token, no headers).\nconst r = $input.first().json ?? {};\nif (typeof r.stage === 'string' && r.relay && typeof r.relay === 'object') return [{ json: { stage: r.stage, relay: r.relay } }];\n// The sub-workflow broke or gave nothing back: its Meta call may have been made, so it is read as a lost answer.\nconst why = r.error ? String(r.error.message ?? r.error).slice(0, 300) : 'không trả kết quả';\nreturn [{ json: { stage: 'meta', relay: { statusCode: null, body: null, error: { message: 'meta_page_post ' + why } } } }];\n"
+      },
+      "id": "605e44f6-8a9c-5863-9668-611f9ee30f5e",
+      "position": [
+        6270,
+        2150
       ]
     },
     {
@@ -2152,7 +2152,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ step: 'video_status', relay: { statusCode: $json.statusCode ?? null, body: $json.body ?? null, error: $json.error ? { message: String($json.error.message ?? $json.error) } : undefined }, now: new Date().toISOString(), started_at: $('Video state').first().json.started_at }) }}",
+        "jsonBody": "={{ JSON.stringify({ step: 'video_status', stage: $json.stage, relay: $json.relay, now: new Date().toISOString(), started_at: $('Video state').first().json.started_at, video_id: $('Video state').first().json.video_id, attempt: $runIndex + 1 }) }}",
         "options": {
           "timeout": 30000,
           "response": {
@@ -2175,7 +2175,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "const t = $('Pick launch').first().json;\n// A failed host_bridge call or a refused rule becomes a failure item: the failure tail marks rows, releases the lock, then stops.\nconst fail = (error, actions) => ({ failed: true, message_vi: error?.message_vi || 'Lỗi không rõ.', action_vi: error?.action_vi || '', fail_actions: actions ?? [] });\nconst bridgeFail = (res, route) => (res.error || res.statusCode !== 200 || !res.body)\n  ? fail({ message_vi: 'Lỗi gọi host_bridge ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '.', action_vi: 'Kiểm host_bridge đang chạy rồi gõ /retry ' + t.sku + '.' })\n  : null;\nconst res = $input.first().json ?? {};\nconst bad = bridgeFail(res, '/logic/meta-reply');\nif (bad) return [{ json: { ...bad, kind: 'failed' } }];\nconst b = res.body;\nif (!b.ok) return [{ json: { ...fail(b.error, b.fail_actions), kind: 'failed' } }];\nreturn [{ json: { failed: false, kind: b.ready ? 'ready' : 'wait' } }];\n"
+        "jsCode": "const t = $('Pick launch').first().json;\n// A failed host_bridge call or a refused rule becomes a failure item: the failure tail marks rows, releases the lock, then stops.\nconst fail = (error, actions) => ({ failed: true, message_vi: error?.message_vi || 'Lỗi không rõ.', action_vi: error?.action_vi || '', fail_actions: actions ?? [] });\nconst bridgeFail = (res, route) => (res.error || res.statusCode !== 200 || !res.body)\n  ? fail({ message_vi: 'Lỗi gọi host_bridge ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '.', action_vi: 'Kiểm host_bridge đang chạy rồi gõ /retry ' + t.sku + '.' })\n  : null;\nconst res = $input.first().json ?? {};\nconst bad = bridgeFail(res, '/logic/meta-reply');\nif (bad) return [{ json: { ...bad, kind: 'failed' } }];\nconst b = res.body;\nif (!b.ok) return [{ json: { ...fail(b.error, b.fail_actions), kind: 'failed' } }];\nreturn [{ json: { failed: false, kind: b.ready ? 'ready' : b.proceed ? 'unreadable' : 'wait', warning_vi: b.warning_vi ?? null } }];\n"
       },
       "id": "538c80aa-5dad-52a1-aeef-d05d79e23aa3",
       "position": [
@@ -2248,6 +2248,30 @@
                 },
                 "conditions": [
                   {
+                    "id": "c615d549-519c-5379-94f7-f49c8d885990",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "unreadable",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "unreadable"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
                     "id": "e103928b-bcf2-5432-b7ea-283287857e6a",
                     "leftValue": "={{ $json.kind }}",
                     "rightValue": "failed",
@@ -2306,49 +2330,51 @@
       ]
     },
     {
-      "name": "Find post",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "executeOnce": true,
-      "onError": "continueRegularOutput",
+      "name": "Find request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
       "parameters": {
-        "method": "GET",
-        "url": "=https://graph.facebook.com/v27.0/{{ $('Check inputs').first().json.page_id }}/feed",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
-        "sendQuery": true,
-        "queryParameters": {
-          "parameters": [
-            {
-              "name": "fields",
-              "value": "id,message,created_time,object_id,is_published"
-            },
-            {
-              "name": "limit",
-              "value": "25"
-            }
-          ]
+        "jsCode": "// The latest posts of the page, read by meta_page_post with the Page token.\nreturn [{ json: { op: 'feed', page_id: String($('Check inputs').first().json.page_id), limit: 25 } }];\n"
+      },
+      "id": "4bb4ec2c-3b50-54f3-b0cf-253bca32e9eb",
+      "position": [
+        7150,
+        2550
+      ]
+    },
+    {
+      "name": "Find on page",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "UJweAeJjyhJTduDf"
         },
         "options": {
-          "timeout": 60000,
-          "response": {
-            "response": {
-              "fullResponse": true,
-              "neverError": true
-            }
-          }
+          "waitForSubWorkflow": true
         }
       },
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "nZkXMNY9ybDVniib",
-          "name": "meta_system_user"
-        }
-      },
-      "id": "3df80152-d7ec-5d04-8767-a9a5dd7501a1",
+      "id": "543f5f79-b86d-5964-afe4-e142fa2cc910",
       "position": [
         7260,
-        2400
+        2550
+      ]
+    },
+    {
+      "name": "Find reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// meta_page_post answers { stage, relay } with the relay already cut down (no token, no headers).\nconst r = $input.first().json ?? {};\nif (typeof r.stage === 'string' && r.relay && typeof r.relay === 'object') return [{ json: { stage: r.stage, relay: r.relay } }];\n// The sub-workflow broke or gave nothing back: its Meta call may have been made, so it is read as a lost answer.\nconst why = r.error ? String(r.error.message ?? r.error).slice(0, 300) : 'không trả kết quả';\nreturn [{ json: { stage: 'meta', relay: { statusCode: null, body: null, error: { message: 'meta_page_post ' + why } } } }];\n"
+      },
+      "id": "4c5197bd-f5c2-5a52-81f6-9976cd9d80bc",
+      "position": [
+        7370,
+        2550
       ]
     },
     {
@@ -2369,7 +2395,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ step: 'feed', purpose: 'confirm', relay: { statusCode: $json.statusCode ?? null, body: $json.body ?? null, error: $json.error ? { message: String($json.error.message ?? $json.error) } : undefined }, now: new Date().toISOString(), message: $('Check texts').first().json.post_km, video_id: $('Video state').first().json.video_id, started_at: $('Video state').first().json.started_at }) }}",
+        "jsonBody": "={{ JSON.stringify({ step: 'feed', purpose: 'confirm', stage: $json.stage, relay: $json.relay, now: new Date().toISOString(), message: $('Check texts').first().json.post_km, video_id: $('Video state').first().json.video_id, started_at: $('Video state').first().json.started_at }) }}",
         "options": {
           "timeout": 30000,
           "response": {
@@ -2501,7 +2527,7 @@
       "id": "57e9b9c9-cb02-5de4-83c0-204d40590c4c",
       "position": [
         7040,
-        2650
+        2750
       ]
     },
     {
@@ -2509,7 +2535,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "const pick = (name, field) => { try { return $(name).first().json[field] ?? null; } catch { return null; } };\nreturn [{ json: {\n  failed: false,\n  post_id: pick('Found result', 'post_id') || pick('Feed result', 'post_id') || pick('Video state', 'post_id'),\n  video_id: pick('Video state', 'video_id') || pick('Feed result', 'video_id'),\n  posted_at: pick('Found result', 'posted_at') || pick('Feed result', 'posted_at'),\n  dry_run_path: null,\n} }];\n"
+        "jsCode": "const pick = (name, field) => { try { return $(name).first().json[field] ?? null; } catch { return null; } };\n// The status warning (video not readable after the bound) goes to the notice; the post itself was found on /feed.\nconst warning = pick('Status result', 'warning_vi');\nreturn [{ json: {\n  failed: false,\n  post_id: pick('Found result', 'post_id') || pick('Feed result', 'post_id') || pick('Video state', 'post_id'),\n  video_id: pick('Video state', 'video_id') || pick('Feed result', 'video_id'),\n  posted_at: pick('Found result', 'posted_at') || pick('Feed result', 'posted_at'),\n  dry_run_path: null,\n  warnings_vi: warning ? [warning] : [],\n} }];\n"
       },
       "id": "e120d1b7-5398-5001-b369-59ea3a6be08f",
       "position": [
@@ -2535,7 +2561,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify((() => { const t = $('Pick launch').first().json; const i = $('Check inputs').first().json; return { sku: t.sku, fanpage: t.fanpage, page_name: i.page_name, dry_run: t.dry_run, now: new Date().toISOString(), target: { slot_at: t.slot_at, run_at: t.run_at, late: t.late, late_minutes: t.late_minutes, warning_vi: t.warning_vi }, post_id: $json.post_id ?? null, video_id: $json.video_id ?? null, posted_at: $json.posted_at ?? null, post_vi: $('Check texts').first().json.post_vi, history: $('Load history').all().map((r) => ({ post_id: r.json.post_id ?? null })), dry_run_path: $json.dry_run_path ?? null, warnings_vi: i.warnings_vi }; })()) }}",
+        "jsonBody": "={{ JSON.stringify((() => { const t = $('Pick launch').first().json; const i = $('Check inputs').first().json; return { sku: t.sku, fanpage: t.fanpage, page_name: i.page_name, dry_run: t.dry_run, now: new Date().toISOString(), target: { slot_at: t.slot_at, run_at: t.run_at, late: t.late, late_minutes: t.late_minutes, warning_vi: t.warning_vi }, post_id: $json.post_id ?? null, video_id: $json.video_id ?? null, posted_at: $json.posted_at ?? null, post_vi: $('Check texts').first().json.post_vi, history: $('Load history').all().map((r) => ({ post_id: r.json.post_id ?? null })), dry_run_path: $json.dry_run_path ?? null, warnings_vi: [...(i.warnings_vi ?? []), ...($json.warnings_vi ?? [])] }; })()) }}",
         "options": {
           "timeout": 30000,
           "response": {
@@ -3335,7 +3361,7 @@
         ],
         [
           {
-            "node": "Search feed",
+            "node": "Lookup request",
             "type": "main",
             "index": 0
           }
@@ -3728,7 +3754,29 @@
         ]
       ]
     },
-    "Search feed": {
+    "Lookup request": {
+      "main": [
+        [
+          {
+            "node": "Lookup on page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lookup on page": {
+      "main": [
+        [
+          {
+            "node": "Lookup reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lookup reply": {
       "main": [
         [
           {
@@ -3837,14 +3885,36 @@
       "main": [
         [
           {
-            "node": "Get video status",
+            "node": "Status request",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Get video status": {
+    "Status request": {
+      "main": [
+        [
+          {
+            "node": "Status on page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Status on page": {
+      "main": [
+        [
+          {
+            "node": "Status reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Status reply": {
       "main": [
         [
           {
@@ -3895,6 +3965,13 @@
         ],
         [
           {
+            "node": "Post id known?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
             "node": "Failure info",
             "type": "main",
             "index": 0
@@ -3913,14 +3990,36 @@
         ],
         [
           {
-            "node": "Find post",
+            "node": "Find request",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Find post": {
+    "Find request": {
+      "main": [
+        [
+          {
+            "node": "Find on page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find on page": {
+      "main": [
+        [
+          {
+            "node": "Find reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find reply": {
       "main": [
         [
           {
@@ -3982,7 +4081,7 @@
       "main": [
         [
           {
-            "node": "Get video status",
+            "node": "Status request",
             "type": "main",
             "index": 0
           }

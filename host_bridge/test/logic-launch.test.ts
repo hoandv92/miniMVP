@@ -4,6 +4,7 @@ import {
   GRAPH_API_BASE,
   LAUNCH_LOCK_LEASE_MIN,
   LaunchStep,
+  MAX_STATUS_UNREADABLE_POLLS,
   MAX_TRANSFER_CALLS,
   MAX_UPLOAD_ATTEMPTS,
   MetaStep,
@@ -199,6 +200,10 @@ describe("planLaunch (LCH-1, dedupe rules of data_tables.md)", () => {
     const finish = steps.find((step) => step.action === "post")?.requests.find((r) => r.form?.upload_phase === "finish");
     expect(finish?.form).toMatchObject({ description: POST_KM, published: "true" });
     const text = JSON.stringify(content);
+    const post = steps.find((step) => step.action === "post");
+    const reads = post?.requests.filter((r) => r.method === "GET") as { url: string; via?: string }[];
+    expect(reads.map((r) => r.via)).toEqual(["meta_page_post", "meta_page_post"]);
+    expect(reads.map((r) => r.url)).toEqual([`${GRAPH_API_BASE}/<VIDEO_ID>`, `${GRAPH_API_BASE}/61594042516099/feed`]);
     expect(text).not.toContain("/uploads");
     expect(text).not.toContain("graph-video");
     expect(text).not.toMatch(/EAA[A-Za-z0-9]{10,}|access_token=/);
@@ -428,7 +433,33 @@ describe("metaReply (Meta answers of each step)", () => {
     const late = `2026-11-28T00:${String(6 + VIDEO_PROCESSING_MAX_MIN + 1).padStart(2, "0")}:00+07:00`;
     expect(metaReply({ step: MetaStep.VideoStatus, relay: ok200({ status: { video_status: "processing" } }), now: late, started_at: started })).toMatchObject({ ok: false, outcome: FailureOutcome.None, error: { code: "META_VIDEO_TIMEOUT" } });
     expect(metaReply({ step: MetaStep.VideoStatus, relay: ok200({ status: { video_status: "error" } }), now: NOW, started_at: started })).toMatchObject({ ok: false, outcome: FailureOutcome.None, error: { code: "META_VIDEO_FAILED" } });
-    expect(metaReply({ step: MetaStep.VideoStatus, relay: transport, now: NOW, started_at: started })).toMatchObject({ ok: false, outcome: FailureOutcome.None });
+    const refused = metaReply({ step: MetaStep.VideoStatus, relay: metaError(403, 10, "Permission denied"), now: NOW, started_at: started });
+    expect(refused).toMatchObject({ ok: false, outcome: FailureOutcome.None, fail_actions: [], error: { code: "META_VIDEO_STATUS_UNREADABLE" } });
+  });
+
+  // GF393, 2026-11-27: right after a successful finish, GET /<VIDEO_ID>?fields=status (System User token) answered this on every try.
+  const notReadable = { statusCode: 400, body: { error: { code: 100, error_subcode: 33, type: "GraphMethodException", message: "Unsupported get request. Object with ID '2202886183639873' does not exist" } } };
+
+  it("status: #100/33 or a lost answer right after finish is 'not readable yet' for a bounded number of polls", () => {
+    const started = "2026-11-28T00:06:00+07:00";
+    for (const relay of [notReadable, transport, { statusCode: 503, body: {} }]) {
+      expect(metaReply({ step: MetaStep.VideoStatus, relay, now: NOW, started_at: started, attempt: 1 })).toEqual({ ok: true, ready: false, video_status: "unreadable" });
+    }
+    expect(metaReply({ step: MetaStep.VideoStatus, relay: notReadable, now: NOW, started_at: started, attempt: MAX_STATUS_UNREADABLE_POLLS - 1 })).toEqual({ ok: true, ready: false, video_status: "unreadable" });
+  });
+
+  it("status: still unreadable after the bound, the run goes on to find the post (finish succeeded) with a loud warning, never blocks on it", () => {
+    const out = metaReply({ step: MetaStep.VideoStatus, relay: notReadable, now: NOW, started_at: "2026-11-28T00:06:00+07:00", attempt: MAX_STATUS_UNREADABLE_POLLS });
+    expect(out).toMatchObject({ ok: true, ready: false, video_status: "unreadable", proceed: true });
+    expect("warning_vi" in out && out.warning_vi).toMatch(/trạng thái xử lý chưa đọc được, kiểm trang/);
+    expect("warning_vi" in out && out.warning_vi).toMatch(/#100\/33/);
+    // Only the fallback answer carries the warning; a readable status never does.
+    expect(metaReply({ step: MetaStep.VideoStatus, relay: ok200({ status: { video_status: "ready" } }), now: NOW, attempt: MAX_STATUS_UNREADABLE_POLLS + 3 })).toEqual({ ok: true, ready: true, video_status: "ready" });
+  });
+
+  it("status: no Page token in meta_page_post stops without touching the rows (the post is up)", () => {
+    const out = metaReply({ step: MetaStep.VideoStatus, stage: SubStage.PageToken, relay: metaError(400, 190, "Error validating access token"), now: NOW, attempt: 1 });
+    expect(out).toMatchObject({ ok: false, outcome: FailureOutcome.None, fail_actions: [], error: { code: "META_PAGE_TOKEN_FAILED" } });
   });
 
   const feed = (items: unknown[]) => ok200({ data: items });
@@ -461,6 +492,15 @@ describe("metaReply (Meta answers of each step)", () => {
     expect(metaReply({ step: MetaStep.Feed, purpose: "confirm", relay: feed([]), now: late, message: POST_KM, video_id: "9001", started_at: started, ...window })).toMatchObject({ ok: false, outcome: FailureOutcome.None, error: { code: "META_POST_NOT_FOUND" } });
     const hit = { id: "6159_111", message: "x", created_time: "2026-11-27T17:06:10+0000", object_id: "9001" };
     expect(metaReply({ step: MetaStep.Feed, purpose: "confirm", relay: feed([hit]), now: NOW, message: POST_KM, video_id: "9001", started_at: started, ...window })).toMatchObject({ found: true, post_id: "6159_111", next: "finish" });
+  });
+});
+
+describe("metaReply feed read through meta_page_post (Page token)", () => {
+  const window = { since: "2026-11-28T00:01:00+07:00", until: "2026-11-28T00:10:20+07:00" };
+  it("a lookup that meta_page_post could not make is unclear (the post may exist); a confirm keeps waiting", () => {
+    const relay = { statusCode: 400, body: { error: { code: 190, message: "bad token" } } };
+    expect(metaReply({ step: MetaStep.Feed, purpose: "lookup", stage: SubStage.PageToken, relay, now: NOW, message: POST_KM, ...window })).toMatchObject({ ok: false, outcome: FailureOutcome.Unknown, fail_actions: [] });
+    expect(metaReply({ step: MetaStep.Feed, purpose: "confirm", stage: SubStage.PageToken, relay, now: NOW, message: POST_KM, video_id: "9001", started_at: "2026-11-28T00:06:00+07:00", ...window })).toEqual({ ok: true, found: false, next: "wait" });
   });
 });
 

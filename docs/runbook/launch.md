@@ -33,3 +33,22 @@ Bắp Đại Ca đã đối chiếu 3 tin Telegram "🧪 CHẠY THỬ" (H018, GM
 2. **Publish `meta_page_post`** (workflow con giữ Page token, không lưu dữ liệu chạy) trước khi bật `launch_runner`.
 3. Quyết `.mov` (chạy thật chỉ nhận `.mp4` cho tới khi có quyết định) và kiểm token System User ở `/<APP_ID>/uploads`.
 4. Chỉ Bắp Đại Ca đổi `meta_dry_run` sang `false`. Bắt đầu với **một** SKU.
+
+## Kết quả cổng thật (Task 10), 2026-11-27
+Một SKU (GF393, fanpage steelman), `meta_dry_run = false` do Bắp Đại Ca đặt. Bài đầu tiên lên fanpage thật lúc 11:00 ngày 27/11 dưới dạng **Reel**: `https://www.facebook.com/reel/2202886183639873`.
+
+| Lần thử | Kết quả | Nguyên nhân và xử lý |
+| --- | --- | --- |
+| 1 (10:00) | Tải video xong, lấy Page token lỗi `#100` | Mã trang trong `fanpages.json` sai (mã kiểu `6159…`); Bắp Đại Ca sửa thành mã Page thật (trùng mã Pancake) |
+| 2 | `/retry` lỗi 400 ở `/logic/launch-plan` | Handle tải lên dài 9.359 ký tự > giới hạn 4.000; nâng giới hạn `external_id` (commit 9f9389d) |
+| 3 | Meta báo `#6000/1363019` rồi `video_status = error` | Cách tải một lệnh `/uploads` trả 45 dòng handle không dùng được; chuyển sang tải từng khúc `upload_phase` start/transfer/finish trong `meta_page_post` (6a872e3) |
+| 4 | Lại `video_status = error` với `GF393_03.mp4` | **File hỏng** (`ffprobe`: `moov atom not found`). Dùng `GF393_04.mp4` (H.264 + AAC, 1080×1920, 35 giây, 69 MB) |
+| 5 | Đăng thành công, nhưng đọc trạng thái video báo `#100/33` | Video của Page chỉ đọc được bằng Page token: các lệnh GET chuyển vào `meta_page_post` (7e8f259) |
+| 6 | Không thấy bài trên `/feed` | Video dọc ngắn được đăng thành Reel, không nằm trong `/feed`; mã Reel = mã video; đọc chính video và `video_reels` (2355502) |
+| 7 (11:36) | **Đạt** | `post_history`: steelman / GF393 / `2202886183639873`; ô `used`; SKU `launching`; `outbound_actions` `video_upload` và `post` `done` |
+
+**Bài học cần nhớ**
+- `post_id` của Reel là mã video (chỉ chữ số). Bài thường có dạng `<page_id>_<n>`. P6 phải kiểm quảng cáo cần `object_story_id` hay `video_id`.
+- Hệ thống chưa kiểm file video có mở được không trước khi tải lên (việc nên làm: `ffprobe`).
+- Page token chỉ nằm trong `meta_page_post`, không lưu dữ liệu chạy; token System User dùng được ở bước tải trong lần thử đầu.
+- Sau khi đăng thật xong, đặt `meta_dry_run` về `true` cho tới khi cần đăng tiếp.

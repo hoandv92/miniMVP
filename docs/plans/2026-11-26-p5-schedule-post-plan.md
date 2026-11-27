@@ -110,7 +110,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** Telegram và các file `dry_run_*.json`; runbook ghi giờ thực tế.
 - **Planned commit:** `docs(runbook): record the p5 dry-run gate`
 
-### [ ] Task 10: Real gate (after Bắp Đại Ca turns off meta_dry_run)
+### [x] Task 10: Real gate (after Bắp Đại Ca turns off meta_dry_run)
 - **Criteria:** `VID-1`, `SCH-1`, `LCH-1`
 - **Tier:** standard
 - **Check:** Verify

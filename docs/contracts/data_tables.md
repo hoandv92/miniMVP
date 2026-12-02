@@ -77,7 +77,7 @@ Ghi dòng `tasks`: chỉ `telegram_poller` và các workflow của task ghi (qua
 ## outbound_actions — mỗi hành động ra ngoài
 | Cột | Kiểu | Ghi chú |
 | --- | --- | --- |
-| `idempotency_key` | string | `SKU:fanpage:action[:seq]`, ví dụ `A0123:golden_home:post`, `A0123:golden_home:adset:02` |
+| `idempotency_key` | string | `SKU:fanpage:action[:seq]`, ví dụ `A0123:golden_home:post:02`, `A0123:golden_home:adset:02`. `video_upload` và `post` luôn theo lượt đăng: `SKU:fanpage:video_upload:NN`, `SKU:fanpage:post:NN` (LCH-2, amend 2026-12-02); hàng P5 không có `NN` (ví dụ `GF393:steelman:post`) là lượt 01 |
 | `sku`, `fanpage` | string | |
 | `action` | string | `video_upload`, `post`, `message_template`, `campaign`, `adset`, `ad`, `pancake_photos`, `pancake_quick_reply`, `report_row` |
 | `state` | string | `started` → `done` \| `failed` |
@@ -94,7 +94,9 @@ Ghi dòng `tasks`: chỉ `telegram_poller` và các workflow của task ghi (qua
 6. Nhiều dòng cùng khóa: dòng đã xong (`done`, hoặc `started` có `external_id`) thắng vì vật đã có ở phía ngoài; ngoài ra dùng dòng mới nhất theo `updated_at` (rồi `created_at`). `state` lạ thì dừng, không đoán.
 7. Chạy thử (`meta_dry_run`, `pancake_dry_run`): không gửi gì ra ngoài, ghi thẳng `done` với `external_id = "DRY_RUN"`; chạy thử lần hai bỏ qua. Chạy thật bỏ qua mọi dòng `DRY_RUN`, nên tắt chạy thử thì hành động được tạo thật đúng một lần.
 
-Luật nằm ở `POST /logic/decide-outbound` (`host_bridge/src/logic/outbound.ts`, P5 Task 5); khóa: SKU in hoa, fanpage chữ thường, `seq` hai chữ số.
+8. **Theo lượt đăng (LCH-2, amend 2026-12-02, Task 9):** `video_upload` và `post` có khóa `...:NN` với `NN` = lượt của task `post` (lượt 01 = luồng mặc định; `/post` là 02 trở lên). Các quy tắc 1–7 áp dụng **trong một lượt**: thử lại cùng lượt không bao giờ sinh bài thứ hai; lượt mới trên cùng fanpage là bài mới, không bị bỏ qua vì lượt cũ đã `done`. Lượt 01 đọc cả hàng P5 không có `NN` lẫn hàng `:01` (Reel `2202886183639873` của GF393 vẫn là lượt 01 `done`, luồng mặc định không đăng lại). Khi đã có hàng, khóa trả về và mọi hàng ghi tiếp (repair, `started`) giữ **đúng khóa của hàng đó** (hàng P5 giữ khóa không có `NN`), để các node lọc theo khóa của `launch_runner` (`Upload started`, `Post done`, `Post found`, `Mark outbound failed`) vẫn trúng hàng; chưa có hàng nào thì ghi khóa `...:NN`. Hàng `DRY_RUN` của lượt `NN` không chặn lượt khác (khóa khác) và chạy thật bỏ qua chúng (quy tắc 7). Gửi `run` cho hành động khác `video_upload`/`post` bị từ chối (`OUTBOUND_RUN_UNSUPPORTED`); các hành động đó vẫn dùng `seq`.
+
+Luật nằm ở `POST /logic/decide-outbound` (`host_bridge/src/logic/outbound.ts`, P5 Task 5, LCH-2 Task 9); khóa: SKU in hoa, fanpage chữ thường, `seq` / lượt hai chữ số.
 
 ## schedule_slots — ô giờ đăng
 | Cột | Kiểu | Ghi chú |
@@ -103,6 +105,11 @@ Luật nằm ở `POST /logic/decide-outbound` (`host_bridge/src/logic/outbound.
 | `sku`, `fanpage` | string | |
 | `state` | string | `reserved` → `used` \| `released`; chạy thử: `reserved` → `dry_run` (→ `used` khi tắt chạy thử rồi đăng thật) |
 | `used_at` | date | `run_at` của lượt `launch_runner` đã dùng ô (ghi khi `state` thành `used` hoặc `dry_run`): là lúc lượt **bắt đầu**, không phải lúc bài lên trên Meta (bài lên sau vài phút tải và xử lý video). `/logic/due-slots` đo khoảng cách `interval_min` (15 phút) của đăng bù từ cột này, làm tròn xuống phút (P5 Task 3) |
+| `run_no` | number | Lượt đăng (task `post` NN) mà ô này đăng; khóa chống trùng `...:NN` (LCH-2, Task 9). Trống = lượt 01 (mọi ô P5 và `video_watch`) |
+| `post` | number | Bài được đăng: 1 = `03_content\`, NN = `03_content\post_NN\`. Trống = bài 01 |
+| `video_file` | string | Video của lượt, ví dụ `video/GF393_05.mp4`. Trống = `skus.video_file` (chỉ cho lượt 01; ô lượt ≥ 02 thiếu video thì `LAUNCH_VIDEO_FILE_MISSING`) |
+
+**Lượt đăng trên ô (LCH-2, Task 9):** `/logic/plan-slots` (nhận `run_no`, `post`, `video_file`) giữ ô theo (sku, fanpage, **lượt**): lượt 02 trên một fanpage có ô riêng dù lượt 01 còn giữ ô ở đó; hàng chờ 15 phút vẫn chung mọi SKU, fanpage và lượt. `/logic/due-slots` và `/logic/launch-target` trả `run_no`, `post`, `video_file` của ô. Ô lượt ≥ 02 chỉ chạy khi task `post` NN đang `running` (khi bên gọi gửi `tasks`; `skus.status` không chặn nó); ô lượt 01 theo `skus.status` như cũ. Cột có giá trị nhưng không phải số 1..99 thì từ chối (`SCHEDULE_SLOT_RUN_INVALID`), không đoán. **Task 10 phải:** truyền ba cột này (và `tasks`) trong thân `launch-target` / `plan-slots` (`launch_runner`, `video_watch` hiện chỉ gửi `slot_at`, `sku`, `fanpage`, `state`, `used_at`), và cho `Mark slot used` lọc theo `id` của ô (`target.slot_id`) thay vì sku + fanpage + state, vì một cặp có thể có ô của hai lượt.
 
 **Trạng thái `dry_run` (P5 inspect 2026-11-27):** lượt chạy thử (`meta_dry_run = true`) không tiêu ô giờ và không đổi SKU: ô thành `dry_run` với `used_at` = `run_at` của lượt thử, SKU giữ `scheduled` (hoặc `launching` nếu là fanpage thứ hai sau một bài thật). Khi chạy thử còn bật, ô `dry_run` không bao giờ tới hạn lại (mỗi ô chạy thử đúng một lần, không lặp mỗi phút) nhưng vẫn giữ khoảng cách 15 phút cho các ô sau như một hàng `used`. Khi `meta_dry_run = false`, `/logic/launch-target` (và `/logic/due-slots` với `dry_run: false`) coi ô `dry_run` như `reserved`: tới hạn lại, đã qua giờ thì đăng bù với cảnh báo trễ như thường, và khoảng cách tính từ các hàng `used` thật. Lượt thật xong thì ô thành `used`. Các hàng `outbound_actions` `DRY_RUN` của lượt thử vẫn nằm đó; chạy thật bỏ qua chúng (quy tắc 7). `/logic/plan-slots` coi ô `dry_run` là ô đã giữ của cặp (sku, fanpage) đó và là ô bận với SKU khác.
 
@@ -123,7 +130,7 @@ Luật nằm ở `POST /logic/decide-outbound` (`host_bridge/src/logic/outbound.
 `scene_id`, `description_vi`, `description_en` (đưa vào prompt), `categories` (JSON mảng), `uses`, `wins`, `last_used_at`, `active`. Dữ liệu khởi đầu: `sop/scenes_seed.csv`.
 
 ## post_history — bài đã đăng
-`fanpage`, `sku`, `opening_line`, `post_id`, `posted_at`. `post_id` có dấu `_` (`<page_id>_<n>`) là bài `/feed`; chỉ có chữ số là mã video: Reel (mã Reel = mã video, hợp lệ) hoặc video chưa tìm được mã bài; loại cụ thể chỉ nằm trong tin Telegram (không có cột riêng, 2026-11-27), P6 phải kiểm trước khi tạo quảng cáo. `launch_runner` ghi một dòng cho mỗi bài thật (không ghi cho chạy thử), đọc trước theo `post_id`; `opening_line` là dòng có chữ đầu tiên của `03_content/post_vi.txt` (tiếng Việt, vì `/logic/check-opening` so với câu mở đầu của bài nháp tiếng Việt); `posted_at` là `created_time` của Meta theo giờ `+07:00` (P5 Task 8).
+`fanpage`, `sku`, `opening_line`, `post_id`, `posted_at`. Mỗi lượt đăng thật (kể cả lượt `/post` ≥ 02) ghi một dòng; `opening_line` lấy từ `post_vi.txt` của bài đã đăng (`/logic/launch-inputs` trả `post_vi_path`). Câu mở đầu đã dùng trên fanpage trong `opening_history_days` ngày: với `/post` chỉ **cảnh báo** (`/logic/post-run-check` trả `warnings_vi`), không chặn; với bài nháp vẫn là luật `TXT-1`. `post_id` có dấu `_` (`<page_id>_<n>`) là bài `/feed`; chỉ có chữ số là mã video: Reel (mã Reel = mã video, hợp lệ) hoặc video chưa tìm được mã bài; loại cụ thể chỉ nằm trong tin Telegram (không có cột riêng, 2026-11-27), P6 phải kiểm trước khi tạo quảng cáo. `launch_runner` ghi một dòng cho mỗi bài thật (không ghi cho chạy thử), đọc trước theo `post_id`; `opening_line` là dòng có chữ đầu tiên của `03_content/post_vi.txt` (tiếng Việt, vì `/logic/check-opening` so với câu mở đầu của bài nháp tiếng Việt); `posted_at` là `created_time` của Meta theo giờ `+07:00` (P5 Task 8).
 
 ## settings — tham số
 Hai cột `key`, `value`, đều kiểu string (workflow tự đổi sang số hoặc boolean khi đọc). Mỗi khóa một dòng. `n8n/scripts/create-tables.mjs` chỉ thêm khóa còn thiếu, không ghi đè giá trị đã có.

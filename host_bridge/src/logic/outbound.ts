@@ -28,6 +28,13 @@ export type OutboundDecision = (typeof OutboundDecision)[keyof typeof OutboundDe
 
 /** `external_id` of everything a dry run "creates"; a real run never trusts such a row. */
 export const DRY_RUN_EXTERNAL_ID = "DRY_RUN";
+/**
+ * Actions keyed per post run `NN` (LCH-2, amend 2026-12-02): `SKU:fanpage:video_upload:NN`, `SKU:fanpage:post:NN`. A retry of
+ * the same run never creates a second post; a new run on the same fanpage is a new post. P5 rows without `NN` are run 01.
+ */
+export const PER_RUN_ACTIONS: readonly OutboundAction[] = [OutboundAction.VideoUpload, OutboundAction.Post];
+/** The default flow's post run; P5 keys without `NN` belong to it. */
+export const FIRST_RUN = 1;
 export const KEY_SEPARATOR = ":";
 export const SEQ_MIN = 1;
 export const SEQ_MAX = 99;
@@ -76,6 +83,8 @@ export interface OutboundRow {
 export interface DecideOutboundInput extends OutboundKeyInput {
   rows: readonly OutboundRow[];
   dry_run: boolean;
+  /** Post run `NN` of a per-run action (`video_upload`, `post`); default 01 (`seq` is read as the run too). Refused on other actions. */
+  run?: number | null;
 }
 
 /** The row the caller writes next (insert, or update `row` when it is not null). */
@@ -90,7 +99,10 @@ export interface OutboundRecord {
 
 export interface OutboundDecisionResult {
   ok: true;
+  /** The key the run's rows are written under: the deciding row's own key (a P5 row keeps its key without `NN`), else `...:NN`. */
   key: string;
+  /** Post run of a per-run action; null for other actions. */
+  run: number | null;
   decision: OutboundDecision;
   /** `skip`: the id to use; dry-run `create`: `DRY_RUN`; otherwise null (the id comes from the outside call). */
   external_id: string | null;
@@ -167,28 +179,42 @@ function latest(rows: readonly OutboundRow[]): OutboundRow | null {
 const isFinished = (row: OutboundRow) => row.state === OutboundState.Done || (row.state === OutboundState.Started && text(row.external_id) !== "");
 
 /**
- * Decide one outbound action. Rows of the key are compared by `idempotency_key` (trimmed, exact). A real run ignores rows
- * whose `external_id` is `DRY_RUN`. Any finished row wins (latest of them); otherwise the latest row decides.
+ * Decide one outbound action. Rows of the key are compared by `idempotency_key` (trimmed, exact); for run 01 of a per-run action
+ * the P5 key without `NN` counts too. A real run ignores rows whose `external_id` is `DRY_RUN`. Any finished row wins (latest of
+ * them); otherwise the latest row decides. What is written next keeps the key of the row the decision came from, so the workflow's
+ * updates (filtered on the key) reach that row; with no row it is the run key `...:NN`.
  */
 export function decideOutbound(input: DecideOutboundInput): DecideOutboundResult {
-  const keyed = outboundKey(input);
+  const perRun = PER_RUN_ACTIONS.includes(text(input.action) as OutboundAction);
+  const hasRun = input.run !== undefined && input.run !== null;
+  if (hasRun && !perRun) {
+    return fail("OUTBOUND_RUN_UNSUPPORTED", `Hành động "${text(input.action)}" không chia theo lượt đăng.`, `Chỉ gửi run cho ${PER_RUN_ACTIONS.join(", ")}; hành động khác dùng seq.`);
+  }
+  const run = perRun ? (input.run ?? input.seq ?? FIRST_RUN) : null;
+  const keyed = outboundKey({ ...input, seq: perRun ? run : input.seq });
   if (!keyed.ok) {
     return keyed;
   }
-  const { key, sku, fanpage, action } = keyed;
-  const rows = input.rows.filter((row) => text(row.idempotency_key) === key && (input.dry_run || text(row.external_id) !== DRY_RUN_EXTERNAL_ID));
+  const { sku, fanpage, action } = keyed;
+  const legacy = run === FIRST_RUN ? [sku, fanpage, action].join(KEY_SEPARATOR) : null;
+  const keys = legacy ? [keyed.key, legacy] : [keyed.key];
+  const rows = input.rows.filter((row) => keys.includes(text(row.idempotency_key)) && (input.dry_run || text(row.external_id) !== DRY_RUN_EXTERNAL_ID));
   const unknown = rows.find((row) => !STATES.includes(text(row.state)));
   if (unknown) {
     return fail(
       "OUTBOUND_STATE_INVALID",
-      `Dòng outbound_actions ${key} có trạng thái "${text(unknown.state)}" không rõ; không đoán để tránh tạo trùng.`,
+      `Dòng outbound_actions ${text(unknown.idempotency_key)} có trạng thái "${text(unknown.state)}" không rõ; không đoán để tránh tạo trùng.`,
       `Sửa cột state của dòng đó thành ${STATES.join(" | ")} rồi chạy lại.`,
     );
   }
+  const finished = latest(rows.filter(isFinished));
+  const current = finished ?? latest(rows);
+  const key = current ? text(current.idempotency_key) : keyed.key;
   const record = (state: OutboundState, external_id: string): OutboundRecord => ({ idempotency_key: key, sku, fanpage, action, state, external_id });
   const answer = (decision: OutboundDecision, row: OutboundRow | null, external_id: string | null, next: OutboundRecord | null, message_vi: string): OutboundDecisionResult => ({
     ok: true,
     key,
+    run,
     decision,
     external_id,
     row,
@@ -197,13 +223,11 @@ export function decideOutbound(input: DecideOutboundInput): DecideOutboundResult
     message_vi,
   });
 
-  const finished = latest(rows.filter(isFinished));
   if (finished) {
     const id = text(finished.external_id);
     const repair = finished.state === OutboundState.Started ? record(OutboundState.Done, id) : null;
     return answer(OutboundDecision.Skip, finished, id || null, repair, `${key} đã làm xong (mã ${id || "không có"}), bỏ qua.`);
   }
-  const current = latest(rows);
   if (current?.state === OutboundState.Started) {
     return answer(OutboundDecision.Lookup, current, null, null, `${key} dừng giữa chừng lần trước: tra phía ngoài trước, thấy thì ghi done, không thấy mới tạo.`);
   }

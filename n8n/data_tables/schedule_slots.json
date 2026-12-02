@@ -5,6 +5,9 @@
     { "name": "sku", "type": "string" },
     { "name": "fanpage", "type": "string" },
     { "name": "state", "type": "string" },
-    { "name": "used_at", "type": "date" }
+    { "name": "used_at", "type": "date" },
+    { "name": "run_no", "type": "number" },
+    { "name": "post", "type": "number" },
+    { "name": "video_file", "type": "string" }
   ]
 }

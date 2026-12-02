@@ -10,6 +10,8 @@ import {
 } from "../src/logic/outbound.js";
 
 const KEY = "GF393:golden_home:post";
+/** With no row, a post is written under its run key (LCH-2: run 01 by default). */
+const RUN_KEY = "GF393:golden_home:post:01";
 const base = { sku: "GF393", fanpage: "golden_home", action: OutboundAction.Post } as const;
 const row = (state: string, extra: Partial<OutboundRow> = {}): OutboundRow => ({ idempotency_key: KEY, sku: "GF393", fanpage: "golden_home", action: "post", state, ...extra });
 
@@ -73,9 +75,9 @@ describe("outboundKey", () => {
 describe("decideOutbound", () => {
   it("creates when no row has the key, and the caller writes started first", () => {
     const result = decideOk(decideOutbound({ ...base, rows: [], dry_run: false }));
-    expect(result).toMatchObject({ key: KEY, decision: OutboundDecision.Create, external_id: null, row: null, dry_run: false });
-    expect(result.record).toEqual({ idempotency_key: KEY, sku: "GF393", fanpage: "golden_home", action: "post", state: OutboundState.Started, external_id: "" });
-    expect(result.message_vi).toContain(KEY);
+    expect(result).toMatchObject({ key: RUN_KEY, decision: OutboundDecision.Create, external_id: null, row: null, dry_run: false });
+    expect(result.record).toEqual({ idempotency_key: RUN_KEY, sku: "GF393", fanpage: "golden_home", action: "post", state: OutboundState.Started, external_id: "" });
+    expect(result.message_vi).toContain(RUN_KEY);
   });
 
   it("ignores rows of another key", () => {
@@ -152,7 +154,7 @@ describe("decideOutbound", () => {
     it("creates with external_id DRY_RUN and writes the done record directly (nothing goes outside)", () => {
       const result = decideOk(decideOutbound({ ...base, rows: [], dry_run: true }));
       expect(result).toMatchObject({ decision: OutboundDecision.Create, external_id: DRY_RUN_EXTERNAL_ID, dry_run: true });
-      expect(result.record).toEqual({ idempotency_key: KEY, sku: "GF393", fanpage: "golden_home", action: "post", state: OutboundState.Done, external_id: DRY_RUN_EXTERNAL_ID });
+      expect(result.record).toEqual({ idempotency_key: RUN_KEY, sku: "GF393", fanpage: "golden_home", action: "post", state: OutboundState.Done, external_id: DRY_RUN_EXTERNAL_ID });
     });
 
     it("runs once: a second dry run skips the DRY_RUN row", () => {

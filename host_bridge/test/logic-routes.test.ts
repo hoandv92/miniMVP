@@ -337,10 +337,11 @@ describe("logic routes", () => {
     expect(created.status).toBe(200);
     expect(await created.json()).toMatchObject({
       ok: true,
-      key: "GF393:golden_home:post",
+      // No row yet: a post is written under its run key (LCH-2, run 01 by default).
+      key: "GF393:golden_home:post:01",
       decision: "create",
       external_id: null,
-      record: { idempotency_key: "GF393:golden_home:post", state: "started", external_id: "" },
+      record: { idempotency_key: "GF393:golden_home:post:01", state: "started", external_id: "" },
     });
     const done = { id: 7, idempotency_key: "GF393:golden_home:post", state: "done", external_id: "post_1", updated_at: "2026-11-27T00:06:00+07:00" };
     const skipped = (await (await post("/logic/decide-outbound", { ...body, rows: [done] })).json()) as { decision: string; external_id: string; row: { id: number } };
@@ -665,7 +666,7 @@ describe("logic routes", () => {
 
     const target = { slot_at: "2026-11-28T00:05:00+07:00", run_at: "2026-11-28T00:05:00+07:00", late: false, late_minutes: 0, warning_vi: null };
     const planBody = { sku: "GF393", fanpage: "steelman", dry_run: false, now: "2026-11-28T00:05:20+07:00", rows: [], post_km: "សួស្តី\n\n(GF393)", target, inputs };
-    expect(await (await post("/logic/launch-plan", planBody)).json()).toMatchObject({ ok: true, next: "upload", keys: { post: "GF393:steelman:post" } });
+    expect(await (await post("/logic/launch-plan", planBody)).json()).toMatchObject({ ok: true, next: "upload", keys: { post: "GF393:steelman:post:01" } });
     expect((await post("/logic/launch-plan", { ...planBody, rows: "x" })).status).toBe(400);
     // A done video_upload row of the old resumable upload holds Meta's long handle (one ~207-character line per 1 MB; 9,359 characters
     // for 45 MB): it is still read, and refused with a clear message instead of a 400.

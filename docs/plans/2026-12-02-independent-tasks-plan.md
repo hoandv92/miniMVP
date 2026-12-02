@@ -96,7 +96,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** gõ `/write GF393` → 3 bài nháp mới; chọn → bot báo bài 02 đã dịch Khmer.
 - **Planned commit:** `feat(n8n): write a new post on demand`
 
-### [ ] Task 9: Post choices and per-run dedupe (logic)
+### [x] Task 9: Post choices and per-run dedupe (logic)
 - **Criteria:** `LCH-2`
 - **Tier:** deep
 - **Check:** TDD

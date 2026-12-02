@@ -70,6 +70,35 @@ export function checkOpening(opening: string, history: readonly OpeningHistoryIt
   };
 }
 
+/** A `post_history` row as n8n returns it (columns may be null). */
+export interface OpeningHistoryRow {
+  fanpage?: string | null;
+  opening_line?: string | null;
+  posted_at?: string | null;
+  [column: string]: unknown;
+}
+
+const plain = (value: unknown): string => (value === undefined || value === null ? "" : String(value).trim());
+
+/**
+ * LCH-2 (amend 2026-12-02): posting again on purpose (`/post`) may repeat an opening line the fanpage used within the window.
+ * That is only a warning for the Telegram notice, never a block; drafts keep TXT-1 (`checkOpening`). One line per fanpage hit.
+ */
+export function openingWarnings(opening: string, fanpages: readonly string[], history: readonly OpeningHistoryRow[], options: { now?: Date | string; days?: number } = {}): string[] {
+  if (normaliseOpening(opening) === "") return [];
+  const days = options.days ?? OPENING_HISTORY_DAYS;
+  const items = history.map((row) => ({ fanpage: plain(row.fanpage), opening_line: plain(row.opening_line), posted_at: plain(row.posted_at) }));
+  const warnings: string[] = [];
+  for (const fanpage of fanpages) {
+    const result = checkOpening(opening, items, { fanpage, now: options.now, days });
+    if (result.duplicate && result.match) {
+      const when = result.match.posted_at.slice(0, 10) || "không rõ ngày";
+      warnings.push(`Câu mở đầu "${opening.trim()}" đã dùng trên fanpage ${fanpage} (bài ngày ${when}, trong ${days} ngày): vẫn đăng theo lựa chọn, chỉ cảnh báo.`);
+    }
+  }
+  return warnings;
+}
+
 /** Two openings of one round sharing this share of their words (or more) are too close (TXT-1, amend 2026-11-26). */
 export const ROUND_OPENING_MAX_OVERLAP = 0.6;
 

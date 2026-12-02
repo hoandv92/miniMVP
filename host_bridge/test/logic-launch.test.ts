@@ -149,6 +149,7 @@ describe("launchInputs (LCH-1)", () => {
       ad_account_id: "959066086510101",
       page_name: "SteelMan",
       post_path: "03_content/post_km.txt",
+      post_vi_path: "03_content/post_vi.txt",
       video: { name: "clip.mp4", path: "video/clip.mp4", bytes: 5_000_000, file_type: "video/mp4" },
       warnings_vi: [],
     });
@@ -203,10 +204,11 @@ describe("planLaunch (LCH-1, dedupe rules of data_tables.md)", () => {
   it("dry run: writes both steps done with DRY_RUN and the chunked requests a real run would send", () => {
     const out = planOk(planLaunch(planBase));
     expect(out.next).toBe(LaunchStep.Dry);
-    expect(out.keys).toEqual({ video_upload: "GF393:steelman:video_upload", post: "GF393:steelman:post" });
+    // No row yet: the rows are written under the run key (LCH-2, run 01 by default).
+    expect(out.keys).toEqual({ video_upload: "GF393:steelman:video_upload:01", post: "GF393:steelman:post:01" });
     expect(out.records_now.map((r) => [r.idempotency_key, r.state, r.external_id])).toEqual([
-      ["GF393:steelman:video_upload", "done", "DRY_RUN"],
-      ["GF393:steelman:post", "done", "DRY_RUN"],
+      ["GF393:steelman:video_upload:01", "done", "DRY_RUN"],
+      ["GF393:steelman:post:01", "done", "DRY_RUN"],
     ]);
     const file = out.dry_run_file;
     expect(file?.path).toBe("04_launch/dry_run_20261128_000520.json");

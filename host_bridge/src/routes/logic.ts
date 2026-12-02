@@ -34,6 +34,7 @@ import { buildDraftsContext, checkContentInput, checkDrafts, nextContentRound } 
 import { buildKhmerResults, checkKhmerInput, khmerFanpageInputs } from "../logic/khmer-flow.js";
 import { nextQueuedTask, nextRunNo, startTask, summarizeTasks, trackTasks } from "../logic/tasks.js";
 import { startPost } from "../logic/post-start.js";
+import { checkPostRun, postRunChoices, startPostRun } from "../logic/post-run.js";
 import { FIRST_VERSION, MAX_VERSION, versionPaths } from "../files/versions.js";
 
 export const ROUTE_LOGIC_PARSE_FEEDBACK = "/logic/parse-feedback";
@@ -48,6 +49,10 @@ export const ROUTE_LOGIC_PLAN_IMAGE_SET = "/logic/plan-image-set";
 export const ROUTE_LOGIC_IMAGE_SET_START = "/logic/image-set-start";
 /** `/write SKU [idea]` (TXT-3, Task 8): checks and the `write` NN task to open. */
 export const ROUTE_LOGIC_POST_START = "/logic/post-start";
+/** `/post SKU [fanpage]` (LCH-2, Task 9): run NN, fanpages and candidate posts; the choice buttons; the chosen combination. */
+export const ROUTE_LOGIC_POST_RUN_START = "/logic/post-run-start";
+export const ROUTE_LOGIC_POST_RUN_CHOICES = "/logic/post-run-choices";
+export const ROUTE_LOGIC_POST_RUN_CHECK = "/logic/post-run-check";
 export const ROUTE_LOGIC_ROUTE_COMMAND = "/logic/route-command";
 export const ROUTE_LOGIC_IMAGE_SETTINGS = "/logic/image-settings";
 export const ROUTE_LOGIC_NEXT_ROUND = "/logic/next-round";
@@ -361,6 +366,9 @@ const pickVideoBody = z.strictObject({
   video: z.array(videoFile).max(MAX_VIDEO_FILES),
   source: z.array(videoFile).max(MAX_VIDEO_FILES),
 });
+/** `schedule_slots.run_no` / `post` as n8n returns them (number, text or empty); host_bridge reads and checks them (slotRunOf). */
+const MAX_SLOT_NUMBER_TEXT = 8;
+const slotNumber = z.union([z.number(), z.string().max(MAX_SLOT_NUMBER_TEXT)]).nullable().optional();
 /** `schedule_slots` rows as n8n returns them: other columns (id, createdAt, ...) pass through. */
 const scheduleSlotRows = z
   .array(
@@ -371,6 +379,10 @@ const scheduleSlotRows = z
         fanpage: z.string().max(MAX_FANPAGE_KEY_LENGTH),
         state: z.enum([SlotState.Reserved, SlotState.Used, SlotState.Released, SlotState.DryRun]),
         used_at: isoDateTime.nullable().optional(),
+        /** LCH-2: post run, post and video of the slot; blank = run 01, post 01, skus.video_file. */
+        run_no: slotNumber,
+        post: slotNumber,
+        video_file: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
       })
       .passthrough(),
   )
@@ -382,6 +394,10 @@ const planSlotsBody = z.strictObject({
   now: isoDateTime,
   slots: scheduleSlotRows,
   settings: settingsRecord.optional(),
+  /** LCH-2: the post run the slots belong to (absent = run 01, video_watch), its post and video. */
+  run_no: versionNo.nullable(),
+  post: versionNo.nullable(),
+  video_file: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
 });
 const MAX_ACTION_LENGTH = 64;
 const MAX_KEY_LENGTH = 200;
@@ -406,6 +422,8 @@ const decideOutboundBody = z.strictObject({
   fanpage: z.string().max(MAX_FANPAGE_KEY_LENGTH),
   action: z.string().max(MAX_ACTION_LENGTH),
   seq: z.number().nullable().optional(),
+  /** Post run of `video_upload` / `post` (LCH-2); absent = 01. */
+  run: z.number().nullable().optional(),
   sku_pattern: skuPatternSource.nullable().optional(),
   rows: z.array(outboundRow).max(MAX_ROWS),
   dry_run: dryRunFlag,
@@ -422,6 +440,8 @@ const launchTargetBody = z.strictObject({
   settings: settingsRecord,
   slots: scheduleSlotRows,
   skus: z.array(launchSkuRow).max(MAX_ROWS),
+  /** `tasks` rows: a run NN >= 02 slot runs only while its `post` task runs (absent: skus.status, as before LCH-2). */
+  tasks: taskRows.nullable().optional(),
 });
 const listedVideo = z.object({ name: z.string().min(1).max(MAX_TEXT_LENGTH), path: z.string().min(1).max(MAX_TEXT_LENGTH), bytes: z.number().int().min(0) }).passthrough();
 const launchInputsBody = z.strictObject({
@@ -451,6 +471,7 @@ const launchSlotTarget = z
             fanpage: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
             slot_at: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
             state: z.string().max(MAX_ACTION_LENGTH).nullable().optional(),
+            run_no: slotNumber,
           })
           .passthrough(),
       )
@@ -471,6 +492,9 @@ const launchPlanBody = z.strictObject({
   target: launchSlotTarget,
   inputs: z.object({ page_id: z.string().max(MAX_ACTION_LENGTH), page_name: z.string().max(MAX_TEXT_LENGTH).nullable().optional(), post_path: z.string().max(MAX_TEXT_LENGTH).nullable().optional(), video: launchVideo }).passthrough(),
   warnings_vi: z.array(z.string().max(MAX_TEXT_LENGTH)).max(MAX_ROWS).optional(),
+  /** LCH-2: `target.run_no` / `target.post` of launch-target; absent = 01. */
+  run_no: versionNo,
+  post: versionNo,
 });
 const metaRelay = z.object({ statusCode: z.number().int().nullable().optional(), body: z.unknown().optional(), error: z.unknown().optional() }).passthrough();
 const metaReplyBody = z.strictObject({
@@ -510,6 +534,8 @@ const launchFinishBody = z.strictObject({
   post_kind: z.enum(Object.values(PostKind) as [PostKind, ...PostKind[]]).nullable().optional(),
   dry_run_path: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
   warnings_vi: z.array(z.string().max(MAX_TEXT_LENGTH)).max(MAX_ROWS).optional(),
+  run_no: versionNo,
+  post: versionNo,
 });
 const checkPostBody = z.strictObject({
   text_vi: z.string().max(MAX_TEXT_LENGTH),
@@ -721,6 +747,41 @@ const postStartBody = z.strictObject({
   now: isoDateTime,
   sku_pattern: skuPatternSource.nullable().optional(),
 });
+const fanpageKeys = z.array(z.string().min(1).max(MAX_FANPAGE_KEY_LENGTH)).max(MAX_FANPAGE_KEYS);
+const listedVideos = z.object({ video: z.array(listedVideo).max(MAX_VIDEO_FILES).optional(), source: z.array(listedVideo).max(MAX_VIDEO_FILES).optional() }).passthrough().nullable();
+const postRunStartBody = z.strictObject({
+  sku: z.string().max(MAX_SKU_LENGTH),
+  fanpage: z.string().max(MAX_FANPAGE_KEY_LENGTH).nullable().optional(),
+  sku_row: z.object({}).passthrough().nullable(),
+  task_rows: taskRows,
+  fanpages_json_text: z.string().max(MAX_JSON_TEXT_LENGTH).nullable(),
+  now: isoDateTime,
+  sku_pattern: skuPatternSource.nullable().optional(),
+});
+const MAX_POST_CHOICES = MAX_VERSION;
+const postRunChoicesBody = z.strictObject({
+  sku: z.string().min(1).max(MAX_SKU_LENGTH),
+  fanpages: fanpageKeys.min(1),
+  posts: z.array(z.strictObject({ post: z.number().int().min(FIRST_VERSION).max(MAX_VERSION), checks: z.unknown(), post_vi: z.string().max(MAX_POST_LENGTH).nullable().optional() })).max(MAX_POST_CHOICES),
+  videos: listedVideos,
+});
+const postRunCheckBody = z.strictObject({
+  sku: z.string().max(MAX_SKU_LENGTH),
+  post_run: z.number().int(),
+  post: z.number().int(),
+  video_file: z.string().max(MAX_TEXT_LENGTH),
+  fanpages: fanpageKeys,
+  mode: z.string().max(MAX_ACTION_LENGTH),
+  checks: z.unknown(),
+  post_vi: z.string().max(MAX_POST_LENGTH).nullable().optional(),
+  videos: listedVideos,
+  dry_run: dryRunFlag,
+  history: postHistoryRows,
+  now: isoDateTime,
+  days: z.number().int().min(1).max(MAX_OPENING_DAYS).optional(),
+  task_rows: taskRows,
+  sku_pattern: skuPatternSource.nullable().optional(),
+});
 const taskSummaryBody = z.strictObject({ sku: z.string().min(1).max(MAX_SKU_LENGTH), rows: taskRows, sku_row: z.object({}).passthrough().nullable().optional() });
 
 function bodyShapeError(error: z.ZodError): ApiError {
@@ -801,6 +862,30 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
       throw bodyShapeError(body.error);
     }
     sendJson(res, HttpStatus.Ok, startPost(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_POST_RUN_START) {
+    const body = postRunStartBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, startPostRun(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_POST_RUN_CHOICES) {
+    const body = postRunChoicesBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, postRunChoices(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_POST_RUN_CHECK) {
+    const body = postRunCheckBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, checkPostRun(body.data));
     return true;
   }
   if (ctx.path === ROUTE_LOGIC_PICK_SCENES) {

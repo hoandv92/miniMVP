@@ -44,6 +44,8 @@ Spec chi tiết liệt kê 12 workflow chính. Plan thêm 3 workflow phụ (`req
 
 Sau P8: chạy nghiệm thu `MINI-1` … `MINI-6` theo `docs/runbook/acceptance.md`.
 
+Sau nghiệm thu (ý tưởng, chưa phải giai đoạn đã duyệt): lớp agent / MCP điều phối miniMVP, xem `docs/ideas/2026-12-02-agent-mcp-layer.md`.
+
 ## Quy tắc cho mọi giai đoạn
 - Dịch vụ ngoài: task đầu là **contract check** (tra tài liệu bản hiện hành, ghi vào `docs/contracts/`), chạy `dry_run` trước, gọi thật sau khi Bắp Đại Ca đồng ý.
 - Mọi luật cứng nằm ở `host_bridge/src/logic/` và có test. Node Code trong n8n chỉ đổi dạng dữ liệu.

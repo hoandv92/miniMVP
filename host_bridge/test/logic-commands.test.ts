@@ -105,3 +105,81 @@ describe("routeCommand: /prompt (IMG-4, amend 2026-12-02)", () => {
     expect(routeCommand({ command: "prompt", arg: "H0372 0", sku_pattern: PATTERN })).toMatchObject({ kind: "reply", command: "prompt_bad" });
   });
 });
+
+describe("routeCommand: /retry per task (TSK-1, amend 2026-12-02)", () => {
+  const taskRow = (overrides: Record<string, unknown> = {}) => ({
+    task_id: "A0123-images-02",
+    sku: "A0123",
+    type: "images",
+    run_no: 2,
+    status: "blocked",
+    step: "images_review",
+    round: 2,
+    input: '{"set":2}',
+    status_before_block: "waiting",
+    ...overrides,
+  });
+  const retry = (arg: string, task_rows: Record<string, unknown>[] | null, sku_row: ReturnType<typeof row> | null = row({ status: "launching" })) =>
+    routeCommand({ command: "retry", arg, sku_pattern: PATTERN, sku_row, task_rows });
+
+  it("one blocked task is retried, whatever the legacy SKU status", () => {
+    expect(retry("a0123", [taskRow()])).toEqual({
+      kind: "retry_task",
+      sku: "A0123",
+      task_id: "A0123-images-02",
+      type: "images",
+      run_no: 2,
+      step: "images_review",
+      start_round: 2,
+      status_before_block: "waiting",
+      restore_status: "running",
+      input: '{"set":2}',
+    });
+  });
+  it("a busy lane queues the retried task", () => {
+    expect(retry("A0123", [taskRow(), taskRow({ task_id: "A0123-images-03", run_no: 3, status: "running" })])).toMatchObject({ kind: "retry_task", restore_status: "queued" });
+  });
+  it("several blocked tasks: asks which with the commands to type", () => {
+    const result = retry("A0123", [taskRow(), taskRow({ task_id: "A0123-post-01", type: "post", run_no: 1 })]);
+    expect(result).toMatchObject({ kind: "reply", command: "retry_choose", arg: "A0123", choices: ["/retry A0123 images", "/retry A0123 post"], supported: true, known: true });
+    expect(result.text_vi).toBe("A0123 có 2 task đang kẹt. Gõ một trong các lệnh:\n/retry A0123 images\n/retry A0123 post");
+  });
+  it("/retry SKU <type> [NN] picks that task", () => {
+    const rows = [taskRow(), taskRow({ task_id: "A0123-images-03", run_no: 3 }), taskRow({ task_id: "A0123-post-01", type: "post", run_no: 1 })];
+    expect(retry("A0123 post", rows)).toMatchObject({ kind: "retry_task", task_id: "A0123-post-01", start_round: null });
+    expect(retry("A0123 IMAGES", rows)).toMatchObject({ kind: "reply", command: "retry_choose", choices: ["/retry A0123 images 02", "/retry A0123 images 03"] });
+    expect(retry("A0123 images 3", rows)).toMatchObject({ kind: "retry_task", task_id: "A0123-images-03" });
+    expect(retry("A0123 images 03", rows)).toMatchObject({ kind: "retry_task", task_id: "A0123-images-03" });
+  });
+  it("a bad type, the reserved ads type, a bad run or extra words get a usage reply", () => {
+    expect(retry("A0123 video", [])).toEqual({ kind: "reply", command: "retry_type_bad", arg: "A0123", type: "video", types: ["images", "write", "post"], supported: true, known: true });
+    expect(retry("A0123 ads", [])).toMatchObject({ command: "retry_type_bad", type: "ads" });
+    expect(retry("A0123 images 0", [])).toMatchObject({ command: "retry_bad", arg: "A0123 images 0" });
+    expect(retry("A0123 images x", [])).toMatchObject({ command: "retry_bad" });
+    expect(retry("A0123 images 02 more", [])).toMatchObject({ command: "retry_bad" });
+  });
+  it("no blocked task falls back to the legacy retry of the SKU row", () => {
+    const legacyBlocked = row({ status: "blocked", status_before_block: "content", content_round: 2 });
+    expect(retry("A0123", [taskRow({ status: "done" })], legacyBlocked)).toEqual({ kind: "retry_content", sku: "A0123", start_round: 2 });
+    expect(retry("A0123", null, legacyBlocked)).toEqual({ kind: "retry_content", sku: "A0123", start_round: 2 });
+    expect(retry("A0123", [], row({ status: "content" }))).toMatchObject({ kind: "reply", command: "retry_not_blocked", current_status: "content" });
+    expect(retry("A0123", [], null)).toMatchObject({ kind: "reply", command: "retry_missing" });
+  });
+  it("with a type, the legacy retry is used only when it retries that type", () => {
+    const legacyBlocked = row({ status: "blocked", status_before_block: "content", content_round: 2 });
+    expect(retry("A0123 write", [], legacyBlocked)).toEqual({ kind: "retry_content", sku: "A0123", start_round: 2 });
+    expect(retry("A0123 post", [], row({ status: "blocked", status_before_block: "launching" }))).toMatchObject({ kind: "retry_launch" });
+    expect(retry("A0123 images", [taskRow({ status: "waiting" })], legacyBlocked)).toEqual({
+      kind: "reply",
+      command: "retry_task_not_blocked",
+      arg: "A0123",
+      type: "images",
+      run_no: null,
+      current_status: "waiting",
+      supported: true,
+      known: true,
+    });
+    expect(retry("A0123 images 05", [taskRow()], legacyBlocked)).toMatchObject({ command: "retry_task_not_blocked", type: "images", run_no: 5, current_status: null });
+    expect(retry("A0123 images", [], row({ status: "content" }))).toMatchObject({ command: "retry_not_blocked", current_status: "content" });
+  });
+});

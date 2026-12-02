@@ -30,7 +30,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** gõ `/prompt H0372 3` trên Telegram → nhận prompt ảnh 3.
 - **Planned commit:** `feat(telegram): send the prompt of an image or a whole set`
 
-### [ ] Task 3: Task rules (runs, queue, status)
+### [x] Task 3: Task rules (runs, queue, status)
 - **Criteria:** `TSK-1`
 - **Tier:** deep
 - **Check:** TDD

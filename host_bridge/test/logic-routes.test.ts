@@ -677,6 +677,34 @@ describe("logic routes", () => {
     expect((await post("/logic/launch-finish", { ...finishBody, post_kind: "story" })).status).toBe(400);
   });
 
+  it("task-next-run, task-start, task-next-queued, task-summary and route-command answer with the task rules (TSK-1)", async () => {
+    const now = "2026-12-02T10:00:00+07:00";
+    const running = { task_id: "GF393-images-01", sku: "GF393", type: "images", run_no: 1, status: "running", id: 7, createdAt: "2026-12-01T00:00:00.000Z" };
+    expect(await (await post("/logic/task-next-run", { sku: "gf393", type: "write", rows: [], has_legacy: true })).json()).toEqual({ ok: true, sku: "GF393", type: "write", run_no: 2, task_id: "GF393-write-02" });
+    expect(await (await post("/logic/task-next-run", { sku: "GF393", type: "ads", rows: [] })).json()).toMatchObject({ ok: false, error: { code: "TASK_TYPE_RESERVED" } });
+    expect((await post("/logic/task-next-run", { sku: "GF393", type: "images" })).status).toBe(400);
+
+    const start = await post("/logic/task-start", { sku: "GF393", type: "images", rows: [running], input: { set: 2, idea: "bãi biển" }, now });
+    expect(await start.json()).toMatchObject({ ok: true, queued: true, ahead: ["GF393-images-01"], task: { task_id: "GF393-images-02", status: "queued", input: '{"set":2,"idea":"bãi biển"}', created_at: now } });
+    expect((await post("/logic/task-start", { sku: "GF393", type: "images", rows: [], now: "soon" })).status).toBe(400);
+    expect((await post("/logic/task-start", { sku: "GF393", type: "images", rows: [], now, input: { nested: { a: 1 } } })).status).toBe(400);
+    expect((await post("/logic/task-start", { sku: "GF393", type: "images", rows: [], now, extra: true })).status).toBe(400);
+
+    const queued = { ...running, task_id: "GF393-images-02", run_no: 2, status: "queued" };
+    expect(await (await post("/logic/task-next-queued", { sku: "GF393", type: "images", rows: [{ ...running, status: "done" }, queued], now })).json()).toMatchObject({
+      ok: true,
+      reason: "start",
+      start: { task: { task_id: "GF393-images-02", id: 7 }, update: { status: "running", updated_at: now } },
+    });
+
+    const summary = await post("/logic/task-summary", { sku: "GF393", rows: [running], sku_row: { sku: "GF393", status: "launching" } });
+    expect(await summary.json()).toMatchObject({ has_tasks: true, text_vi: "GF393: 1 task (1 đang chạy)\n• Bộ ảnh 01: đang chạy\nLuồng chính: launching" });
+    expect((await post("/logic/task-summary", { rows: [] })).status).toBe(400);
+
+    const retry = await post("/logic/route-command", { command: "retry", arg: "GF393 images", sku_pattern: "^[A-Z][A-Z0-9]{2,15}$", sku_row: null, task_rows: [{ ...running, status: "blocked" }] });
+    expect(await retry.json()).toMatchObject({ item: { kind: "retry_task", task_id: "GF393-images-01", restore_status: "running" } });
+  });
+
   it("answers 401 without the secret", async () => {
     const res = await post("/logic/parse-edits", { text: "a: b" }, { "content-type": "application/json" });
     expect(res.status).toBe(401);

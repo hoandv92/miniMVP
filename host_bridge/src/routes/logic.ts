@@ -31,6 +31,7 @@ import { decideOutbound } from "../logic/outbound.js";
 import { FeedPurpose, MetaStep, PostKind, SubStage, launchFinish, launchInputs, launchTarget, metaReply, planLaunch } from "../logic/launch.js";
 import { buildDraftsContext, checkContentInput, checkDrafts, nextContentRound } from "../logic/content-flow.js";
 import { buildKhmerResults, checkKhmerInput, khmerFanpageInputs } from "../logic/khmer-flow.js";
+import { nextQueuedTask, nextRunNo, startTask, summarizeTasks } from "../logic/tasks.js";
 
 export const ROUTE_LOGIC_PARSE_FEEDBACK = "/logic/parse-feedback";
 export const ROUTE_LOGIC_PARSE_EDITS = "/logic/parse-edits";
@@ -81,6 +82,11 @@ export const ROUTE_LOGIC_CHECK_DRAFTS = "/logic/check-drafts";
 export const ROUTE_LOGIC_CHECK_KHMER_INPUT = "/logic/check-khmer-input";
 export const ROUTE_LOGIC_KHMER_FANPAGE_INPUTS = "/logic/khmer-fanpage-inputs";
 export const ROUTE_LOGIC_KHMER_RESULTS = "/logic/khmer-results";
+/** Independent tasks per run: run number, start or queue, next queued, /status summary (TSK-1, amend 2026-12-02). */
+export const ROUTE_LOGIC_TASK_NEXT_RUN = "/logic/task-next-run";
+export const ROUTE_LOGIC_TASK_START = "/logic/task-start";
+export const ROUTE_LOGIC_TASK_NEXT_QUEUED = "/logic/task-next-queued";
+export const ROUTE_LOGIC_TASK_SUMMARY = "/logic/task-summary";
 
 /** A SKU album has 6 images (IMG-1); the caller may pass another count. */
 const DEFAULT_IMAGE_COUNT = 6;
@@ -165,11 +171,34 @@ const skuPatternSource = z
       return false;
     }
   }, { message: "sku_pattern không phải biểu thức chính quy hợp lệ" });
+/** Rows of `tasks` read by n8n (TSK-1); extra columns such as `id` pass through. */
+const MAX_TASK_ROWS = 2_000;
+const MAX_TASK_FIELD_LENGTH = 64;
+const MAX_TASK_ID_LENGTH = 120;
+const MAX_TASK_INPUT_KEYS = 20;
+const taskRow = z
+  .object({
+    task_id: z.string().max(MAX_TASK_ID_LENGTH).nullable().optional(),
+    sku: z.string().max(MAX_SKU_LENGTH).nullable().optional(),
+    type: z.string().max(MAX_TASK_FIELD_LENGTH).nullable().optional(),
+    run_no: z.union([z.number(), z.string().max(MAX_TASK_FIELD_LENGTH)]).nullable().optional(),
+    status: z.string().max(MAX_TASK_FIELD_LENGTH).nullable().optional(),
+    step: z.string().max(MAX_TASK_FIELD_LENGTH).nullable().optional(),
+    round: z.union([z.number(), z.string().max(MAX_TASK_FIELD_LENGTH)]).nullable().optional(),
+    input: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
+    last_error: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
+    status_before_block: z.string().max(MAX_TASK_FIELD_LENGTH).nullable().optional(),
+    created_at: z.string().max(MAX_TASK_FIELD_LENGTH).nullable().optional(),
+    updated_at: z.string().max(MAX_TASK_FIELD_LENGTH).nullable().optional(),
+  })
+  .passthrough();
+const taskRows = z.array(taskRow).max(MAX_TASK_ROWS);
 const routeCommandBody = z.strictObject({
   command: z.string().min(1).max(MAX_COMMAND_LENGTH),
   arg: z.string().max(MAX_TEXT_LENGTH),
   sku_pattern: skuPatternSource,
   sku_row: z.object({}).passthrough().nullable().optional(),
+  task_rows: taskRows.nullable().optional(),
 });
 
 const imageSettingsBody = z.strictObject({
@@ -581,6 +610,21 @@ const khmerResultsBody = z.strictObject({
     .max(MAX_FANPAGE_KEYS),
 });
 
+const taskLane = {
+  sku: z.string().max(MAX_SKU_LENGTH),
+  type: z.string().max(MAX_TASK_FIELD_LENGTH),
+  rows: taskRows,
+  sku_pattern: skuPatternSource.nullable().optional(),
+};
+const taskNextRunBody = z.strictObject({ ...taskLane, has_legacy: z.boolean().optional() });
+/** `tasks.input`: flat JSON of what the task works on (set, post, video, fanpage, idea…). */
+const taskInput = z
+  .record(z.string().max(MAX_TASK_FIELD_LENGTH), z.union([z.string().max(MAX_TEXT_LENGTH), z.number(), z.boolean(), z.null()]))
+  .refine((value) => Object.keys(value).length <= MAX_TASK_INPUT_KEYS, { message: "quá nhiều khóa" });
+const taskStartBody = z.strictObject({ ...taskLane, has_legacy: z.boolean().optional(), input: taskInput.nullable().optional(), now: isoDateTime });
+const taskNextQueuedBody = z.strictObject({ ...taskLane, now: isoDateTime });
+const taskSummaryBody = z.strictObject({ sku: z.string().min(1).max(MAX_SKU_LENGTH), rows: taskRows, sku_row: z.object({}).passthrough().nullable().optional() });
+
 function bodyShapeError(error: z.ZodError): ApiError {
   const detail = error.issues.map((issue) => `${issue.path.join(".") || "thân"}: ${issue.message}`).join("; ");
   return new ApiError(
@@ -932,6 +976,38 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
       throw bodyShapeError(body.error);
     }
     sendJson(res, HttpStatus.Ok, buildKhmerResults(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_TASK_NEXT_RUN) {
+    const body = taskNextRunBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, nextRunNo(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_TASK_START) {
+    const body = taskStartBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, startTask(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_TASK_NEXT_QUEUED) {
+    const body = taskNextQueuedBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, nextQueuedTask(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_TASK_SUMMARY) {
+    const body = taskSummaryBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, summarizeTasks(body.data));
     return true;
   }
   if (ctx.path === ROUTE_LOGIC_APPEND_SKU) {

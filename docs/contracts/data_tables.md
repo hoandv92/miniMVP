@@ -27,6 +27,32 @@ Thời gian lưu ISO 8601 có múi giờ. Giờ đăng tính theo `Asia/Phnom_Pe
 
 **Enum `status`:** `intake`, `analyzing`, `info_review`, `images`, `images_review`, `content`, `content_review`, `translating`, `waiting_video`, `ready`, `scheduled`, `launching`, `live`, `win`, `failed`, `cleaned`, `blocked`.
 
+## tasks — mỗi việc chạy trên một SKU (TSK-1, amend 2026-12-02)
+Mỗi việc (bộ ảnh, viết bài, đăng bài; sau này quảng cáo) là một dòng có số lượt riêng theo (SKU, loại). `blocked` và `/retry` theo task: một task kẹt không khóa SKU và không giữ hàng của loại đó. `skus.status` vẫn là trạng thái của luồng mặc định sau `/intake`; `/status` tóm tắt từ các dòng `tasks` (và `skus.status`).
+
+| Cột | Kiểu | Ghi chú |
+| --- | --- | --- |
+| `task_id` | string | Khóa, `<SKU>-<type>-<NN>`, ví dụ `GF393-images-02`. Duy nhất nhờ số lượt; đọc trước khi ghi |
+| `sku` | string | SKU in hoa |
+| `type` | string | `images` (bộ ảnh `02_images\set_NN\`), `write` (bài `03_content\post_NN\`), `post` (một lượt đăng, khóa chống trùng `SKU:fanpage:post:NN`). `ads` để dành cho ADS-1, chưa dùng được |
+| `run_no` | number | Lượt `NN` (1..99) theo (SKU, loại): lượt cao nhất + 1. SKU cũ chưa có dòng nào mà đã có bộ ảnh / bài / bài đăng thì cái đã có là lượt 01, task mới là 02 (không chuyển file) |
+| `status` | string | `queued` → `running` ⇄ `waiting` (chờ Bắp Đại Ca duyệt hoặc chọn) → `done` \| `blocked` \| `cancelled`; `blocked` → (`/retry`) `running`, hoặc `queued` khi hàng cùng loại đang bận |
+| `step` | string | Bước đang làm trong task, cùng tên với `skus.status` (`images`, `images_review`, `content`, `content_review`, `translating`, `scheduled`, `launching`…); `/retry` chạy lại từ bước này. Rỗng khi task chưa chạy |
+| `round` | number | Vòng duyệt hiện tại của task `images` / `write` (bắt đầu 1, `0` là chưa có vòng); `/retry` bắt đầu lại từ vòng này |
+| `input` | string | JSON phẳng: task dùng gì, ví dụ `{"set":2,"idea":"bãi biển"}`, `{"post":1,"video":"video/clip2.mp4","fanpage":"steelman"}`. Tối đa 20 khóa; khóa cụ thể do workflow của từng lệnh quyết |
+| `last_error` | string | Thông điệp tiếng Việt gần nhất (kèm workflow và bước) |
+| `status_before_block` | string | `status` của task ngay trước khi `blocked` (`running`, `waiting`, `queued`) |
+| `created_at`, `updated_at` | date | |
+
+**Luật** (`host_bridge/src/logic/tasks.ts`, `/logic/task-*`):
+1. **Lượt:** `/logic/task-next-run`. Dòng trùng `task_id` (không có ràng buộc duy nhất) tính một lần, dòng có `updated_at` mới nhất thắng; `run_no` thiếu thì đọc `NN` cuối `task_id`. Quá 99 lượt thì từ chối (`TASK_RUN_LIMIT`).
+2. **Bắt đầu hay xếp hàng:** `/logic/task-start`. Cùng SKU cùng loại đã có task `queued`/`running`/`waiting` → task mới `queued`; khác loại, khác SKU, hay task cùng loại đã `done`/`blocked`/`cancelled` → `running`. Trả về nguyên dòng để ghi.
+3. **Task kế tiếp khi một task kết thúc** (`done`, `blocked`, `cancelled`): `/logic/task-next-queued`. Hàng còn task `running`/`waiting` → chưa chạy gì; ngược lại chạy task `queued` có lượt nhỏ nhất (rồi `created_at` cũ nhất).
+4. **`/retry SKU [loại] [NN]`** (`/logic/route-command` với `task_rows`): đúng một task `blocked` → chạy lại task đó; nhiều → hỏi lệnh nào; không có → `/retry` cũ theo `skus.status` (có nêu loại thì chỉ khi `/retry` cũ chạy lại đúng loại đó).
+5. **Tóm tắt `/status`:** `/logic/task-summary`.
+
+Ghi dòng `tasks`: chỉ `telegram_poller` và các workflow của task ghi; đọc mọi dòng của SKU ngay trước khi tạo task rồi ghi ngay sau đó. Hai lệnh cùng loại xử lý chồng lên nhau có thể lấy trùng số lượt (không có ràng buộc duy nhất): workflow nối dây (Task 5) phải tạo task tuần tự trong một lượt `telegram_poller`; dòng trùng `task_id` nếu có vẫn chỉ tính một lần.
+
 ## outbound_actions — mỗi hành động ra ngoài
 | Cột | Kiểu | Ghi chú |
 | --- | --- | --- |

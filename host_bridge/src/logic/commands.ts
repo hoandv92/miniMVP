@@ -1,3 +1,5 @@
+import { RESERVED_TASK_TYPES, RUN_MAX, RUN_MIN, TASK_TYPES, type TaskRow, type TaskType, pickRetryTask, runOf } from "./tasks.js";
+
 /**
  * Telegram slash-command routing (LOGIC-1, decision 0008): which path a typed command takes, from the SKU's row.
  * Moved out of the telegram_poller Code node. Pure: the n8n node only gathers the row and sends the reply.
@@ -46,6 +48,8 @@ export interface RouteCommandInput {
   sku_pattern: string;
   /** The `skus` row of the SKU named in `arg`, or null/absent when there is none. */
   sku_row?: SkuRow | null;
+  /** `/retry`: the `tasks` rows of the SKU (TSK-1, amend 2026-12-02); absent means none. */
+  task_rows?: readonly TaskRow[] | null;
 }
 
 /** Fields the Code node merges into its item; `kind` picks the branch of the `Route kind` switch (retry_translation since P4 Task 11, retry_launch since P5). */
@@ -92,6 +96,78 @@ function routeRetry(arg: string, pattern: RegExp, row: SkuRow | null | undefined
   return reply("retry_unsupported", { arg: sku, status_before_block: before || STATUS_UNKNOWN_VI });
 }
 
+/** Which task type a legacy retry runs again (the default flow's steps); `intake` belongs to no task type. */
+const LEGACY_RETRY_TYPE: Record<string, TaskType> = {
+  retry_images: "images",
+  retry_content: "write",
+  retry_translation: "write",
+  retry_launch: "post",
+};
+const RUN_ARG_PATTERN = /^\d{1,2}$/;
+
+/**
+ * `/retry SKU [type] [NN]` (TSK-1, amend 2026-12-02): one blocked task → `retry_task`; several → ask which; none → the legacy
+ * retry of the `skus` row, kept only when it retries the asked type.
+ */
+function routeTaskRetry(arg: string, pattern: RegExp, input: RouteCommandInput): RouteCommandResult {
+  const [rawSku = "", rawType, rawRun, ...rest] = arg.split(/\s+/).filter((part) => part !== "");
+  const sku = rawSku.toUpperCase();
+  if (rest.length > 0 || !pattern.test(sku)) {
+    return reply("retry_bad", { arg });
+  }
+  let type: TaskType | null = null;
+  if (rawType !== undefined) {
+    const wanted = rawType.toLowerCase();
+    if (!(TASK_TYPES as readonly string[]).includes(wanted) || RESERVED_TASK_TYPES.includes(wanted)) {
+      return reply("retry_type_bad", { arg: sku, type: rawType, types: [...TASK_TYPES] });
+    }
+    type = wanted as TaskType;
+  }
+  let runNo: number | null = null;
+  if (rawRun !== undefined) {
+    runNo = RUN_ARG_PATTERN.test(rawRun) ? Number(rawRun) : Number.NaN;
+    if (!(runNo >= RUN_MIN && runNo <= RUN_MAX)) {
+      return reply("retry_bad", { arg });
+    }
+  }
+  const rows = input.task_rows ?? [];
+  const pick = pickRetryTask({ sku, type, run_no: runNo, rows });
+  if (pick.kind === "task") {
+    const { task } = pick;
+    return {
+      kind: "retry_task",
+      sku,
+      task_id: String(task.task_id ?? ""),
+      type: String(task.type ?? "").toLowerCase(),
+      run_no: runOf(task),
+      step: String(task.step ?? ""),
+      start_round: pick.start_round,
+      status_before_block: String(task.status_before_block ?? ""),
+      restore_status: pick.restore_status,
+      input: String(task.input ?? ""),
+    };
+  }
+  if (pick.kind === "choose") {
+    const text_vi = [`${sku} có ${pick.choices.length} task đang kẹt. Gõ một trong các lệnh:`, ...pick.choices].join("\n");
+    return reply("retry_choose", { arg: sku, choices: pick.choices, text_vi });
+  }
+  const notBlocked = (): RouteCommandResult => {
+    const sameRun = rows
+      .filter((row) => String(row.sku ?? "").toUpperCase() === sku && String(row.type ?? "").toLowerCase() === type)
+      .filter((row) => runNo === null || runOf(row) === runNo);
+    const latest = sameRun.sort((a, b) => (runOf(a) ?? 0) - (runOf(b) ?? 0)).at(-1);
+    return reply("retry_task_not_blocked", { arg: sku, type, run_no: runNo, current_status: latest ? String(latest.status ?? "") || null : null });
+  };
+  if (runNo !== null) {
+    return notBlocked();
+  }
+  const legacy = routeRetry(sku, pattern, input.sku_row);
+  if (type === null || legacy.kind === "reply" || LEGACY_RETRY_TYPE[legacy.kind] === type) {
+    return legacy;
+  }
+  return notBlocked();
+}
+
 /** Routes one slash command. The pattern comes from settings, so a bad pattern is the caller's configuration error and throws. */
 export function routeCommand(input: RouteCommandInput): RouteCommandResult {
   const pattern = new RegExp(input.sku_pattern);
@@ -110,7 +186,7 @@ export function routeCommand(input: RouteCommandInput): RouteCommandResult {
     return { kind: "flow_cmd", command, flow_url: FLOW_COMMAND_URLS[command] };
   }
   if (command === "retry") {
-    return routeRetry(arg, pattern, input.sku_row);
+    return routeTaskRetry(arg, pattern, input);
   }
   if (command === "video") {
     // `/video SKU` looks for the video again and asks the schedule (VID-1, P5 Task 4); the SKU's state is checked by video_watch.

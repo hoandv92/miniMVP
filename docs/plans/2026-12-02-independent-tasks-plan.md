@@ -128,3 +128,16 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **Green implementation:** không có code mới.
 - **How to see:** Telegram, thư mục `set_02`, `post_02`, file `dry_run_*.json`, `/status GF393`.
 - **Planned commit:** `docs(runbook): record the independent tasks gate`
+
+### [ ] Task 12: Retry idempotent host_bridge calls on a dropped connection
+- **Criteria:** `TSK-1` (một lần mạng chập chờn không được làm kẹt task)
+- **Tier:** standard
+- **Check:** Verify
+- **Files:** `n8n/workflows/*.json` (node HTTP gọi host_bridge), `n8n/scripts/test/workflows.test.mjs`, `n8n/scripts/validate-workflows.mjs` (luật kiểm), `docs/contracts/host_bridge_api.md`
+- **Config / constants:** `retryOnFail: true`, `maxTries: 3`, `waitBetweenTries: 1500` chỉ cho route an toàn khi gọi lại: `/logic/*` (hàm thuần) và `/files/read-*`, `/files/list-*`, `/files/image-prompts`, `/files/check-approved`. **Không** cho `/flow/jobs`, `/telegram/*`, `/gemini/generate` (đã có xoay khóa riêng), lệnh ghi có tác động ngoài, và mọi node gọi Meta.
+- **Red / verification step:** validate-workflows báo lỗi nếu một node HTTP tới route an toàn thiếu `retryOnFail`, hoặc node tới route có tác động lại bật nó; test workflow kiểm vài node tiêu biểu (`Validate scores (try 1)`, `Launch target`).
+- **Green implementation:** script thêm cờ vào các node theo danh sách route; luật kiểm trong `validate-workflows.mjs`.
+- **How to see:** không nhìn thấy được (lần đứt kết nối sau sẽ tự thử lại thay vì chặn SKU).
+- **Planned commit:** `fix(n8n): retry idempotent host_bridge calls on a dropped connection`
+- **Bối cảnh:** 2026-12-02 H0372 vòng 4 bị chặn vì `/logic/validate-ai` không tới host_bridge (kết nối keep-alive chết qua Docker). Gốc đã sửa ở host_bridge (`fix(server)` 9062c9d, keep-alive 65 s); task này là lớp phòng thứ hai.
+

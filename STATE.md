@@ -6,8 +6,8 @@
 - **Current Phase:** `READY_TO_BUILD`
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-12-02: TSK-1, IMG-3, IMG-4, TXT-3, LCH-2)
 - **Active Plan File:** `docs/plans/2026-12-02-independent-tasks-plan.md` (P6 plan on hold)
-- **Task Progress:** `10/11`
-- **Last Commit:** `feat(n8n): post again or post a new post on demand (Task 10)` (dd8b0d5, branch fix/feedback-image-prefix)
+- **Task Progress:** `10/12` (Task 11 gate in progress, Task 12 added 2026-12-02)
+- **Last Commit:** `fix(server): keep idle connections longer than the n8n client` (9062c9d)
 
 ## Next Action
 - P5 is built and has run for real once: GF393 was posted on SteelMan as a Reel on 2026-11-27 (`https://www.facebook.com/reel/2202886183639873`, `post_history.post_id` = the video id). `/inspect` of P5 done; its fixes are committed (ed6db95). Gate deviation accepted by Bắp Đại Ca: only 1 SKU was posted for real; the 3-SKU "next day" run (0:05, 0:20, 0:35) and the network-cut `lookup` test are NOT done: do them at the start of P6 (see `docs/runbook/launch.md`). P5 shipped to main 2026-11-27 (a566ba5, pushed). P6 planned (`docs/plans/2026-11-27-p6-ads-plan.md`, 9 tasks; the deferred P5 gate is folded into Tasks 8–9). Next: `/code all` (Task 1 needs the ad accounts' VND/+07:00 facts, now recorded; still needs the ad accounts' currency/timezone and the message template text from Bắp Đại Ca).

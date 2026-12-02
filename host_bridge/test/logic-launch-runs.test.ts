@@ -22,6 +22,15 @@ describe("launchTarget with post runs", () => {
     expect(out.target).toMatchObject({ sku: "GF393", fanpage: "steelman", slot_id: 2, run_no: 2, post: 1, video_file: "video/GF393_05.mp4" });
   });
 
+  it("names the run's task (errors block it, not the SKU) and the checks.json of the slot's post (Task 10)", () => {
+    const tasks = [postTask(2, "running")];
+    expect(targetOk(launchTarget({ now: NOW, execution_id: "9", settings, slots: [run02], skus, tasks })).target).toMatchObject({ task_id: "GF393-post-02", checks_path: "03_content/checks.json" });
+    const post02 = { ...run02, post: 2 };
+    expect(targetOk(launchTarget({ now: NOW, execution_id: "9", settings, slots: [post02], skus, tasks })).target).toMatchObject({ post: 2, checks_path: "03_content/post_02/checks.json" });
+    const old = { ...run02, run_no: undefined, post: undefined, video_file: undefined, id: 3 };
+    expect(targetOk(launchTarget({ now: NOW, execution_id: "9", settings, slots: [old], skus })).target).toMatchObject({ run_no: 1, task_id: null, checks_path: "03_content/checks.json" });
+  });
+
   it("a P5 slot is run 01, post 01, with skus.video_file", () => {
     const old = { ...run02, run_no: undefined, post: undefined, video_file: undefined, id: 3 };
     const out = targetOk(launchTarget({ now: NOW, execution_id: "9", settings, slots: [old], skus }));
@@ -43,7 +52,11 @@ describe("launchTarget with post runs", () => {
 
   it("a run NN slot needs its own video", () => {
     const noVideo = { ...run02, video_file: null };
-    expect(launchTarget({ now: NOW, execution_id: "9", settings, slots: [noVideo], skus, tasks: [postTask(2, "running")] })).toMatchObject({ ok: false, sku: "GF393", error: { code: "LAUNCH_VIDEO_FILE_MISSING" } });
+    expect(launchTarget({ now: NOW, execution_id: "9", settings, slots: [noVideo], skus, tasks: [postTask(2, "running")] })).toMatchObject({ ok: false, sku: "GF393", task_id: "GF393-post-02", error: { code: "LAUNCH_VIDEO_FILE_MISSING" } });
+    // Run 01 has no task tag: its errors keep blocking the SKU, as before.
+    const run01NoVideo = launchTarget({ now: NOW, execution_id: "9", settings, slots: [{ ...run02, run_no: null, video_file: null }], skus: [{ ...skus[0], video_file: "" }] });
+    expect(run01NoVideo).toMatchObject({ ok: false, sku: "GF393", error: { code: "LAUNCH_VIDEO_FILE_MISSING" } });
+    expect(run01NoVideo).not.toHaveProperty("task_id");
   });
 
   it("refuses a slot with a garbage run", () => {
@@ -136,9 +149,27 @@ describe("launchFinish of a post run", () => {
     expect(launchFinish({ ...finishBase, run_no: 2, target: { ...finishTarget, slots: both02 } })).toMatchObject({ ok: true, post_done: false });
   });
 
-  it("a dry run of run NN keeps the status and never ends the task", () => {
-    const out = launchFinish({ ...finishBase, dry_run: true, run_no: 2, dry_run_path: "04_launch/dry_run_20261203_002010_run_02.json" });
-    expect(out).toMatchObject({ ok: true, post_done: false, update_sku: false, slot: { state: "dry_run" } });
+  // Task 10 (changed from Task 9's "never ends the task"): a /post run that stayed running for ever in dry run would hold the
+  // post lane of the SKU, and every later /post would wait behind it. The run ends once each of its slots has been dry-run.
+  it("a dry run of run NN keeps the SKU status and ends the run's task when every slot of the run has been dry-run", () => {
+    const dryPath = "04_launch/dry_run_20261203_002010_run_02.json";
+    const thisSlot = { sku: "GF393", fanpage: "steelman", slot_at: target.slot_at, state: "reserved", run_no: 2 };
+    const out = launchFinish({ ...finishBase, dry_run: true, run_no: 2, dry_run_path: dryPath, target: { ...finishTarget, slots: [thisSlot] } });
+    expect(out).toMatchObject({ ok: true, post_done: true, update_sku: false, slot: { state: "dry_run" } });
     expect(out.ok && out.notice_vi).toMatch(/lượt đăng 02/);
+    expect(out.ok && out.notice_vi).toMatch(/\/post GF393/);
+    // Another slot of the run still reserved: not yet; one already dry-run: done; a slot of run 01 does not count.
+    const koko = { ...thisSlot, fanpage: "koko", slot_at: "2026-12-03T00:35:00+07:00" };
+    expect(launchFinish({ ...finishBase, dry_run: true, run_no: 2, dry_run_path: dryPath, target: { ...finishTarget, slots: [thisSlot, koko] } })).toMatchObject({ ok: true, post_done: false });
+    expect(launchFinish({ ...finishBase, dry_run: true, run_no: 2, dry_run_path: dryPath, target: { ...finishTarget, slots: [thisSlot, { ...koko, state: "dry_run" }] } })).toMatchObject({ ok: true, post_done: true });
+    expect(launchFinish({ ...finishBase, dry_run: true, run_no: 2, dry_run_path: dryPath, target: { ...finishTarget, slots: [thisSlot, { ...koko, run_no: null }] } })).toMatchObject({ ok: true, post_done: true });
+    // Unknown slots (an old body without them): not known, not done.
+    expect(launchFinish({ ...finishBase, dry_run: true, run_no: 2, dry_run_path: dryPath, target: { ...finishTarget, slots: undefined } })).toMatchObject({ ok: true, post_done: false });
+  });
+
+  it("a dry run of run 01 (default flow) still never ends its task and keeps its notice", () => {
+    const out = launchFinish({ ...finishBase, dry_run: true, dry_run_path: "04_launch/dry_run_20261203_002010.json", target: { ...finishTarget, slots: [] } });
+    expect(out).toMatchObject({ ok: true, run_no: 1, post_done: false, update_sku: true, sku_status: "launching" });
+    expect(out.ok && out.notice_vi).toMatch(/SKU GF393 vẫn ở launching/);
   });
 });

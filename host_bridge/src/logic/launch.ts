@@ -13,7 +13,7 @@ import { DEFAULT_SKU_PATTERN_SOURCE } from "./inputs.js";
 import { normaliseOpening } from "./opening.js";
 import { OutboundAction, type OutboundDecisionResult, type OutboundRecord, type OutboundRow, decideOutbound } from "./outbound.js";
 import { type ScheduleSlotRow, SlotState, dueSlots, scheduleLabel, slotRunOf, toScheduleIso } from "./schedule.js";
-import { type TaskRow, TaskStatus, TaskType, latestTask } from "./tasks.js";
+import { type TaskRow, TaskStatus, TaskType, latestTask, taskId } from "./tasks.js";
 import { VIDEO_CHUNK_MAX_BYTES } from "./video.js";
 
 export { VIDEO_CHUNK_MAX_BYTES };
@@ -116,7 +116,8 @@ const STEP_LABELS: Readonly<Record<MetaStep, string>> = {
 };
 
 type Settings = Readonly<Record<string, unknown>>;
-export type LaunchFailure = { ok: false; sku: string | null; error: LogicIssue };
+/** `task_id`: set for a slot of post run NN >= 02 (Task 10): launch_runner tags its error so error_handler blocks that task, not the SKU. */
+export type LaunchFailure = { ok: false; sku: string | null; task_id?: string; error: LogicIssue };
 
 const text = (value: unknown): string => (value === undefined || value === null ? "" : String(value).trim());
 const fail = (sku: string | null, code: string, message_vi: string, action_vi: string): LaunchFailure => ({ ok: false, sku, error: { code, message_vi, action_vi } });
@@ -180,6 +181,10 @@ export interface LaunchTarget {
   /** Post run of the slot (`outbound_actions` keys `...:NN`) and the post it publishes; P5 slots: 1 and 1. */
   run_no: number;
   post: number;
+  /** Task `post` NN of a run >= 02 (its errors block the task, not the SKU); null for run 01 (the default flow). */
+  task_id: string | null;
+  /** `checks.json` of the slot's post (`03_content/checks.json` or `03_content/post_NN/checks.json`): launch-inputs reads it. */
+  checks_path: string;
 }
 
 export type LaunchTargetResult =
@@ -255,9 +260,10 @@ export function launchTarget(input: LaunchTargetInput): LaunchTargetResult {
   const skuRow = statusOf.get(first.sku.toUpperCase()) ?? {};
   // A run NN slot names its own video; a P5 slot (run 01) posts skus.video_file.
   const videoFile = first.video_file ?? (first.run_no === DEFAULT_POST_RUN ? text(skuRow.video_file) : "");
+  const runTaskId = first.run_no === DEFAULT_POST_RUN ? null : taskId(first.sku.toUpperCase(), TaskType.Post, first.run_no);
   if (videoFile === "") {
-    if (first.run_no !== DEFAULT_POST_RUN) {
-      return fail(first.sku, "LAUNCH_VIDEO_FILE_MISSING", `Ô giờ lượt đăng ${versionLabel(first.run_no)} của SKU ${first.sku} không ghi video.`, `Gõ /post ${first.sku} để chọn lại bài và video.`);
+    if (runTaskId !== null) {
+      return { ...fail(first.sku, "LAUNCH_VIDEO_FILE_MISSING", `Ô giờ lượt đăng ${versionLabel(first.run_no)} của SKU ${first.sku} không ghi video.`, `Gõ /post ${first.sku} để chọn lại bài và video.`), task_id: runTaskId };
     }
     return fail(first.sku, "LAUNCH_VIDEO_FILE_MISSING", `SKU ${first.sku} tới giờ đăng nhưng skus.video_file trống.`, `Gõ /video ${first.sku} để chọn lại video.`);
   }
@@ -286,6 +292,8 @@ export function launchTarget(input: LaunchTargetInput): LaunchTargetResult {
       video_file: videoFile,
       run_no: first.run_no,
       post: first.post,
+      task_id: runTaskId,
+      checks_path: khmerChecksPath(first.post),
     },
     next_slot_at: nextSlot,
   };
@@ -1184,8 +1192,11 @@ export type LaunchFinishResult =
 /** Slot states still waiting to be posted (a dry run slot is posted for real once dry run is off). */
 const PENDING_SLOT_STATES: readonly string[] = [SlotState.Reserved, SlotState.DryRun];
 
-/** True when, besides the slot just posted, the SKU has no slot left to post (no slot rows given: not known, false). */
-function lastSlotPosted(input: LaunchFinishInput): boolean {
+/**
+ * True when, besides the slot just posted, the SKU has no slot of this run left to post (no slot rows given: not known, false).
+ * `pending`: the slot states still to post; a dry run of run NN counts only `reserved` (its `dry_run` slots are done in dry run).
+ */
+function lastSlotPosted(input: LaunchFinishInput, pending: readonly string[] = PENDING_SLOT_STATES): boolean {
   const slots = input.target.slots;
   if (!slots) {
     return false;
@@ -1201,7 +1212,7 @@ function lastSlotPosted(input: LaunchFinishInput): boolean {
   return !slots.some(
     (slot) =>
       text(slot.sku).toUpperCase() === sku &&
-      PENDING_SLOT_STATES.includes(text(slot.state)) &&
+      pending.includes(text(slot.state)) &&
       sameRun(slot) &&
       !(text(slot.fanpage) === input.fanpage && Date.parse(text(slot.slot_at)) === thisSlotMs),
   );
@@ -1235,10 +1246,16 @@ export function launchFinish(input: LaunchFinishInput): LaunchFinishResult {
     const before = text(input.target.sku_status);
     const kept = isRun || LAUNCHABLE_STATUSES.includes(before) ? before : DRY_RUN_KEPT_STATUS;
     const reopen = "chạy thử không dùng mất ô giờ. Khi Bắp Đại Ca tắt chạy thử (meta_dry_run = false), ô giờ này mở lại và được đăng thật (đăng bù nếu đã qua giờ).";
+    // Task 10: a /post run (NN >= 02) ends once each of its slots has been dry-run, so it never holds the SKU's post lane
+    // for ever; its dry-run slots are then not posted for real (a slot of run NN runs only while its task runs).
+    const runDone = isRun && lastSlotPosted(input, [SlotState.Reserved]);
+    const runLine = runDone
+      ? `Trạng thái chính của SKU ${sku} không đổi. Lượt đăng ${versionLabel(run)} đã chạy thử hết các ô và kết thúc: khi tắt chạy thử, lượt này không tự đăng thật; muốn đăng thật thì gõ /post ${sku} sau khi tắt chạy thử.`
+      : `Trạng thái chính của SKU ${sku} không đổi: ${reopen}`;
     const lines = [
       `🧪 CHẠY THỬ (meta_dry_run = true), không gửi gì lên Meta: SKU ${sku} · ${page} · ô ${slotLabel}.`,
       `Đã ghi ${text(input.dry_run_path)} với video, Page id và nội dung bài sẽ gửi. Mở file để duyệt trước khi Bắp Đại Ca tắt chạy thử.`,
-      isRun ? `Trạng thái chính của SKU ${sku} không đổi: ${reopen}` : `SKU ${sku} vẫn ở ${kept}: ${reopen}`,
+      isRun ? runLine : `SKU ${sku} vẫn ở ${kept}: ${reopen}`,
       ...extra,
     ];
     return {
@@ -1248,7 +1265,7 @@ export function launchFinish(input: LaunchFinishInput): LaunchFinishResult {
       sku_status: kept,
       update_sku: !isRun,
       run_no: run,
-      post_done: false,
+      post_done: runDone,
       notice_vi: lines.join("\n"),
     };
   }

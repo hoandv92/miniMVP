@@ -500,6 +500,30 @@
                 },
                 "conditions": [
                   {
+                    "id": "581196e9-250e-5c24-8416-74b52f4428da",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "post",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "post"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
                     "id": "8823b018-fbbc-5369-bc9d-9d36eb97457b",
                     "leftValue": "={{ $json.kind }}",
                     "rightValue": "retry_task",
@@ -550,7 +574,7 @@
       ],
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "const merged = $('Merge command route').item.json;\n// /retry of one task (TSK-1): the reply is the next step host_bridge chose (queued, not supported yet).\nconst route = merged.kind === 'retry_task' && merged.next ? { ...merged, ...merged.next } : merged;\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst skus = $('Load skus').all().map((i) => i.json).filter((row) => row.sku);\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nlet text;\nif (route.command === 'ping') {\n  const health = $input.item.json;\n  const timeZone = settings.timezone || 'UTC';\n  const now = new Date().toLocaleString('vi-VN', { timeZone });\n  let bridge = 'host_bridge: KHÔNG TRẢ LỜI (kiểm host_bridge)';\n  if (health && health.ok === true) {\n    const flow = health.flow ?? {};\n    const gem = health.gemini ?? {};\n    bridge = 'host_bridge: OK v' + health.version + '\\nCầu dao Flow: ' + (flow.state ?? 'không rõ') + (flow.reason_vi ? ' (' + flow.reason_vi + ')' : '') + '\\nKhóa Gemini: ' + (gem.available ?? 0) + '/' + (gem.configured ?? 0) + ' sẵn sàng';\n  }\n  text = 'pong\\nGiờ máy: ' + now + ' (' + timeZone + ')\\n' + bridge;\n} else if (route.command === 'status') {\n  const sku = route.arg.toUpperCase();\n  const pattern = new RegExp(String(settings.sku_pattern || '^[A-Z][A-Z0-9]{2,15}$'));\n  if (!pattern.test(sku)) {\n    text = 'Dùng: /status A0123 (mã SKU đúng dạng, ví dụ A0123).';\n  } else {\n    const row = skus.find((r) => r.sku === sku);\n    // TSK-1: host_bridge sends the task summary (/logic/route-command uses the /logic/task-summary text); the old lines are the fallback.\n    const head = row ? sku + (row.name ? ' · ' + row.name : '') : '';\n    if (!row) {\n      text = 'Không thấy SKU ' + sku + '.';\n    } else if (route.text_vi) {\n      text = head + '\\n' + route.text_vi + '\\nVòng ảnh: ' + (row.image_round ?? 0) + ' · vòng bài: ' + (row.content_round ?? 0);\n    } else {\n      text = head + '\\nTrạng thái: ' + (row.status || 'không rõ') + '\\nVòng ảnh: ' + (row.image_round ?? 0) + '\\nLỗi gần nhất: ' + (row.last_error || 'không');\n    }\n  }\n} else if (route.command === 'intake_bad') {\n  text = 'Dùng: /intake A0123 (mã SKU đúng dạng, ví dụ H013).';\n} else if (route.command === 'intake_exists') {\n  text = 'SKU ' + route.arg + ' đã tồn tại (trạng thái: ' + route.existing_status + '), không nhập đè.';\n} else if (route.command === 'retry_bad') {\n  text = 'Dùng: /retry A0123, hoặc /retry A0123 images|write|post [NN] (mã SKU đúng dạng, ví dụ A0123).';\n} else if (route.command === 'video_bad') {\n  text = 'Dùng: /video A0123 (mã SKU đúng dạng, ví dụ GF393).';\n} else if (route.command === 'images_bad') {\n  text = 'Dùng: /images A0123 [ý tưởng] (mã SKU đúng dạng; ý tưởng bối cảnh, câu chuyện tùy chọn, ví dụ /images GF393 bãi biển).';\n} else if (route.command === 'write_bad') {\n  text = 'Dùng: /write A0123 [ý tưởng] (mã SKU đúng dạng; ý tưởng hướng viết tùy chọn, ví dụ /write GF393 quà tặng cho mẹ).';\n} else if (route.command === 'prompt_bad') {\n  text = 'Dùng: /prompt A0123 (cả bộ) hoặc /prompt A0123 3 (ảnh 3).';\n} else if (route.command === 'retry_missing') {\n  text = 'Không thấy SKU ' + route.arg + '.';\n} else if (route.command === 'retry_not_blocked') {\n  text = 'SKU ' + route.arg + ' đang ở trạng thái ' + route.current_status + ', chỉ /retry khi đang blocked.';\n} else if (route.command === 'retry_unsupported') {\n  text = 'SKU ' + route.arg + ' bị blocked ở bước \"' + route.status_before_block + '\", chưa hỗ trợ /retry tự động (sẽ hoàn thiện ở P8).';\n} else if (route.command === 'retry_task_not_blocked') {\n  const label = route.type + (route.run_no ? ' ' + String(route.run_no).padStart(2, '0') : '');\n  text = route.current_status\n    ? 'Task ' + label + ' của ' + route.arg + ' đang ở trạng thái ' + route.current_status + ', chỉ /retry khi đang blocked.'\n    : 'SKU ' + route.arg + ' không có task ' + label + ' đang blocked.';\n} else if (route.command === 'retry_type_bad') {\n  text = 'Không có loại task \"' + route.type + '\". Dùng: /retry ' + route.arg + ' ' + (route.types ?? []).join('|') + ' [NN].';\n} else if (typeof route.text_vi === 'string' && route.text_vi !== '') {\n  // retry_choose, retry_task_queued, retry_task_unsupported: host_bridge writes the text.\n  text = route.text_vi;\n} else if (route.known) {\n  text = 'Lệnh /' + route.command + ' chưa hỗ trợ ở bản hiện tại.';\n} else {\n  text = 'Lệnh không hợp lệ. Dùng /ping, /intake A0123, /images A0123 [ý tưởng], /write A0123 [ý tưởng], /video A0123, /prompt A0123, /status A0123, /retry A0123, /resume_flow hoặc /login_flow.';\n}\nreturn { json: { chat_id: route.chat_id, text: escape(text) } };"
+        "jsCode": "const merged = $('Merge command route').item.json;\n// /retry of one task (TSK-1): the reply is the next step host_bridge chose (queued, not supported yet).\nconst route = merged.kind === 'retry_task' && merged.next ? { ...merged, ...merged.next } : merged;\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst skus = $('Load skus').all().map((i) => i.json).filter((row) => row.sku);\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nlet text;\nif (route.command === 'ping') {\n  const health = $input.item.json;\n  const timeZone = settings.timezone || 'UTC';\n  const now = new Date().toLocaleString('vi-VN', { timeZone });\n  let bridge = 'host_bridge: KHÔNG TRẢ LỜI (kiểm host_bridge)';\n  if (health && health.ok === true) {\n    const flow = health.flow ?? {};\n    const gem = health.gemini ?? {};\n    bridge = 'host_bridge: OK v' + health.version + '\\nCầu dao Flow: ' + (flow.state ?? 'không rõ') + (flow.reason_vi ? ' (' + flow.reason_vi + ')' : '') + '\\nKhóa Gemini: ' + (gem.available ?? 0) + '/' + (gem.configured ?? 0) + ' sẵn sàng';\n  }\n  text = 'pong\\nGiờ máy: ' + now + ' (' + timeZone + ')\\n' + bridge;\n} else if (route.command === 'status') {\n  const sku = route.arg.toUpperCase();\n  const pattern = new RegExp(String(settings.sku_pattern || '^[A-Z][A-Z0-9]{2,15}$'));\n  if (!pattern.test(sku)) {\n    text = 'Dùng: /status A0123 (mã SKU đúng dạng, ví dụ A0123).';\n  } else {\n    const row = skus.find((r) => r.sku === sku);\n    // TSK-1: host_bridge sends the task summary (/logic/route-command uses the /logic/task-summary text); the old lines are the fallback.\n    const head = row ? sku + (row.name ? ' · ' + row.name : '') : '';\n    if (!row) {\n      text = 'Không thấy SKU ' + sku + '.';\n    } else if (route.text_vi) {\n      text = head + '\\n' + route.text_vi + '\\nVòng ảnh: ' + (row.image_round ?? 0) + ' · vòng bài: ' + (row.content_round ?? 0);\n    } else {\n      text = head + '\\nTrạng thái: ' + (row.status || 'không rõ') + '\\nVòng ảnh: ' + (row.image_round ?? 0) + '\\nLỗi gần nhất: ' + (row.last_error || 'không');\n    }\n  }\n} else if (route.command === 'intake_bad') {\n  text = 'Dùng: /intake A0123 (mã SKU đúng dạng, ví dụ H013).';\n} else if (route.command === 'intake_exists') {\n  text = 'SKU ' + route.arg + ' đã tồn tại (trạng thái: ' + route.existing_status + '), không nhập đè.';\n} else if (route.command === 'retry_bad') {\n  text = 'Dùng: /retry A0123, hoặc /retry A0123 images|write|post [NN] (mã SKU đúng dạng, ví dụ A0123).';\n} else if (route.command === 'video_bad') {\n  text = 'Dùng: /video A0123 (mã SKU đúng dạng, ví dụ GF393).';\n} else if (route.command === 'images_bad') {\n  text = 'Dùng: /images A0123 [ý tưởng] (mã SKU đúng dạng; ý tưởng bối cảnh, câu chuyện tùy chọn, ví dụ /images GF393 bãi biển).';\n} else if (route.command === 'write_bad') {\n  text = 'Dùng: /write A0123 [ý tưởng] (mã SKU đúng dạng; ý tưởng hướng viết tùy chọn, ví dụ /write GF393 quà tặng cho mẹ).';\n} else if (route.command === 'post_bad') {\n  text = 'Dùng: /post A0123 [fanpage] (mã SKU đúng dạng; bỏ trống fanpage là đăng lên mọi fanpage của SKU, ví dụ /post GF393 steelman).';\n} else if (route.command === 'prompt_bad') {\n  text = 'Dùng: /prompt A0123 (cả bộ) hoặc /prompt A0123 3 (ảnh 3).';\n} else if (route.command === 'retry_missing') {\n  text = 'Không thấy SKU ' + route.arg + '.';\n} else if (route.command === 'retry_not_blocked') {\n  text = 'SKU ' + route.arg + ' đang ở trạng thái ' + route.current_status + ', chỉ /retry khi đang blocked.';\n} else if (route.command === 'retry_unsupported') {\n  text = 'SKU ' + route.arg + ' bị blocked ở bước \"' + route.status_before_block + '\", chưa hỗ trợ /retry tự động (sẽ hoàn thiện ở P8).';\n} else if (route.command === 'retry_task_not_blocked') {\n  const label = route.type + (route.run_no ? ' ' + String(route.run_no).padStart(2, '0') : '');\n  text = route.current_status\n    ? 'Task ' + label + ' của ' + route.arg + ' đang ở trạng thái ' + route.current_status + ', chỉ /retry khi đang blocked.'\n    : 'SKU ' + route.arg + ' không có task ' + label + ' đang blocked.';\n} else if (route.command === 'retry_type_bad') {\n  text = 'Không có loại task \"' + route.type + '\". Dùng: /retry ' + route.arg + ' ' + (route.types ?? []).join('|') + ' [NN].';\n} else if (typeof route.text_vi === 'string' && route.text_vi !== '') {\n  // retry_choose, retry_task_queued, retry_task_unsupported, retry_post_run: host_bridge writes the text.\n  text = route.text_vi;\n} else if (route.known) {\n  text = 'Lệnh /' + route.command + ' chưa hỗ trợ ở bản hiện tại.';\n} else {\n  text = 'Lệnh không hợp lệ. Dùng /ping, /intake A0123, /images A0123 [ý tưởng], /write A0123 [ý tưởng], /post A0123 [fanpage], /video A0123, /prompt A0123, /status A0123, /retry A0123, /resume_flow hoặc /login_flow.';\n}\nreturn { json: { chat_id: route.chat_id, text: escape(text) } };"
       }
     },
     {
@@ -1127,7 +1151,7 @@
       ],
       "parameters": {
         "mode": "append",
-        "numberInputs": 20
+        "numberInputs": 22
       }
     },
     {
@@ -2028,6 +2052,30 @@
               },
               "renamedOutput": true,
               "outputKey": "retry_post_translation"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "1215b16a-e017-571a-93ca-86eb7f9e2f2f",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "retry_post_run_ask",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "retry_post_run_ask"
             }
           ]
         },
@@ -2621,6 +2669,97 @@
         }
       },
       "onError": "continueRegularOutput"
+    },
+    {
+      "id": "50eb58c8-223c-5e27-9b3c-540362c8d589",
+      "name": "Post run command",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        2920
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// LCH-2 (Task 10): one item per /post command. Two /post of one SKU in the same poll would open the same run number before\n// post_request writes its row: only the first goes on, the next is asked to type it again.\nconst seen = new Set();\nreturn $input.all().map((i) => {\n  const cmd = i.json;\n  const sku = String(cmd.sku ?? '').toUpperCase();\n  const duplicate = seen.has(sku);\n  seen.add(sku);\n  return { json: { update_id: cmd.update_id, next_offset: cmd.next_offset, chat_id: cmd.chat_id, sku, fanpage: cmd.fanpage ?? null, duplicate,\n    text: duplicate ? 'Đang xử lý lệnh /post ' + sku + ' trước đó. Gõ lại sau 10 giây nếu muốn mở thêm một lượt đăng.' : '' } };\n});\n"
+      }
+    },
+    {
+      "id": "2f6f58ae-fdf7-5ea4-a04c-6bb079c50181",
+      "name": "Post run duplicate?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1780,
+        2920
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "76c95ba8-bdeb-5886-a770-d2ac52d5c7f0",
+              "leftValue": "={{ $json.duplicate === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "83c7701c-5b03-5177-8f50-844f3e85effb",
+      "name": "Send post run reply",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2000,
+        2820
+      ],
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "telegram_bot"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "1a3d2ee8-3d38-5893-822c-2b20119c9480",
+      "name": "Start post request",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        2000,
+        3020
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qibRoWXJZ4BO1xXT"
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        },
+        "mode": "each"
+      }
     }
   ],
   "connections": {
@@ -2775,6 +2914,13 @@
         [
           {
             "node": "Post command",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Post run command",
             "type": "main",
             "index": 0
           }
@@ -3442,6 +3588,13 @@
         ],
         [
           {
+            "node": "Start post request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
             "node": "Host bridge health",
             "type": "main",
             "index": 0
@@ -3719,6 +3872,57 @@
             "node": "All processed",
             "type": "main",
             "index": 19
+          }
+        ]
+      ]
+    },
+    "Post run command": {
+      "main": [
+        [
+          {
+            "node": "Post run duplicate?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post run duplicate?": {
+      "main": [
+        [
+          {
+            "node": "Send post run reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Start post request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send post run reply": {
+      "main": [
+        [
+          {
+            "node": "All processed",
+            "type": "main",
+            "index": 20
+          }
+        ]
+      ]
+    },
+    "Start post request": {
+      "main": [
+        [
+          {
+            "node": "All processed",
+            "type": "main",
+            "index": 21
           }
         ]
       ]

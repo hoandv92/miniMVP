@@ -157,7 +157,8 @@ describe("routeCommand: /retry per task (TSK-1, amend 2026-12-02)", () => {
     expect(retry("A0123", [taskRow({ input: "{oops", round: 0 })])).toMatchObject({ track: true, next: { kind: "retry_image_set", set: 2, idea: "", start_round: 1 } });
     expect(retry("A0123", [taskRow({ input: '{"idea":5}' })])).toMatchObject({ next: { idea: "" } });
   });
-  it("a post run >= 02 is not retried yet (Task 10)", () => {
+  // Task 10 (changed from "a post run >= 02 is not retried yet"): /post exists now; launch_runner goes on with the run's slots.
+  it("a post run >= 02 blocked while posting goes back to running; launch_runner posts its slots again", () => {
     expect(retry("A0123", [taskRow({ task_id: "A0123-post-02", type: "post", step: "scheduled", round: 0 })])).toEqual({
       kind: "retry_task",
       sku: "A0123",
@@ -169,14 +170,14 @@ describe("routeCommand: /retry per task (TSK-1, amend 2026-12-02)", () => {
       status_before_block: "waiting",
       restore_status: "running",
       input: '{"set":2}',
-      track: false,
+      track: true,
       next: {
         kind: "reply",
-        command: "retry_task_unsupported",
+        command: "retry_post_run",
         arg: "A0123",
         task_id: "A0123-post-02",
         step: "scheduled",
-        text_vi: "Lượt đăng 02 của A0123 kẹt ở bước scheduled: chưa hỗ trợ /retry tự động cho lượt này (lệnh /images, /write, /post sẽ chạy lại được).",
+        text_vi: "🔄 Lượt đăng 02 của A0123 chạy lại từ bước scheduled: launch_runner (mỗi phút) đăng tiếp các ô giờ còn lại của lượt này.",
         supported: true,
         known: true,
       },
@@ -311,5 +312,61 @@ describe("routeCommand: /retry of a post NN >= 02 (TXT-3, Task 8)", () => {
     expect(retry("A0123 write 01", [writeRow({ task_id: "A0123-write-01", run_no: 1 })])).toMatchObject({ next: { kind: "retry_content", sku: "A0123", start_round: 2 } });
     const busy = [writeRow(), writeRow({ task_id: "A0123-write-03", run_no: 3, status: "running" })];
     expect(retry("A0123 write 02", busy)).toMatchObject({ restore_status: "queued", track: true, next: { kind: "reply", command: "retry_task_queued" } });
+  });
+});
+
+describe("routeCommand: /post (LCH-2, Task 10)", () => {
+  it("posts on every fanpage of the SKU, or on one fanpage; the fanpage itself is checked by /logic/post-run-start", () => {
+    expect(routeCommand({ command: "post", arg: "gf393", sku_pattern: PATTERN })).toEqual({ kind: "post", sku: "GF393", fanpage: null });
+    expect(routeCommand({ command: "post", arg: " GF393   SteelMan ", sku_pattern: PATTERN })).toEqual({ kind: "post", sku: "GF393", fanpage: "steelman" });
+  });
+  it("a missing or bad SKU, or more than one fanpage, gets the usage reply", () => {
+    for (const arg of ["", "x", "GF393 steelman koko"]) {
+      expect(routeCommand({ command: "post", arg, sku_pattern: PATTERN })).toMatchObject({ kind: "reply", command: "post_bad", arg });
+    }
+  });
+});
+
+describe("routeCommand: /retry of a post run NN >= 02 (LCH-2, Task 10)", () => {
+  const postRow = (overrides: Record<string, unknown> = {}) => ({
+    task_id: "A0123-post-02",
+    sku: "A0123",
+    type: "post",
+    run_no: 2,
+    status: "blocked",
+    step: "post_choice",
+    round: 0,
+    input: '{"post_run":2,"fanpages":"steelman"}',
+    status_before_block: "waiting",
+    ...overrides,
+  });
+  const retry = (arg: string, task_rows: Record<string, unknown>[]) => routeCommand({ command: "retry", arg, sku_pattern: PATTERN, sku_row: row({ status: "launching" }), task_rows });
+
+  // track false: the row stays blocked until post_request writes it waiting again (a refusal there leaves it blocked, not running).
+  it("blocked at the choice (expired buttons) asks the choices of the same run again, on the same fanpage", () => {
+    expect(retry("A0123 post 02", [postRow()])).toMatchObject({
+      kind: "retry_task",
+      task_id: "A0123-post-02",
+      restore_status: "running",
+      track: false,
+      next: { kind: "retry_post_run_ask", sku: "A0123", post_run: 2, task_id: "A0123-post-02", fanpage: "steelman" },
+    });
+    expect(retry("A0123 post", [postRow({ input: '{"post_run":2,"fanpages":"steelman,koko"}' })])).toMatchObject({ next: { kind: "retry_post_run_ask", fanpage: null } });
+    expect(retry("A0123 post", [postRow({ step: "", input: "{oops" })])).toMatchObject({ next: { kind: "retry_post_run_ask", post_run: 2, fanpage: null } });
+  });
+
+  it("the choice is asked again even when another post run holds the lane (the run is queued after the choice)", () => {
+    const busy = [postRow(), postRow({ task_id: "A0123-post-03", run_no: 3, status: "running", step: "scheduled" })];
+    expect(retry("A0123 post 02", busy)).toMatchObject({ restore_status: "queued", track: false, next: { kind: "retry_post_run_ask", post_run: 2 } });
+  });
+
+  it("blocked while posting goes back to running (launch_runner goes on), or waits in the queue when the lane is busy", () => {
+    expect(retry("A0123 post 02", [postRow({ step: "launching" })])).toMatchObject({ track: true, next: { kind: "reply", command: "retry_post_run", text_vi: expect.stringMatching(/launch_runner/) } });
+    const busy = [postRow({ step: "launching" }), postRow({ task_id: "A0123-post-03", run_no: 3, status: "running", step: "scheduled" })];
+    expect(retry("A0123 post 02", busy)).toMatchObject({ restore_status: "queued", track: true, next: { kind: "reply", command: "retry_task_queued" } });
+  });
+
+  it("post run 01 keeps the legacy retry of the default flow", () => {
+    expect(retry("A0123 post 01", [postRow({ task_id: "A0123-post-01", run_no: 1, step: "launching" })])).toMatchObject({ next: { kind: "retry_launch", restore_status: "launching" } });
   });
 });

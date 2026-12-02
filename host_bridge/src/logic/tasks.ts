@@ -573,19 +573,25 @@ export interface QueuedStart {
 }
 export type TrackTasksResult = { ok: true; sku: string; writes: TaskWrite[]; starts: QueuedStart[] } | Failure;
 
-/** Types whose runs NN >= 02 task_track starts by itself: image sets (/images, Task 7) and posts (/write, Task 8). */
-const AUTO_START_TYPES: readonly TaskType[] = [TaskType.Images, TaskType.Write];
+/**
+ * Types whose runs NN >= 02 task_track starts by itself: image sets (/images, Task 7), posts (/write, Task 8) and post runs
+ * (/post, Task 10: a running post run is all launch_runner needs to post its reserved slots; task_track only tells Bắp Đại Ca).
+ */
+const AUTO_START_TYPES: readonly TaskType[] = [TaskType.Images, TaskType.Write, TaskType.Post];
 
 /**
- * Queued tasks that task_track may start by itself when their lane frees: image sets and posts NN >= 02.
- * A queued run 01 (a /retry of the default flow) needs its legacy retry and stays queued; /post runs come later (Task 10).
+ * Queued tasks that task_track may start by itself when their lane frees: image sets, posts and post runs NN >= 02.
+ * A queued run 01 (a /retry of the default flow) needs its legacy retry and stays queued.
  */
 function canAutoStart(row: NewTaskRow): boolean {
   return AUTO_START_TYPES.includes(row.type) && row.run_no > DEFAULT_FLOW_RUN;
 }
 
-/** The set of a started image task, or the post of a started write task. */
+/** The set of a started image task, or the post of a started write task (a post run starts no workflow: nothing). */
 function startTarget(row: NewTaskRow): Pick<QueuedStart, "set" | "post"> {
+  if (row.type === TaskType.Post) {
+    return {};
+  }
   return row.type === TaskType.Write ? { post: row.run_no } : { set: row.run_no };
 }
 

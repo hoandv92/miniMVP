@@ -757,6 +757,8 @@ const postRunStartBody = z.strictObject({
   fanpages_json_text: z.string().max(MAX_JSON_TEXT_LENGTH).nullable(),
   now: isoDateTime,
   sku_pattern: skuPatternSource.nullable().optional(),
+  /** Task 10: `/retry SKU post NN` at the choice asks run NN again (the rule checks the range and the run's row). */
+  post_run: z.number().int().nullable().optional(),
 });
 const MAX_POST_CHOICES = MAX_VERSION;
 const postRunChoicesBody = z.strictObject({

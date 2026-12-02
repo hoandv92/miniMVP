@@ -1,0 +1,1811 @@
+{
+  "id": "qibRoWXJZ4BO1xXT",
+  "name": "post_request",
+  "nodes": [
+    {
+      "id": "0fdb721d-3a1f-54b6-a0a2-c858fe5b0cc3",
+      "name": "When called",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "7101b610-39b6-5dc4-ac0b-9ae06d416028",
+      "name": "Load settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        220,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ypqrUvm6vQ2RuXtF"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "c1f526d3-a8ad-5b16-b56f-96303611a254",
+      "name": "Run input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// LCH-2 (Task 10): who asked. /post SKU [fanpage] from telegram_poller, or /retry SKU post NN at the choice (post_run set).\n// Started without waiting by the poller: the three questions (post, video, mode) may take hours.\nconst called = $('When called').first().json ?? {};\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst postRun = Number(called.post_run);\nreturn [{ json: {\n  sku: String(called.sku ?? '').trim().toUpperCase(),\n  fanpage: called.fanpage ? String(called.fanpage).trim().toLowerCase() : null,\n  post_run: Number.isInteger(postRun) && postRun > 0 ? postRun : null,\n  chat_id: String(settings.telegram_chat_id ?? '').trim(),\n  sku_pattern: settings.sku_pattern ? String(settings.sku_pattern) : null,\n  // Anything but \"false\" is a dry run (meta_dry_run blank means true, as in launch_runner).\n  dry_run: String(settings.meta_dry_run ?? '').trim().toLowerCase() !== 'false',\n  opening_days: Number(settings.opening_history_days),\n} }];\n"
+      }
+    },
+    {
+      "id": "a946ae4e-de21-5aa8-9ea6-7dcbab65053d",
+      "name": "Load skus",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        660,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "3fue6piiRntYFHx5"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sku",
+              "condition": "eq",
+              "keyValue": "={{ $('Run input').first().json.sku }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "30af086b-6ac4-5561-94ca-30a8a53b86e4",
+      "name": "Load tasks",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        880,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "hvJiJtuO6frMvqkg"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sku",
+              "condition": "eq",
+              "keyValue": "={{ $('Run input').first().json.sku }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "5a3fd681-bace-5d80-96a5-93b08373e12c",
+      "name": "Read fanpages",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/read-sop",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ path: 'fanpages.json' }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true
+    },
+    {
+      "id": "f9408b54-60d6-5bd7-a2fb-80e2bc757f64",
+      "name": "Run start",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/post-run-start",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify((() => { const r = $('Run input').first().json; const sop = $('Read fanpages').first().json; const row = $('Load skus').all().map((i) => i.json).find((x) => String(x.sku ?? '').toUpperCase() === r.sku) ?? null; return { sku: r.sku, fanpage: r.fanpage, sku_row: row, task_rows: $('Load tasks').all().map((i) => i.json).filter((x) => x.task_id), fanpages_json_text: sop.statusCode === 200 ? (sop.body?.text ?? null) : null, now: new Date().toISOString(), sku_pattern: r.sku_pattern, ...(r.post_run ? { post_run: r.post_run } : {}) }; })()) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true
+    },
+    {
+      "id": "d9fde92a-8305-5431-8356-386b5b412976",
+      "name": "Start outcome",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Shapes /logic/post-run-start (the rules live in host_bridge). A refusal is only a reply: no task row is written yet (a\n// /retry keeps its blocked row), so nothing is blocked. Otherwise: the run's waiting row (task_track) and its candidate posts.\nconst r = $('Run input').first().json;\nconst res = $input.first().json ?? {};\nconst reply = (text) => [{ json: { kind: 'reply', chat_id: r.chat_id, text } }];\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n  return reply('Không mở được lượt đăng cho SKU ' + r.sku + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '. Kiểm host_bridge rồi gõ lại /post ' + r.sku + '.');\n}\nconst b = res.body;\nif (!b.ok) return reply([b.error?.message_vi, b.error?.action_vi].filter(Boolean).join('\\n'));\nif (!b.change) return reply('host_bridge đang chạy bản cũ (chưa có /post của Task 10): khởi động lại host_bridge rồi gõ lại /post ' + r.sku + '.');\nreturn [{ json: { kind: 'go', sku: b.sku, post_run: b.post_run, run_no: String(b.post_run).padStart(2, '0'), task_id: b.task_id, fanpages: b.fanpages, queued: b.queued, candidates: b.candidates, message_vi: b.message_vi, changes: [b.change] } }];\n"
+      }
+    },
+    {
+      "id": "65ed4578-1d8c-5efd-bc5d-ffaf3d7664ff",
+      "name": "Start kind",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1760,
+        0
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "573fa5aa-2e5a-5186-a333-f90d68a22867",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "reply",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "reply"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "94a64d97-4cb3-5767-a71a-4c37b02c6a55",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "go",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "go"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "01838164-4b5f-54c0-90ef-579ac76bca68",
+      "name": "Open run task",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1980,
+        200
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "OAEi8DOOPCcdSugW"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "mode": "each"
+      }
+    },
+    {
+      "id": "e40b3f3b-280d-5047-9819-efe0b2df6652",
+      "name": "Split candidates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// One item per candidate post (post 01 and every post NN whose write task is done): its checks.json and post_vi.txt are read.\nreturn $('Start outcome').first().json.candidates.map((candidate) => ({ json: candidate }));\n"
+      }
+    },
+    {
+      "id": "4fe2d18f-ca41-5632-b3f6-9a93e1792db8",
+      "name": "Read candidate checks",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2420,
+        200
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/read-json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $('Start outcome').first().json.sku, path: $json.checks_path, ...($('Run input').first().json.sku_pattern ? { sku_pattern: $('Run input').first().json.sku_pattern } : {}) }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "d861f915-632e-53c6-a27c-903dc6497a6b",
+      "name": "Read candidate post",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2640,
+        200
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/read-text",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $('Start outcome').first().json.sku, path: $('Split candidates').item.json.post_vi_path, ...($('Run input').first().json.sku_pattern ? { sku_pattern: $('Run input').first().json.sku_pattern } : {}) }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "265e2042-bce9-5225-972c-3cd2c664718b",
+      "name": "List videos",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2860,
+        200
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/list-videos",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $('Start outcome').first().json.sku, ...($('Run input').first().json.sku_pattern ? { sku_pattern: $('Run input').first().json.sku_pattern } : {}) }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true
+    },
+    {
+      "id": "cc056f49-b479-53d7-a18f-cfd3b1f37984",
+      "name": "Choices",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3080,
+        200
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/post-run-choices",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify((() => { const s = $('Start outcome').first().json; const cands = $('Split candidates').all().map((i) => i.json); const checks = $('Read candidate checks').all().map((i) => i.json); const texts = $('Read candidate post').all().map((i) => i.json); const vids = $('List videos').first().json; return { sku: s.sku, fanpages: s.fanpages, posts: cands.map((c, k) => ({ post: c.post, checks: checks[k]?.statusCode === 200 ? (checks[k].body?.content ?? null) : null, post_vi: texts[k]?.statusCode === 200 ? (texts[k].body?.text ?? null) : null })), videos: vids.statusCode === 200 ? (vids.body ?? null) : null }; })()) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true
+    },
+    {
+      "id": "f9e8f1ab-236a-5b26-9e9c-692f249a0372",
+      "name": "Choices outcome",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3300,
+        200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const s = $('Start outcome').first().json;\nconst r = $('Run input').first().json;\n// Errors carry the SKU and the task: error_handler blocks task post NN (its /retry asks again), never the SKU row.\nconst TAG = '[sku=' + s.sku + '] [task=' + s.task_id + '] ';\nconst bridgeFail = (res, route) => new Error(TAG + 'Lỗi gọi ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n// The run ends here: cancelled (a refusal; a new /post opens a new run) or blocked (the buttons expired; /retry asks again).\nconst stop = (status, text, lastError) => [{ json: { kind: 'stop', sku: s.sku, chat_id: r.chat_id, text, changes: [{ type: 'post', run_no: s.post_run, status, step: 'post_choice', last_error: lastError }] } }];\nconst expired = (choice, question) => choice === 'expired'\n  ? stop('blocked', '', 'Hết hạn ' + question + ' của lượt đăng ' + s.run_no + '.')\n  : stop('blocked', 'Câu trả lời \"' + choice + '\" không có trong các nút của lượt đăng ' + s.run_no + ' (SKU ' + s.sku + '). Gõ /retry ' + s.sku + ' post ' + s.run_no + ' để hỏi lại.', 'Câu trả lời lạ: ' + choice + '.');\nconst res = $input.first().json ?? {};\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') throw bridgeFail(res, '/logic/post-run-choices');\nconst b = res.body;\nif (!b.ok) {\n  // Nothing to post yet (no post translated, no video in video\\): a new /post opens a new run once it is fixed.\n  return stop('cancelled', [b.error?.message_vi, b.error?.action_vi].filter(Boolean).join('\\n'), b.error?.message_vi ?? '');\n}\nconst head = [b.text_vi, s.message_vi].filter(Boolean).join('\\n');\nreturn [{ json: { kind: 'ask', sku: s.sku, stage: 'post_run_' + s.run_no, text: head + '\\n\\n1/3 · Chọn bài (lượt đăng ' + s.run_no + '):', buttons: b.post_buttons } }];\n"
+      }
+    },
+    {
+      "id": "3bfc8357-1720-56f0-b0ae-a569c3735879",
+      "name": "Choices kind",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        3520,
+        200
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "8407376a-e444-50d5-8257-16a9c6bd5fc9",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "stop",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "stop"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "06c95f42-0b2d-5e27-8d89-b0b2a4547e76",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "ask",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "ask"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "786c81f3-395c-5cc7-ac56-2b13fd5876c9",
+      "name": "Ask post",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        3740,
+        400
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "OVZFdOE0LEWdrbov"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "mode": "each"
+      }
+    },
+    {
+      "id": "b5c3f069-bc62-57bf-a48e-f7f2faea1e96",
+      "name": "Unpack post",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3960,
+        400
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const s = $('Start outcome').first().json;\nconst r = $('Run input').first().json;\n// Errors carry the SKU and the task: error_handler blocks task post NN (its /retry asks again), never the SKU row.\nconst TAG = '[sku=' + s.sku + '] [task=' + s.task_id + '] ';\nconst bridgeFail = (res, route) => new Error(TAG + 'Lỗi gọi ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n// The run ends here: cancelled (a refusal; a new /post opens a new run) or blocked (the buttons expired; /retry asks again).\nconst stop = (status, text, lastError) => [{ json: { kind: 'stop', sku: s.sku, chat_id: r.chat_id, text, changes: [{ type: 'post', run_no: s.post_run, status, step: 'post_choice', last_error: lastError }] } }];\nconst expired = (choice, question) => choice === 'expired'\n  ? stop('blocked', '', 'Hết hạn ' + question + ' của lượt đăng ' + s.run_no + '.')\n  : stop('blocked', 'Câu trả lời \"' + choice + '\" không có trong các nút của lượt đăng ' + s.run_no + ' (SKU ' + s.sku + '). Gõ /retry ' + s.sku + ' post ' + s.run_no + ' để hỏi lại.', 'Câu trả lời lạ: ' + choice + '.');\nconst c = $('Choices').first().json.body;\nconst choice = String($input.first().json?.choice ?? '');\nconst button = (c.post_buttons ?? []).find((b) => b.choice === choice);\nif (!button) return expired(choice, 'chọn bài');\nreturn [{ json: { kind: 'next', post: Number(choice.slice(1)), label: button.label, sku: s.sku, stage: 'post_run_' + s.run_no,\n  text: 'SKU ' + s.sku + ' · lượt đăng ' + s.run_no + ' · ' + button.label + '\\n2/3 · Chọn video (trong thư mục video):', buttons: c.video_buttons } }];\n"
+      }
+    },
+    {
+      "id": "8d47fd48-38bb-5198-8654-873fdd54c141",
+      "name": "Post kind",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        4180,
+        400
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "7d95620a-8eb7-5e66-b368-2fe5e6cc65c4",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "stop",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "stop"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "4ea3c5cb-8580-55c1-916c-e32dd8b297ed",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "next",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "next"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "85c022ca-56c4-5e4a-837b-c1c04dc54be8",
+      "name": "Ask video",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        4400,
+        600
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "OVZFdOE0LEWdrbov"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "mode": "each"
+      }
+    },
+    {
+      "id": "c688239c-1d1b-5665-bb74-7a14f6d53cce",
+      "name": "Unpack video",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4620,
+        600
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const s = $('Start outcome').first().json;\nconst r = $('Run input').first().json;\n// Errors carry the SKU and the task: error_handler blocks task post NN (its /retry asks again), never the SKU row.\nconst TAG = '[sku=' + s.sku + '] [task=' + s.task_id + '] ';\nconst bridgeFail = (res, route) => new Error(TAG + 'Lỗi gọi ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n// The run ends here: cancelled (a refusal; a new /post opens a new run) or blocked (the buttons expired; /retry asks again).\nconst stop = (status, text, lastError) => [{ json: { kind: 'stop', sku: s.sku, chat_id: r.chat_id, text, changes: [{ type: 'post', run_no: s.post_run, status, step: 'post_choice', last_error: lastError }] } }];\nconst expired = (choice, question) => choice === 'expired'\n  ? stop('blocked', '', 'Hết hạn ' + question + ' của lượt đăng ' + s.run_no + '.')\n  : stop('blocked', 'Câu trả lời \"' + choice + '\" không có trong các nút của lượt đăng ' + s.run_no + ' (SKU ' + s.sku + '). Gõ /retry ' + s.sku + ' post ' + s.run_no + ' để hỏi lại.', 'Câu trả lời lạ: ' + choice + '.');\nconst c = $('Choices').first().json.body;\nconst p = $('Unpack post').first().json;\nconst choice = String($input.first().json?.choice ?? '');\n// host_bridge lists the videos in button order (v1 is the first).\nconst index = (c.video_buttons ?? []).findIndex((b) => b.choice === choice);\nconst video = index >= 0 ? (c.videos ?? [])[index] : null;\nif (!video) return expired(choice, 'chọn video');\nreturn [{ json: { kind: 'next', video_file: video.path, video_name: video.name, sku: s.sku, stage: 'post_run_' + s.run_no,\n  text: 'SKU ' + s.sku + ' · lượt đăng ' + s.run_no + ' · ' + p.label + ' · video ' + video.name + '\\n3/3 · Đăng lúc nào?', buttons: c.mode_buttons } }];\n"
+      }
+    },
+    {
+      "id": "9648da75-9151-5ac6-a0b0-15176854bb36",
+      "name": "Video kind",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        4840,
+        600
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "bb639c26-8129-5df6-8a55-15602aa4b6ff",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "stop",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "stop"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "72b2e92d-d646-58f6-977a-4557089f3fef",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "next",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "next"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "275e7e05-281b-5c25-9103-dfba068d980e",
+      "name": "Ask mode",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        5060,
+        800
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "OVZFdOE0LEWdrbov"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "mode": "each"
+      }
+    },
+    {
+      "id": "9de6dfbc-0be1-5039-9e8a-5bc7e9a9b17e",
+      "name": "Unpack mode",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5280,
+        800
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const s = $('Start outcome').first().json;\nconst r = $('Run input').first().json;\n// Errors carry the SKU and the task: error_handler blocks task post NN (its /retry asks again), never the SKU row.\nconst TAG = '[sku=' + s.sku + '] [task=' + s.task_id + '] ';\nconst bridgeFail = (res, route) => new Error(TAG + 'Lỗi gọi ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n// The run ends here: cancelled (a refusal; a new /post opens a new run) or blocked (the buttons expired; /retry asks again).\nconst stop = (status, text, lastError) => [{ json: { kind: 'stop', sku: s.sku, chat_id: r.chat_id, text, changes: [{ type: 'post', run_no: s.post_run, status, step: 'post_choice', last_error: lastError }] } }];\nconst expired = (choice, question) => choice === 'expired'\n  ? stop('blocked', '', 'Hết hạn ' + question + ' của lượt đăng ' + s.run_no + '.')\n  : stop('blocked', 'Câu trả lời \"' + choice + '\" không có trong các nút của lượt đăng ' + s.run_no + ' (SKU ' + s.sku + '). Gõ /retry ' + s.sku + ' post ' + s.run_no + ' để hỏi lại.', 'Câu trả lời lạ: ' + choice + '.');\nconst c = $('Choices').first().json.body;\nconst choice = String($input.first().json?.choice ?? '');\nif (!(c.mode_buttons ?? []).some((b) => b.choice === choice)) return expired(choice, 'chọn giờ đăng');\nreturn [{ json: { kind: 'next', mode: choice } }];\n"
+      }
+    },
+    {
+      "id": "81769dd2-7373-5556-bac9-680c856c4f24",
+      "name": "Mode kind",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        5500,
+        800
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "5a5a3142-475f-5b2f-ba90-fc3662603300",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "stop",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "stop"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "f9b6d638-917a-52eb-8b49-ae58c63c980d",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "next",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "next"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "57413fb0-0b19-57cc-ac11-2ea281f7b038",
+      "name": "Reload tasks",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        5720,
+        1000
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "hvJiJtuO6frMvqkg"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sku",
+              "condition": "eq",
+              "keyValue": "={{ $('Run input').first().json.sku }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "097c83a3-e597-5b9d-b5bc-cc04bfb2455b",
+      "name": "Load history",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        5940,
+        1000
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "CRLeZ3sOLoi8b19Y"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "546fe082-76fe-575d-9487-3131f7be877d",
+      "name": "Run check",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        6160,
+        1000
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/post-run-check",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify((() => { const s = $('Start outcome').first().json; const r = $('Run input').first().json; const p = $('Unpack post').first().json; const v = $('Unpack video').first().json; const m = $('Unpack mode').first().json; const k = $('Split candidates').all().findIndex((i) => i.json.post === p.post); const checks = k >= 0 ? $('Read candidate checks').all()[k]?.json : null; const text = k >= 0 ? $('Read candidate post').all()[k]?.json : null; const vids = $('List videos').first().json; const iso = (value) => { const ms = Date.parse(value); return Number.isNaN(ms) ? null : new Date(ms).toISOString(); }; return { sku: s.sku, post_run: s.post_run, post: p.post, video_file: v.video_file, fanpages: s.fanpages, mode: m.mode, checks: checks?.statusCode === 200 ? (checks.body?.content ?? null) : null, post_vi: text?.statusCode === 200 ? (text.body?.text ?? null) : null, videos: vids.statusCode === 200 ? (vids.body ?? null) : null, dry_run: r.dry_run, history: $('Load history').all().map((i) => i.json).filter((h) => h.fanpage).map((h) => ({ fanpage: h.fanpage, sku: h.sku ?? null, opening_line: h.opening_line ?? null, post_id: h.post_id ?? null, posted_at: h.posted_at ? iso(h.posted_at) : null })), now: new Date().toISOString(), ...(Number.isInteger(r.opening_days) && r.opening_days > 0 ? { days: r.opening_days } : {}), task_rows: $('Reload tasks').all().map((i) => i.json).filter((x) => x.task_id), sku_pattern: r.sku_pattern }; })()) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true
+    },
+    {
+      "id": "dfcb9c7c-90cf-5a4c-a49a-aea64eadf9d2",
+      "name": "Check outcome",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6380,
+        1000
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const s = $('Start outcome').first().json;\nconst r = $('Run input').first().json;\n// Errors carry the SKU and the task: error_handler blocks task post NN (its /retry asks again), never the SKU row.\nconst TAG = '[sku=' + s.sku + '] [task=' + s.task_id + '] ';\nconst bridgeFail = (res, route) => new Error(TAG + 'Lỗi gọi ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n// The run ends here: cancelled (a refusal; a new /post opens a new run) or blocked (the buttons expired; /retry asks again).\nconst stop = (status, text, lastError) => [{ json: { kind: 'stop', sku: s.sku, chat_id: r.chat_id, text, changes: [{ type: 'post', run_no: s.post_run, status, step: 'post_choice', last_error: lastError }] } }];\nconst expired = (choice, question) => choice === 'expired'\n  ? stop('blocked', '', 'Hết hạn ' + question + ' của lượt đăng ' + s.run_no + '.')\n  : stop('blocked', 'Câu trả lời \"' + choice + '\" không có trong các nút của lượt đăng ' + s.run_no + ' (SKU ' + s.sku + '). Gõ /retry ' + s.sku + ' post ' + s.run_no + ' để hỏi lại.', 'Câu trả lời lạ: ' + choice + '.');\nconst res = $input.first().json ?? {};\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') throw bridgeFail(res, '/logic/post-run-check');\nconst b = res.body;\nif (!b.ok) {\n  const text = [b.error?.message_vi, b.error?.action_vi].filter(Boolean).join('\\n');\n  // POST_RUN_TAKEN: the run already ended elsewhere (a second answer, a duplicate run): its row is left as it is.\n  if (b.error?.code === 'POST_RUN_TAKEN') return [{ json: { kind: 'reply', chat_id: r.chat_id, text } }];\n  return stop('cancelled', text, b.error?.message_vi ?? '');\n}\nreturn [{ json: { kind: 'plan', ...b } }];\n"
+      }
+    },
+    {
+      "id": "2258c76e-88ae-59a3-9d1d-96eadb6c2726",
+      "name": "Check kind",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        6600,
+        1000
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "71846fc5-db48-58d3-9440-3697c5ca2240",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "stop",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "stop"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "1ea9fe89-7b4f-574d-8125-23d210abc17b",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "reply",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "reply"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "bb38e228-3a24-5b1d-b238-1ae9bf861131",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "plan",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "plan"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "e0b6537a-f716-543e-8751-1ff76e52bd26",
+      "name": "Reload slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        6820,
+        1200
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "TQBMGpleXYmO6VY6"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "c214635c-c86d-521a-96b9-9bd96eabd76a",
+      "name": "Plan slots",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        7040,
+        1200
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/plan-slots",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify((() => { const k = $('Check outcome').first().json; return { mode: k.mode, sku: k.sku, fanpages: k.fanpages, now: new Date().toISOString(), slots: $('Reload slots').all().map((i) => i.json).filter((x) => x.slot_at && x.sku).map((x) => ({ slot_at: new Date(x.slot_at).toISOString(), sku: x.sku, fanpage: x.fanpage, state: x.state, used_at: x.used_at ? new Date(x.used_at).toISOString() : null, run_no: x.run_no ?? null, post: x.post ?? null, video_file: x.video_file ?? null })), settings: Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value])), run_no: k.slot.run_no, post: k.slot.post, video_file: k.slot.video_file }; })()) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true
+    },
+    {
+      "id": "b21a4654-8282-5217-ab13-966c0f10bd0d",
+      "name": "Slots to reserve",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7260,
+        1200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const s = $('Start outcome').first().json;\nconst r = $('Run input').first().json;\n// Errors carry the SKU and the task: error_handler blocks task post NN (its /retry asks again), never the SKU row.\nconst TAG = '[sku=' + s.sku + '] [task=' + s.task_id + '] ';\nconst bridgeFail = (res, route) => new Error(TAG + 'Lỗi gọi ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n// The run ends here: cancelled (a refusal; a new /post opens a new run) or blocked (the buttons expired; /retry asks again).\nconst stop = (status, text, lastError) => [{ json: { kind: 'stop', sku: s.sku, chat_id: r.chat_id, text, changes: [{ type: 'post', run_no: s.post_run, status, step: 'post_choice', last_error: lastError }] } }];\nconst expired = (choice, question) => choice === 'expired'\n  ? stop('blocked', '', 'Hết hạn ' + question + ' của lượt đăng ' + s.run_no + '.')\n  : stop('blocked', 'Câu trả lời \"' + choice + '\" không có trong các nút của lượt đăng ' + s.run_no + ' (SKU ' + s.sku + '). Gõ /retry ' + s.sku + ' post ' + s.run_no + ' để hỏi lại.', 'Câu trả lời lạ: ' + choice + '.');\nconst res = $input.first().json ?? {};\nif (res.error || res.statusCode !== 200 || !res.body) throw bridgeFail(res, '/logic/plan-slots');\nconst body = res.body;\nif (!body.ok) throw new Error(TAG + [body.error?.message_vi, body.error?.action_vi].filter(Boolean).join(' '));\n// Only new rows are written: a (sku, fanpage, run) that already has a reserved slot keeps it (read before write, data_tables.md).\nconst fresh = body.slots.filter((slot) => !slot.already_reserved);\nconst items = fresh.map((slot) => ({ json: { write: true, slot_at: slot.slot_at, sku: slot.sku, fanpage: slot.fanpage, state: 'reserved', run_no: slot.run_no, post: slot.post, video_file: slot.video_file, message_vi: body.message_vi } }));\nreturn items.length > 0 ? items : [{ json: { write: false, message_vi: body.message_vi } }];\n"
+      }
+    },
+    {
+      "id": "7db0bcd4-3997-55e9-9e05-6da30f098c42",
+      "name": "Need insert",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        7480,
+        1200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "fd8e42ad-f298-5440-b4bc-272d742f2d3b",
+              "leftValue": "={{ $json.write }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "0fd6f296-690f-57bb-b744-6b71bbdbee22",
+      "name": "Insert slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        7700,
+        1100
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "TQBMGpleXYmO6VY6"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "slot_at": "={{ $json.slot_at }}",
+            "sku": "={{ $json.sku }}",
+            "fanpage": "={{ $json.fanpage }}",
+            "state": "reserved",
+            "run_no": "={{ $json.run_no }}",
+            "post": "={{ $json.post }}",
+            "video_file": "={{ $json.video_file }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "8f1690a0-52d8-53b8-96d4-c9a8a1dd3c2a",
+      "name": "Run task change",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7920,
+        1200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// The run's task row once its slots are reserved: running at step scheduled (launch_runner posts its slots), or queued behind\n// another post run of the SKU (task_track starts it when that run ends). host_bridge built it (/logic/post-run-check change).\nconst k = $('Check outcome').first().json;\nreturn [{ json: { sku: k.sku, changes: [k.change] } }];\n"
+      }
+    },
+    {
+      "id": "5496481c-b58e-5918-9514-45bab961ef0e",
+      "name": "Write run task",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        8140,
+        1200
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "OAEi8DOOPCcdSugW"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "mode": "each"
+      }
+    },
+    {
+      "id": "fd2fca8d-ce55-50e0-be24-db8abb8f4c42",
+      "name": "Build scheduled notice",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8360,
+        1200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const k = $('Check outcome').first().json;\nconst r = $('Run input').first().json;\nconst plan = $('Slots to reserve').first().json;\nconst lines = ['🗓 ' + k.message_vi, plan.message_vi];\nif (k.queued) lines.push('⏳ Lượt đăng này xếp hàng: launch_runner chỉ đăng khi lượt đăng trước của SKU xong (ô giờ đã giữ; quá giờ thì đăng bù, có cảnh báo).');\nfor (const warning of k.warnings_vi ?? []) lines.push('⚠️ ' + warning);\nif (r.dry_run) lines.push('🧪 Đang chạy thử (meta_dry_run = true): tới giờ chỉ ghi file 04_launch/dry_run_*_run_' + String(k.post_run).padStart(2, '0') + '.json, không gửi gì lên Meta.');\nreturn [{ json: { chat_id: r.chat_id, text: lines.filter(Boolean).join('\\n') } }];\n"
+      }
+    },
+    {
+      "id": "c26e5e97-3255-5d2b-9ff0-cd4b388c1b97",
+      "name": "Close run task",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        3740,
+        1500
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "OAEi8DOOPCcdSugW"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "mode": "each"
+      }
+    },
+    {
+      "id": "55a688bf-29ab-5821-b2ea-459185349613",
+      "name": "Escape reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8580,
+        1500
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Telegram HTML: every reply is escaped; an empty text (expired buttons: approval_watchdog already said it) sends nothing.\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nreturn $input.all().map((i) => i.json).filter((item) => String(item.text ?? '').trim() !== '').map((item) => ({ json: { chat_id: item.chat_id, text: escape(item.text) } }));\n"
+      }
+    },
+    {
+      "id": "b0e01c41-1bed-5d56-a88c-b04a7780da42",
+      "name": "Send reply",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        8800,
+        1500
+      ],
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "telegram_bot"
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "When called": {
+      "main": [
+        [
+          {
+            "node": "Load settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load settings": {
+      "main": [
+        [
+          {
+            "node": "Run input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run input": {
+      "main": [
+        [
+          {
+            "node": "Load skus",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load skus": {
+      "main": [
+        [
+          {
+            "node": "Load tasks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load tasks": {
+      "main": [
+        [
+          {
+            "node": "Read fanpages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read fanpages": {
+      "main": [
+        [
+          {
+            "node": "Run start",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run start": {
+      "main": [
+        [
+          {
+            "node": "Start outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start outcome": {
+      "main": [
+        [
+          {
+            "node": "Start kind",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start kind": {
+      "main": [
+        [
+          {
+            "node": "Escape reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Open run task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Open run task": {
+      "main": [
+        [
+          {
+            "node": "Split candidates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split candidates": {
+      "main": [
+        [
+          {
+            "node": "Read candidate checks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read candidate checks": {
+      "main": [
+        [
+          {
+            "node": "Read candidate post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read candidate post": {
+      "main": [
+        [
+          {
+            "node": "List videos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List videos": {
+      "main": [
+        [
+          {
+            "node": "Choices",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Choices": {
+      "main": [
+        [
+          {
+            "node": "Choices outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Choices outcome": {
+      "main": [
+        [
+          {
+            "node": "Choices kind",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Choices kind": {
+      "main": [
+        [
+          {
+            "node": "Close run task",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Escape reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ask post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask post": {
+      "main": [
+        [
+          {
+            "node": "Unpack post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unpack post": {
+      "main": [
+        [
+          {
+            "node": "Post kind",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post kind": {
+      "main": [
+        [
+          {
+            "node": "Close run task",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Escape reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ask video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask video": {
+      "main": [
+        [
+          {
+            "node": "Unpack video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unpack video": {
+      "main": [
+        [
+          {
+            "node": "Video kind",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Video kind": {
+      "main": [
+        [
+          {
+            "node": "Close run task",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Escape reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ask mode",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask mode": {
+      "main": [
+        [
+          {
+            "node": "Unpack mode",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unpack mode": {
+      "main": [
+        [
+          {
+            "node": "Mode kind",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mode kind": {
+      "main": [
+        [
+          {
+            "node": "Close run task",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Escape reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reload tasks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reload tasks": {
+      "main": [
+        [
+          {
+            "node": "Load history",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load history": {
+      "main": [
+        [
+          {
+            "node": "Run check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run check": {
+      "main": [
+        [
+          {
+            "node": "Check outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check outcome": {
+      "main": [
+        [
+          {
+            "node": "Check kind",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check kind": {
+      "main": [
+        [
+          {
+            "node": "Close run task",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Escape reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Escape reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reload slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reload slots": {
+      "main": [
+        [
+          {
+            "node": "Plan slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan slots": {
+      "main": [
+        [
+          {
+            "node": "Slots to reserve",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slots to reserve": {
+      "main": [
+        [
+          {
+            "node": "Need insert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Need insert": {
+      "main": [
+        [
+          {
+            "node": "Insert slots",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Run task change",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert slots": {
+      "main": [
+        [
+          {
+            "node": "Run task change",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run task change": {
+      "main": [
+        [
+          {
+            "node": "Write run task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write run task": {
+      "main": [
+        [
+          {
+            "node": "Build scheduled notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build scheduled notice": {
+      "main": [
+        [
+          {
+            "node": "Escape reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Escape reply": {
+      "main": [
+        [
+          {
+            "node": "Send reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "y6By28m847mwyJwJ"
+  }
+}

@@ -421,6 +421,20 @@
         },
         "mode": "each"
       }
+    },
+    {
+      "id": "5ebab1b9-f952-597c-854a-e5c1cee0fa24",
+      "name": "Split post run starts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        780
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// LCH-2 (Task 10): the queued post runs NN >= 02 (/post) host_bridge started because their lane is free; the rows are\n// already written as running by Split writes, and launch_runner posts their reserved slots from now on. Only the notice is left.\nconst res = $('Task track').first().json ?? {};\nif (res.error || res.statusCode !== 200 || res.body?.ok !== true) {\n  return [];\n}\nreturn (res.body.starts ?? []).filter((start) => start.type === 'post').map((start) => ({ json: start }));\n"
+      }
     }
   ],
   "connections": {
@@ -472,6 +486,11 @@
           },
           {
             "node": "Split post starts",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Split post run starts",
             "type": "main",
             "index": 0
           }
@@ -562,6 +581,17 @@
         [
           {
             "node": "Start post writing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split post run starts": {
+      "main": [
+        [
+          {
+            "node": "From queue?",
             "type": "main",
             "index": 0
           }

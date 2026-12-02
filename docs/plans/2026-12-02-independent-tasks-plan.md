@@ -107,7 +107,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(logic): let a post run again as a new run`
 
-### [ ] Task 10: /post workflow
+### [x] Task 10: /post workflow
 - **Criteria:** `LCH-2`, `TSK-1`
 - **Tier:** deep
 - **Check:** Verify

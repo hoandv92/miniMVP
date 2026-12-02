@@ -211,3 +211,53 @@ describe("checkPostRun", () => {
     expect(checkPostRun({ ...checkBase, fanpages: [] })).toMatchObject({ ok: false, error: { code: "POST_FANPAGES_EMPTY" } });
   });
 });
+
+describe("startPostRun: the run's own task row, and /retry at the choice (LCH-2, Task 10)", () => {
+  it("returns the waiting row that keeps run NN while Bắp Đại Ca chooses (step post_choice)", () => {
+    expect(startPostRun(startBase)).toMatchObject({
+      ok: true,
+      change: { type: "post", run_no: 2, status: "waiting", step: "post_choice", input: { post_run: 2, fanpages: "steelman,koko" } },
+    });
+    expect(startPostRun({ ...startBase, fanpage: "koko" })).toMatchObject({ ok: true, change: { input: { post_run: 2, fanpages: "koko" } } });
+  });
+
+  it("with post_run asks the same run again instead of opening a new one; the lane leaves the run itself out", () => {
+    const rows = [task("post", 1, "done"), task("post", 2, "running"), task("write", 2, "done")];
+    const out = startPostRun({ ...startBase, task_rows: rows, post_run: 2 });
+    expect(out).toMatchObject({ ok: true, post_run: 2, task_id: "GF393-post-02", queued: false, ahead: [], change: { run_no: 2, status: "waiting", step: "post_choice" } });
+    expect(out.ok && out.message_vi).toMatch(/lượt đăng 02/);
+    expect(out.ok && out.candidates.map((c) => c.post)).toEqual([1, 2]);
+    const busy = startPostRun({ ...startBase, task_rows: [...rows, task("post", 3, "running")], post_run: 2 });
+    expect(busy).toMatchObject({ ok: true, post_run: 2, queued: true, ahead: ["GF393-post-03"] });
+    for (const status of ["blocked", "queued", "waiting"]) {
+      expect(startPostRun({ ...startBase, task_rows: [task("post", 2, status)], post_run: 2 })).toMatchObject({ ok: true, post_run: 2 });
+    }
+  });
+
+  it("refuses a retried run that is not a /post run, does not exist or is finished", () => {
+    expect(startPostRun({ ...startBase, post_run: 1 })).toMatchObject({ ok: false, error: { code: "POST_RUN_INVALID" } });
+    expect(startPostRun({ ...startBase, post_run: 100 })).toMatchObject({ ok: false, error: { code: "POST_RUN_INVALID" } });
+    expect(startPostRun({ ...startBase, post_run: 4 })).toMatchObject({ ok: false, error: { code: "POST_RUN_NOT_FOUND" } });
+    for (const status of ["done", "cancelled"]) {
+      expect(startPostRun({ ...startBase, task_rows: [task("post", 2, status)], post_run: 2 })).toMatchObject({ ok: false, error: { code: "POST_RUN_TAKEN" } });
+    }
+  });
+});
+
+describe("postRunChoices: at most 9 posts (request_approval takes 1-9 buttons)", () => {
+  const checksOf = (post: number) => ({
+    ok: true,
+    fanpages: ["steelman", "koko"].map((fanpage) => ({ fanpage, ok: true, files: [post === 1 ? `03_content/${fanpage}/post_km.txt` : `03_content/post_${String(post).padStart(2, "0")}/post_km.txt`] })),
+  });
+
+  it("keeps the 9 latest ready posts and says the older ones are left out", () => {
+    const posts = Array.from({ length: 11 }, (_, index) => ({ post: index + 1, checks: checksOf(index + 1) }));
+    const out = postRunChoices({ sku: "GF393", fanpages: ["steelman", "koko"], posts, videos });
+    if (!out.ok) throw new Error(out.error.code);
+    expect(out.post_buttons.map((button) => button.choice)).toEqual(["p3", "p4", "p5", "p6", "p7", "p8", "p9", "p10", "p11"]);
+    expect(out.text_vi).toMatch(/9 bài mới nhất/);
+    const few = postRunChoices({ sku: "GF393", fanpages: ["steelman", "koko"], posts: posts.slice(0, 9), videos });
+    expect(few.ok && few.post_buttons).toHaveLength(9);
+    expect(few.ok && few.text_vi).not.toMatch(/mới nhất/);
+  });
+});

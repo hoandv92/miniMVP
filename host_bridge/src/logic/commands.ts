@@ -1,3 +1,4 @@
+import { STEP_POST_CHOICE } from "./post-run.js";
 import {
   DEFAULT_FLOW_RUN,
   RESERVED_TASK_TYPES,
@@ -125,7 +126,8 @@ const runLabel = (type: TaskType, run: number | null): string => `${TYPE_LABEL_V
 /**
  * Run 01 is the default flow after /intake (Task 5): a retried run 01 goes on through the legacy retry path of its step (same
  * workflow, same folders). Image sets NN >= 02 (/images, Task 7) restart through `retry_image_set`, posts NN >= 02 (/write,
- * Task 8) through `retry_post` / `retry_post_translation`; post runs NN >= 02 belong to /post (Task 10) and are not retried yet.
+ * Task 8) through `retry_post` / `retry_post_translation`; post runs NN >= 02 (/post, Task 10) through `retry_post_run_ask`
+ * (stopped at the choice) or `retry_post_run` (stopped while posting).
  */
 function defaultFlowRetry(sku: string, type: TaskType, step: string, startRound: number | null): RouteCommandResult | null {
   const round = Math.max(FIRST_ROUND, startRound ?? FIRST_ROUND);
@@ -149,6 +151,18 @@ function ideaOf(input: unknown): string {
   }
 }
 
+/** The one fanpage a post run was asked for (`input.fanpages` "a" of `/post SKU a`); null for several or none (every fanpage). */
+function singleFanpageOf(input: unknown): string | null {
+  try {
+    const parsed: unknown = JSON.parse(String(input ?? ""));
+    const fanpages = parsed !== null && typeof parsed === "object" ? (parsed as { fanpages?: unknown }).fanpages : undefined;
+    const list = typeof fanpages === "string" ? fanpages.split(",").map((item) => item.trim()).filter(Boolean) : [];
+    return list.length === 1 ? (list[0] ?? null) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** What the poller does after a `retry_task`: `track` sets the task to `restore_status`; `next` is the next route item. */
 function retryTaskNext(sku: string, task: TaskRow, restoreStatus: TaskStatus, startRound: number | null): { track: boolean; next: RouteCommandResult } {
   const type = String(task.type ?? "").toLowerCase() as TaskType;
@@ -156,6 +170,14 @@ function retryTaskNext(sku: string, task: TaskRow, restoreStatus: TaskStatus, st
   const step = String(task.step ?? "");
   const taskIdText = String(task.task_id ?? "");
   const label = runLabel(type, run);
+  const postRun = type === TaskType.Post && run !== null && run > DEFAULT_FLOW_RUN;
+  if (postRun && (step === STEP_POST_CHOICE || step === "")) {
+    // Post run NN >= 02 (/post, LCH-2, Task 10) stopped at the choice (buttons expired, or a failure before its slots were
+    // reserved): post_request asks the post, the video and the mode of the same run again, even behind a busy lane (the run
+    // is only queued once the choice is made). The row stays blocked until post_request writes it `waiting` again, so a
+    // refusal there (no post ready, no video) leaves it blocked rather than running with nobody asking.
+    return { track: false, next: { kind: "retry_post_run_ask", sku, post_run: run, task_id: taskIdText, fanpage: singleFanpageOf(task.input) } };
+  }
   if (restoreStatus === TaskStatus.Queued) {
     const text_vi = `${capitalize(label)} của ${sku} xếp hàng sau ${TYPE_LABEL_VI[type]} đang chạy; sẽ chạy lại khi ${TYPE_LABEL_VI[type]} đó xong.`;
     return { track: true, next: reply("retry_task_queued", { arg: sku, task_id: taskIdText, text_vi }) };
@@ -175,6 +197,12 @@ function retryTaskNext(sku: string, task: TaskRow, restoreStatus: TaskStatus, st
       return { track: true, next: { kind: "retry_post_translation", sku, post: run, task_id: taskIdText } };
     }
     return { track: true, next: { kind: "retry_post", sku, post: run, task_id: taskIdText, idea: ideaOf(task.input), start_round: Math.max(FIRST_ROUND, startRound ?? FIRST_ROUND) } };
+  }
+  if (postRun) {
+    // Post run NN >= 02 stopped while posting: back to running is all launch_runner needs (its slots are still reserved and
+    // outbound_actions keys `...:NN` keep a retry from posting twice); the poller only replies.
+    const text_vi = `🔄 ${capitalize(label)} của ${sku} chạy lại từ bước ${step}: launch_runner (mỗi phút) đăng tiếp các ô giờ còn lại của lượt này.`;
+    return { track: true, next: reply("retry_post_run", { arg: sku, task_id: taskIdText, step, text_vi }) };
   }
   const text_vi = `${capitalize(label)} của ${sku} kẹt ở bước ${step || STATUS_UNKNOWN_VI}: chưa hỗ trợ /retry tự động cho lượt này (lệnh /images, /write, /post sẽ chạy lại được).`;
   return { track: false, next: reply("retry_task_unsupported", { arg: sku, task_id: taskIdText, step, text_vi }) };
@@ -288,6 +316,12 @@ export function routeCommand(input: RouteCommandInput): RouteCommandResult {
     const sku = (match?.[1] ?? "").toUpperCase();
     const idea = (match?.[2] ?? "").replace(/\s+/g, " ").trim();
     return pattern.test(sku) ? { kind: "write", sku, idea } : reply("write_bad", { arg });
+  }
+  if (command === "post") {
+    // `/post SKU [fanpage]` posts again or posts a new post (LCH-2, Task 10); the fanpage is checked by /logic/post-run-start.
+    const [rawSku = "", rawFanpage, ...rest] = arg.split(/\s+/).filter((part) => part !== "");
+    const sku = rawSku.toUpperCase();
+    return pattern.test(sku) && rest.length === 0 ? { kind: "post", sku, fanpage: rawFanpage ? rawFanpage.toLowerCase() : null } : reply("post_bad", { arg });
   }
   if (command === "prompt") {
     // `/prompt SKU [image no]` sends the image prompts of the SKU's latest set (IMG-4, amend 2026-12-02).

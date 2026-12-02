@@ -19,10 +19,16 @@ import { type ChoiceButton, videoChoiceButtons } from "./video-watch.js";
 const DEFAULT_FLOW_POST_IS_RESERVED = true;
 /** The task's step once the choices are made and its slots reserved (same name as `skus.status`). */
 const STEP_SCHEDULED = "scheduled";
+/** The task's step while Bắp Đại Ca picks the post, the video and the mode (Task 10): its row keeps run NN taken. */
+export const STEP_POST_CHOICE = "post_choice";
+/** request_approval sends 1..9 buttons: the post question keeps the latest ready posts. */
+export const POST_BUTTON_MAX = 9;
 /** Statuses of another post run that hold the post lane (TSK-1): a new run queues behind them. */
 const LANE_STATUSES: readonly string[] = [TaskStatus.Queued, TaskStatus.Running, TaskStatus.Waiting];
 /** Statuses of this run's own row that still allow the choice (the row written at `/post` time, waiting for the buttons). */
 const OPEN_RUN_STATUSES: readonly string[] = [TaskStatus.Queued, TaskStatus.Running, TaskStatus.Waiting];
+/** Statuses of a run that `/retry SKU post NN` may ask again (a blocked run, or one /retry already set back running/queued). */
+const RETRY_ASK_STATUSES: readonly string[] = [...OPEN_RUN_STATUSES, TaskStatus.Blocked];
 const POST_CHOICE_PREFIX = "p";
 const MAX_BUTTON_LABEL = 40;
 const ELLIPSIS = "…";
@@ -69,6 +75,8 @@ export interface StartPostRunInput {
   fanpages_json_text: string | null;
   now: string;
   sku_pattern?: string | null;
+  /** `/retry SKU post NN` at the choice step: ask the choices of run NN again instead of opening a new run (Task 10). */
+  post_run?: number | null;
 }
 
 export interface PostCandidate {
@@ -91,15 +99,50 @@ export type StartPostRunResult =
       ahead: string[];
       /** Post 01 and every post NN >= 02 whose `write` task is done. */
       candidates: PostCandidate[];
+      /** The run's `tasks` row while the buttons wait (task_track writes it before asking): it keeps run NN taken. */
+      change: TaskChange & { run_no: number; input: { post_run: number; fanpages: string } };
       message_vi: string;
     }
   | Failure;
 
-/** The run number, fanpages and candidate posts of a `/post` (nothing is written here). */
+type RunOpening = { ok: true; sku: string; post_run: number; task_id: string; queued: boolean; ahead: string[]; message_vi: string } | Failure;
+
+/** Run NN of a `/retry SKU post NN` at the choice step: a /post run (02..99) that exists and is not finished. */
+function reopenRun(input: StartPostRunInput, postRun: number): RunOpening {
+  const checked = nextRunNo({ sku: input.sku, type: TaskType.Post, rows: [], sku_pattern: input.sku_pattern });
+  if (!checked.ok) return checked;
+  const sku = checked.sku;
+  if (!isValidVersion(postRun) || postRun === DEFAULT_POST_RUN) {
+    return issue("POST_RUN_INVALID", `Lượt đăng ${JSON.stringify(postRun)} không hợp lệ.`, `Lượt của /post là ${versionLabel(DEFAULT_POST_RUN + 1)}..${MAX_VERSION}; gõ /post ${sku} để mở lượt mới.`);
+  }
+  const runNo = versionLabel(postRun);
+  const id = taskId(sku, TaskType.Post, postRun);
+  const own = latestTask(input.task_rows, sku, TaskType.Post, postRun);
+  if (!own) {
+    return issue("POST_RUN_NOT_FOUND", `SKU ${sku} không có lượt đăng ${runNo} (task ${id}).`, `Gõ /post ${sku} để mở lượt mới.`);
+  }
+  const status = text(own.status).toLowerCase();
+  if (!RETRY_ASK_STATUSES.includes(status)) {
+    return issue("POST_RUN_TAKEN", `Lượt đăng ${runNo} của SKU ${sku} đã ở trạng thái ${status || "không rõ"} (task ${id}), không hỏi lại được.`, `Gõ /post ${sku} để mở lượt mới.`);
+  }
+  const ahead = postLaneAhead(input.task_rows, sku, postRun);
+  const message_vi = ahead.length > 0 ? `Chọn lại lượt đăng ${runNo} của ${sku} (xếp hàng sau: ${ahead.join(", ")}).` : `Chọn lại lượt đăng ${runNo} của ${sku}.`;
+  return { ok: true, sku, post_run: postRun, task_id: id, queued: ahead.length > 0, ahead, message_vi };
+}
+
+/** The run number, fanpages and candidate posts of a `/post` (nothing is written here; `change` is the row to write). */
 export function startPostRun(input: StartPostRunInput): StartPostRunResult {
-  const started = startTask({ sku: input.sku, type: TaskType.Post, rows: input.task_rows, has_legacy: DEFAULT_FLOW_POST_IS_RESERVED, now: input.now, sku_pattern: input.sku_pattern });
-  if (!started.ok) return started;
-  const { sku, run_no: postRun, task_id } = started.task;
+  let opened: RunOpening;
+  if (input.post_run === undefined || input.post_run === null) {
+    const started = startTask({ sku: input.sku, type: TaskType.Post, rows: input.task_rows, has_legacy: DEFAULT_FLOW_POST_IS_RESERVED, now: input.now, sku_pattern: input.sku_pattern });
+    opened = started.ok
+      ? { ok: true, sku: started.task.sku, post_run: started.task.run_no, task_id: started.task.task_id, queued: started.queued, ahead: started.ahead, message_vi: started.message_vi }
+      : started;
+  } else {
+    opened = reopenRun(input, input.post_run);
+  }
+  if (!opened.ok) return opened;
+  const { sku, post_run: postRun, task_id } = opened;
   if (!input.sku_row) {
     return issue("SKU_NOT_FOUND", `Không thấy SKU ${sku}.`, `Gõ /intake ${sku} trước.`);
   }
@@ -133,7 +176,8 @@ export function startPostRun(input: StartPostRunInput): StartPostRunResult {
   }
   const posts = [FIRST_VERSION, ...[...written].sort((a, b) => a - b)];
   const candidates = posts.map((post) => ({ post, post_no: versionLabel(post), checks_path: khmerChecksPath(post), post_vi_path: postViPath(post) }));
-  return { ok: true, sku, post_run: postRun, task_id, fanpages, queued: started.queued, ahead: started.ahead, candidates, message_vi: started.message_vi };
+  const change = { type: TaskType.Post, run_no: postRun, status: TaskStatus.Waiting, step: STEP_POST_CHOICE, input: { post_run: postRun, fanpages: fanpages.join(FANPAGE_JOIN) } };
+  return { ok: true, sku, post_run: postRun, task_id, fanpages, queued: opened.queued, ahead: opened.ahead, candidates, change, message_vi: opened.message_vi };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -196,7 +240,9 @@ export function postRunChoices(input: PostRunChoicesInput): PostRunChoicesResult
       const reason = postNotReady(entry.checks, input.fanpages, entry.post);
       return { post: entry.post, post_no: versionLabel(entry.post), ready: reason === null, label: shortLabel(entry.post, entry.post_vi), reason_vi: reason };
     });
-  const ready = posts.filter((entry) => entry.ready);
+  const allReady = posts.filter((entry) => entry.ready);
+  // More ready posts than buttons: the latest ones (posts may arrive in any order).
+  const ready = [...allReady].sort((a, b) => a.post - b.post).slice(-POST_BUTTON_MAX);
   if (ready.length === 0) {
     const reasons = posts.map((entry) => entry.reason_vi).filter(Boolean);
     return issue("POST_NONE_READY", `SKU ${sku} chưa có bài nào đăng được. ${reasons.join(" ")}`.trim(), `Chờ bài dịch Khmer xong (hoặc gõ /write ${sku} để viết bài mới) rồi gõ lại /post ${sku}.`);
@@ -206,7 +252,8 @@ export function postRunChoices(input: PostRunChoicesInput): PostRunChoicesResult
     return issue("POST_VIDEO_NONE", `SKU ${sku} chưa có video trong thư mục video.`, `Bỏ video (.mp4) vào D:\\camflow\\sku\\${sku}\\video\\ rồi gõ lại /post ${sku}.`);
   }
   const notReady = posts.filter((entry) => !entry.ready).map((entry) => `(${entry.reason_vi})`);
-  const lines = [`📣 Đăng lại / đăng bài mới · SKU ${sku}`, `Fanpage: ${input.fanpages.join(", ")}`, ...notReady, "Chọn bài, rồi video, rồi giờ đăng."];
+  const hidden = allReady.length > ready.length ? [`(Chỉ hiện ${POST_BUTTON_MAX} bài mới nhất trong ${allReady.length} bài đăng được.)`] : [];
+  const lines = [`📣 Đăng lại / đăng bài mới · SKU ${sku}`, `Fanpage: ${input.fanpages.join(", ")}`, ...notReady, ...hidden, "Chọn bài, rồi video, rồi giờ đăng."];
   return {
     ok: true,
     posts,

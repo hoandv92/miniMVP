@@ -2,6 +2,7 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { z } from "zod";
 import { DEFAULT_SKU_PATTERN, PathErrorCode, PathGuardError, resolveSkuPath } from "../../files/paths.js";
+import { approvedDir, FIRST_VERSION } from "../../files/versions.js";
 import type { UpscaleImageOutcome, UpscaleImageRequest } from "../driver/upscale.js";
 import { FlowSignalKind, type GuardContext } from "../guard/error-guard.js";
 import { FlowJobStore, projectsFilePath } from "../runner-store.js";
@@ -11,7 +12,8 @@ import { findImageSources, type ImageSource } from "./identity.js";
 /*
  * POST /flow/upscale (FLW-8): 2K copies of APPROVED images, made only through Flow's own "Download media → 2K" item.
  *
- * Order: check every name (only files directly inside `02_images\approved\`), find each file's Flow image (identity.ts)
+ * Order: check every name (only files directly inside the set's `approved\`: `02_images\approved\` for set 01,
+ * `02_images\set_NN\approved\` otherwise), find each file's Flow image (identity.ts)
  * and Project, skip files whose 2K copy is already newer than the approved file, and only then take the single Flow
  * lane (FlowQueue.runExclusive: refused while paused or while any job is in the lane, never waits) and drive the UI one
  * file at a time. The first failure stops the request; nothing is retried, files already done stay on disk and are
@@ -21,7 +23,6 @@ import { findImageSources, type ImageSource } from "./identity.js";
 
 /** An approved set is image_1 … image_6 (contract `/files/approve-round`). */
 export const MAX_UPSCALE_FILES = 6;
-export const APPROVED_DIR = "02_images/approved";
 export const TWO_K_DIR_NAME = "2k";
 const APPROVED_NAME_PATTERN = /^([A-Za-z0-9_-]{1,64})\.(jpe?g|png|webp)$/i;
 const TWO_K_EXTENSIONS: readonly string[] = ["jpg", "jpeg", "png", "webp"];
@@ -30,6 +31,8 @@ const REL_SEPARATOR = "/";
 export interface UpscaleRequest {
   sku: string;
   files: readonly string[];
+  /** Image set (IMG-3): absent or 1 = `02_images/approved/`, NN >= 2 = `02_images/set_NN/approved/`. */
+  set?: number;
 }
 
 export interface UpscaleView {
@@ -77,8 +80,8 @@ interface WorkItem extends PlannedFile {
 
 const projectsSchema = z.looseObject({ projects: z.record(z.string(), z.string()) });
 
-const listInvalid = (message_vi: string) =>
-  upscaleErrors.invalid(message_vi, `Gửi {"sku", "files": ["image_1.jpg", …]}: 1–${MAX_UPSCALE_FILES} tên file khác nhau nằm trực tiếp trong ${APPROVED_DIR}.`);
+const listInvalid = (message_vi: string, dir: string) =>
+  upscaleErrors.invalid(message_vi, `Gửi {"sku", "files": ["image_1.jpg", …]}: 1–${MAX_UPSCALE_FILES} tên file khác nhau nằm trực tiếp trong ${dir}.`);
 
 export class FlowUpscaler {
   private readonly store: FlowJobStore;
@@ -90,7 +93,8 @@ export class FlowUpscaler {
   }
 
   async upscale(request: UpscaleRequest): Promise<UpscaleView> {
-    const planned = await this.plan(request);
+    const dir = approvedDir(request.set ?? FIRST_VERSION);
+    const planned = await this.plan(request, dir);
     const results: UpscaleFileResult[] = [];
     const todo: PlannedFile[] = [];
     for (const item of planned) {
@@ -98,7 +102,7 @@ export class FlowUpscaler {
       if (fresh === null) {
         todo.push(item);
       } else {
-        results.push({ file: item.file, status: "skipped_fresh", path: this.relTwoK(fresh), width: null, height: null });
+        results.push({ file: item.file, status: "skipped_fresh", path: this.relTwoK(dir, fresh), width: null, height: null });
       }
     }
     if (todo.length === 0) {
@@ -111,10 +115,10 @@ export class FlowUpscaler {
           const outcome = await this.options.driver.upscaleToTwoK({
             projectUrl: item.projectUrl,
             mediaId: item.source.mediaId,
-            targetDir: this.twoKDir(request.sku),
+            targetDir: this.twoKDir(request.sku, dir),
             baseName: item.baseName,
           });
-          results.push({ file: item.file, status: "upscaled", path: this.relTwoK(basename(outcome.path)), width: outcome.width, height: outcome.height });
+          results.push({ file: item.file, status: "upscaled", path: this.relTwoK(dir, basename(outcome.path)), width: outcome.width, height: outcome.height });
         } catch (error) {
           if (error instanceof FlowUpscaleError) {
             if (error.code === FlowUpscaleErrorCode.UNUSUAL_ACTIVITY) {
@@ -133,29 +137,29 @@ export class FlowUpscaler {
   }
 
   /** Name checks and path guard for every file before anything else; nothing is touched on a refusal. */
-  private async plan(request: UpscaleRequest): Promise<PlannedFile[]> {
-    const approvedDir = resolveSkuPath(this.options.dataRoot, request.sku, APPROVED_DIR, { skuPattern: this.skuPattern });
+  private async plan(request: UpscaleRequest, dir: string): Promise<PlannedFile[]> {
+    const approvedAbs = resolveSkuPath(this.options.dataRoot, request.sku, dir, { skuPattern: this.skuPattern });
     if (request.files.length === 0 || request.files.length > MAX_UPSCALE_FILES) {
-      throw listInvalid(`Danh sách file có ${request.files.length} tên; cần từ 1 đến ${MAX_UPSCALE_FILES}.`);
+      throw listInvalid(`Danh sách file có ${request.files.length} tên; cần từ 1 đến ${MAX_UPSCALE_FILES}.`, dir);
     }
     const seen = new Set<string>();
     const planned: PlannedFile[] = [];
     for (const file of request.files) {
-      const path = resolveSkuPath(this.options.dataRoot, request.sku, `${APPROVED_DIR}${REL_SEPARATOR}${file}`, { skuPattern: this.skuPattern });
-      if (resolve(dirname(path)) !== resolve(approvedDir)) {
+      const path = resolveSkuPath(this.options.dataRoot, request.sku, `${dir}${REL_SEPARATOR}${file}`, { skuPattern: this.skuPattern });
+      if (resolve(dirname(path)) !== resolve(approvedAbs)) {
         throw new PathGuardError(
           PathErrorCode.PathInvalid,
-          `File ${JSON.stringify(file.slice(0, 80))} không nằm trực tiếp trong ${APPROVED_DIR}; chỉ ảnh đã duyệt được nâng 2K.`,
-          `Chỉ gửi tên file trong ${APPROVED_DIR}, ví dụ image_1.jpg; không gửi thư mục con hay ảnh của vòng chưa duyệt.`,
+          `File ${JSON.stringify(file.slice(0, 80))} không nằm trực tiếp trong ${dir}; chỉ ảnh đã duyệt được nâng 2K.`,
+          `Chỉ gửi tên file trong ${dir}, ví dụ image_1.jpg; không gửi thư mục con hay ảnh của vòng chưa duyệt.`,
         );
       }
       const match = APPROVED_NAME_PATTERN.exec(file);
       if (match === null) {
-        throw listInvalid(`Tên file ${JSON.stringify(file.slice(0, 80))} không phải ảnh .jpg, .jpeg, .png hoặc .webp với tên chỉ gồm chữ, số, _ và -.`);
+        throw listInvalid(`Tên file ${JSON.stringify(file.slice(0, 80))} không phải ảnh .jpg, .jpeg, .png hoặc .webp với tên chỉ gồm chữ, số, _ và -.`, dir);
       }
       const key = file.toLowerCase();
       if (seen.has(key)) {
-        throw listInvalid(`File ${JSON.stringify(file)} bị gửi hai lần.`);
+        throw listInvalid(`File ${JSON.stringify(file)} bị gửi hai lần.`, dir);
       }
       seen.add(key);
       let mtimeMs: number;
@@ -164,7 +168,7 @@ export class FlowUpscaler {
         if (!info.isFile()) throw new Error("not a file");
         mtimeMs = info.mtimeMs;
       } catch {
-        throw upscaleErrors.fileNotFound(file).inRequest(file, []);
+        throw upscaleErrors.fileNotFound(file, dir).inRequest(file, []);
       }
       planned.push({ file, path, baseName: match[1] ?? "", mtimeMs });
     }
@@ -219,12 +223,12 @@ export class FlowUpscaler {
     return null;
   }
 
-  private twoKDir(sku: string): string {
-    return resolveSkuPath(this.options.dataRoot, sku, `${APPROVED_DIR}${REL_SEPARATOR}${TWO_K_DIR_NAME}`, { skuPattern: this.skuPattern });
+  private twoKDir(sku: string, dir: string): string {
+    return resolveSkuPath(this.options.dataRoot, sku, `${dir}${REL_SEPARATOR}${TWO_K_DIR_NAME}`, { skuPattern: this.skuPattern });
   }
 
-  private relTwoK(name: string): string {
-    return `${APPROVED_DIR}${REL_SEPARATOR}${TWO_K_DIR_NAME}${REL_SEPARATOR}${name}`;
+  private relTwoK(dir: string, name: string): string {
+    return `${dir}${REL_SEPARATOR}${TWO_K_DIR_NAME}${REL_SEPARATOR}${name}`;
   }
 
   private inRequestOrder(planned: readonly PlannedFile[], results: readonly UpscaleFileResult[]): UpscaleFileResult[] {

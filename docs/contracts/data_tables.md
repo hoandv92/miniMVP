@@ -34,7 +34,7 @@ Mỗi việc (bộ ảnh, viết bài, đăng bài; sau này quảng cáo) là m
 | --- | --- | --- |
 | `task_id` | string | Khóa, `<SKU>-<type>-<NN>`, ví dụ `GF393-images-02`. Duy nhất nhờ số lượt; đọc trước khi ghi |
 | `sku` | string | SKU in hoa |
-| `type` | string | `images` (bộ ảnh `02_images\set_NN\`), `write` (bài `03_content\post_NN\`), `post` (một lượt đăng, khóa chống trùng `SKU:fanpage:post:NN`). `ads` để dành cho ADS-1, chưa dùng được |
+| `type` | string | `images` (bộ ảnh `02_images\set_NN\`; bộ 01 là `02_images\`), `write` (bài `03_content\post_NN\`; bài 01 là `03_content\`), `post` (một lượt đăng, khóa chống trùng `SKU:fanpage:post:NN`). `ads` để dành cho ADS-1, chưa dùng được |
 | `run_no` | number | Lượt `NN` (1..99) theo (SKU, loại): lượt cao nhất + 1. SKU cũ chưa có dòng nào mà đã có bộ ảnh / bài / bài đăng thì cái đã có là lượt 01, task mới là 02 (không chuyển file) |
 | `status` | string | `queued` → `running` ⇄ `waiting` (chờ Bắp Đại Ca duyệt hoặc chọn) → `done` \| `blocked` \| `cancelled`; `blocked` → (`/retry`) `running`, hoặc `queued` khi hàng cùng loại đang bận |
 | `step` | string | Bước đang làm trong task, cùng tên với `skus.status` (`images`, `images_review`, `content`, `content_review`, `translating`, `scheduled`, `launching`…); `/retry` chạy lại từ bước này. Rỗng khi task chưa chạy |

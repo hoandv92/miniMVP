@@ -1,5 +1,6 @@
-import { extname } from "node:path";
-import { DataArea, isValidSku, PathGuardError, resolveSkuPath } from "../../files/paths.js";
+import { extname, isAbsolute, relative, sep } from "node:path";
+import { DataArea, isValidSku, PathErrorCode, PathGuardError, resolveSkuPath } from "../../files/paths.js";
+import { FIRST_VERSION, IMAGES_DIR, imageRoundDir, isValidVersion, MAX_VERSION } from "../../files/versions.js";
 import { AgentPromptError, buildAgentBatchPrompt, MAX_AGENT_BATCH_SHOTS, PromptStyle, type PromptStyleValue } from "../agent/prompt.js";
 
 /** Limits from the Flow spec (appendix B, section 3.1). */
@@ -31,8 +32,6 @@ const PROMPT_STYLES: ReadonlySet<unknown> = new Set(Object.values(PromptStyle));
 const IMAGE_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".webp"]);
 const SAFE_SHOT_ID = /^[A-Za-z0-9_-]{1,40}$/;
 const SKU_FOLDER_ROOT = DataArea.Sku;
-const IMAGES_FOLDER = "02_images";
-const ROUND_FOLDER_PREFIX = "round_";
 
 export interface FlowShotInput {
   shotId: string;
@@ -47,6 +46,8 @@ export interface FlowJobInput {
   jobId: string;
   sku: string;
   round: number;
+  /** Image set (IMG-3, amend 2026-12-02): absent or 1 = `02_images/round_<n>`, NN >= 2 = `02_images/set_NN/round_<n>`. */
+  set?: number;
   projectKey: string;
   defaults: {
     aspectRatio?: string;
@@ -82,7 +83,10 @@ export interface JobValidation {
   /** Problems that fail one shot before anything reaches Flow, keyed by shotId. */
   shotIssues: Record<string, JobIssue[]>;
   shots: ValidatedShot[];
+  /** Absolute round folder the images are written to; null when the job is rejected. */
   outputDir: string | null;
+  /** Absolute SKU folder (manifest paths are relative to it); null when the job is rejected. */
+  skuDir: string | null;
 }
 
 export interface ValidateContext {
@@ -177,6 +181,15 @@ function validateJobLevel(job: FlowJobInput, skuPattern: RegExp | undefined): Jo
   }
   if (!Number.isInteger(job.round) || job.round < 1) {
     issues.push(issue("ROUND_INVALID", `Vòng ảnh ${JSON.stringify(job.round)} không hợp lệ.`, "Gửi vòng ảnh là số nguyên từ 1 trở lên."));
+  }
+  if (job.set !== undefined && !isValidVersion(job.set)) {
+    issues.push(
+      issue(
+        "SET_INVALID",
+        `Bộ ảnh ${JSON.stringify(job.set)} không hợp lệ.`,
+        `Gửi set là số nguyên ${FIRST_VERSION}..${MAX_VERSION} (bỏ trống là bộ 01 trong 02_images), rồi tạo lại job. Chưa có gì được gửi sang Flow.`,
+      ),
+    );
   }
   if (!Array.isArray(job.shots) || job.shots.length === 0) {
     issues.push(issue("JOB_EMPTY", "Job không có cảnh nào để chạy.", "Thêm ít nhất một cảnh vào job rồi gửi lại."));
@@ -277,14 +290,20 @@ function agentShotIssues(job: FlowJobInput, shot: FlowShotInput, referenceCount:
 /** Checks a job before anything touches Flow (spec 6.1). Pure: file existence comes from the context. */
 export function validateJob(job: FlowJobInput, context: ValidateContext): JobValidation {
   const jobIssues = validateJobLevel(job, context.skuPattern);
-  const result: JobValidation = { jobIssues, shotIssues: {}, shots: [], outputDir: null };
+  const result: JobValidation = { jobIssues, shotIssues: {}, shots: [], outputDir: null, skuDir: null };
   if (jobIssues.length > 0) {
     return result;
   }
-  result.outputDir = resolveSkuPath(context.dataRoot, job.sku, `${IMAGES_FOLDER}/${ROUND_FOLDER_PREFIX}${job.round}`, {
-    area: SKU_FOLDER_ROOT,
-    skuPattern: context.skuPattern,
-  });
+  const options = { area: SKU_FOLDER_ROOT, skuPattern: context.skuPattern };
+  const outputDir = resolveSkuPath(context.dataRoot, job.sku, imageRoundDir(job.set ?? FIRST_VERSION, job.round), options);
+  // Defence in depth: images are only ever written inside the SKU's images area.
+  const imagesRoot = resolveSkuPath(context.dataRoot, job.sku, IMAGES_DIR, options);
+  const inside = relative(imagesRoot, outputDir);
+  if (inside === "" || inside.startsWith(`..${sep}`) || inside === ".." || isAbsolute(inside)) {
+    throw new PathGuardError(PathErrorCode.PathInvalid, `Thư mục ảnh của job nằm ngoài ${IMAGES_DIR} của SKU ${job.sku}.`, "Báo MeoHuHong; không có gì được gửi sang Flow.");
+  }
+  result.outputDir = outputDir;
+  result.skuDir = resolveSkuPath(context.dataRoot, job.sku, "", options);
   for (const shot of job.shots) {
     const { issues, paths } = validateShot(job, shot, context);
     if (issues.length > 0) {

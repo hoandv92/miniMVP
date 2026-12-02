@@ -345,7 +345,7 @@ export class JobRunner {
   private prepare(job: FlowJobInput): PreparedJob {
     const validation = validateJob(job, { dataRoot: this.options.dataRoot, fileExists: this.options.fileExists, skuPattern: this.options.skuPattern });
     const jobIssues = [...runnerJobIssues(job), ...validation.jobIssues];
-    if (jobIssues.length > 0 || validation.outputDir === null) {
+    if (jobIssues.length > 0 || validation.outputDir === null || validation.skuDir === null) {
       throw runnerErrors.jobInvalid(jobIssues);
     }
     const shotIssues = new Map<string, JobIssue[]>();
@@ -356,7 +356,7 @@ export class JobRunner {
       }
     }
     const references = new Map(validation.shots.map((shot) => [shot.shotId, shot.referencePaths]));
-    return { job, outputDir: validation.outputDir, references, shotIssues };
+    return { job, outputDir: validation.outputDir, skuDir: validation.skuDir, references, shotIssues };
   }
 
   private async execute(prepared: PreparedJob, manifest: ManifestStore, active: ActiveJob): Promise<JobOutcome> {

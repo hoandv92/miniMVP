@@ -41,7 +41,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(logic): track each sku job as a task with its own run`
 
-### [ ] Task 4: Versioned image set and post paths
+### [x] Task 4: Versioned image set and post paths
 - **Criteria:** `TSK-1`, `IMG-3`, `TXT-3`
 - **Tier:** deep
 - **Check:** TDD

@@ -6,7 +6,9 @@
  * video id) → `transfer` chunk by chunk over the ranges Meta answers → `finish` with `description` (the post) → wait for `ready`
  * → post id from `/feed`. Tokens never reach host_bridge: n8n keeps them in its credentials and in meta_page_post.
  */
+import { FIRST_VERSION, isValidVersion, isVersionFolderName, MAX_VERSION, postDir } from "../files/versions.js";
 import type { LogicIssue } from "./issue.js";
+import { khmerChecksPath } from "./khmer-flow.js";
 import { DEFAULT_SKU_PATTERN_SOURCE } from "./inputs.js";
 import { normaliseOpening } from "./opening.js";
 import { OutboundAction, type OutboundDecisionResult, type OutboundRecord, type OutboundRow, decideOutbound } from "./outbound.js";
@@ -268,8 +270,10 @@ export interface LaunchInputsInput {
   dry_run: boolean;
   /** Text of `sop/fanpages.json` (`/files/read-sop`), null when it could not be read. */
   fanpages_json_text: string | null;
-  /** Content of `03_content/checks.json` (`/files/read-json`), null when missing. */
+  /** Content of the post's `checks.json` (`/files/read-json`; `03_content/checks.json` for post 01), null when missing. */
   checks: unknown;
+  /** Post to publish (TXT-3, LCH-2): absent or 1 = `03_content/`, NN >= 2 = `03_content/post_NN/`. */
+  post?: number;
   /** Body of `/files/list-videos`, null when it failed. */
   videos: { video?: readonly VideoEntry[]; source?: readonly VideoEntry[] } | null;
   video_file: string;
@@ -285,11 +289,19 @@ export type LaunchInputsResult =
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-function postPathOf(checks: unknown, fanpage: string): string | null {
+/** True when `path` is a file of post `post` itself: inside its folder and, for post 01, not inside a `post_NN` folder. */
+function inPost(path: string, post: number): boolean {
+  const dir = `${postDir(post)}/`;
+  if (!path.startsWith(dir)) return false;
+  const first = path.slice(dir.length).split("/")[0] ?? "";
+  return post !== FIRST_VERSION || !isVersionFolderName(first);
+}
+
+function postPathOf(checks: unknown, fanpage: string, post: number): string | null {
   if (!isObject(checks) || checks.ok !== true || !Array.isArray(checks.fanpages)) return null;
   const entry = checks.fanpages.find((page) => isObject(page) && text(page.fanpage).toLowerCase() === fanpage.toLowerCase());
   if (!isObject(entry) || entry.ok !== true || !Array.isArray(entry.files)) return null;
-  const path = entry.files.map(text).find((file) => file.endsWith(`/${POST_FILE_NAME}`));
+  const path = entry.files.map(text).find((file) => file.endsWith(`/${POST_FILE_NAME}`) && inPost(file, post));
   return path ?? null;
 }
 
@@ -315,9 +327,13 @@ export function launchInputs(input: LaunchInputsInput): LaunchInputsResult {
   if (!/^\d+$/.test(pageId)) {
     return fail(sku, "LAUNCH_PAGE_ID_MISSING", `Fanpage ${fanpage} chưa có facebook_page_id trong sop/fanpages.json.`, `Điền facebook_page_id của ${fanpage} vào sop/fanpages.json rồi gõ /retry ${sku}.`);
   }
-  const postPath = postPathOf(input.checks, fanpage);
+  const post = input.post ?? FIRST_VERSION;
+  if (!isValidVersion(post)) {
+    return fail(sku, "POST_INVALID", `Số bài ${JSON.stringify(post)} không hợp lệ.`, `Gửi post là số nguyên ${FIRST_VERSION}..${MAX_VERSION} (bỏ trống là bài 01).`);
+  }
+  const postPath = postPathOf(input.checks, fanpage, post);
   if (postPath === null) {
-    return fail(sku, "LAUNCH_CONTENT_NOT_READY", `Bài tiếng Khmer của ${fanpage} chưa đạt kiểm tra (03_content/checks.json thiếu, không đạt hoặc không có fanpage này).`, `Chạy lại bước dịch Khmer của SKU ${sku} rồi gõ /retry ${sku}.`);
+    return fail(sku, "LAUNCH_CONTENT_NOT_READY", `Bài tiếng Khmer của ${fanpage} chưa đạt kiểm tra (${khmerChecksPath(post)} thiếu, không đạt hoặc không có fanpage này).`, `Chạy lại bước dịch Khmer của SKU ${sku} rồi gõ /retry ${sku}.`);
   }
   const listed = [...(input.videos?.video ?? []), ...(input.videos?.source ?? [])];
   const video = input.videos ? listed.find((entry) => entry.path === input.video_file) : undefined;

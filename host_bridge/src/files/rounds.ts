@@ -3,16 +3,19 @@ import { extname, join } from "node:path";
 import { GEMINI_IMAGE_MIME } from "./analysis.js";
 import { FilesError, FilesErrorCode } from "./errors.js";
 import { DataArea, resolveSkuPath } from "./paths.js";
+import { approvedDir, FIRST_VERSION, imageRoundDir, imageSetDir, ROUND_FOLDER_PREFIX } from "./versions.js";
 
 export const DEFAULT_IMAGES_PER_SET = 6;
-const IMAGES_DIR = "02_images";
-const APPROVED_DIR_REL = "02_images/approved";
+const ROUND_FOLDER = new RegExp(`^${ROUND_FOLDER_PREFIX}(\\d+)$`);
+const SCRIPT_FILE = "script.json";
 
 export interface PrepareRoundOptions {
   round: number;
   keep?: readonly number[];
   imagesPerSet?: number;
   skuPattern?: RegExp;
+  /** Image set (IMG-3): 1 (default) = `02_images/`, NN >= 2 = `02_images/set_NN/`. */
+  set?: number;
 }
 
 export interface PrepareRoundResult {
@@ -25,6 +28,8 @@ export interface ApproveRoundOptions {
   round: number;
   imagesPerSet?: number;
   skuPattern?: RegExp;
+  /** Image set (IMG-3): 1 (default) = `02_images/`, NN >= 2 = `02_images/set_NN/`. */
+  set?: number;
 }
 
 export interface ApproveRoundResult {
@@ -32,7 +37,7 @@ export interface ApproveRoundResult {
   round: number;
   /** Relative to `<dataRoot>/sku/<SKU>/`, ordered `image_1.<ext>` .. `image_<imagesPerSet>.<ext>`. */
   files: string[];
-  /** Bare filenames inside `02_images/approved/` (ready for `POST /flow/upscale`). */
+  /** Bare filenames inside the set's `approved/` (ready for `POST /flow/upscale` with the same `set`). */
   approved_names: string[];
 }
 
@@ -73,11 +78,12 @@ async function findShotFile(roundDir: string, shotNo: number): Promise<{ name: s
 }
 
 /**
- * Creates `02_images/round_<round>/` and copies kept shot images from `round_<round - 1>`.
- * Validates all kept files exist BEFORE mutating the new round folder.
+ * Creates `round_<round>/` of the image set (`02_images/` for set 01, `02_images/set_NN/` otherwise) and copies kept shot
+ * images from `round_<round - 1>` of the same set. Validates all kept files exist BEFORE mutating the new round folder.
  */
 export async function prepareRound(dataRoot: string, sku: string, options: PrepareRoundOptions): Promise<PrepareRoundResult> {
-  const { round, keep = [], imagesPerSet = DEFAULT_IMAGES_PER_SET, skuPattern } = options;
+  const { round, keep = [], imagesPerSet = DEFAULT_IMAGES_PER_SET, skuPattern, set = FIRST_VERSION } = options;
+  imageSetDir(set);
   if (!Number.isInteger(round) || round < 1) {
     throw new FilesError(FilesErrorCode.RoundInvalid, `Số vòng "${round}" không hợp lệ (cần ≥ 1).`, "Truyền round là số nguyên từ 1 trở lên.");
   }
@@ -96,12 +102,12 @@ export async function prepareRound(dataRoot: string, sku: string, options: Prepa
     throw new FilesError(FilesErrorCode.RoundInvalid, "Vòng 1 không có vòng trước để giữ ảnh.", "Truyền keep=[] ở vòng 1.");
   }
 
-  const roundRel = `${IMAGES_DIR}/round_${round}`;
+  const roundRel = imageRoundDir(set, round);
   const roundDir = resolveSkuPath(dataRoot, sku, roundRel, { area: DataArea.Sku, skuPattern });
 
   const toCopy: { srcFull: string; dstName: string }[] = [];
   if (round > 1 && uniqueKeep.length > 0) {
-    const prevRel = `${IMAGES_DIR}/round_${round - 1}`;
+    const prevRel = imageRoundDir(set, round - 1);
     const prevDir = resolveSkuPath(dataRoot, sku, prevRel, { area: DataArea.Sku, skuPattern });
     if (!(await isDirectory(prevDir))) {
       throw new FilesError(FilesErrorCode.RoundNotFound, `Chưa có thư mục ${prevRel} của SKU ${sku}.`, "Chạy vòng trước hoàn tất rồi mới chuẩn bị vòng kế tiếp.");
@@ -129,15 +135,18 @@ export async function prepareRound(dataRoot: string, sku: string, options: Prepa
 }
 
 /**
- * Atomically copies all `1..imagesPerSet` images of `02_images/round_<round>/` into `02_images/approved/image_1..N.<ext>`.
- * Stages into a temporary directory first so an incomplete round or mid-copy crash never corrupts an existing `approved/`.
+ * Atomically copies all `1..imagesPerSet` images of `round_<round>/` of the image set into that set's
+ * `approved/image_1..N.<ext>` (`02_images/approved/` for set 01, `02_images/set_NN/approved/` otherwise; another set's
+ * `approved/` is never touched). Stages into a temporary directory first so an incomplete round or mid-copy crash never
+ * corrupts an existing `approved/`.
  */
 export async function approveRound(dataRoot: string, sku: string, options: ApproveRoundOptions): Promise<ApproveRoundResult> {
-  const { round, imagesPerSet = DEFAULT_IMAGES_PER_SET, skuPattern } = options;
+  const { round, imagesPerSet = DEFAULT_IMAGES_PER_SET, skuPattern, set = FIRST_VERSION } = options;
+  imageSetDir(set);
   if (!Number.isInteger(round) || round < 1) {
     throw new FilesError(FilesErrorCode.RoundInvalid, `Số vòng "${round}" không hợp lệ (cần ≥ 1).`, "Truyền round là số nguyên từ 1 trở lên.");
   }
-  const roundRel = `${IMAGES_DIR}/round_${round}`;
+  const roundRel = imageRoundDir(set, round);
   const roundDir = resolveSkuPath(dataRoot, sku, roundRel, { area: DataArea.Sku, skuPattern });
   if (!(await isDirectory(roundDir))) {
     throw new FilesError(FilesErrorCode.RoundNotFound, `Không thấy thư mục ${roundRel} của SKU ${sku}.`, "Kiểm số vòng cần duyệt rồi thử lại.");
@@ -156,12 +165,13 @@ export async function approveRound(dataRoot: string, sku: string, options: Appro
     sources.push({ srcFull: join(roundDir, found.name), dstName: `image_${k}${found.ext}` });
   }
 
-  const imagesRoot = resolveSkuPath(dataRoot, sku, IMAGES_DIR, { area: DataArea.Sku, skuPattern });
-  const approvedDir = resolveSkuPath(dataRoot, sku, APPROVED_DIR_REL, { area: DataArea.Sku, skuPattern });
-  await mkdir(imagesRoot, { recursive: true });
+  const approvedRel = approvedDir(set);
+  const setRoot = resolveSkuPath(dataRoot, sku, imageSetDir(set), { area: DataArea.Sku, skuPattern });
+  const approvedAbs = resolveSkuPath(dataRoot, sku, approvedRel, { area: DataArea.Sku, skuPattern });
+  await mkdir(setRoot, { recursive: true });
   const stamp = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-  const staging = join(imagesRoot, `.approved-tmp-${stamp}`);
-  const backup = join(imagesRoot, `.approved-bak-${stamp}`);
+  const staging = join(setRoot, `.approved-tmp-${stamp}`);
+  const backup = join(setRoot, `.approved-bak-${stamp}`);
   await mkdir(staging, { recursive: true });
 
   const files: string[] = [];
@@ -169,22 +179,22 @@ export async function approveRound(dataRoot: string, sku: string, options: Appro
   try {
     for (const item of sources) {
       await copyFile(item.srcFull, join(staging, item.dstName));
-      files.push(`${APPROVED_DIR_REL}/${item.dstName}`);
+      files.push(`${approvedRel}/${item.dstName}`);
       approved_names.push(item.dstName);
     }
-    const hadOld = await isDirectory(approvedDir);
+    const hadOld = await isDirectory(approvedAbs);
     if (hadOld) {
-      await rename(approvedDir, backup);
+      await rename(approvedAbs, backup);
     }
-    await rename(staging, approvedDir);
+    await rename(staging, approvedAbs);
     if (hadOld) {
       await rm(backup, { recursive: true, force: true });
     }
   } catch (error) {
     await rm(staging, { recursive: true, force: true });
     // The old approved folder was moved aside before the swap: put it back so a failure never leaves approved\ missing.
-    if ((await isDirectory(backup)) && !(await isDirectory(approvedDir))) {
-      await rename(backup, approvedDir).catch(() => undefined);
+    if ((await isDirectory(backup)) && !(await isDirectory(approvedAbs))) {
+      await rename(backup, approvedAbs).catch(() => undefined);
     }
     throw new FilesError(FilesErrorCode.WriteFailed, `Không chép được bộ ảnh duyệt cho ${sku} (${(error as NodeJS.ErrnoException).code ?? "lỗi"}).`, "Kiểm ổ đĩa và quyền ghi rồi thử lại.");
   }
@@ -192,48 +202,58 @@ export async function approveRound(dataRoot: string, sku: string, options: Appro
   return { sku, round, files, approved_names };
 }
 
-/** Inspects `02_images/approved/` for manual fallback (`ready: true` when >= `imagesPerSet` valid images exist). */
+/** Inspects the set's `approved/` for manual fallback (`ready: true` when >= `imagesPerSet` valid images exist). */
 export async function checkApprovedImages(
   dataRoot: string,
   sku: string,
-  options: { imagesPerSet?: number; skuPattern?: RegExp } = {},
+  options: { imagesPerSet?: number; skuPattern?: RegExp; set?: number } = {},
 ): Promise<CheckApprovedResult> {
   const imagesPerSet = options.imagesPerSet ?? DEFAULT_IMAGES_PER_SET;
-  const approvedDir = resolveSkuPath(dataRoot, sku, APPROVED_DIR_REL, { area: DataArea.Sku, skuPattern: options.skuPattern });
-  if (!(await isDirectory(approvedDir))) {
+  const approvedRel = approvedDir(options.set ?? FIRST_VERSION);
+  const approvedAbs = resolveSkuPath(dataRoot, sku, approvedRel, { area: DataArea.Sku, skuPattern: options.skuPattern });
+  if (!(await isDirectory(approvedAbs))) {
     return { sku, ready: false, files: [], approved_names: [] };
   }
-  const entries = (await readdir(approvedDir, { withFileTypes: true }))
+  const entries = (await readdir(approvedAbs, { withFileTypes: true }))
     .filter((e) => e.isFile() && Boolean(GEMINI_IMAGE_MIME[extname(e.name).toLowerCase()]))
     .map((e) => e.name)
     .sort();
   return {
     sku,
     ready: entries.length >= imagesPerSet,
-    files: entries.map((name) => `${APPROVED_DIR_REL}/${name}`),
+    files: entries.map((name) => `${approvedRel}/${name}`),
     approved_names: entries,
   };
 }
 
-/** `02_images/round_<N>/script.json` of every round of a SKU, parsed (null when unreadable), for the prompt sender (IMG-4). */
-export async function readRoundScripts(dataRoot: string, sku: string, options: { skuPattern?: RegExp } = {}): Promise<{ round: number; script: unknown }[]> {
+/**
+ * `round_<N>/script.json` of every round of ONE image set of a SKU (set 01 = `02_images/`, the default), parsed (null when
+ * unreadable), for the prompt sender (IMG-4). Rounds of other sets are never read.
+ */
+export async function readRoundScripts(
+  dataRoot: string,
+  sku: string,
+  options: { skuPattern?: RegExp; set?: number } = {},
+): Promise<{ round: number; script: unknown }[]> {
+  const setRel = imageSetDir(options.set ?? FIRST_VERSION);
   const skuRoot = resolveSkuPath(dataRoot, sku, "", { area: DataArea.Sku, skuPattern: options.skuPattern });
   try {
     if (!(await stat(skuRoot)).isDirectory()) throw new Error("not a directory");
   } catch {
-    throw new FilesError(FilesErrorCode.SkuNotFound, `Không thấy thư mục SKU ${sku}.`, `Kiểm D:\camflow\sku\${sku}\ có tồn tại không (đã /intake chưa).`);
+    throw new FilesError(FilesErrorCode.SkuNotFound, `Không thấy thư mục SKU ${sku}.`, `Kiểm D:\\camflow\\sku\\${sku}\\ có tồn tại không (đã /intake chưa).`);
   }
+  const setDir = resolveSkuPath(dataRoot, sku, setRel, { area: DataArea.Sku, skuPattern: options.skuPattern });
   let names: string[];
   try {
-    names = await readdir(join(skuRoot, IMAGES_DIR));
+    names = await readdir(setDir);
   } catch {
     return [];
   }
-  const rounds = names.map((name) => /^round_(\d+)$/.exec(name)).filter((match): match is RegExpExecArray => match !== null);
+  const rounds = names.map((name) => ROUND_FOLDER.exec(name)).filter((match): match is RegExpExecArray => match !== null);
   return Promise.all(
     rounds.map(async (match) => {
       try {
-        return { round: Number(match[1]), script: JSON.parse(await readFile(join(skuRoot, IMAGES_DIR, match[0], "script.json"), "utf8")) as unknown };
+        return { round: Number(match[1]), script: JSON.parse(await readFile(join(setDir, match[0], SCRIPT_FILE), "utf8")) as unknown };
       } catch {
         return { round: Number(match[1]), script: null };
       }

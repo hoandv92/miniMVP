@@ -303,3 +303,47 @@ describe("FlowUpscaler unusual activity trips the breaker (spec 5, FLW-5)", () =
     expect(taint.isTainted(PROJECT)).toBe(false);
   });
 });
+
+describe("FlowUpscaler on a versioned image set (IMG-3, amend 2026-12-02)", () => {
+  const SET2_MEDIA = "0b9a7c55-3f0e-4c1e-9d55-6f1f2d2c0a11";
+
+  beforeEach(() => {
+    write(`sku/${SKU}/02_images/set_02/round_1/image_S1.jpg`, "bytes-set2-s1");
+    storeJob("H0358-s02-r1-1", SKU, "H0358", [{ shotId: "S1", file: "02_images/set_02/round_1/image_S1.jpg", mediaId: SET2_MEDIA }]);
+    write(`sku/${SKU}/02_images/set_02/approved/image_1.jpg`, "bytes-set2-s1");
+  });
+
+  it("set 1 answers exactly like a request without set", async () => {
+    const view = await upscaler().upscale({ sku: SKU, files: ["image_1.jpg"], set: 1 });
+    expect(view.results).toEqual([{ file: "image_1.jpg", status: "upscaled", path: "02_images/approved/2k/image_1.png", width: 1536, height: 2752 }]);
+    expect(driverCalls[0]?.targetDir).toBe(join(dataRoot, "sku", SKU, "02_images", "approved", "2k"));
+    expect(driverCalls[0]?.mediaId).toBe(MEDIA_1);
+  });
+
+  it("upscales an approved image of set 02 into set_02/approved/2k, never into set 01", async () => {
+    const view = await upscaler().upscale({ sku: SKU, files: ["image_1.jpg"], set: 2 });
+    expect(driverCalls).toEqual([
+      { projectUrl: PROJECT, mediaId: SET2_MEDIA, targetDir: join(dataRoot, "sku", SKU, "02_images", "set_02", "approved", "2k"), baseName: "image_1" },
+    ]);
+    expect(view).toEqual({ sku: SKU, results: [{ file: "image_1.jpg", status: "upscaled", path: "02_images/set_02/approved/2k/image_1.png", width: 1536, height: 2752 }] });
+  });
+
+  it("skips a fresh 2K copy of set 02 and reports its set path", async () => {
+    write(`sku/${SKU}/02_images/set_02/approved/2k/image_1.png`, "2k");
+    const view = await upscaler().upscale({ sku: SKU, files: ["image_1.jpg"], set: 2 });
+    expect(driverCalls).toEqual([]);
+    expect(view.results).toEqual([{ file: "image_1.jpg", status: "skipped_fresh", path: "02_images/set_02/approved/2k/image_1.png", width: null, height: null }]);
+  });
+
+  it("names the set's approved folder when the file is missing, and refuses a bad set or a path out of it", async () => {
+    const missing = (await expectError(upscaler().upscale({ sku: SKU, files: ["image_4.jpg"], set: 2 }))) as FlowUpscaleError;
+    expect(missing.code).toBe(FlowUpscaleErrorCode.FILE_NOT_FOUND);
+    expect(missing.message_vi).toContain("02_images\\set_02\\approved");
+    for (const set of [0, 100, 1.5]) {
+      expect(await expectError(upscaler().upscale({ sku: SKU, files: ["image_1.jpg"], set }))).toBeInstanceOf(PathGuardError);
+    }
+    const outside = (await expectError(upscaler().upscale({ sku: SKU, files: ["../approved/image_1.jpg"], set: 2 }))) as PathGuardError;
+    expect(outside.code).toBe(PathErrorCode.PathInvalid);
+    expect(driverCalls).toEqual([]);
+  });
+});

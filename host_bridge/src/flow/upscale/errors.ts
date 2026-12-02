@@ -2,6 +2,8 @@
  * Failures of the 2K upscale (FLW-8), each with a Vietnamese cause and next step. `clickAttempted` says whether the
  * "2K Upscaled" item was clicked (Flow may have spent quota); nothing is ever retried automatically.
  */
+import { approvedDir, FIRST_VERSION } from "../../files/versions.js";
+
 export enum FlowUpscaleErrorCode {
   /** Body, file name or media id malformed. */
   INVALID = "FLOW_UPSCALE_INVALID",
@@ -27,7 +29,7 @@ export enum FlowUpscaleErrorCode {
 
 /** Per-file outcome of a request; also attached to a failure so finished files are not lost. */
 export interface UpscaleFileResult {
-  /** The file name as sent, relative to `02_images\approved\`. */
+  /** The file name as sent, relative to the set's `approved\` (`02_images\approved\` for set 01). */
   file: string;
   /** `skipped_fresh`: a 2K file newer than the approved file already existed, so Flow was not touched. */
   status: "upscaled" | "skipped_fresh";
@@ -67,10 +69,11 @@ const seconds = (ms: number): number => Math.round(ms / 1000);
 
 export const upscaleErrors = {
   invalid: (message_vi: string, action_vi: string) => new FlowUpscaleError(FlowUpscaleErrorCode.INVALID, message_vi, action_vi),
-  fileNotFound: (file: string) =>
+  /** `dir`: the set's approved folder with `/` (default set 01); shown with `\` as on Windows. */
+  fileNotFound: (file: string, dir = approvedDir(FIRST_VERSION)) =>
     new FlowUpscaleError(
       FlowUpscaleErrorCode.FILE_NOT_FOUND,
-      `Không có file ${JSON.stringify(file)} trong thư mục 02_images\\approved của SKU.`,
+      `Không có file ${JSON.stringify(file)} trong thư mục ${dir.split("/").join("\\")} của SKU.`,
       "Duyệt bộ ảnh (POST /files/approve-round) trước, rồi gửi đúng tên file trong approved.",
     ),
   sourceUnknown: (file: string) =>

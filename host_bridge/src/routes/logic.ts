@@ -32,6 +32,7 @@ import { FeedPurpose, MetaStep, PostKind, SubStage, launchFinish, launchInputs, 
 import { buildDraftsContext, checkContentInput, checkDrafts, nextContentRound } from "../logic/content-flow.js";
 import { buildKhmerResults, checkKhmerInput, khmerFanpageInputs } from "../logic/khmer-flow.js";
 import { nextQueuedTask, nextRunNo, startTask, summarizeTasks } from "../logic/tasks.js";
+import { FIRST_VERSION, MAX_VERSION, versionPaths } from "../files/versions.js";
 
 export const ROUTE_LOGIC_PARSE_FEEDBACK = "/logic/parse-feedback";
 export const ROUTE_LOGIC_PARSE_EDITS = "/logic/parse-edits";
@@ -87,6 +88,8 @@ export const ROUTE_LOGIC_TASK_NEXT_RUN = "/logic/task-next-run";
 export const ROUTE_LOGIC_TASK_START = "/logic/task-start";
 export const ROUTE_LOGIC_TASK_NEXT_QUEUED = "/logic/task-next-queued";
 export const ROUTE_LOGIC_TASK_SUMMARY = "/logic/task-summary";
+/** Folders of an image set and a post inside a SKU (TSK-1, IMG-3, TXT-3). */
+export const ROUTE_LOGIC_VERSION_PATHS = "/logic/version-paths";
 
 /** A SKU album has 6 images (IMG-1); the caller may pass another count. */
 const DEFAULT_IMAGE_COUNT = 6;
@@ -268,10 +271,14 @@ const checkRoundInputBody = z.strictObject({
   sku_row_exists: z.boolean(),
 });
 
+/** Image set / post number (IMG-3, TXT-3): absent = 01 (`02_images/`, `03_content/`), NN >= 2 = `set_NN/`, `post_NN/`. */
+const versionNo = z.number().int().min(FIRST_VERSION).max(MAX_VERSION).optional();
+const versionPathsBody = z.strictObject({ set: versionNo, post: versionNo });
 const MAX_POLLS_CEILING = 1_000;
 const flowPollBody = z.strictObject({
   sku: z.string().max(MAX_SKU_LENGTH),
   round: z.number().int().min(1).max(MAX_ROUNDS),
+  set: versionNo,
   job_id: z.string().max(200),
   shots_to_make: z.array(z.number().int().min(1).max(MAX_IMAGE_COUNT)).max(MAX_IMAGE_COUNT),
   poll_count: z.number().int().min(1).max(MAX_POLLS_CEILING),
@@ -402,6 +409,7 @@ const launchInputsBody = z.strictObject({
   dry_run: dryRunFlag,
   fanpages_json_text: z.string().max(MAX_JSON_TEXT_LENGTH).nullable(),
   checks: z.unknown(),
+  post: versionNo,
   videos: z.object({ video: z.array(listedVideo).max(MAX_VIDEO_FILES).optional(), source: z.array(listedVideo).max(MAX_VIDEO_FILES).optional() }).passthrough().nullable(),
   video_file: z.string().max(MAX_TEXT_LENGTH),
 });
@@ -573,6 +581,7 @@ const checkKhmerInputBody = z.strictObject({
   sku_row: rowObject.nullable(),
   brief: rowObject.nullable(),
   fanpages_json_text: z.string().max(MAX_SOP_TEXT),
+  post: versionNo,
 });
 const khmerFanpages = z.array(z.strictObject({ fanpage: z.string().min(1).max(MAX_FANPAGE_KEY_LENGTH) })).min(1).max(MAX_FANPAGE_KEYS);
 const khmerFanpageInputsBody = z.strictObject({
@@ -595,6 +604,7 @@ const stepIssue = z.object({ code: z.string().max(100), text: z.string().max(MAX
 const stepIssues = z.array(stepIssue).max(MAX_RETRY_ERRORS).optional();
 const khmerResultsBody = z.strictObject({
   sku: z.string().min(1).max(MAX_SKU_LENGTH),
+  post: versionNo,
   now: isoDateTime,
   price: priceValue,
   expected_fanpages: z.array(z.string().min(1).max(MAX_FANPAGE_KEY_LENGTH)).max(MAX_FANPAGE_KEYS),
@@ -759,6 +769,14 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
       throw bodyShapeError(body.error);
     }
     sendJson(res, HttpStatus.Ok, checkRoundInput(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_VERSION_PATHS) {
+    const body = versionPathsBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, versionPaths(body.data));
     return true;
   }
   if (ctx.path === ROUTE_LOGIC_FLOW_POLL_DECISION) {

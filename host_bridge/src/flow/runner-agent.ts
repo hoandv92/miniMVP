@@ -129,7 +129,7 @@ export class AgentBatchRunner extends RunnerStep<AgentBatchRunnerDeps> {
       const image = entry?.image ?? null;
       if (image !== null) {
         await this.cleanup(outputDir, shotId, [image], manifest);
-        const fields = imageFields(outputDir, [image]);
+        const fields = imageFields(prepared.skuDir, [image]);
         await manifest.updateShot(shotId, { status: ShotStatus.COMPLETED, ...fields, durationMs });
         events.emit("shot_completed", { jobId: job.jobId, shotId, ...fields, durationMs });
         continue;

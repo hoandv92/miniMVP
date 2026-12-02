@@ -44,6 +44,16 @@ describe("logic routes", () => {
     expect(noAuth.status).toBe(401);
   });
 
+  it("route-command takes the SKU's approvals rows for /prompt and answers the keyboard to repeat (TSK-2)", async () => {
+    const approval_rows = [{ approval_id: "img00001", sku: "H0372", stage: "images", state: "waiting", created_at: "2026-12-02T10:00:00Z", resume_url: "x" }];
+    const ok = await post("/logic/route-command", { command: "prompt", arg: "H0372", sku_pattern: "^[A-Z][A-Z0-9]{2,15}$", approval_rows });
+    expect(ok.status).toBe(200);
+    const { item } = (await ok.json()) as { item: { kind: string; approval_id: string; buttons: { callback_data: string }[][] } };
+    expect([item.kind, item.approval_id, item.buttons[0]?.[0]?.callback_data]).toEqual(["prompt", "img00001", "a:img00001:ok"]);
+    const bad = await post("/logic/route-command", { command: "prompt", arg: "H0372", sku_pattern: "^[A-Z]+$", approval_rows: [{ stage: 3 }] });
+    expect(bad.status).toBe(400);
+  });
+
   it("image-settings, next-round and restore-round answer with the round rules", async () => {
     const settings = await post("/logic/image-settings", { max_image_rounds: "2", start_round: 5 });
     expect(await settings.json()).toEqual({ ok: true, settings: { images_per_set: 6, max_image_rounds: 2, quick_reply_images: 6, start_round: 2 } });

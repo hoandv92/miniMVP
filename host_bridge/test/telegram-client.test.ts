@@ -254,3 +254,60 @@ describe("telegram client sendMediaGroup", () => {
     expectNoToken(error);
   });
 });
+describe("telegram client sendMessage (TSK-2)", () => {
+  const keyboard = [[{ text: "Duyệt", callback_data: "a:abcd1234:ok" }], [{ text: "Huỷ", callback_data: "a:abcd1234:cancel" }]];
+
+  it("posts chat_id, text, parse_mode and the inline keyboard as JSON and returns the message id", async () => {
+    const { fetchImpl, calls } = recording(() => jsonResponse(200, { ok: true, result: { message_id: 77, chat: { id: 555 } } }));
+    const result = await clientWith(fetchImpl).sendMessage({ chatId: "555", text: "Prompt", parseMode: "HTML", buttons: keyboard });
+    expect(result).toEqual({ message_id: 77 });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toBe(`https://api.telegram.org/bot${TOKEN}/sendMessage`);
+    expect(JSON.parse(String(calls[0]?.init.body))).toEqual({
+      chat_id: "555",
+      text: "Prompt",
+      parse_mode: "HTML",
+      reply_markup: { inline_keyboard: keyboard },
+    });
+  });
+
+  it("leaves out parse_mode and reply_markup when they are not given or the keyboard is empty", async () => {
+    const { fetchImpl, calls } = recording(() => jsonResponse(200, { ok: true, result: { message_id: 1 } }));
+    await clientWith(fetchImpl).sendMessage({ chatId: "555", text: "a" });
+    await clientWith(fetchImpl).sendMessage({ chatId: "555", text: "b", buttons: [] });
+    expect(calls.map((call) => JSON.parse(String(call.init.body)))).toEqual([
+      { chat_id: "555", text: "a" },
+      { chat_id: "555", text: "b" },
+    ]);
+  });
+
+  it("maps a refusal (bad keyboard, 400) to REJECTED without leaking the token", async () => {
+    const { fetchImpl } = recording(() => jsonResponse(400, { ok: false, description: "Bad Request: BUTTON_DATA_INVALID" }));
+    const error = await caught(clientWith(fetchImpl).sendMessage({ chatId: "555", text: "x", buttons: keyboard }));
+    expect(error.code).toBe(TelegramErrorCode.Rejected);
+    expectNoToken(error);
+  });
+
+  it("maps a slow Telegram to TIMEOUT and a network failure to NETWORK without leaking the token", async () => {
+    const slow = ((_input: string | URL | Request, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+      })) as typeof fetch;
+    const timeout = await caught(clientWith(slow, 20).sendMessage({ chatId: "555", text: "x" }));
+    expect(timeout.code).toBe(TelegramErrorCode.Timeout);
+    expectNoToken(timeout);
+    const broken = (async (input: string | URL | Request) => {
+      throw new TypeError(`fetch failed for ${String(input)}`);
+    }) as typeof fetch;
+    const network = await caught(clientWith(broken).sendMessage({ chatId: "555", text: "x" }));
+    expect(network.code).toBe(TelegramErrorCode.Network);
+    expectNoToken(network);
+  });
+
+  it("maps a result without a numeric message_id to BAD_RESPONSE", async () => {
+    const { fetchImpl } = recording(() => jsonResponse(200, { ok: true, result: { message_id: "77" } }));
+    const error = await caught(clientWith(fetchImpl).sendMessage({ chatId: "555", text: "x" }));
+    expect(error.code).toBe(TelegramErrorCode.BadResponse);
+    expectNoToken(error);
+  });
+});

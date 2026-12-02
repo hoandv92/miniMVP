@@ -222,12 +222,25 @@ const taskRow = z
   })
   .passthrough();
 const taskRows = z.array(taskRow).max(MAX_TASK_ROWS);
+/** `approvals` rows of one SKU (TSK-2): only the columns the keyboard needs are read, the rest pass through. */
+const MAX_APPROVAL_ROWS = 500;
+const keyboardApprovalRow = z
+  .object({
+    approval_id: z.string().max(MAX_TASK_FIELD_LENGTH).nullable().optional(),
+    sku: z.string().max(MAX_SKU_LENGTH).nullable().optional(),
+    stage: z.string().max(MAX_TASK_FIELD_LENGTH).nullable().optional(),
+    state: z.string().max(MAX_TASK_FIELD_LENGTH).nullable().optional(),
+    created_at: z.string().max(MAX_TASK_FIELD_LENGTH).nullable().optional(),
+  })
+  .passthrough();
+const approvalRows = z.array(keyboardApprovalRow).max(MAX_APPROVAL_ROWS);
 const routeCommandBody = z.strictObject({
   command: z.string().min(1).max(MAX_COMMAND_LENGTH),
   arg: z.string().max(MAX_TEXT_LENGTH),
   sku_pattern: skuPatternSource,
   sku_row: z.object({}).passthrough().nullable().optional(),
   task_rows: taskRows.nullable().optional(),
+  approval_rows: approvalRows.nullable().optional(),
 });
 
 const imageSettingsBody = z.strictObject({

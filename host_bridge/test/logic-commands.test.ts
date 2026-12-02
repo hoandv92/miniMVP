@@ -110,6 +110,20 @@ describe("routeCommand /video (VID-1, P5 Task 4)", () => {
 });
 
 
+describe("routeCommand: /prompt repeats the waiting approval's buttons (TSK-2)", () => {
+  it("adds the keyboard of the newest waiting set 01 approval of the SKU, and nothing when none waits", () => {
+    const approval_rows = [{ approval_id: "img00001", sku: "H0372", stage: "images", state: "waiting", created_at: "2026-12-02T10:00:00Z" }];
+    const routed = routeCommand({ command: "prompt", arg: "h0372 2", sku_pattern: PATTERN, approval_rows });
+    expect(routed).toMatchObject({ kind: "prompt", sku: "H0372", image_no: 2, approval_id: "img00001" });
+    expect((routed.buttons as unknown[][]).flat()).toContainEqual({ text: "Duyệt", callback_data: "a:img00001:ok" });
+    expect(routeCommand({ command: "prompt", arg: "H0372", sku_pattern: PATTERN, approval_rows: [{ ...approval_rows[0], state: "answered" }] })).toEqual({
+      kind: "prompt",
+      sku: "H0372",
+      image_no: null,
+    });
+  });
+});
+
 describe("routeCommand: /prompt (IMG-4, amend 2026-12-02)", () => {
   it("sends the prompts of a set or of one image, and answers the usage otherwise", () => {
     expect(routeCommand({ command: "prompt", arg: "h0372", sku_pattern: PATTERN })).toEqual({ kind: "prompt", sku: "H0372", image_no: null });

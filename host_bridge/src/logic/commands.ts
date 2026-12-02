@@ -1,3 +1,4 @@
+import { type ApprovalRow, promptKeyboard } from "./approvals.js";
 import { STEP_POST_CHOICE } from "./post-run.js";
 import {
   DEFAULT_FLOW_RUN,
@@ -66,6 +67,8 @@ export interface RouteCommandInput {
   sku_row?: SkuRow | null;
   /** `/retry`: the `tasks` rows of the SKU (TSK-1, amend 2026-12-02); absent means none. */
   task_rows?: readonly TaskRow[] | null;
+  /** `/prompt`: the `approvals` rows of the SKU (TSK-2): the prompts repeat the keyboard of the one still waiting. */
+  approval_rows?: readonly ApprovalRow[] | null;
 }
 
 /** Fields the Code node merges into its item; `kind` picks the branch of the `Route kind` switch (retry_translation since P4 Task 11, retry_launch since P5). */
@@ -329,7 +332,12 @@ export function routeCommand(input: RouteCommandInput): RouteCommandResult {
     const sku = rawSku.toUpperCase();
     const imageNo = rawImage === undefined ? null : Number(rawImage);
     const imageOk = imageNo === null || (/^\d+$/.test(rawImage ?? "") && imageNo >= 1);
-    return pattern.test(sku) && imageOk && rest.length === 0 ? { kind: "prompt", sku, image_no: imageNo } : reply("prompt_bad", { arg });
+    if (!pattern.test(sku) || !imageOk || rest.length > 0) {
+      return reply("prompt_bad", { arg });
+    }
+    // TSK-2: the last prompt message repeats the buttons of the set 01 review still waiting, if any.
+    const keyboard = promptKeyboard({ sku, rows: input.approval_rows ?? [] });
+    return { kind: "prompt", sku, image_no: imageNo, ...(keyboard ?? {}) };
   }
   return {
     kind: "reply",

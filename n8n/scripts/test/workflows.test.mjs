@@ -1863,20 +1863,17 @@ describe("image prompts on Telegram (IMG-4, amend 2026-12-02)", () => {
     assert.deepEqual(targets(wf, "Answer prompt button"), [["Get prompts"]]);
     assert.match(nodeOf(wf, "Get prompts").parameters.url, /\/files\/image-prompts$/);
     assert.deepEqual(targets(wf, "Get prompts"), [["Build prompt replies"]]);
-    assert.deepEqual(targets(wf, "Build prompt replies"), [["Split prompt replies"]]);
-    assert.deepEqual(targets(wf, "Split prompt replies"), [["Send prompt"]]);
+    // TSK-2 (piece B): one item per message, sent through the relay (keyboard on the last one), plain Telegram as fallback.
+    assert.deepEqual(targets(wf, "Build prompt replies"), [["Send prompt (relay)"]]);
     assert.deepEqual(targets(wf, "Send prompt"), [["All processed"]]);
     const inputs = Object.values(wf.connections).flatMap((c) => c.main.flat()).filter((t) => t.node === "All processed").map((t) => t.index);
     assert.equal(new Set(inputs).size, inputs.length);
     assert.equal(nodeOf(wf, "All processed").parameters.numberInputs, Math.max(...inputs) + 1);
-    const build = new Function("$", "$input", nodeOf(wf, "Build prompt replies").parameters.jsCode);
-    const ref = () => ({ item: { json: { chat_id: "7" } } });
-    const ok = build(ref, { item: { json: { statusCode: 200, body: { ok: true, messages: ["a <b>", "c"] } } } });
-    assert.deepEqual(ok.json, { chat_id: "7", texts: ["a &lt;b&gt;", "c"] });
-    const none = build(ref, { item: { json: { statusCode: 200, body: { ok: false, message_vi: "chưa có prompt" } } } });
-    assert.deepEqual(none.json.texts, ["chưa có prompt"]);
-    const err = build(ref, { item: { json: { statusCode: 404, body: { error: { message_vi: "Không thấy thư mục SKU X." } } } } });
-    assert.deepEqual(err.json.texts, ["Không thấy thư mục SKU X."]);
+    const build = (res) =>
+      new Function("$", "$input", nodeOf(wf, "Build prompt replies").parameters.jsCode)(() => ({ itemMatching: () => ({ json: { chat_id: "7" } }) }), { all: () => [{ json: res }] }).map((i) => i.json);
+    assert.deepEqual(build({ statusCode: 200, body: { ok: true, messages: ["a <b>", "c"] } }).map((m) => m.text), ["a &lt;b&gt;", "c"]);
+    assert.deepEqual(build({ statusCode: 200, body: { ok: false, message_vi: "chưa có prompt" } }).map((m) => m.text), ["chưa có prompt"]);
+    assert.deepEqual(build({ statusCode: 404, body: { error: { message_vi: "Không thấy thư mục SKU X." } } }).map((m) => m.text), ["Không thấy thư mục SKU X."]);
   });
 
   it("/prompt with a bad argument gets the usage reply", async () => {
@@ -3862,5 +3859,126 @@ describe("post again or post a new post on demand: /post SKU [fanpage] (LCH-2, T
     assert.match(String(reply({ command: "zzz", arg: "", chat_id: "1", known: false })), /\/post A0123 \[fanpage\]/);
     const resumed = { kind: "retry_task", next: { kind: "reply", command: "retry_post_run", arg: "GF393", text_vi: "🔄 Lượt đăng 02 của GF393 chạy lại từ bước launching: launch_runner (mỗi phút) đăng tiếp." }, chat_id: "1" };
     assert.match(String(reply(resumed)), /Lượt đăng 02 của GF393 chạy lại/);
+  });
+});
+
+describe("the last prompt message repeats the approval keyboard (TSK-2, piece B)", () => {
+  async function load(name) {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    return JSON.parse(readFileSync(fileURLToPath(new URL(`../../workflows/${name}.json`, import.meta.url)), "utf8"));
+  }
+  const nodeOf = (wf, name) => {
+    const found = wf.nodes.find((n) => n.name === name);
+    assert.ok(found, `node ${name} exists`);
+    return found;
+  };
+  const targets = (wf, name) => (wf.connections[name]?.main ?? []).map((out) => out.map((t) => t.node));
+  const routeUpdates = (wf, approvals, updates) =>
+    new Function("$", "$input", nodeOf(wf, "Route updates").parameters.jsCode)(
+      (name) => {
+        if (name === "Load settings") return { all: () => [{ json: { key: "telegram_chat_id", value: "7" } }] };
+        if (name === "Load approvals") return { all: () => approvals.map((json) => ({ json })) };
+        return { all: () => [] };
+      },
+      { first: () => ({ json: { updates } }) },
+    ).map((i) => i.json);
+  const url = (n) => `http://n8n:5678/webhook-waiting/${n}?signature=s`;
+  const keyboard = [
+    [{ text: "Duyệt", callback_data: "a:img00001:ok" }, { text: "Góp ý", callback_data: "a:img00001:fb" }, { text: "Docs", url: "https://example.com" }],
+    [{ text: "Lấy prompt", callback_data: "a:img00001:prompt" }],
+    [{ text: "Web", url: "https://example.com" }],
+  ];
+
+  it("Lấy prompt carries the pressed message's callback buttons (rows kept, link buttons dropped)", async () => {
+    const wf = await load("telegram_poller");
+    const press = { update_id: 3, callback_query: { id: "q", data: "a:img00001:prompt", message: { chat: { id: 7 }, message_id: 9, text: "t", reply_markup: { inline_keyboard: keyboard } } } };
+    const [item] = routeUpdates(wf, [{ approval_id: "img00001", sku: "H0372", stage: "images", state: "waiting", resume_url: url(1) }], [press]);
+    assert.equal(item.kind, "prompt");
+    assert.deepEqual(item.buttons, [
+      [{ text: "Duyệt", callback_data: "a:img00001:ok" }, { text: "Góp ý", callback_data: "a:img00001:fb" }],
+      [{ text: "Lấy prompt", callback_data: "a:img00001:prompt" }],
+    ]);
+  });
+
+  it("a typed /prompt sends the SKU's approvals rows to /logic/route-command (only /prompt does)", async () => {
+    const wf = await load("telegram_poller");
+    const approvals = [
+      { approval_id: "img00001", sku: "H0372", stage: "images", state: "waiting", created_at: "2026-12-02T10:00:00Z", resume_url: url(1), telegram_message_id: 9 },
+      { approval_id: "gf000001", sku: "GF393", stage: "images", state: "waiting", created_at: "2026-12-02T10:00:00Z", resume_url: url(2) },
+    ];
+    const text = (update_id, value) => ({ update_id, message: { chat: { id: 7 }, text: value } });
+    const [prompt, status] = routeUpdates(wf, approvals, [text(5, "/prompt h0372 2"), text(6, "/status H0372")]);
+    assert.deepEqual(prompt.approval_rows, [{ approval_id: "img00001", sku: "H0372", stage: "images", state: "waiting", created_at: "2026-12-02T10:00:00Z" }]);
+    assert.ok(!("approval_rows" in status));
+    const body = (json) => JSON.parse(new Function("$json", `return (${nodeOf(wf, "Route command").parameters.jsonBody.slice(3, -2)});`)(json));
+    assert.deepEqual(body({ ...prompt }).approval_rows, prompt.approval_rows);
+    assert.ok(!("approval_rows" in body({ ...status })));
+  });
+
+  it("Build prompt replies sends one message per text; only the last one carries the keyboard", async () => {
+    const wf = await load("telegram_poller");
+    const node = nodeOf(wf, "Build prompt replies");
+    assert.notEqual(node.parameters.mode, "runOnceForEachItem");
+    const routes = [{ chat_id: "7", buttons: [[{ text: "Duyệt", callback_data: "a:img00001:ok" }]] }, { chat_id: "7" }];
+    const run = (responses) =>
+      new Function("$", "$input", node.parameters.jsCode)(
+        (name) => {
+          assert.equal(name, "Route kind");
+          return { itemMatching: (index) => ({ json: routes[index] }) };
+        },
+        { all: () => responses.map((json) => ({ json })) },
+      );
+    const out = run([
+      { statusCode: 200, body: { ok: true, messages: ["a <b>", "c"] } },
+      { statusCode: 200, body: { ok: false, message_vi: "chưa có prompt" } },
+    ]);
+    assert.deepEqual(
+      out.map((i) => [i.json, i.pairedItem]),
+      [
+        [{ chat_id: "7", text: "a &lt;b&gt;", buttons: [] }, { item: 0 }],
+        [{ chat_id: "7", text: "c", buttons: routes[0].buttons }, { item: 0 }],
+        [{ chat_id: "7", text: "chưa có prompt", buttons: [] }, { item: 1 }],
+      ],
+    );
+    const err = run([{ statusCode: 404, body: { error: { message_vi: "Không thấy thư mục SKU X." } } }]);
+    assert.deepEqual(err[0].json.text, "Không thấy thư mục SKU X.");
+  });
+
+  it("prompts go one by one through POST /telegram/send-message; a failed relay (old host_bridge) falls back to a plain message", async () => {
+    const wf = await load("telegram_poller");
+    assert.deepEqual(targets(wf, "Get prompts"), [["Build prompt replies"]]);
+    assert.deepEqual(targets(wf, "Build prompt replies"), [["Send prompt (relay)"]]);
+    assert.deepEqual(targets(wf, "Send prompt (relay)"), [["Prompt relayed?"]]);
+    assert.deepEqual(targets(wf, "Prompt relayed?"), [["All processed"], ["Send prompt"]]);
+    assert.deepEqual(targets(wf, "Send prompt"), [["All processed"]]);
+    assert.ok(!wf.nodes.some((n) => n.name === "Split prompt replies"));
+    const relay = nodeOf(wf, "Send prompt (relay)");
+    assert.match(relay.parameters.url, /^http:\/\/host\.docker\.internal:8790\/telegram\/send-message$/);
+    assert.equal(relay.credentials.httpHeaderAuth.name, "host_bridge_secret");
+    assert.deepEqual(relay.parameters.options.response, { response: { fullResponse: true, neverError: true } });
+    // One request at a time, spaced, so the parts arrive in order (the HTTP node fires its requests without waiting).
+    assert.equal(relay.parameters.options.batching.batch.batchSize, 1);
+    assert.ok(relay.parameters.options.batching.batch.batchInterval >= 500);
+    const body = (json) => JSON.parse(new Function("$json", `return (${relay.parameters.jsonBody.slice(3, -2)});`)(json));
+    assert.deepEqual(body({ chat_id: "7", text: "a", buttons: [[{ text: "Duyệt", callback_data: "a:x:ok" }]] }), { chat_id: "7", text: "a", parse_mode: "HTML", buttons: [[{ text: "Duyệt", callback_data: "a:x:ok" }]] });
+    assert.deepEqual(body({ chat_id: "7", text: "a", buttons: [] }), { chat_id: "7", text: "a", parse_mode: "HTML" });
+    assert.match(JSON.stringify(nodeOf(wf, "Prompt relayed?").parameters), /statusCode/);
+    assert.equal(nodeOf(wf, "Send prompt").parameters.chatId, "={{ $('Build prompt replies').item.json.chat_id }}");
+    assert.equal(nodeOf(wf, "Send prompt").parameters.text, "={{ $('Build prompt replies').item.json.text }}");
+    const inputs = Object.values(wf.connections).flatMap((c) => c.main.flat()).filter((t) => t.node === "All processed").map((t) => t.index);
+    assert.equal(new Set(inputs).size, inputs.length);
+    assert.equal(nodeOf(wf, "All processed").parameters.numberInputs, Math.max(...inputs) + 1);
+  });
+
+  it("a button pressed on a long prompt message keeps the edited text within Telegram's 4096 characters", async () => {
+    const wf = await load("telegram_poller");
+    const approvals = [{ approval_id: "img00001", sku: "H0372", stage: "images", state: "waiting", resume_url: url(1) }];
+    const press = (text) => ({ update_id: 3, callback_query: { id: "q", data: "a:img00001:ok", message: { chat: { id: 7 }, message_id: 10, text, reply_markup: { inline_keyboard: keyboard } } } });
+    const [item] = routeUpdates(wf, approvals, [press("p".repeat(4090))]);
+    const plain = item.edited_text.replace(/<\/?i>/g, "");
+    assert.ok(plain.length <= 4096, `edited text is ${plain.length} characters`);
+    assert.match(item.edited_text, /…\n\n<i>Đã chọn: Duyệt<\/i>$/);
+    assert.equal(routeUpdates(wf, approvals, [press("a < b")])[0].edited_text, "a &lt; b\n\n<i>Đã chọn: Duyệt</i>");
   });
 });

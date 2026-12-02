@@ -1,5 +1,5 @@
 /**
- * telegram/* routes (docs/contracts/host_bridge_api.md): relay of getUpdates / deleteWebhook / sendMediaGroup
+ * telegram/* routes (docs/contracts/host_bridge_api.md): relay of getUpdates / deleteWebhook / sendMediaGroup / sendMessage
  * with the token from the environment. n8n cannot read the Telegram credential's token, so it never calls
  * Telegram directly for these (and Telegram's n8n node v1.2 lacks binaryData support on sendMediaGroup).
  */
@@ -19,10 +19,22 @@ import type { SendMediaGroupFile, TelegramApi } from "../telegram/client.js";
 export const ROUTE_TELEGRAM_GET_UPDATES = "/telegram/get-updates";
 export const ROUTE_TELEGRAM_DELETE_WEBHOOK = "/telegram/delete-webhook";
 export const ROUTE_TELEGRAM_SEND_MEDIA_GROUP = "/telegram/send-media-group";
+/** A text message with an inline keyboard of any size (TSK-2: the last prompt message repeats the approval buttons). */
+export const ROUTE_TELEGRAM_SEND_MESSAGE = "/telegram/send-message";
 /** Saves a video sent to the bot into sku\<SKU>\video\ (VID-1, P5 Task 2). */
 export const ROUTE_TELEGRAM_SAVE_VIDEO = "/telegram/save-video";
 
 const MIN_MEDIA_GROUP_FILES = 2;
+/**
+ * Telegram Bot API limits: 4096 characters per message counted AFTER HTML entities are parsed (Telegram refuses a longer one:
+ * 502), 64 bytes of callback_data, 64 characters shown per button. The raw text may be longer (`&lt;` counts as one character).
+ */
+const MAX_MESSAGE_LENGTH = 16_384;
+const MAX_CALLBACK_DATA_BYTES = 64;
+const MAX_BUTTON_TEXT_LENGTH = 64;
+/** Well under Telegram's own keyboard limits; request_approval lays out at most 4 rows of 3. */
+const MAX_KEYBOARD_ROWS = 10;
+const MAX_ROW_BUTTONS = 8;
 const MAX_MEDIA_GROUP_FILES = 10;
 const MAX_CAPTION_LENGTH = 1024;
 /** Safe margin under Telegram Bot API's 50 MB multipart upload limit. */
@@ -54,6 +66,19 @@ const saveVideoBody = z.strictObject({
   sku_pattern: skuPatternSchema,
 });
 const emptyBody = z.strictObject({});
+const inlineButton = z.strictObject({
+  text: z.string().trim().min(1).max(MAX_BUTTON_TEXT_LENGTH),
+  callback_data: z
+    .string()
+    .min(1)
+    .refine((value) => Buffer.byteLength(value, "utf8") <= MAX_CALLBACK_DATA_BYTES, { message: `callback_data quá ${MAX_CALLBACK_DATA_BYTES} byte` }),
+});
+const sendMessageBody = z.strictObject({
+  chat_id: z.string().trim().min(1).max(64),
+  text: z.string().min(1).max(MAX_MESSAGE_LENGTH),
+  parse_mode: z.literal("HTML").optional(),
+  buttons: z.array(z.array(inlineButton).min(1).max(MAX_ROW_BUTTONS)).max(MAX_KEYBOARD_ROWS).optional(),
+});
 const sendMediaGroupBody = z.strictObject({
   chat_id: z.string().trim().min(1).max(64),
   sku: z.string().max(MAX_SKU_LENGTH),
@@ -157,6 +182,7 @@ export async function handleTelegramRoute(
     ctx.path === ROUTE_TELEGRAM_GET_UPDATES ||
     ctx.path === ROUTE_TELEGRAM_DELETE_WEBHOOK ||
     ctx.path === ROUTE_TELEGRAM_SEND_MEDIA_GROUP ||
+    ctx.path === ROUTE_TELEGRAM_SEND_MESSAGE ||
     ctx.path === ROUTE_TELEGRAM_SAVE_VIDEO;
   if (ctx.method !== "POST" || !isTelegramPath) {
     return false;
@@ -180,6 +206,22 @@ export async function handleTelegramRoute(
     }
     await telegram.deleteWebhook();
     sendJson(res, HttpStatus.Ok, { ok: true });
+    return true;
+  }
+
+  if (ctx.path === ROUTE_TELEGRAM_SEND_MESSAGE) {
+    const body = sendMessageBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    const { chat_id, text, parse_mode, buttons } = body.data;
+    const sent = await telegram.sendMessage({
+      chatId: chat_id,
+      text,
+      ...(parse_mode ? { parseMode: parse_mode } : {}),
+      ...(buttons && buttons.length > 0 ? { buttons } : {}),
+    });
+    sendJson(res, HttpStatus.Ok, { ok: true, message_id: sent.message_id });
     return true;
   }
 

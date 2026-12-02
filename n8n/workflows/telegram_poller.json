@@ -139,7 +139,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const PROMPT_CHOICE = 'prompt';\n// Shapes the Telegram updates into one item each. Hard business rules live in host_bridge, not here.\nconst CALLBACK_PATTERN = /^a:([a-z0-9]{1,16}):([a-z0-9]{1,16})$/;\nconst STATE_WAITING = 'waiting';\nconst STATE_AWAITING_TEXT = 'awaiting_text';\nconst STATE_ANSWERED = 'answered';\nconst STATE_EXPIRED = 'expired';\nconst N8N_LOCAL_ORIGIN = 'http://localhost:5678';\nconst NEEDS_TEXT = {\n  edit: 'Gõ nội dung cần sửa, ví dụ:\\ncolors: đen, bạc',\n  fb: 'Gõ góp ý theo từng ảnh, ví dụ:\\n2,4: tay méo; 4: sai màu nắp',\n};\n// The content stage asks for rewrite notes instead of per-image notes (\"Viết lại\" uses the fb choice).\nconst NEEDS_TEXT_BY_STAGE = {\n  content: { fb: 'Gõ góp ý cho lần viết lại, ví dụ:\\nmở đầu bằng câu hỏi, nhấn mạnh da mềm' },\n};\n// Image set NN >= 02 (IMG-3, Task 7): its approvals have stage images_set_NN.\nconst setOfStage = (stage) => {\n  const found = /^images_set_(\\d{2})$/.exec(String(stage ?? ''));\n  return found ? Number(found[1]) : null;\n};\n// Post NN >= 02 (TXT-3, Task 8): its draft reviews have stage content_post_NN.\nconst postOfStage = (stage) => {\n  const found = /^content_post_(\\d{2})$/.exec(String(stage ?? ''));\n  return found ? Number(found[1]) : null;\n};\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst allowedChat = String(settings.telegram_chat_id ?? '').trim();\nconst skuPattern = new RegExp(String(settings.sku_pattern || '^[A-Z][A-Z0-9]{2,15}$'));\nconst skus = $('Load skus').all().map((i) => i.json).filter((row) => row.sku);\n// TSK-1: the SKU's tasks rows go to /logic/route-command (/retry per task, /status summary).\nconst tasks = $('Load tasks').all().map((i) => i.json).filter((row) => row.task_id);\n// Working copy of the approvals so that two updates in one batch cannot both resume the same approval.\nconst live = new Map($('Load approvals').all().map((i) => i.json).filter((row) => row.approval_id).map((row) => [row.approval_id, { ...row }]));\n// Only the origin is rewritten; path and signature query stay as n8n produced them.\nconst localResumeUrl = (url) => {\n  const parsed = /^https?:\\/\\/[^\\/?#]+(\\/webhook-waiting\\/[^\\s#]+)$/.exec(String(url));\n  return parsed ? N8N_LOCAL_ORIGIN + parsed[1] : null;\n};\nconst updates = $input.first()?.json?.updates ?? [];\nif (updates.length === 0) return [];\nconst nextOffset = Math.max(...updates.map((u) => u.update_id)) + 1;\nconst out = [];\nfor (const update of updates) {\n  const message = update.message;\n  const query = update.callback_query;\n  const chatId = String(message?.chat?.id ?? query?.message?.chat?.id ?? '');\n  const base = { update_id: update.update_id, next_offset: nextOffset };\n  if (allowedChat === '' || chatId !== allowedChat) {\n    console.warn('telegram_poller: update ' + update.update_id + ' from a chat that is not telegram_chat_id was ignored');\n    out.push({ json: { ...base, kind: 'noop' } });\n    continue;\n  }\n  if (query) {\n    const match = CALLBACK_PATTERN.exec(String(query.data ?? ''));\n    const row = match ? live.get(match[1]) : undefined;\n    const stale = (answerText) => out.push({ json: { ...base, kind: 'callback', action: 'stale', callback_query_id: query.id, answer_text: answerText } });\n    if (!match) { stale('Nút không hợp lệ'); continue; }\n    if (!row) { stale('Không tìm thấy lượt duyệt'); continue; }\n    if (row.state === STATE_EXPIRED) { stale('Đã hết hạn'); continue; }\n    if (row.state !== STATE_WAITING) { stale('Đã xử lý'); continue; }\n    const resumeUrl = localResumeUrl(row.resume_url);\n    if (resumeUrl === null) { console.warn('telegram_poller: approval ' + row.approval_id + ' has an unusable resume_url'); stale('Lỗi địa chỉ tiếp tục, báo MeoHuHong'); continue; }\n    const choice = match[2];\n    if (choice === PROMPT_CHOICE) {\n      // IMG-4: send the prompts of the set; the approval stays waiting for Duyệt / Góp ý.\n      const set = setOfStage(row.stage);\n      out.push({ json: { ...base, kind: 'prompt', sku: String(row.sku ?? ''), image_no: null, ...(set ? { set } : {}), chat_id: allowedChat, callback_query_id: query.id } });\n      continue;\n    }\n    const buttons = (query.message?.reply_markup?.inline_keyboard ?? []).flat();\n    const label = buttons.find((b) => b.callback_data === query.data)?.text ?? choice;\n    const set = setOfStage(row.stage);\n    const post = postOfStage(row.stage);\n    const baseQuestion = NEEDS_TEXT_BY_STAGE[post ? 'content' : row.stage]?.[choice] ?? NEEDS_TEXT[choice];\n    // The question names the set or the post, so the next text clearly belongs to it.\n    const runLabel = set ? ' · bộ ảnh ' + String(set).padStart(2, '0') : post ? ' · bài ' + String(post).padStart(2, '0') : '';\n    const question = baseQuestion && runLabel ? String(row.sku ?? '') + runLabel + ': ' + baseQuestion : baseQuestion;\n    // awaiting_text:<choice>:<update_id>: when several approvals wait for a text, the text goes to the one pressed last.\n    row.state = question ? STATE_AWAITING_TEXT + ':' + choice + ':' + update.update_id : STATE_ANSWERED;\n    out.push({ json: { ...base, kind: 'callback', action: question ? 'ask' : 'resume', callback_query_id: query.id, answer_text: question ? 'Đang chờ nội dung' : 'Đã nhận', approval_id: row.approval_id, choice, resume_url: resumeUrl, chat_id: allowedChat, message_id: query.message?.message_id, edited_text: escape(query.message?.text ?? '') + '\\n\\n<i>Đã chọn: ' + escape(label) + '</i>', question: escape(question ?? ''), new_state: row.state } });\n    continue;\n  }\n  // A video (or a video sent as a file) goes to host_bridge POST /telegram/save-video, which checks the caption (VID-1).\n  const media = message?.video ?? (/^video\\//.test(String(message?.document?.mime_type ?? '')) ? message.document : null);\n  if (media) {\n    out.push({ json: { ...base, kind: 'video', chat_id: allowedChat, caption: message.caption ?? '', file_id: media.file_id, file_name: media.file_name ?? null, mime_type: media.mime_type ?? null, file_size: media.file_size ?? null, sku_pattern: skuPattern.source } });\n    continue;\n  }\n  const text = (message?.text ?? '').trim();\n  const match = /^\\/([a-zA-Z_]+)(?:@\\w+)?(?:\\s+([\\s\\S]*))?$/.exec(text);\n  if (!match) {\n    // The approval whose Góp ý / Sửa was pressed last (update id in the state); rows written before that rank by creation time.\n    const askedAt = (r) => Number(String(r.state).split(':')[2] ?? 0) || 0;\n    const awaiting = [...live.values()]\n      .filter((r) => String(r.state).startsWith(STATE_AWAITING_TEXT + ':'))\n      .sort((a, b) => askedAt(b) - askedAt(a) || String(b.created_at).localeCompare(String(a.created_at)))[0];\n    const resumeUrl = awaiting ? localResumeUrl(awaiting.resume_url) : null;\n    if (text !== '' && awaiting && resumeUrl !== null) {\n      const choiceOfAwaiting = String(awaiting.state).split(':')[1] ?? '';\n      awaiting.state = STATE_ANSWERED;\n      out.push({ json: { ...base, kind: 'text_answer', approval_id: awaiting.approval_id, choice: choiceOfAwaiting, resume_url: resumeUrl, text } });\n      continue;\n    }\n    out.push({ json: { ...base, kind: 'noop' } });\n    continue;\n  }\n  const command = match[1].toLowerCase();\n  const arg = (match[2] ?? '').trim();\n  // Command rules (intake, retry, flow commands, unknown) live in host_bridge: POST /logic/route-command.\n  // The SKU is the first word (/retry A0123 images 02).\n  const skuArg = (arg.split(/\\s+/)[0] ?? '').toUpperCase();\n  out.push({ json: { ...base, kind: 'command', chat_id: allowedChat, command, arg, sku_pattern: skuPattern.source, sku_row: skus.find((r) => r.sku === skuArg) ?? null, task_rows: tasks.filter((r) => String(r.sku ?? '').toUpperCase() === skuArg) } });\n}\nreturn out;"
+        "jsCode": "const PROMPT_CHOICE = 'prompt';\n// Shapes the Telegram updates into one item each. Hard business rules live in host_bridge, not here.\nconst CALLBACK_PATTERN = /^a:([a-z0-9]{1,16}):([a-z0-9]{1,16})$/;\nconst STATE_WAITING = 'waiting';\nconst STATE_AWAITING_TEXT = 'awaiting_text';\nconst STATE_ANSWERED = 'answered';\nconst STATE_EXPIRED = 'expired';\nconst N8N_LOCAL_ORIGIN = 'http://localhost:5678';\nconst NEEDS_TEXT = {\n  edit: 'Gõ nội dung cần sửa, ví dụ:\\ncolors: đen, bạc',\n  fb: 'Gõ góp ý theo từng ảnh, ví dụ:\\n2,4: tay méo; 4: sai màu nắp',\n};\n// The content stage asks for rewrite notes instead of per-image notes (\"Viết lại\" uses the fb choice).\nconst NEEDS_TEXT_BY_STAGE = {\n  content: { fb: 'Gõ góp ý cho lần viết lại, ví dụ:\\nmở đầu bằng câu hỏi, nhấn mạnh da mềm' },\n};\n// Image set NN >= 02 (IMG-3, Task 7): its approvals have stage images_set_NN.\nconst setOfStage = (stage) => {\n  const found = /^images_set_(\\d{2})$/.exec(String(stage ?? ''));\n  return found ? Number(found[1]) : null;\n};\n// Post NN >= 02 (TXT-3, Task 8): its draft reviews have stage content_post_NN.\nconst postOfStage = (stage) => {\n  const found = /^content_post_(\\d{2})$/.exec(String(stage ?? ''));\n  return found ? Number(found[1]) : null;\n};\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n// TSK-2: the last prompt message repeats the keyboard of the pressed message (callback buttons only; link buttons are dropped).\nconst keyboardOf = (msg) => (msg?.reply_markup?.inline_keyboard ?? [])\n  .map((row) => (Array.isArray(row) ? row : []).filter((b) => typeof b?.text === 'string' && typeof b?.callback_data === 'string').map((b) => ({ text: b.text, callback_data: b.callback_data })))\n  .filter((row) => row.length > 0);\n// Telegram refuses an edited text over 4096 characters (counted after HTML parsing): a long prompt message is shortened.\nconst MAX_MESSAGE_CHARS = 4096;\nconst ELLIPSIS = '…';\nconst editedText = (original, label) => {\n  const tail = '\\n\\nĐã chọn: ' + label;\n  const room = MAX_MESSAGE_CHARS - tail.length - ELLIPSIS.length;\n  const text = String(original ?? '');\n  return escape(text.length > room ? text.slice(0, room) + ELLIPSIS : text) + '\\n\\n<i>Đã chọn: ' + escape(label) + '</i>';\n};\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst allowedChat = String(settings.telegram_chat_id ?? '').trim();\nconst skuPattern = new RegExp(String(settings.sku_pattern || '^[A-Z][A-Z0-9]{2,15}$'));\nconst skus = $('Load skus').all().map((i) => i.json).filter((row) => row.sku);\n// TSK-1: the SKU's tasks rows go to /logic/route-command (/retry per task, /status summary).\nconst tasks = $('Load tasks').all().map((i) => i.json).filter((row) => row.task_id);\n// Working copy of the approvals so that two updates in one batch cannot both resume the same approval.\nconst live = new Map($('Load approvals').all().map((i) => i.json).filter((row) => row.approval_id).map((row) => [row.approval_id, { ...row }]));\n// Only the origin is rewritten; path and signature query stay as n8n produced them.\nconst localResumeUrl = (url) => {\n  const parsed = /^https?:\\/\\/[^\\/?#]+(\\/webhook-waiting\\/[^\\s#]+)$/.exec(String(url));\n  return parsed ? N8N_LOCAL_ORIGIN + parsed[1] : null;\n};\nconst updates = $input.first()?.json?.updates ?? [];\nif (updates.length === 0) return [];\nconst nextOffset = Math.max(...updates.map((u) => u.update_id)) + 1;\nconst out = [];\nfor (const update of updates) {\n  const message = update.message;\n  const query = update.callback_query;\n  const chatId = String(message?.chat?.id ?? query?.message?.chat?.id ?? '');\n  const base = { update_id: update.update_id, next_offset: nextOffset };\n  if (allowedChat === '' || chatId !== allowedChat) {\n    console.warn('telegram_poller: update ' + update.update_id + ' from a chat that is not telegram_chat_id was ignored');\n    out.push({ json: { ...base, kind: 'noop' } });\n    continue;\n  }\n  if (query) {\n    const match = CALLBACK_PATTERN.exec(String(query.data ?? ''));\n    const row = match ? live.get(match[1]) : undefined;\n    const stale = (answerText) => out.push({ json: { ...base, kind: 'callback', action: 'stale', callback_query_id: query.id, answer_text: answerText } });\n    if (!match) { stale('Nút không hợp lệ'); continue; }\n    if (!row) { stale('Không tìm thấy lượt duyệt'); continue; }\n    if (row.state === STATE_EXPIRED) { stale('Đã hết hạn'); continue; }\n    if (row.state !== STATE_WAITING) { stale('Đã xử lý'); continue; }\n    const resumeUrl = localResumeUrl(row.resume_url);\n    if (resumeUrl === null) { console.warn('telegram_poller: approval ' + row.approval_id + ' has an unusable resume_url'); stale('Lỗi địa chỉ tiếp tục, báo MeoHuHong'); continue; }\n    const choice = match[2];\n    if (choice === PROMPT_CHOICE) {\n      // IMG-4: send the prompts of the set; the approval stays waiting for Duyệt / Góp ý.\n      const set = setOfStage(row.stage);\n      out.push({ json: { ...base, kind: 'prompt', sku: String(row.sku ?? ''), image_no: null, ...(set ? { set } : {}), chat_id: allowedChat, callback_query_id: query.id, buttons: keyboardOf(query.message) } });\n      continue;\n    }\n    const buttons = (query.message?.reply_markup?.inline_keyboard ?? []).flat();\n    const label = buttons.find((b) => b.callback_data === query.data)?.text ?? choice;\n    const set = setOfStage(row.stage);\n    const post = postOfStage(row.stage);\n    const baseQuestion = NEEDS_TEXT_BY_STAGE[post ? 'content' : row.stage]?.[choice] ?? NEEDS_TEXT[choice];\n    // The question names the set or the post, so the next text clearly belongs to it.\n    const runLabel = set ? ' · bộ ảnh ' + String(set).padStart(2, '0') : post ? ' · bài ' + String(post).padStart(2, '0') : '';\n    const question = baseQuestion && runLabel ? String(row.sku ?? '') + runLabel + ': ' + baseQuestion : baseQuestion;\n    // awaiting_text:<choice>:<update_id>: when several approvals wait for a text, the text goes to the one pressed last.\n    row.state = question ? STATE_AWAITING_TEXT + ':' + choice + ':' + update.update_id : STATE_ANSWERED;\n    out.push({ json: { ...base, kind: 'callback', action: question ? 'ask' : 'resume', callback_query_id: query.id, answer_text: question ? 'Đang chờ nội dung' : 'Đã nhận', approval_id: row.approval_id, choice, resume_url: resumeUrl, chat_id: allowedChat, message_id: query.message?.message_id, edited_text: editedText(query.message?.text, label), question: escape(question ?? ''), new_state: row.state } });\n    continue;\n  }\n  // A video (or a video sent as a file) goes to host_bridge POST /telegram/save-video, which checks the caption (VID-1).\n  const media = message?.video ?? (/^video\\//.test(String(message?.document?.mime_type ?? '')) ? message.document : null);\n  if (media) {\n    out.push({ json: { ...base, kind: 'video', chat_id: allowedChat, caption: message.caption ?? '', file_id: media.file_id, file_name: media.file_name ?? null, mime_type: media.mime_type ?? null, file_size: media.file_size ?? null, sku_pattern: skuPattern.source } });\n    continue;\n  }\n  const text = (message?.text ?? '').trim();\n  const match = /^\\/([a-zA-Z_]+)(?:@\\w+)?(?:\\s+([\\s\\S]*))?$/.exec(text);\n  if (!match) {\n    // The approval whose Góp ý / Sửa was pressed last (update id in the state); rows written before that rank by creation time.\n    const askedAt = (r) => Number(String(r.state).split(':')[2] ?? 0) || 0;\n    const awaiting = [...live.values()]\n      .filter((r) => String(r.state).startsWith(STATE_AWAITING_TEXT + ':'))\n      .sort((a, b) => askedAt(b) - askedAt(a) || String(b.created_at).localeCompare(String(a.created_at)))[0];\n    const resumeUrl = awaiting ? localResumeUrl(awaiting.resume_url) : null;\n    if (text !== '' && awaiting && resumeUrl !== null) {\n      const choiceOfAwaiting = String(awaiting.state).split(':')[1] ?? '';\n      awaiting.state = STATE_ANSWERED;\n      out.push({ json: { ...base, kind: 'text_answer', approval_id: awaiting.approval_id, choice: choiceOfAwaiting, resume_url: resumeUrl, text } });\n      continue;\n    }\n    out.push({ json: { ...base, kind: 'noop' } });\n    continue;\n  }\n  const command = match[1].toLowerCase();\n  const arg = (match[2] ?? '').trim();\n  // Command rules (intake, retry, flow commands, unknown) live in host_bridge: POST /logic/route-command.\n  // The SKU is the first word (/retry A0123 images 02).\n  const skuArg = (arg.split(/\\s+/)[0] ?? '').toUpperCase();\n  out.push({ json: { ...base, kind: 'command', chat_id: allowedChat, command, arg, sku_pattern: skuPattern.source, sku_row: skus.find((r) => r.sku === skuArg) ?? null, task_rows: tasks.filter((r) => String(r.sku ?? '').toUpperCase() === skuArg),\n    // TSK-2: /prompt repeats the buttons of the SKU's approval still waiting (host_bridge picks it and rebuilds its keyboard).\n    ...(command === 'prompt' ? { approval_rows: [...live.values()].filter((r) => String(r.sku ?? '').toUpperCase() === skuArg).map((r) => ({ approval_id: r.approval_id, sku: r.sku, stage: r.stage, state: r.state, created_at: r.created_at })) } : {}) } });\n}\nreturn out;"
       }
     },
     {
@@ -1151,7 +1151,7 @@
       ],
       "parameters": {
         "mode": "append",
-        "numberInputs": 22
+        "numberInputs": 23
       }
     },
     {
@@ -1263,7 +1263,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ command: $json.command, arg: $json.arg, sku_pattern: $json.sku_pattern, sku_row: $json.sku_row, task_rows: $json.task_rows ?? [] }) }}"
+        "jsonBody": "={{ JSON.stringify({ command: $json.command, arg: $json.arg, sku_pattern: $json.sku_pattern, ...($json.approval_rows ? { approval_rows: $json.approval_rows } : {}), sku_row: $json.sku_row, task_rows: $json.task_rows ?? [] }) }}"
       },
       "credentials": {
         "httpHeaderAuth": {
@@ -1744,8 +1744,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Shapes the host_bridge answer into one or more replies; the rules are in POST /files/image-prompts (IMG-4).\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst chatId = $('Route updates').item.json.chat_id;\nconst res = $input.item.json ?? {};\nlet texts;\nif (res.statusCode === 200 && res.body?.ok === true && Array.isArray(res.body.messages)) {\n  texts = res.body.messages;\n} else if (res.statusCode === 200 && typeof res.body?.message_vi === 'string') {\n  texts = [res.body.message_vi];\n} else {\n  texts = [res.body?.error?.message_vi ?? ('Không lấy được prompt (HTTP ' + (res.statusCode ?? 'ERR') + ').')];\n}\nreturn { json: { chat_id: chatId, texts: texts.map(escape) } };\n",
-        "mode": "runOnceForEachItem"
+        "jsCode": "// Shapes the host_bridge answer into one message per text; the rules are in POST /files/image-prompts (IMG-4).\n// TSK-2: the last message repeats the approval keyboard (the pressed one for Lấy prompt, host_bridge's for a typed /prompt).\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst out = [];\n$input.all().forEach((input, index) => {\n  const route = $('Route kind').itemMatching(index).json ?? {};\n  const res = input.json ?? {};\n  let texts;\n  if (res.statusCode === 200 && res.body?.ok === true && Array.isArray(res.body.messages)) {\n    texts = res.body.messages;\n  } else if (res.statusCode === 200 && typeof res.body?.message_vi === 'string') {\n    texts = [res.body.message_vi];\n  } else {\n    texts = [res.body?.error?.message_vi ?? ('Không lấy được prompt (HTTP ' + (res.statusCode ?? 'ERR') + ').')];\n  }\n  const keyboard = Array.isArray(route.buttons) ? route.buttons : [];\n  texts.forEach((text, n) => out.push({ json: { chat_id: route.chat_id, text: escape(text), buttons: n === texts.length - 1 ? keyboard : [] }, pairedItem: { item: index } }));\n});\nreturn out;\n"
       },
       "id": "cf5f8490-b23c-5cfb-a0c4-1e17b071d961",
       "name": "Build prompt replies",
@@ -1757,35 +1756,17 @@
       ]
     },
     {
-      "parameters": {
-        "fieldToSplitOut": "texts",
-        "include": "selectedOtherFields",
-        "fieldsToInclude": "chat_id",
-        "options": {
-          "destinationFieldName": "text"
-        }
-      },
-      "id": "725d619d-aad5-594f-8066-a9edef41bd5d",
-      "name": "Split prompt replies",
-      "type": "n8n-nodes-base.splitOut",
-      "typeVersion": 1,
-      "position": [
-        2440,
-        1760
-      ]
-    },
-    {
       "id": "0483e94a-cdb0-530e-b2bd-1673aa055d28",
       "name": "Send prompt",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2660,
-        1760
+        2880,
+        1880
       ],
       "parameters": {
-        "chatId": "={{ $json.chat_id }}",
-        "text": "={{ $json.text }}",
+        "chatId": "={{ $('Build prompt replies').item.json.chat_id }}",
+        "text": "={{ $('Build prompt replies').item.json.text }}",
         "additionalFields": {
           "appendAttribution": false,
           "parse_mode": "HTML"
@@ -2760,6 +2741,79 @@
         },
         "mode": "each"
       }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/telegram/send-message",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $json.chat_id, text: $json.text, parse_mode: 'HTML', ...($json.buttons.length ? { buttons: $json.buttons } : {}) }) }}",
+        "options": {
+          "timeout": 15000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 700
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "1c8d4e20-9ddf-50e2-9640-2a017d34594d",
+      "name": "Send prompt (relay)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2440,
+        1760
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "6f0b2e1a-3c55-5d61-9a3e-7b1c2d4e5f60",
+              "leftValue": "={{ $json.statusCode === 200 && $json.body?.ok === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "00173d57-aca3-562b-8153-910350ead09c",
+      "name": "Prompt relayed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2660,
+        1760
+      ]
     }
   ],
   "connections": {
@@ -3473,18 +3527,7 @@
       "main": [
         [
           {
-            "node": "Split prompt replies",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Split prompt replies": {
-      "main": [
-        [
-          {
-            "node": "Send prompt",
+            "node": "Send prompt (relay)",
             "type": "main",
             "index": 0
           }
@@ -3923,6 +3966,35 @@
             "node": "All processed",
             "type": "main",
             "index": 21
+          }
+        ]
+      ]
+    },
+    "Send prompt (relay)": {
+      "main": [
+        [
+          {
+            "node": "Prompt relayed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prompt relayed?": {
+      "main": [
+        [
+          {
+            "node": "All processed",
+            "type": "main",
+            "index": 22
+          }
+        ],
+        [
+          {
+            "node": "Send prompt",
+            "type": "main",
+            "index": 0
           }
         ]
       ]

@@ -6,7 +6,15 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { RequestLogger } from "../src/http/log.js";
 import { createServer } from "../src/server.js";
-import { type SendMediaGroupInput, type SendMediaGroupResult, TelegramError, TelegramErrorCode, type TelegramApi } from "../src/telegram/client.js";
+import {
+  type SendMediaGroupInput,
+  type SendMediaGroupResult,
+  type SendMessageInput,
+  type SendMessageResult,
+  TelegramError,
+  TelegramErrorCode,
+  type TelegramApi,
+} from "../src/telegram/client.js";
 
 const SECRET = "q".repeat(40);
 const AUTH = { "X-Bridge-Secret": SECRET, "content-type": "application/json" };
@@ -41,6 +49,13 @@ class FakeTelegram implements TelegramApi {
     this.mediaGroups.push(input);
     if (this.failure) throw this.failure;
     return { message_ids: input.files.map((_, idx) => 200 + idx) };
+  }
+
+  messages: SendMessageInput[] = [];
+  async sendMessage(input: SendMessageInput): Promise<SendMessageResult> {
+    this.messages.push(input);
+    if (this.failure) throw this.failure;
+    return { message_id: 300 + this.messages.length };
   }
 }
 
@@ -293,5 +308,67 @@ describe("telegram send-media-group route", () => {
     });
     expect(refused.status).toBe(502);
     expect(((await refused.json()) as { error: { code: string } }).error.code).toBe("TELEGRAM_REJECTED");
+  });
+});
+describe("telegram send-message route (TSK-2: the last prompt message repeats the approval keyboard)", () => {
+  const keyboard = [
+    [
+      { text: "Duyệt", callback_data: "a:abcd1234:ok" },
+      { text: "Góp ý", callback_data: "a:abcd1234:fb" },
+    ],
+    [{ text: "Lấy prompt", callback_data: "a:abcd1234:prompt" }],
+  ];
+
+  it("sends the text with its inline keyboard rows and answers the message id", async () => {
+    const fake = new FakeTelegram();
+    const base = await start(fake);
+    const res = await post(base, "/telegram/send-message", { chat_id: "555", text: "Prompt &lt;1&gt;", parse_mode: "HTML", buttons: keyboard });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, message_id: 301 });
+    expect(fake.messages).toEqual([{ chatId: "555", text: "Prompt &lt;1&gt;", parseMode: "HTML", buttons: keyboard }]);
+  });
+
+  it("sends a plain message when there are no buttons (absent or empty)", async () => {
+    const fake = new FakeTelegram();
+    const base = await start(fake);
+    expect((await post(base, "/telegram/send-message", { chat_id: "555", text: "a" })).status).toBe(200);
+    expect((await post(base, "/telegram/send-message", { chat_id: "555", text: "b", buttons: [] })).status).toBe(200);
+    expect(fake.messages).toEqual([
+      { chatId: "555", text: "a" },
+      { chatId: "555", text: "b" },
+    ]);
+  });
+
+  it.each([
+    { text: "x" },
+    { chat_id: "555", text: "" },
+    { chat_id: "555", text: "x".repeat(16_385) },
+    { chat_id: "555", text: "x", parse_mode: "Markdown" },
+    { chat_id: "555", text: "x", buttons: [[]] },
+    { chat_id: "555", text: "x", buttons: [[{ text: "", callback_data: "a:b:c" }]] },
+    { chat_id: "555", text: "x", buttons: [[{ text: "Duyệt", callback_data: "" }]] },
+    { chat_id: "555", text: "x", buttons: [[{ text: "Duyệt", callback_data: `a:${"é".repeat(32)}` }]] },
+    { chat_id: "555", text: "x", buttons: [[{ text: "Duyệt", callback_data: "a:b:ok", url: "https://example.com" }]] },
+    { chat_id: "555", text: "x", buttons: Array.from({ length: 11 }, () => [{ text: "a", callback_data: "a:b:ok" }]) },
+    { chat_id: "555", text: "x", buttons: [Array.from({ length: 9 }, () => ({ text: "a", callback_data: "a:b:ok" }))] },
+    { chat_id: "555", text: "x", extra: 1 },
+  ])("rejects body %j with 400 and sends nothing", async (body) => {
+    const fake = new FakeTelegram();
+    const base = await start(fake);
+    const res = await post(base, "/telegram/send-message", body);
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("BODY_INVALID");
+    expect(fake.messages).toEqual([]);
+  });
+
+  it("returns 503 without a client and 502 with Telegram's own message when Telegram refuses", async () => {
+    const unavailable = await post(await start(undefined), "/telegram/send-message", { chat_id: "555", text: "x" });
+    expect(unavailable.status).toBe(503);
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    const fake = new FakeTelegram();
+    fake.failure = new TelegramError(TelegramErrorCode.Rejected, "Telegram từ chối yêu cầu (mã 400).", "Chạy lại.");
+    const refused = await post(await start(fake), "/telegram/send-message", { chat_id: "555", text: "x", buttons: keyboard });
+    expect(refused.status).toBe(502);
+    expect(((await refused.json()) as { error: { code: string } }).error).toEqual({ code: "TELEGRAM_REJECTED", message_vi: "Telegram từ chối yêu cầu (mã 400).", action_vi: "Chạy lại." });
   });
 });

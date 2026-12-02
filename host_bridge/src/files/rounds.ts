@@ -1,4 +1,4 @@
-import { copyFile, mkdir, readdir, rename, rm, stat } from "node:fs/promises";
+import { copyFile, mkdir, readFile, readdir, rename, rm, stat } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { GEMINI_IMAGE_MIME } from "./analysis.js";
 import { FilesError, FilesErrorCode } from "./errors.js";
@@ -213,4 +213,30 @@ export async function checkApprovedImages(
     files: entries.map((name) => `${APPROVED_DIR_REL}/${name}`),
     approved_names: entries,
   };
+}
+
+/** `02_images/round_<N>/script.json` of every round of a SKU, parsed (null when unreadable), for the prompt sender (IMG-4). */
+export async function readRoundScripts(dataRoot: string, sku: string, options: { skuPattern?: RegExp } = {}): Promise<{ round: number; script: unknown }[]> {
+  const skuRoot = resolveSkuPath(dataRoot, sku, "", { area: DataArea.Sku, skuPattern: options.skuPattern });
+  try {
+    if (!(await stat(skuRoot)).isDirectory()) throw new Error("not a directory");
+  } catch {
+    throw new FilesError(FilesErrorCode.SkuNotFound, `Không thấy thư mục SKU ${sku}.`, `Kiểm D:\camflow\sku\${sku}\ có tồn tại không (đã /intake chưa).`);
+  }
+  let names: string[];
+  try {
+    names = await readdir(join(skuRoot, IMAGES_DIR));
+  } catch {
+    return [];
+  }
+  const rounds = names.map((name) => /^round_(\d+)$/.exec(name)).filter((match): match is RegExpExecArray => match !== null);
+  return Promise.all(
+    rounds.map(async (match) => {
+      try {
+        return { round: Number(match[1]), script: JSON.parse(await readFile(join(skuRoot, IMAGES_DIR, match[0], "script.json"), "utf8")) as unknown };
+      } catch {
+        return { round: Number(match[1]), script: null };
+      }
+    }),
+  );
 }

@@ -117,6 +117,14 @@ export function routeCommand(input: RouteCommandInput): RouteCommandResult {
     const sku = arg.toUpperCase();
     return pattern.test(sku) ? { kind: "video_watch", sku } : reply("video_bad", { arg });
   }
+  if (command === "prompt") {
+    // `/prompt SKU [image no]` sends the image prompts of the SKU's latest set (IMG-4, amend 2026-12-02).
+    const [rawSku = "", rawImage, ...rest] = arg.split(/\s+/).filter((part) => part !== "");
+    const sku = rawSku.toUpperCase();
+    const imageNo = rawImage === undefined ? null : Number(rawImage);
+    const imageOk = imageNo === null || (/^\d+$/.test(rawImage ?? "") && imageNo >= 1);
+    return pattern.test(sku) && imageOk && rest.length === 0 ? { kind: "prompt", sku, image_no: imageNo } : reply("prompt_bad", { arg });
+  }
   return {
     kind: "reply",
     command,

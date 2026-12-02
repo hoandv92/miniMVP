@@ -123,6 +123,25 @@ describe("files routes", () => {
     expect((await post("/files/read-video", { sku: "R0001" })).status).toBe(400);
   });
 
+  it("image-prompts sends the latest prompt of each image across rounds (IMG-4)", async () => {
+    await post("/files/intake", { sku: "R0001" });
+    expect(await (await post("/files/image-prompts", { sku: "R0001" })).json()).toMatchObject({ ok: false });
+    const shots = (round: number, nos: number[]) => ({ shots: nos.map((shot_no) => ({ shot_no, purpose_vi: "p", prompt_en: `p${shot_no} r${round}` })) });
+    for (const [round, nos] of [[1, [1, 2, 3]], [2, [2]]] as const) {
+      mkdirSync(join(root, "sku", "R0001", "02_images", `round_${round}`), { recursive: true });
+      writeFileSync(join(root, "sku", "R0001", "02_images", `round_${round}`, "script.json"), JSON.stringify(shots(round, [...nos])));
+    }
+    const all = (await (await post("/files/image-prompts", { sku: "R0001" })).json()) as { ok: boolean; messages: string[] };
+    expect(all.ok).toBe(true);
+    expect(all.messages.join(" ")).toContain("p2 r2");
+    expect(all.messages.join(" ")).not.toContain("p2 r1");
+    const one = (await (await post("/files/image-prompts", { sku: "R0001", image_no: 3 })).json()) as { ok: boolean; messages: string[] };
+    expect(one.messages).toHaveLength(1);
+    expect(one.messages[0]).toContain("p3 r1");
+    expect(await (await post("/files/image-prompts", { sku: "R0001", image_no: 9 })).json()).toMatchObject({ ok: false });
+    expect((await post("/files/image-prompts", { sku: "R0009" })).status).toBe(404);
+  });
+
   it("read-sop, read-json, read-images and copy-references work end-to-end", async () => {
     const sop = await post("/files/read-sop", { path: "prompts/analyze_product.md" });
     expect(sop.status).toBe(200);

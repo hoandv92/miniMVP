@@ -19,7 +19,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** H0372 đang dừng ở vòng 3: `/retry H0372` → bot gửi lại tin duyệt, Góp ý được và sinh vòng 4.
 - **Planned commit:** `feat(images): keep review rounds open until approved`
 
-### [ ] Task 2: Get the image prompts
+### [x] Task 2: Get the image prompts
 - **Criteria:** `IMG-4`
 - **Tier:** standard
 - **Check:** TDD

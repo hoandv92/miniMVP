@@ -1827,6 +1827,61 @@ describe("telegram_poller replies for /video (P5 inspect)", () => {
   });
 });
 
+describe("image prompts on Telegram (IMG-4, amend 2026-12-02)", () => {
+  async function load(name) {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    return JSON.parse(readFileSync(fileURLToPath(new URL(`../../workflows/${name}.json`, import.meta.url)), "utf8"));
+  }
+  const nodeOf = (wf, name) => wf.nodes.find((n) => n.name === name);
+  const targets = (wf, name) => (wf.connections[name]?.main ?? []).map((out) => out.map((t) => t.node));
+
+  it("the review message has a Lấy prompt button", async () => {
+    const wf = await load("image_generation");
+    assert.match(nodeOf(wf, "Build approval prompt").parameters.jsCode, /\{ label: 'Lấy prompt', choice: 'prompt' \}/);
+  });
+
+  it("the Lấy prompt button becomes a prompt request and leaves the approval waiting", async () => {
+    const wf = await load("telegram_poller");
+    const code = nodeOf(wf, "Route updates").parameters.jsCode;
+    assert.match(code, /if \(choice === PROMPT_CHOICE\) \{[\s\S]*kind: 'prompt'[\s\S]*continue;/);
+    assert.ok(code.indexOf("choice === PROMPT_CHOICE") < code.indexOf("row.state = question"), "the approval state is not touched for the prompt button");
+  });
+
+  it("kind prompt answers the button if any, asks host_bridge, and sends one message per text", async () => {
+    const wf = await load("telegram_poller");
+    const keys = nodeOf(wf, "Route kind").parameters.rules.values.map((r) => r.outputKey);
+    assert.deepEqual(targets(wf, "Route kind")[keys.indexOf("prompt")], ["Prompt from button?"]);
+    assert.deepEqual(targets(wf, "Route kind")[keys.length], ["All processed"], "the fallback output still ends the update");
+    assert.deepEqual(targets(wf, "Prompt from button?"), [["Answer prompt button"], ["Get prompts"]]);
+    assert.deepEqual(targets(wf, "Answer prompt button"), [["Get prompts"]]);
+    assert.match(nodeOf(wf, "Get prompts").parameters.url, /\/files\/image-prompts$/);
+    assert.deepEqual(targets(wf, "Get prompts"), [["Build prompt replies"]]);
+    assert.deepEqual(targets(wf, "Build prompt replies"), [["Split prompt replies"]]);
+    assert.deepEqual(targets(wf, "Split prompt replies"), [["Send prompt"]]);
+    assert.deepEqual(targets(wf, "Send prompt"), [["All processed"]]);
+    const inputs = Object.values(wf.connections).flatMap((c) => c.main.flat()).filter((t) => t.node === "All processed").map((t) => t.index);
+    assert.equal(new Set(inputs).size, inputs.length);
+    assert.equal(nodeOf(wf, "All processed").parameters.numberInputs, Math.max(...inputs) + 1);
+    const build = new Function("$", "$input", nodeOf(wf, "Build prompt replies").parameters.jsCode);
+    const ref = () => ({ item: { json: { chat_id: "7" } } });
+    const ok = build(ref, { item: { json: { statusCode: 200, body: { ok: true, messages: ["a <b>", "c"] } } } });
+    assert.deepEqual(ok.json, { chat_id: "7", texts: ["a &lt;b&gt;", "c"] });
+    const none = build(ref, { item: { json: { statusCode: 200, body: { ok: false, message_vi: "chưa có prompt" } } } });
+    assert.deepEqual(none.json.texts, ["chưa có prompt"]);
+    const err = build(ref, { item: { json: { statusCode: 404, body: { error: { message_vi: "Không thấy thư mục SKU X." } } } } });
+    assert.deepEqual(err.json.texts, ["Không thấy thư mục SKU X."]);
+  });
+
+  it("/prompt with a bad argument gets the usage reply", async () => {
+    const wf = await load("telegram_poller");
+    const code = nodeOf(wf, "Build reply").parameters.jsCode;
+    const reply = (route) => new Function("$", "$input", code)(() => ({ item: { json: route }, first: () => ({ json: route }), all: () => [] }), { item: { json: {} } })?.json?.text;
+    assert.match(String(reply({ command: "prompt_bad", arg: "", chat_id: "1", known: true, supported: true })), /Dùng: \/prompt A0123/);
+    assert.match(String(reply({ command: "zzz", arg: "", chat_id: "1", known: false })), /\/prompt A0123/);
+  });
+});
+
 describe("telegram_poller /retry of the posting steps (P5)", () => {
   async function load() {
     const { readFileSync } = await import("node:fs");

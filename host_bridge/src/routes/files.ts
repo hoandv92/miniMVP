@@ -9,7 +9,8 @@ import { z } from "zod";
 import { copySkuReferences, readSkuImages, readSkuJson, readSkuText, readSopFile } from "../files/analysis.js";
 import { intakeSku } from "../files/intake.js";
 import { listSkuVideos, openSkuVideo } from "../files/videos.js";
-import { approveRound, checkApprovedImages, prepareRound } from "../files/rounds.js";
+import { approveRound, checkApprovedImages, prepareRound, readRoundScripts } from "../files/rounds.js";
+import { latestPrompts, promptMessages } from "../logic/prompts.js";
 import { writeSkuJson, writeSkuText } from "../files/write.js";
 import { readJsonObject } from "../http/body.js";
 import { ApiError, ErrorCode, HttpStatus, sendJson } from "../http/errors.js";
@@ -26,6 +27,8 @@ export const ROUTE_FILES_COPY_REFERENCES = "/files/copy-references";
 export const ROUTE_FILES_PREPARE_ROUND = "/files/prepare-round";
 export const ROUTE_FILES_APPROVE_ROUND = "/files/approve-round";
 export const ROUTE_FILES_CHECK_APPROVED = "/files/check-approved";
+/** Telegram messages with the image prompts of a SKU (IMG-4, amend 2026-12-02). */
+export const ROUTE_FILES_IMAGE_PROMPTS = "/files/image-prompts";
 /** Videos of a SKU in video\ and 00_source\ (VID-1, P5 Task 1). */
 export const ROUTE_FILES_LIST_VIDEOS = "/files/list-videos";
 /** Streams a SKU video (whole, from `offset`, or one `length`-byte chunk) for the Meta chunked upload (LCH-1, P5 Task 7). */
@@ -44,6 +47,9 @@ const writeJsonBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), path
 const writeTextBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), path: z.string().max(MAX_PATH_LENGTH), content: z.string().max(MAX_TEXT_CONTENT), sku_pattern: skuPattern });
 const readSopBody = z.strictObject({ path: z.string().min(1).max(MAX_PATH_LENGTH) });
 const readJsonBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), path: z.string().max(MAX_PATH_LENGTH), sku_pattern: skuPattern });
+/** Image numbers in a set (IMG-1 sets have 6; settings allow up to 20). */
+const MAX_IMAGE_NO = 20;
+const imagePromptsBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), image_no: z.number().int().min(1).max(MAX_IMAGE_NO).nullable().optional(), sku_pattern: skuPattern });
 const listVideosBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), sku_pattern: skuPattern });
 const readVideoBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), path: z.string().max(MAX_PATH_LENGTH), offset: z.number().int().min(0).optional(), length: z.number().optional(), sku_pattern: skuPattern });
 const readImagesBody = z
@@ -226,6 +232,13 @@ export async function handleFilesRoute(req: IncomingMessage, res: ServerResponse
         skuPattern: body.sku_pattern,
       }),
     );
+    return true;
+  }
+  if (ctx.path === ROUTE_FILES_IMAGE_PROMPTS) {
+    const body = parse(imagePromptsBody, await readJsonObject(req));
+    ctx.sku = body.sku;
+    const scripts = await readRoundScripts(deps.dataRoot, body.sku, { skuPattern: body.sku_pattern });
+    sendJson(res, HttpStatus.Ok, promptMessages({ sku: body.sku, prompts: latestPrompts(scripts), image_no: body.image_no ?? null }));
     return true;
   }
   if (ctx.path === ROUTE_FILES_CHECK_APPROVED) {

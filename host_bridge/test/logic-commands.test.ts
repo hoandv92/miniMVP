@@ -95,3 +95,13 @@ describe("routeCommand /video (VID-1, P5 Task 4)", () => {
   });
 });
 
+
+describe("routeCommand: /prompt (IMG-4, amend 2026-12-02)", () => {
+  it("sends the prompts of a set or of one image, and answers the usage otherwise", () => {
+    expect(routeCommand({ command: "prompt", arg: "h0372", sku_pattern: PATTERN })).toEqual({ kind: "prompt", sku: "H0372", image_no: null });
+    expect(routeCommand({ command: "prompt", arg: "H0372 3", sku_pattern: PATTERN })).toEqual({ kind: "prompt", sku: "H0372", image_no: 3 });
+    expect(routeCommand({ command: "prompt", arg: "", sku_pattern: PATTERN })).toMatchObject({ kind: "reply", command: "prompt_bad" });
+    expect(routeCommand({ command: "prompt", arg: "H0372 ba", sku_pattern: PATTERN })).toMatchObject({ kind: "reply", command: "prompt_bad" });
+    expect(routeCommand({ command: "prompt", arg: "H0372 0", sku_pattern: PATTERN })).toMatchObject({ kind: "reply", command: "prompt_bad" });
+  });
+});

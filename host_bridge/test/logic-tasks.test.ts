@@ -177,6 +177,13 @@ describe("summarizeTasks (TSK-1, /status)", () => {
     });
     expect(summarizeTasks({ sku: "H0372", rows: [] }).text_vi).toBe("H0372: chưa có task nào.");
   });
+  it("shows a cancelled main flow as closed with its note, never as stuck (TSK-2)", () => {
+    const note = "Bắp Đại Ca huỷ luồng chính ở bước images_review (TSK-2). Làm tiếp bằng /images H0372, /write H0372, /post H0372.";
+    const rows = [task({ task_id: "H0372-images-01", sku: "H0372", status: "cancelled", step: "images_review", round: 2 })];
+    const text = summarizeTasks({ sku: "H0372", rows, sku_row: { sku: "H0372", status: "cancelled", last_error: note } }).text_vi;
+    expect(text.split("\n")).toEqual(["H0372: 1 task (1 đã hủy)", "• Bộ ảnh 01: đã hủy", `Luồng chính: đã huỷ (đóng, không kẹt). ${note}`]);
+    expect(text).not.toMatch(/\/retry/);
+  });
   it("shows unknown statuses and types as they are, after the known types", () => {
     const rows = [task({ task_id: "GF393-ads-01", type: "ads", status: "weird" }), task({ status: "running" })];
     const lines = summarizeTasks({ sku: "GF393", rows }).text_vi.split("\n");

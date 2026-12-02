@@ -119,7 +119,7 @@ function checkType(raw: unknown): TaskType | Failure {
   return type;
 }
 
-function checkSku(raw: unknown, patternSource: unknown): string | Failure {
+export function checkSku(raw: unknown, patternSource: unknown): string | Failure {
   const source = text(patternSource) || DEFAULT_SKU_PATTERN_SOURCE;
   let pattern: RegExp;
   try {
@@ -398,6 +398,11 @@ function taskLine(sku: string, row: TaskRow, blocked: readonly TaskRow[]): strin
 
 function legacyLine(row: LegacySkuRow): string {
   const status = text(row.status) || UNKNOWN_VI;
+  if (status === SKU_STATUS_CANCELLED) {
+    // TSK-2: Bắp Đại Ca pressed Huỷ on a review of the default flow: closed, not stuck; the note says where and what next.
+    const note = shortError(row.last_error);
+    return `Luồng chính: đã huỷ (đóng, không kẹt).${note ? ` ${note}` : ""}`;
+  }
   if (status !== TaskStatus.Blocked) {
     return `Luồng chính: ${status}`;
   }
@@ -463,6 +468,8 @@ export const DEFAULT_FLOW_STEP_TYPE: Readonly<Record<string, TaskType>> = {
   launching: TaskType.Post,
 };
 const SKU_STATUS_BLOCKED = "blocked";
+/** `skus.status` once Bắp Đại Ca cancelled a review of the default flow (TSK-2): the main flow stops there for good. */
+export const SKU_STATUS_CANCELLED = "cancelled";
 /** Longest `tasks.last_error` kept (the /status line shows 300 characters). */
 const MAX_STORED_ERROR_CHARS = 1000;
 

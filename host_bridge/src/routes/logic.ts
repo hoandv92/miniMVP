@@ -32,6 +32,7 @@ import { decideOutbound } from "../logic/outbound.js";
 import { FeedPurpose, MetaStep, PostKind, SubStage, launchFinish, launchInputs, launchTarget, metaReply, planLaunch } from "../logic/launch.js";
 import { buildDraftsContext, checkContentInput, checkDrafts, nextContentRound } from "../logic/content-flow.js";
 import { buildKhmerResults, checkKhmerInput, khmerFanpageInputs } from "../logic/khmer-flow.js";
+import { planApprovalCancel } from "../logic/approvals.js";
 import { nextQueuedTask, nextRunNo, startTask, summarizeTasks, trackTasks } from "../logic/tasks.js";
 import { startPost } from "../logic/post-start.js";
 import { checkPostRun, postRunChoices, startPostRun } from "../logic/post-run.js";
@@ -103,6 +104,8 @@ export const ROUTE_LOGIC_TASK_NEXT_QUEUED = "/logic/task-next-queued";
 export const ROUTE_LOGIC_TASK_SUMMARY = "/logic/task-summary";
 /** Rows the default flow writes for its run 01 tasks (TSK-1, Task 5). */
 export const ROUTE_LOGIC_TASK_TRACK = "/logic/task-track";
+/** "Huỷ hẳn" on a review: the task to close and, for run 01, the main flow to stop (TSK-2). */
+export const ROUTE_LOGIC_APPROVAL_CANCEL = "/logic/approval-cancel";
 /** Folders of an image set and a post inside a SKU (TSK-1, IMG-3, TXT-3). */
 export const ROUTE_LOGIC_VERSION_PATHS = "/logic/version-paths";
 
@@ -797,6 +800,12 @@ const postRunCheckBody = z.strictObject({
   task_rows: taskRows,
   sku_pattern: skuPatternSource.nullable().optional(),
 });
+const approvalCancelBody = z.strictObject({
+  sku: z.string().min(1).max(MAX_SKU_LENGTH),
+  stage: z.string().max(MAX_TASK_FIELD_LENGTH),
+  sku_row: z.object({}).passthrough().nullable().optional(),
+  sku_pattern: skuPatternSource.nullable().optional(),
+});
 const taskSummaryBody = z.strictObject({ sku: z.string().min(1).max(MAX_SKU_LENGTH), rows: taskRows, sku_row: z.object({}).passthrough().nullable().optional() });
 
 function bodyShapeError(error: z.ZodError): ApiError {
@@ -1239,6 +1248,14 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
       throw bodyShapeError(body.error);
     }
     sendJson(res, HttpStatus.Ok, trackTasks(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_APPROVAL_CANCEL) {
+    const body = approvalCancelBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, planApprovalCancel(body.data));
     return true;
   }
   if (ctx.path === ROUTE_LOGIC_TASK_SUMMARY) {

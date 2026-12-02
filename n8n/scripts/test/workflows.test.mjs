@@ -1167,13 +1167,14 @@ describe("content_writing workflow (P4 Task 10, TXT-1, TXT-2)", () => {
 
   it("the choice switch sends Bài 1-3 to the chosen post, Viết lại to the feedback row, expired to a stop and anything else to an error", async () => {
     const wf = await load("content_writing");
+    // TSK-2: Huỷ (cancel) stops quietly, before the fallback.
     assert.deepEqual(
       nodeOf(wf, "Route draft choice").parameters.rules.values.map((r) => r.outputKey),
-      ["d1", "d2", "d3", "fb", "expired"],
+      ["d1", "d2", "d3", "fb", "expired", "cancel"],
     );
     assert.deepEqual(
       wf.connections["Route draft choice"].main.map((targets) => targets.map((t) => t.node)),
-      [["Prepare chosen post"], ["Prepare chosen post"], ["Prepare chosen post"], ["Insert content feedback"], ["Stop on expired"], ["Reject unknown choice"]],
+      [["Prepare chosen post"], ["Prepare chosen post"], ["Prepare chosen post"], ["Insert content feedback"], ["Stop on expired"], ["Stop on cancel"], ["Reject unknown choice"]],
     );
     assert.throws(() => run(nodeOf(wf, "Reject unknown choice"), { "Round loop state": st }, { choice: "zz" }), /\[sku=GF393\] Lựa chọn duyệt bài không hợp lệ: "zz"/);
     const insert = nodeOf(wf, "Insert content feedback").parameters.columns.value;
@@ -3980,5 +3981,214 @@ describe("the last prompt message repeats the approval keyboard (TSK-2, piece B)
     assert.ok(plain.length <= 4096, `edited text is ${plain.length} characters`);
     assert.match(item.edited_text, /…\n\n<i>Đã chọn: Duyệt<\/i>$/);
     assert.equal(routeUpdates(wf, approvals, [press("a < b")])[0].edited_text, "a &lt; b\n\n<i>Đã chọn: Duyệt</i>");
+  });
+});
+
+describe("Huỷ on every review: ask once, then close the task (TSK-2, piece C)", () => {
+  async function load(name) {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    return JSON.parse(readFileSync(fileURLToPath(new URL(`../../workflows/${name}.json`, import.meta.url)), "utf8"));
+  }
+  const nodeOf = (wf, name) => {
+    const found = wf.nodes.find((n) => n.name === name);
+    assert.ok(found, `node ${name} exists`);
+    return found;
+  };
+  const targets = (wf, name) => (wf.connections[name]?.main ?? []).map((out) => out.map((t) => t.node));
+  const fake = (refs) => (name) => {
+    if (!(name in refs)) throw new Error(`unexpected $('${name}')`);
+    const list = Array.isArray(refs[name]) ? refs[name] : [refs[name]];
+    return { first: () => ({ json: list[0] }), all: () => list.map((json) => ({ json })), item: { json: list[0] } };
+  };
+  const runAll = (node, refs, items) =>
+    new Function("$", "$input", node.parameters.jsCode)(fake(refs), { first: () => ({ json: items[0] }), all: () => items.map((json) => ({ json })), item: { json: items[0] } });
+  const one = (result) => (Array.isArray(result) ? result[0] : result).json;
+  const url = (n) => `http://n8n:5678/webhook-waiting/${n}?signature=s`;
+
+  it("request_approval adds Huỷ as the last button when the caller asks (up to 9 buttons + Huỷ); cancel choices are its own", async () => {
+    const wf = await load("request_approval");
+    const node = nodeOf(wf, "Build approval");
+    const settings = [{ key: "telegram_chat_id", value: "7" }, { key: "approval_expire_hours", value: "48" }];
+    const build = (input) => one(runAll(node, { "When called": input, "Load settings": settings }, [{}]));
+    const buttons = (n) => Array.from({ length: n }, (_, i) => ({ label: `B${i}`, choice: `b${i}` }));
+    const plain = build({ sku: "H0372", stage: "images", text: "t", buttons: buttons(4) });
+    assert.equal(plain.buttons.length, 4);
+    const withCancel = build({ sku: "H0372", stage: "images", text: "t", buttons: buttons(4), cancellable: true });
+    assert.equal(withCancel.buttons.length, 5);
+    assert.deepEqual(withCancel.buttons.at(-1), { text: "Huỷ", callback_data: `a:${withCancel.approval_id}:cancel` });
+    const full = build({ sku: "H0372", stage: "post_run_02", text: "t", buttons: buttons(9), cancellable: true });
+    assert.equal(full.button_count, "10");
+    assert.throws(() => build({ sku: "H0372", stage: "x", text: "t", buttons: buttons(10), cancellable: true }), /at most 9 buttons/);
+    assert.throws(() => build({ sku: "H0372", stage: "x", text: "t", buttons: buttons(10) }), /at most 9 buttons/);
+    for (const choice of ["cancel", "cancelok", "cancelno"]) {
+      assert.throws(() => build({ sku: "H0372", stage: "x", text: "t", buttons: [{ label: "X", choice }] }), /reserved/);
+    }
+    const keys = nodeOf(wf, "Button count").parameters.rules.values.map((r) => r.outputKey);
+    assert.deepEqual(keys, ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
+    assert.deepEqual(targets(wf, "Button count")[9], ["Send message (10)"]);
+    assert.deepEqual(targets(wf, "Send message (10)"), [["Resume address"]]);
+    const send10 = nodeOf(wf, "Send message (10)").parameters;
+    assert.deepEqual(send10.inlineKeyboard.rows.map((r) => r.row.buttons.length), [3, 3, 3, 1]);
+    assert.deepEqual(
+      send10.inlineKeyboard.rows.flatMap((r) => r.row.buttons.map((b) => b.additionalFields.callback_data)),
+      Array.from({ length: 10 }, (_, i) => `={{ $json.buttons[${i}].callback_data }}`),
+    );
+    assert.deepEqual(nodeOf(wf, "Send message (10)").credentials, nodeOf(wf, "Send message (9)").credentials);
+  });
+
+  it("image reviews, post choices and every /post question ask request_approval for Huỷ", async () => {
+    const image = nodeOf(await load("image_generation"), "Build approval prompt").parameters.jsCode;
+    assert.match(image, /cancellable: true/);
+    const content = nodeOf(await load("content_writing"), "Build approval prompt").parameters.jsCode;
+    assert.match(content, /cancellable: true/);
+    const post = await load("post_request");
+    for (const name of ["Choices outcome", "Unpack post", "Unpack video"]) {
+      assert.match(nodeOf(post, name).parameters.jsCode, /buttons: [^,]+, cancellable: true/, name);
+    }
+    // Reviews without Huỷ: the intake confirmation and the video / schedule questions of the default flow.
+    assert.doesNotMatch(JSON.stringify((await load("sku_intake")).nodes), /cancellable/);
+    assert.doesNotMatch(JSON.stringify((await load("video_watch")).nodes), /cancellable/);
+  });
+
+  it("image_generation and content_writing stop quietly on cancel (telegram_poller already closed the task)", async () => {
+    const image = await load("image_generation");
+    const imageKeys = nodeOf(image, "Route approval choice").parameters.rules.values.map((r) => r.outputKey);
+    assert.deepEqual(imageKeys, ["ok", "fb", "redo", "expired", "cancel"]);
+    assert.deepEqual(targets(image, "Route approval choice")[4], ["Stop on cancel"]);
+    assert.equal(nodeOf(image, "Stop on cancel").type, "n8n-nodes-base.noOp");
+    assert.deepEqual(targets(image, "Stop on cancel"), []);
+    const content = await load("content_writing");
+    const contentKeys = nodeOf(content, "Route draft choice").parameters.rules.values.map((r) => r.outputKey);
+    assert.deepEqual(contentKeys, ["d1", "d2", "d3", "fb", "expired", "cancel"]);
+    assert.deepEqual(targets(content, "Route draft choice").slice(4), [["Stop on expired"], ["Stop on cancel"], ["Reject unknown choice"]]);
+    assert.equal(nodeOf(content, "Stop on cancel").type, "n8n-nodes-base.noOp");
+    assert.deepEqual(targets(content, "Stop on cancel"), []);
+  });
+
+  it("post_request: cancel at any question ends the run as cancelled without a reply (the confirm message says it)", async () => {
+    const wf = await load("post_request");
+    const start = { kind: "go", sku: "GF393", post_run: 2, run_no: "02", task_id: "GF393-post-02" };
+    const refs = { "Start outcome": start, "Run input": { chat_id: "7" }, Choices: { body: { post_buttons: [], video_buttons: [], mode_buttons: [], videos: [] } }, "Unpack post": { label: "Bài 01" } };
+    for (const name of ["Unpack post", "Unpack video", "Unpack mode"]) {
+      const out = one(runAll(nodeOf(wf, name), refs, [{ choice: "cancel" }]));
+      assert.deepEqual(out, { kind: "stop", sku: "GF393", chat_id: "7", text: "", changes: [{ type: "post", run_no: 2, status: "cancelled", step: "post_choice", last_error: "Bắp Đại Ca bấm Huỷ lượt đăng 02." }] }, name);
+    }
+  });
+
+  const routeUpdates = (wf, approvals, updates, skus = []) =>
+    new Function("$", "$input", nodeOf(wf, "Route updates").parameters.jsCode)(
+      (name) => {
+        if (name === "Load settings") return { all: () => [{ json: { key: "telegram_chat_id", value: "7" } }] };
+        if (name === "Load approvals") return { all: () => approvals.map((json) => ({ json })) };
+        if (name === "Load skus") return { all: () => skus.map((json) => ({ json })) };
+        return { all: () => [] };
+      },
+      { first: () => ({ json: { updates } }) },
+    ).map((i) => i.json);
+  const press = (id, choice, update_id, message = {}) => ({ update_id, callback_query: { id: `q${update_id}`, data: `a:${id}:${choice}`, message: { chat: { id: 7 }, message_id: 40 + update_id, text: "t", ...message } } });
+
+  it("telegram_poller: Huỷ asks once with Huỷ hẳn / Quay lại on the same approval; the approval keeps waiting", async () => {
+    const wf = await load("telegram_poller");
+    const set2 = { approval_id: "set2", sku: "GF393", stage: "images_set_02", state: "waiting", resume_url: url(1) };
+    const [ask, ok] = routeUpdates(wf, [set2], [press("set2", "cancel", 3), press("set2", "cancelok", 4)]);
+    assert.equal(ask.action, "cancel_ask");
+    assert.deepEqual([ask.confirm_ok, ask.confirm_no], ["a:set2:cancelok", "a:set2:cancelno"]);
+    assert.match(ask.confirm_text, /^Chắc chắn huỷ bộ ảnh 02 của GF393\?/);
+    // The confirm did not answer the approval: Huỷ hẳn in the same poll still works.
+    assert.equal(ok.action, "cancel");
+    const main = routeUpdates(wf, [{ ...set2, approval_id: "img1", stage: "images" }], [press("img1", "cancel", 3)])[0];
+    assert.match(main.confirm_text, /bộ ảnh 01 của GF393\?[\s\S]*luồng chính của SKU dừng/);
+    const post = routeUpdates(wf, [{ ...set2, approval_id: "run2", stage: "post_run_02" }], [press("run2", "cancel", 3)])[0];
+    assert.match(post.confirm_text, /lượt đăng 02 của GF393\?/);
+  });
+
+  it("telegram_poller: Quay lại only closes the question; Huỷ hẳn carries what host_bridge needs and answers the approval once", async () => {
+    const wf = await load("telegram_poller");
+    const row = { approval_id: "img1", sku: "H0372", stage: "images", state: "waiting", resume_url: url(5) };
+    const back = routeUpdates(wf, [row], [press("img1", "cancelno", 7, { text: "Chắc chắn huỷ bộ ảnh 01 của H0372?" })])[0];
+    assert.deepEqual([back.action, back.message_id, back.chat_id], ["cancel_back", 47, "7"]);
+    assert.match(back.edited_text, /Chắc chắn huỷ bộ ảnh 01 của H0372\?\n\n<i>Đã chọn: Quay lại/);
+    const skus = [{ sku: "H0372", status: "images_review" }];
+    const [ok, again] = routeUpdates(wf, [row], [press("img1", "cancelok", 8), press("img1", "cancelok", 9)], skus);
+    assert.deepEqual(
+      [ok.action, ok.approval_id, ok.sku, ok.stage, ok.resume_url, ok.message_id, ok.sku_row],
+      ["cancel", "img1", "H0372", "images", "http://localhost:5678/webhook-waiting/5?signature=s", 48, skus[0]],
+    );
+    assert.deepEqual([again.action, again.answer_text], ["stale", "Đã xử lý"]);
+  });
+
+  it("telegram_poller: the callback switch routes the confirm, the way back and the cancel", async () => {
+    const wf = await load("telegram_poller");
+    const keys = nodeOf(wf, "Callback action").parameters.rules.values.map((r) => r.outputKey);
+    assert.deepEqual(keys, ["stale", "resume", "ask", "cancel_ask", "cancel_back", "cancel"]);
+    const out = targets(wf, "Callback action");
+    assert.deepEqual(out.slice(3, 6), [["Ask cancel confirm"], ["Close cancel confirm (back)"], ["Approval cancel plan"]]);
+    const ask = nodeOf(wf, "Ask cancel confirm").parameters;
+    assert.equal(ask.text, "={{ $('Route updates').item.json.confirm_text }}");
+    assert.deepEqual(
+      ask.inlineKeyboard.rows[0].row.buttons.map((b) => [b.text, b.additionalFields.callback_data]),
+      [["Huỷ hẳn", "={{ $('Route updates').item.json.confirm_ok }}"], ["Quay lại", "={{ $('Route updates').item.json.confirm_no }}"]],
+    );
+    assert.deepEqual(targets(wf, "Ask cancel confirm"), [["All processed"]]);
+    assert.deepEqual(targets(wf, "Close cancel confirm (back)"), [["All processed"]]);
+    assert.equal(nodeOf(wf, "Close cancel confirm (back)").parameters.replyMarkup, "none");
+
+    const plan = nodeOf(wf, "Approval cancel plan").parameters;
+    assert.match(plan.url, /\/logic\/approval-cancel$/);
+    const src = { sku: "H0372", stage: "images", sku_row: { sku: "H0372", status: "images_review" }, sku_pattern: "^[A-Z]+$" };
+    const body = JSON.parse(new Function("$", `return (${plan.jsonBody.slice(3, -2)});`)(fake({ "Route updates": src })));
+    assert.deepEqual(body, src);
+    assert.deepEqual(targets(wf, "Approval cancel plan"), [["Cancel outcome"]]);
+    assert.deepEqual(targets(wf, "Cancel outcome"), [["Cancel planned?"]]);
+    // Side branches first (task, main flow), then the confirm message, the resume and the approvals row.
+    assert.deepEqual(targets(wf, "Cancel planned?"), [["Track cancelled task", "Main flow stops?", "Close cancel confirm"], ["Close cancel confirm (failed)"]]);
+    const y = (name) => nodeOf(wf, name).position[1];
+    assert.ok(y("Track cancelled task") < y("Main flow stops?") && y("Main flow stops?") < y("Close cancel confirm"));
+    assert.deepEqual(nodeOf(wf, "Track cancelled task").parameters.workflowId.value, (await load("task_track")).id);
+    assert.deepEqual(targets(wf, "Main flow stops?"), [["Stop SKU main flow"]]);
+    const stop = nodeOf(wf, "Stop SKU main flow").parameters;
+    assert.deepEqual(stop.filters.conditions.map((c) => [c.keyName, c.keyValue]), [["sku", "={{ $json.sku }}"], ["status", "={{ $json.sku_update.expect_status }}"]]);
+    assert.deepEqual(stop.columns.value, { status: "={{ $json.sku_update.status }}", last_error: "={{ $json.sku_update.last_error }}" });
+    assert.deepEqual(targets(wf, "Close cancel confirm"), [["Resume cancelled approval"]]);
+    assert.deepEqual(targets(wf, "Resume cancelled approval"), [["Mark answered (cancel)"]]);
+    assert.match(nodeOf(wf, "Resume cancelled approval").parameters.jsonBody, /choice: 'cancel'/);
+    assert.deepEqual(targets(wf, "Mark answered (cancel)"), [["All processed"]]);
+    assert.deepEqual(targets(wf, "Close cancel confirm (failed)"), [["All processed"]]);
+    for (const name of ["Ask cancel confirm", "Close cancel confirm (back)", "Approval cancel plan", "Track cancelled task", "Stop SKU main flow", "Close cancel confirm", "Resume cancelled approval", "Close cancel confirm (failed)"]) {
+      assert.equal(nodeOf(wf, name).onError, "continueRegularOutput", name);
+    }
+    const inputs = Object.values(wf.connections).flatMap((c) => c.main.flat()).filter((t) => t.node === "All processed").map((t) => t.index);
+    assert.equal(new Set(inputs).size, inputs.length);
+    assert.equal(nodeOf(wf, "All processed").parameters.numberInputs, Math.max(...inputs) + 1);
+  });
+
+  it("telegram_poller: Cancel outcome passes host_bridge's plan on, or says the cancel failed and the review still waits", async () => {
+    const wf = await load("telegram_poller");
+    const node = nodeOf(wf, "Cancel outcome");
+    assert.equal(node.parameters.mode, "runOnceForEachItem");
+    const src = { approval_id: "img1", sku: "H0372", chat_id: "7", message_id: 48, resume_url: url(5) };
+    const run = (res) => new Function("$", "$input", node.parameters.jsCode)(fake({ "Route updates": src }), { item: { json: res } }).json;
+    const plan = { ok: true, sku: "H0372", changes: [{ type: "images", run_no: 1, status: "cancelled", step: "images_review" }], sku_update: { expect_status: "images_review", status: "cancelled", last_error: "x" }, notice_vi: "🛑 Đã huỷ bộ ảnh 01 của H0372 <x>." };
+    assert.deepEqual(run({ statusCode: 200, body: plan }), {
+      ok: true,
+      approval_id: "img1",
+      sku: "H0372",
+      changes: plan.changes,
+      sku_update: plan.sku_update,
+      chat_id: "7",
+      message_id: 48,
+      resume_url: src.resume_url,
+      edited_text: "🛑 Đã huỷ bộ ảnh 01 của H0372 &lt;x&gt;.",
+    });
+    const refused = run({ statusCode: 200, body: { ok: false, error: { message_vi: "Lượt duyệt không có nút Huỷ." } } });
+    assert.equal(refused.ok, false);
+    assert.match(refused.edited_text, /Không huỷ được: Lượt duyệt không có nút Huỷ\.[\s\S]*vẫn chờ/);
+    assert.match(run({ statusCode: 404, body: {} }).edited_text, /HTTP 404/);
+  });
+
+  it("a cancelled SKU is closed: approval_watchdog and error_handler never block it", async () => {
+    assert.match(nodeOf(await load("approval_watchdog"), "Plan").parameters.jsCode, /\['blocked', 'win', 'fail', 'cleaned', 'cancelled'\]/);
+    assert.match(nodeOf(await load("error_handler"), "Build alert").parameters.jsCode, /const BLOCKING_SKIP = \['blocked', 'win', 'fail', 'cleaned', 'cancelled'\];/);
   });
 });

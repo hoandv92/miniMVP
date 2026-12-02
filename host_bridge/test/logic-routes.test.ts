@@ -54,6 +54,17 @@ describe("logic routes", () => {
     expect(bad.status).toBe(400);
   });
 
+  it("approval-cancel answers what Huỷ hẳn closes and refuses a bad body (TSK-2)", async () => {
+    const ok = await post("/logic/approval-cancel", { sku: "GF393", stage: "images_set_02", sku_row: { sku: "GF393", status: "live" }, sku_pattern: "^[A-Z][A-Z0-9]{2,15}$" });
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({ ok: true, task_id: "GF393-images-02", changes: [{ status: "cancelled" }], sku_update: null });
+    const refused = await post("/logic/approval-cancel", { sku: "GF393", stage: "schedule" });
+    expect(refused.status).toBe(200);
+    expect(await refused.json()).toMatchObject({ ok: false, error: { code: "APPROVAL_NOT_CANCELLABLE" } });
+    expect((await post("/logic/approval-cancel", { sku: "GF393" })).status).toBe(400);
+    expect((await post("/logic/approval-cancel", { sku: "GF393", stage: "images", extra: 1 })).status).toBe(400);
+  });
+
   it("image-settings, next-round and restore-round answer with the round rules", async () => {
     const settings = await post("/logic/image-settings", { max_image_rounds: "2", start_round: 5 });
     expect(await settings.json()).toEqual({ ok: true, settings: { images_per_set: 6, max_image_rounds: 2, quick_reply_images: 6, start_round: 2 } });

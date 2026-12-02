@@ -5,6 +5,7 @@ import {
   RESERVED_TASK_TYPES,
   RUN_MAX,
   RUN_MIN,
+  SKU_STATUS_CANCELLED,
   TASK_TYPES,
   TYPE_LABEL_VI,
   TaskStatus,
@@ -91,6 +92,11 @@ function routeRetry(arg: string, pattern: RegExp, row: SkuRow | null | undefined
   const round = roundOf(row);
   if (row.status === STATUS_IMAGES && round === 0) {
     return { kind: "retry_images", sku, start_round: FIRST_ROUND };
+  }
+  if (row.status === SKU_STATUS_CANCELLED) {
+    // TSK-2: Bắp Đại Ca cancelled the default flow: closed, not stuck.
+    const text_vi = `Luồng chính của ${sku} đã huỷ (đóng, không kẹt): /retry không chạy lại. Làm tiếp bằng /images ${sku}, /write ${sku} hoặc /post ${sku}.`;
+    return reply("retry_cancelled", { arg: sku, text_vi });
   }
   if (row.status !== STATUS_BLOCKED) {
     return reply("retry_not_blocked", { arg: sku, current_status: row.status || STATUS_UNKNOWN_VI });

@@ -25,7 +25,9 @@ Thời gian lưu ISO 8601 có múi giờ. Giờ đăng tính theo `Asia/Phnom_Pe
 | `last_error` | string | Thông điệp tiếng Việt, kèm workflow và bước |
 | `video_file` | string | Video sẽ đăng, đường dẫn tương đối trong thư mục SKU, ví dụ `video/clip.mp4`; `video_watch` ghi khi SKU sang `ready` (VID-1, P5 Task 4) |
 
-**Enum `status`:** `intake`, `analyzing`, `info_review`, `images`, `images_review`, `content`, `content_review`, `translating`, `waiting_video`, `ready`, `scheduled`, `launching`, `live`, `win`, `failed`, `cleaned`, `blocked`.
+**Enum `status`:** `intake`, `analyzing`, `info_review`, `images`, `images_review`, `content`, `content_review`, `translating`, `waiting_video`, `ready`, `scheduled`, `launching`, `live`, `win`, `failed`, `cleaned`, `blocked`, `cancelled`.
+
+`cancelled` (TSK-2, amend 2026-12-02): Bắp Đại Ca bấm Huỷ rồi Huỷ hẳn trên tin duyệt ảnh bộ 01 (`images_review`) hoặc chọn bài 01 (`content_review`) của luồng mặc định. Luồng chính dừng hẳn ở đó: không tự viết bài, không tìm video, không đăng; `/retry` không chạy lại (không phải `blocked`), `error_handler` và `approval_watchdog` không chuyển SKU sang `blocked`. `last_error` giữ ghi chú "Bắp Đại Ca huỷ luồng chính ở bước … Làm tiếp bằng /images, /write, /post"; `status_before_block` không đổi. Làm tiếp bằng `/images`, `/write`, `/post` (các task `NN ≥ 02`, không đổi `skus.status`). Chỉ `telegram_poller` ghi giá trị này (update lọc `sku` + `status` đúng bước đang chờ).
 
 ## tasks — mỗi việc chạy trên một SKU (TSK-1, amend 2026-12-02)
 Mỗi việc (bộ ảnh, viết bài, đăng bài; sau này quảng cáo) là một dòng có số lượt riêng theo (SKU, loại). `blocked` và `/retry` theo task: một task kẹt không khóa SKU và không giữ hàng của loại đó. `skus.status` vẫn là trạng thái của luồng mặc định sau `/intake`; `/status` tóm tắt từ các dòng `tasks` (và `skus.status`).
@@ -67,6 +69,8 @@ Mỗi việc (bộ ảnh, viết bài, đăng bài; sau này quảng cáo) là m
 | `blocked` (`error_handler`, `approval_watchdog`, trần vòng ảnh / vòng bài) | task của bước `status_before_block` thành `blocked` với `last_error`; `status_before_block` của task = trạng thái task trước đó |
 
 SKU cũ (đã có hàng `skus`, chưa có dòng `tasks`): không ghi bù. Lần đầu luồng mặc định của SKU đó tới một bước ở trên thì dòng lượt 01 được tạo; riêng `blocked` không tạo dòng mới (SKU giữ `/retry` cũ theo `skus.status`). Task `cancelled` không bị luồng mặc định ghi đè.
+
+**Huỷ (TSK-2, amend 2026-12-02):** Huỷ hẳn trên tin chờ duyệt (`/logic/approval-cancel`, `telegram_poller`) ghi task của lượt duyệt đó thành `cancelled` (bước `images_review`, `content_review` hoặc `post_choice`; `last_error` "Bắp Đại Ca bấm Huỷ ở bước …"): `images_set_NN` → `images` NN, `content_post_NN` → `write` NN, `post_run_NN` → `post` NN (chỉ task đó dừng); `images` / `content` → lượt 01, và `skus.status` → `cancelled` khi SKU còn ở đúng bước đó. Task `cancelled` là đã đóng: không thêm vòng, không làm bước sau, `/retry` và `/status` không coi là kẹt.
 
 **Bộ ảnh `/images` (Task 7, IMG-3):** task `images` lượt `NN ≥ 02`, `input` `{"set": NN, "idea": "..."}`; bộ `NN` = lượt `NN`, bộ 01 luôn là của luồng mặc định (kể cả SKU chưa có bộ 01). `telegram_poller` ghi dòng `queued`, `task_track` chạy ngay khi hàng rảnh. `image_generation` (tham số `set`) ghi task này thay vì `skus`: vòng bắt đầu `running` bước `images` (vòng N), album gửi xong `waiting` bước `images_review`, Duyệt → `running` (nâng 2K), nâng xong → `done`; trần vòng hoặc hết hạn duyệt → `blocked` bước `images_review`; lỗi workflow → `error_handler` đọc thẻ `[task=...]` → `blocked` (bước giữ nguyên). `skus.status`, `skus.image_round`, `skus.scene_ids` không bao giờ đổi vì bộ `NN ≥ 02`; bảng `scenes` (`uses`, `last_used_at`) vẫn cộng như mọi bộ.
 
@@ -119,7 +123,7 @@ Luật nằm ở `POST /logic/decide-outbound` (`host_bridge/src/logic/outbound.
 | `approval_id` | string | Ngắn, dùng trong `callback_data` |
 | `sku`, `stage` | string | `info`, `images` (bộ ảnh 01), `images_set_NN` (bộ ảnh `NN ≥ 02` của `/images`, ví dụ `images_set_02`; IMG-3, Task 7), `content` (bài 01), `content_post_NN` (bài `NN ≥ 02` của `/write`, ví dụ `content_post_02`; TXT-3, Task 8), `schedule`, `scene_suggestion`, `video_choice` |
 | `resume_url` | string | Địa chỉ tiếp tục của node Wait (chỉ gọi trong máy) |
-| `state` | string | `waiting` → `awaiting_text:<choice>:<update_id>` (`edit` hoặc `fb` và mã update Telegram của lần bấm, ví dụ `awaiting_text:fb:123456`; dòng cũ không có mã vẫn đọc được) → `answered` \| `expired` \| `resume_failed`. Tin chữ trả lời lượt chờ chữ được bấm sau cùng |
+| `state` | string | (TSK-2: câu hỏi "Chắc chắn huỷ?" dùng chính lượt duyệt đang `waiting`, không thêm dòng; Huỷ hẳn → `answered`) `waiting` → `awaiting_text:<choice>:<update_id>` (`edit` hoặc `fb` và mã update Telegram của lần bấm, ví dụ `awaiting_text:fb:123456`; dòng cũ không có mã vẫn đọc được) → `answered` \| `expired` \| `resume_failed`. Tin chữ trả lời lượt chờ chữ được bấm sau cùng |
 | `telegram_message_id` | number | Để sửa tin, gỡ nút sau khi bấm |
 | `created_at`, `reminded_at`, `expires_at` | date | |
 

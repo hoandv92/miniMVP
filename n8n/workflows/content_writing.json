@@ -1262,7 +1262,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// request_approval HTML-escapes the text itself, so pass plain text here.\nconst st = $('Round loop state').first().json;\nconst build = $('Build drafts Gemini request').first().json;\nconst drafts = $('Verify drafts written').first().json.drafts;\nconst last = drafts[2];\n// AI-1 (amend 2026-11-26): say so when a fallback model wrote any of the drafts; a node that did not run is skipped.\nconst modelOf = (name) => {\n  try {\n    const out = $(name).first().json;\n    return out.round === st.round ? (out.model ?? null) : null;\n  } catch {\n    return null;\n  }\n};\nconst used = ['Parse Gemini drafts (try 1)', 'Parse Gemini drafts (try 2)', 'Parse Gemini rewrite', 'Parse Gemini rewrite 2'].map(modelOf).filter(Boolean);\nconst fallbacks = [...new Set(used.filter((model) => model !== build.text_model))];\nconst lines = [\n  '📝 SKU ' + st.sku + (st.post_run?.post_label ?? '') + ' · vòng ' + st.round + '/' + st.max_content_rounds + ' · Bài 3 (' + (build.type_labels_vi[last.type] ?? last.type) + ')',\n  '',\n  last.text_vi,\n  '',\n  ...(fallbacks.length > 0 ? ['⚠️ Bài viết bằng model dự phòng ' + fallbacks.join(', ') + ' (model chính ' + build.text_model + ' đang quá tải hoặc hết lượt); đọc kỹ trước khi chọn.', ''] : []),\n  'Chọn bài để đăng: bấm Bài 1, Bài 2 hoặc Bài 3 (mã SKU được thêm vào cuối bài sau).',\n  'Muốn AI viết vòng mới: bấm Viết lại rồi gõ góp ý, ví dụ \"mở đầu bằng câu hỏi, nhấn mạnh da mềm\".',\n];\nreturn [{\n  json: {\n    sku: st.sku,\n    // Post NN >= 02 has its own stage (content_post_NN): two reviews of one SKU never mix.\n    stage: st.post_run?.approval_stage ?? 'content',\n    text: lines.join('\\n').slice(0, 3800),\n    buttons: [\n      { label: 'Bài 1', choice: 'd1' },\n      { label: 'Bài 2', choice: 'd2' },\n      { label: 'Bài 3', choice: 'd3' },\n      { label: 'Viết lại', choice: 'fb' },\n    ],\n  },\n}];\n"
+        "jsCode": "// request_approval HTML-escapes the text itself, so pass plain text here.\nconst st = $('Round loop state').first().json;\nconst build = $('Build drafts Gemini request').first().json;\nconst drafts = $('Verify drafts written').first().json.drafts;\nconst last = drafts[2];\n// AI-1 (amend 2026-11-26): say so when a fallback model wrote any of the drafts; a node that did not run is skipped.\nconst modelOf = (name) => {\n  try {\n    const out = $(name).first().json;\n    return out.round === st.round ? (out.model ?? null) : null;\n  } catch {\n    return null;\n  }\n};\nconst used = ['Parse Gemini drafts (try 1)', 'Parse Gemini drafts (try 2)', 'Parse Gemini rewrite', 'Parse Gemini rewrite 2'].map(modelOf).filter(Boolean);\nconst fallbacks = [...new Set(used.filter((model) => model !== build.text_model))];\nconst lines = [\n  '📝 SKU ' + st.sku + (st.post_run?.post_label ?? '') + ' · vòng ' + st.round + '/' + st.max_content_rounds + ' · Bài 3 (' + (build.type_labels_vi[last.type] ?? last.type) + ')',\n  '',\n  last.text_vi,\n  '',\n  ...(fallbacks.length > 0 ? ['⚠️ Bài viết bằng model dự phòng ' + fallbacks.join(', ') + ' (model chính ' + build.text_model + ' đang quá tải hoặc hết lượt); đọc kỹ trước khi chọn.', ''] : []),\n  'Chọn bài để đăng: bấm Bài 1, Bài 2 hoặc Bài 3 (mã SKU được thêm vào cuối bài sau).',\n  'Muốn AI viết vòng mới: bấm Viết lại rồi gõ góp ý, ví dụ \"mở đầu bằng câu hỏi, nhấn mạnh da mềm\".',\n];\nreturn [{\n  json: {\n    sku: st.sku,\n    // Post NN >= 02 has its own stage (content_post_NN): two reviews of one SKU never mix.\n    stage: st.post_run?.approval_stage ?? 'content',\n    text: lines.join('\\n').slice(0, 3800),\n    buttons: [\n      { label: 'Bài 1', choice: 'd1' },\n      { label: 'Bài 2', choice: 'd2' },\n      { label: 'Bài 3', choice: 'd3' },\n      { label: 'Viết lại', choice: 'fb' },\n    ],\n    // TSK-2: request_approval adds Huỷ; telegram_poller closes the task when it is confirmed, this run just stops.\n    cancellable: true,\n  },\n}];\n"
       },
       "id": "8a2cac9e-c04a-5743-9eb8-aa5211348093",
       "name": "Build approval prompt",
@@ -1429,6 +1429,29 @@
               },
               "renamedOutput": true,
               "outputKey": "expired"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.choice }}",
+                    "rightValue": "cancel",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "cancel"
             }
           ]
         },
@@ -2807,6 +2830,17 @@
         "mode": "runOnceForAllItems",
         "jsCode": "// TSK-1 (Task 8): post NN >= 02 is task write NN; the skus row (status, content_round) is post 01's only.\nconst pr = $('Validate input and config').first().json.post_run;\nconst round = $('Round loop state').first().json.round;\nconst lastError = 'Hết hạn duyệt bài ' + pr.post_no + ' vòng ' + round + '.';\nreturn [{ json: { sku: $('Validate input and config').first().json.sku, changes: [{ type: 'write', run_no: pr.post, status: 'blocked', step: 'content_review', round, last_error: lastError }] } }];\n"
       }
+    },
+    {
+      "parameters": {},
+      "id": "7cf52325-e9f9-56b3-a8f3-3014c2c59b1a",
+      "name": "Stop on cancel",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        11000,
+        1300
+      ]
     }
   ],
   "connections": {
@@ -3417,6 +3451,13 @@
         [
           {
             "node": "Stop on expired",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop on cancel",
             "type": "main",
             "index": 0
           }

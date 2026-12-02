@@ -41,6 +41,16 @@ describe("routeCommand: /retry", () => {
   it("a SKU waiting at images with no round yet starts round 1", () => {
     expect(retry(row({ status: "images", image_round: 0 }))).toEqual({ kind: "retry_images", sku: "A0123", start_round: 1 });
   });
+  it("a cancelled main flow is closed: /retry says so and points to /images, /write, /post (TSK-2)", () => {
+    expect(retry(row({ status: "cancelled", status_before_block: "" }))).toEqual({
+      kind: "reply",
+      command: "retry_cancelled",
+      arg: "A0123",
+      text_vi: "Luồng chính của A0123 đã huỷ (đóng, không kẹt): /retry không chạy lại. Làm tiếp bằng /images A0123, /write A0123 hoặc /post A0123.",
+      supported: true,
+      known: true,
+    });
+  });
   it("a SKU that is not blocked is refused with its status", () => {
     expect(retry(row({ status: "content" }))).toEqual({ kind: "reply", command: "retry_not_blocked", arg: "A0123", current_status: "content", supported: true, known: true });
     expect(retry(row({ status: "images", image_round: 2 }))).toMatchObject({ command: "retry_not_blocked" });

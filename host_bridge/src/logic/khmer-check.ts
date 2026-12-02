@@ -24,6 +24,11 @@ export function vietnameseWords(text: string): string[] {
 }
 
 const KHMER_LETTER = /\p{Script=Khmer}/u;
+/**
+ * A run of Khmer and Latin letters with no space: Latin glued before or after Khmer inside one word. Khmer letters and marks
+ * only (U+1780-U+17D3, U+17DD): Khmer punctuation such as "។" and Khmer digits may follow a Latin brand word.
+ */
+const KHMER_LATIN_GLUED = /[ក-៓៝]+\p{Script=Latin}+[ក-៓៝\p{Script=Latin}]*|\p{Script=Latin}+[ក-៓៝]+[ក-៓៝\p{Script=Latin}]*/gu;
 /** Letters that are neither Latin (brand names, "PU") nor Khmer: Thai, Lao, Myanmar, Chinese... */
 const OTHER_SCRIPT_LETTER = /(?![\p{Script=Latin}\p{Script=Khmer}])\p{L}/gu;
 const SCRIPT_NAMES: readonly (readonly [RegExp, string])[] = [
@@ -128,6 +133,13 @@ export function checkKhmer(input: KhmerCheckInput): KhmerCheckResult {
       push("KHMER_WRONG_SCRIPT", `Bản Khmer ${key} viết bằng ${script.script_vi}, không phải chữ Khmer.`, "Gọi lại bước dịch Khmer: yêu cầu viết bằng chữ Khmer (ភាសាខ្មែរ), không phải tiếng Thái hay chữ khác.");
     } else if (script?.kind === "NO_KHMER") {
       push("KHMER_NO_KHMER", `Bản Khmer ${key} không có chữ Khmer nào.`, "Gọi lại bước dịch Khmer: kết quả phải là tiếng Khmer.");
+    }
+
+    // A Latin letter glued to a Khmer letter (no space between) is a broken word, e.g. "ាបeraសាច់" (GF393 post 02); a brand
+    // word, the SKU or a placeholder stands apart with spaces or punctuation and is fine.
+    const mixed = unique(withoutSku.replace(PLACEHOLDER_TOKEN, " ").match(KHMER_LATIN_GLUED) ?? []);
+    if (mixed.length > 0) {
+      push("KHMER_LATIN_MIXED", `Bản Khmer ${key} có chữ Latin dính vào chữ Khmer (từ hỏng): ${mixed.join(" ")}.`, "Gọi lại bước dịch Khmer: viết lại từ hỏng hoàn toàn bằng chữ Khmer.");
     }
 
     const vietnamese = vietnameseWords(withoutSku);

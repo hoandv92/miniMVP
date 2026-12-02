@@ -13,7 +13,7 @@ import { parseProductInfo } from "../logic/product-info.js";
 import { validateAi } from "../logic/ai-schemas/index.js";
 import { mergeBrief } from "../logic/brief.js";
 import { routeCommand } from "../logic/commands.js";
-import { nextRound, resolveImageSettings, restoreRound } from "../logic/image-rounds.js";
+import { nextRound, resolveImageSettings, restoreRound, roundNote } from "../logic/image-rounds.js";
 import { buildRetryPrompt, parseAiReply } from "../logic/ai-reply.js";
 import { decideFlowPoll } from "../logic/flow-poll.js";
 import { checkIntakeInput, checkRoundInput } from "../logic/inputs.js";
@@ -41,6 +41,8 @@ export const ROUTE_LOGIC_PICK_SCENES = "/logic/pick-scenes";
 export const ROUTE_LOGIC_ROUTE_COMMAND = "/logic/route-command";
 export const ROUTE_LOGIC_IMAGE_SETTINGS = "/logic/image-settings";
 export const ROUTE_LOGIC_NEXT_ROUND = "/logic/next-round";
+/** Reminder / last-round line of the image review message (IMG-4). */
+export const ROUTE_LOGIC_ROUND_NOTE = "/logic/round-note";
 export const ROUTE_LOGIC_RESTORE_ROUND = "/logic/restore-round";
 export const ROUTE_LOGIC_ROUND_CONTEXT = "/logic/round-context";
 export const ROUTE_LOGIC_CHECK_INTAKE_INPUT = "/logic/check-intake-input";
@@ -186,6 +188,7 @@ const nextRoundBody = z.strictObject({
   redo: z.array(z.number().int().min(1).max(MAX_IMAGE_COUNT)).max(MAX_IMAGE_COUNT).optional(),
   items: z.array(feedbackLine).max(MAX_FILE_LIST).optional(),
 });
+const roundNoteBody = z.strictObject({ round: z.number().int().min(1).max(MAX_ROUNDS + 1), max_image_rounds: z.number().int().min(1).max(MAX_ROUNDS) });
 const restoreRoundBody = z.strictObject({
   start_round: z.number().int().min(1).max(MAX_ROUNDS),
   images_per_set: z.number().int().min(1).max(MAX_IMAGE_COUNT),
@@ -663,6 +666,14 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
       throw bodyShapeError(body.error);
     }
     sendJson(res, HttpStatus.Ok, nextRound(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_ROUND_NOTE) {
+    const body = roundNoteBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, roundNote(body.data));
     return true;
   }
   if (ctx.path === ROUTE_LOGIC_RESTORE_ROUND) {

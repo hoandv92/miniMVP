@@ -264,21 +264,28 @@ describe("image_generation approval prompt wording", () => {
     const wf = JSON.parse(readFileSync(fileURLToPath(new URL("../../workflows/image_generation.json", import.meta.url)), "utf8"));
     const node = wf.nodes.find((n) => n.name === "Build approval prompt");
     const fn = new Function("$", "$input", node.parameters.jsCode);
-    const out = fn(
-      () => ({}),
-      {
-        first: () => ({
-          json: {
-            sku: "GF393",
-            round: 1,
-            max_image_rounds: 3,
-            images_per_set: 2,
-            round_result: { scene_id: "s1", scores: { images: [{ image_no: 1, pass: true, issues: [], confidence: 0.75 }, { image_no: 2, pass: false, issues: ["thừa nút"], confidence: 0.6 }] } },
-          },
-        }),
-      },
-    );
-    const { text } = out[0].json;
+    const ap = {
+      sku: "GF393",
+      round: 1,
+      max_image_rounds: 3,
+      images_per_set: 2,
+      round_result: { scene_id: "s1", scores: { images: [{ image_no: 1, pass: true, issues: [], confidence: 0.75 }, { image_no: 2, pass: false, issues: ["thừa nút"], confidence: 0.6 }] } },
+    };
+    const build = (noteVi) =>
+      fn(
+        (name) => {
+          assert.equal(name, "Approval loop state");
+          return { first: () => ({ json: ap }) };
+        },
+        { first: () => ({ json: { statusCode: 200, body: { note_vi: noteVi } } }) },
+      )[0].json.text;
+    const text = build(null);
+    // IMG-4 (amend 2026-12-02): the host_bridge round note is shown under the title; "Ảnh 1: …" is in the help line.
+    assert.match(build("⏳ Đã 4 vòng."), /Duyệt ảnh vòng 1\/3\n⏳ Đã 4 vòng\./);
+    assert.match(text, /"Ảnh 1: thừa logo"/);
+    assert.deepEqual(wf.connections["Approval loop state"].main[0].map((t) => t.node), ["Round note"]);
+    assert.deepEqual(wf.connections["Round note"].main[0].map((t) => t.node), ["Build approval prompt"]);
+    assert.match(wf.nodes.find((n) => n.name === "Round note").parameters.url, /\/logic\/round-note$/);
     assert.match(text, /Ảnh 1: ĐẠT · AI tự tin 75%/);
     assert.match(text, /Ảnh 2: CẦN XEM · AI tự tin 60% — thừa nút/);
     assert.match(text, /không phải % giống sản phẩm/);

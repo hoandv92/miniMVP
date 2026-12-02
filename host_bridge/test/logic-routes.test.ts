@@ -54,6 +54,9 @@ describe("logic routes", () => {
     const restore = await post("/logic/restore-round", { start_round: 2, images_per_set: 6, feedback: { redo_images: [3] } });
     expect(await restore.json()).toEqual({ redo_images: [3], feedback_text: "" });
     expect((await post("/logic/next-round", { round: 0 })).status).toBe(400);
+    expect(await (await post("/logic/round-note", { round: 2, max_image_rounds: 10 })).json()).toEqual({ note_vi: null });
+    expect(((await (await post("/logic/round-note", { round: 4, max_image_rounds: 10 })).json()) as { note_vi: string }).note_vi).toMatch(/Đã 4 vòng/);
+    expect((await post("/logic/round-note", { round: 0, max_image_rounds: 10 })).status).toBe(400);
   });
 
   it("round-context echoes carry, and match-round-files orders the files", async () => {

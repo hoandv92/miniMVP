@@ -90,7 +90,7 @@ Hai cột `key`, `value`, đều kiểu string (workflow tự đổi sang số h
 | `timezone` | `Asia/Phnom_Penh` | |
 | `images_per_set` | `6` | |
 | `quick_reply_images` | `6` | 5–6 ảnh đầu cho mẫu `/SKU` |
-| `max_image_rounds` | `3` | |
+| `max_image_rounds` | `10` | Trần an toàn số vòng duyệt ảnh (IMG-4, amend 2026-12-02): vòng chỉ kết thúc khi Bắp Đại Ca bấm Duyệt; tới trần thì dừng và báo cách tăng trần hoặc làm tay. Trước 2026-12-02 là chặn cứng 3 vòng |
 | `max_content_rounds` | `3` | |
 | `trash_days` | `7` | |
 | `approval_remind_hours` | `12` | |

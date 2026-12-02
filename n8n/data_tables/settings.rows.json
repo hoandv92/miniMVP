@@ -6,7 +6,7 @@
   { "key": "timezone", "value": "Asia/Phnom_Penh" },
   { "key": "images_per_set", "value": "6" },
   { "key": "quick_reply_images", "value": "6" },
-  { "key": "max_image_rounds", "value": "3" },
+  { "key": "max_image_rounds", "value": "10" },
   { "key": "max_content_rounds", "value": "3" },
   { "key": "trash_days", "value": "7" },
   { "key": "approval_remind_hours", "value": "12" },

@@ -31,7 +31,7 @@ import { decideOutbound } from "../logic/outbound.js";
 import { FeedPurpose, MetaStep, PostKind, SubStage, launchFinish, launchInputs, launchTarget, metaReply, planLaunch } from "../logic/launch.js";
 import { buildDraftsContext, checkContentInput, checkDrafts, nextContentRound } from "../logic/content-flow.js";
 import { buildKhmerResults, checkKhmerInput, khmerFanpageInputs } from "../logic/khmer-flow.js";
-import { nextQueuedTask, nextRunNo, startTask, summarizeTasks } from "../logic/tasks.js";
+import { nextQueuedTask, nextRunNo, startTask, summarizeTasks, trackTasks } from "../logic/tasks.js";
 import { FIRST_VERSION, MAX_VERSION, versionPaths } from "../files/versions.js";
 
 export const ROUTE_LOGIC_PARSE_FEEDBACK = "/logic/parse-feedback";
@@ -88,6 +88,8 @@ export const ROUTE_LOGIC_TASK_NEXT_RUN = "/logic/task-next-run";
 export const ROUTE_LOGIC_TASK_START = "/logic/task-start";
 export const ROUTE_LOGIC_TASK_NEXT_QUEUED = "/logic/task-next-queued";
 export const ROUTE_LOGIC_TASK_SUMMARY = "/logic/task-summary";
+/** Rows the default flow writes for its run 01 tasks (TSK-1, Task 5). */
+export const ROUTE_LOGIC_TASK_TRACK = "/logic/task-track";
 /** Folders of an image set and a post inside a SKU (TSK-1, IMG-3, TXT-3). */
 export const ROUTE_LOGIC_VERSION_PATHS = "/logic/version-paths";
 
@@ -421,6 +423,21 @@ const launchSlotTarget = z
     late_minutes: z.number().int().min(0),
     warning_vi: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
     sku_status: z.string().max(MAX_ACTION_LENGTH).nullable().optional(),
+    /** launch-finish: the SKU's slots, to tell whether this post was the last one (TSK-1, Task 5). */
+    slots: z
+      .array(
+        z
+          .object({
+            sku: z.string().max(MAX_SKU_LENGTH).nullable().optional(),
+            fanpage: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
+            slot_at: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
+            state: z.string().max(MAX_ACTION_LENGTH).nullable().optional(),
+          })
+          .passthrough(),
+      )
+      .max(MAX_ROWS)
+      .nullable()
+      .optional(),
   })
   .passthrough();
 const launchVideo = z.object({ name: z.string().min(1).max(MAX_TEXT_LENGTH), path: z.string().min(1).max(MAX_TEXT_LENGTH), bytes: z.number().int().min(0), file_type: z.string().max(MAX_ACTION_LENGTH) }).passthrough();
@@ -633,6 +650,24 @@ const taskInput = z
   .refine((value) => Object.keys(value).length <= MAX_TASK_INPUT_KEYS, { message: "quá nhiều khóa" });
 const taskStartBody = z.strictObject({ ...taskLane, has_legacy: z.boolean().optional(), input: taskInput.nullable().optional(), now: isoDateTime });
 const taskNextQueuedBody = z.strictObject({ ...taskLane, now: isoDateTime });
+const MAX_TASK_CHANGES = 10;
+const taskChange = z.strictObject({
+  type: z.string().max(MAX_TASK_FIELD_LENGTH),
+  status: z.string().max(MAX_TASK_FIELD_LENGTH),
+  step: z.string().max(MAX_TASK_FIELD_LENGTH),
+  run_no: z.number().int().nullable().optional(),
+  round: z.number().int().min(0).nullable().optional(),
+  last_error: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
+  input: taskInput.nullable().optional(),
+});
+const taskTrackBody = z.strictObject({
+  sku: z.string().max(MAX_SKU_LENGTH),
+  rows: taskRows,
+  now: isoDateTime,
+  sku_pattern: skuPatternSource.nullable().optional(),
+  sku_row: z.object({}).passthrough().nullable().optional(),
+  changes: z.array(taskChange).max(MAX_TASK_CHANGES).nullable().optional(),
+});
 const taskSummaryBody = z.strictObject({ sku: z.string().min(1).max(MAX_SKU_LENGTH), rows: taskRows, sku_row: z.object({}).passthrough().nullable().optional() });
 
 function bodyShapeError(error: z.ZodError): ApiError {
@@ -1018,6 +1053,14 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
       throw bodyShapeError(body.error);
     }
     sendJson(res, HttpStatus.Ok, nextQueuedTask(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_TASK_TRACK) {
+    const body = taskTrackBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, trackTasks(body.data));
     return true;
   }
   if (ctx.path === ROUTE_LOGIC_TASK_SUMMARY) {

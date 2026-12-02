@@ -1037,6 +1037,28 @@
         5720,
         1000
       ]
+    },
+    {
+      "name": "Track task",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "onError": "continueRegularOutput",
+      "position": [
+        2860,
+        600
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "OAEi8DOOPCcdSugW"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "63fe3fac-480b-5782-8bc1-f32aee7f8984"
     }
   ],
   "connections": {
@@ -1284,6 +1306,11 @@
             "node": "Read brief",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "Track task",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -1439,6 +1466,11 @@
         [
           {
             "node": "Build scheduled notice",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Track task",
             "type": "main",
             "index": 0
           }

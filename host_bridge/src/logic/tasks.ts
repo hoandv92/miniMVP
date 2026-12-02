@@ -49,7 +49,8 @@ const MAX_ERROR_CHARS = 300;
 const ELLIPSIS = "…";
 const UNKNOWN_TIME = Number.NEGATIVE_INFINITY;
 
-const TYPE_LABEL_VI: Record<TaskType, string> = { images: "bộ ảnh", write: "bài", post: "lượt đăng" };
+/** Vietnamese name of a task type, lower case (`bộ ảnh 02`). */
+export const TYPE_LABEL_VI: Readonly<Record<TaskType, string>> = { images: "bộ ảnh", write: "bài", post: "lượt đăng" };
 const STATUS_LABEL_VI: Record<TaskStatus, string> = {
   queued: "đang xếp hàng",
   running: "đang chạy",
@@ -436,4 +437,207 @@ export function summarizeTasks(input: SummaryInput): SummaryResult {
     lines.push(legacyLine(input.sku_row));
   }
   return { sku, has_tasks: rows.length > 0, counts, text_vi: lines.join("\n") };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Default flow after /intake (Task 5): its image work, writing and posting are run 01 of `images`, `write`, `post`.
+
+/** The default flow always works on run 01 of each type (set 01 = `02_images\`, post 01 = `03_content\`). */
+export const DEFAULT_FLOW_RUN = 1;
+/** Which task a `skus.status` step of the default flow belongs to; intake steps (`intake`, `analyzing`, `info_review`) belong to none. */
+export const DEFAULT_FLOW_STEP_TYPE: Readonly<Record<string, TaskType>> = {
+  images: TaskType.Images,
+  images_review: TaskType.Images,
+  content: TaskType.Write,
+  content_review: TaskType.Write,
+  translating: TaskType.Write,
+  waiting_video: TaskType.Post,
+  ready: TaskType.Post,
+  scheduled: TaskType.Post,
+  launching: TaskType.Post,
+};
+const SKU_STATUS_BLOCKED = "blocked";
+/** Longest `tasks.last_error` kept (the /status line shows 300 characters). */
+const MAX_STORED_ERROR_CHARS = 1000;
+
+/** One change of one task: the workflow's step, the status it puts the task in, and what it knows (round, error, input). */
+export interface TaskChange {
+  type: string;
+  status: string;
+  /** Same names as `skus.status`; `/retry` starts again from it. */
+  step: string;
+  /** Default run 01 (the default flow). */
+  run_no?: number | null;
+  /** Absent keeps the row's round. */
+  round?: number | null;
+  /** Absent: kept when blocking, cleared otherwise. */
+  last_error?: string | null;
+  /** Absent keeps the row's input. */
+  input?: Record<string, unknown> | null;
+}
+
+/** The `skus` row right after the default flow wrote its status (the data table update returns it). */
+export interface DefaultFlowSkuRow extends LegacySkuRow {
+  image_round?: number | string | null;
+  content_round?: number | string | null;
+  video_file?: string | null;
+}
+
+function countOf(value: unknown): number {
+  const count = Math.floor(Number(value ?? 0));
+  return Number.isFinite(count) && count > 0 ? count : 0;
+}
+
+/** The task changes of the default flow's step in `skus.status` (run 01 of the step's type); none for intake steps. */
+export function defaultFlowChanges(row: DefaultFlowSkuRow): TaskChange[] {
+  const status = text(row.status);
+  const imageRound = countOf(row.image_round);
+  const contentRound = countOf(row.content_round);
+  switch (status) {
+    case "images":
+      return [{ type: TaskType.Images, status: TaskStatus.Running, step: status, round: imageRound }];
+    case "images_review":
+      return [{ type: TaskType.Images, status: TaskStatus.Waiting, step: status, round: imageRound }];
+    case "content":
+      return [
+        { type: TaskType.Images, status: TaskStatus.Done, step: "images_review" },
+        { type: TaskType.Write, status: TaskStatus.Running, step: status, round: contentRound },
+      ];
+    case "content_review":
+      return [{ type: TaskType.Write, status: TaskStatus.Waiting, step: status, round: contentRound }];
+    case "translating":
+      return [{ type: TaskType.Write, status: TaskStatus.Running, step: status, round: contentRound }];
+    case "waiting_video":
+      return [
+        { type: TaskType.Write, status: TaskStatus.Done, step: "translating" },
+        { type: TaskType.Post, status: TaskStatus.Waiting, step: status },
+      ];
+    case "ready": {
+      const video = text(row.video_file);
+      return [{ type: TaskType.Post, status: TaskStatus.Waiting, step: status, ...(video ? { input: { video } } : {}) }];
+    }
+    case "scheduled":
+    case "launching":
+      return [{ type: TaskType.Post, status: TaskStatus.Running, step: status }];
+    case SKU_STATUS_BLOCKED: {
+      const before = text(row.status_before_block);
+      const type = DEFAULT_FLOW_STEP_TYPE[before];
+      return type ? [{ type, status: TaskStatus.Blocked, step: before, last_error: text(row.last_error) }] : [];
+    }
+    default:
+      return [];
+  }
+}
+
+export interface TrackTasksInput {
+  sku: string;
+  rows: readonly TaskRow[];
+  now: string;
+  sku_pattern?: string | null;
+  /** The `skus` row after a default-flow step: its changes come from `defaultFlowChanges`. */
+  sku_row?: DefaultFlowSkuRow | null;
+  /** Explicit changes (they win over `sku_row`): a step that does not change `skus.status`, a launch, a `/retry`. */
+  changes?: readonly TaskChange[] | null;
+}
+export interface TaskWrite {
+  /** `insert` a new row, or `update` every row with this `task_id` (duplicates included). */
+  op: "insert" | "update";
+  task_id: string;
+  row: NewTaskRow;
+}
+export type TrackTasksResult = { ok: true; sku: string; writes: TaskWrite[] } | Failure;
+
+function isTaskStatus(value: string): value is TaskStatus {
+  return (Object.values(TaskStatus) as string[]).includes(value);
+}
+
+/** A stored row in the shape a workflow writes back (other columns such as `id` are left out). */
+function normalizedRow(row: TaskRow, sku: string, type: TaskType, run: number, now: string): NewTaskRow {
+  const status = statusOf(row);
+  return {
+    task_id: taskId(sku, type, run),
+    sku,
+    type,
+    run_no: run,
+    status: isTaskStatus(status) ? status : TaskStatus.Running,
+    step: text(row.step),
+    round: roundOf(row),
+    input: text(row.input) || "{}",
+    last_error: text(row.last_error),
+    status_before_block: text(row.status_before_block),
+    created_at: text(row.created_at) || now,
+    updated_at: now,
+  };
+}
+
+const cutError = (value: unknown): string => text(value).slice(0, MAX_STORED_ERROR_CHARS);
+
+/**
+ * The rows to write for the default flow's progress (read before write: the caller read the SKU's `tasks` rows just before).
+ * A missing row is inserted, except for a block (an old SKU without rows keeps the legacy `/retry`); a cancelled task is left alone.
+ * Blocking keeps the status the task had (`status_before_block`) and the error; any other change clears the error.
+ */
+export function trackTasks(input: TrackTasksInput): TrackTasksResult {
+  const sku = checkSku(input.sku, input.sku_pattern);
+  if (typeof sku !== "string") {
+    return sku;
+  }
+  const changes = input.changes ?? (input.sku_row ? defaultFlowChanges(input.sku_row) : []);
+  const current = new Map<string, NewTaskRow>();
+  for (const row of rowsOfSku(input.rows, sku)) {
+    const type = text(row.type).toLowerCase();
+    const run = runOf(row);
+    if (isTaskType(type) && run !== null) {
+      current.set(taskId(sku, type, run), normalizedRow(row, sku, type, run, input.now));
+    }
+  }
+  const writes = new Map<string, TaskWrite>();
+  for (const change of changes) {
+    const type = checkType(change.type);
+    if (typeof type !== "string") {
+      return type;
+    }
+    const status = text(change.status).toLowerCase();
+    if (!isTaskStatus(status)) {
+      return fail("TASK_STATUS_INVALID", `Trạng thái task "${status}" không có.`, `Dùng một trong: ${Object.values(TaskStatus).join(", ")}.`);
+    }
+    const run = change.run_no ?? DEFAULT_FLOW_RUN;
+    if (!Number.isInteger(run) || run < RUN_MIN || run > RUN_MAX) {
+      return fail("TASK_RUN_LIMIT", `Lượt ${run} không hợp lệ (${RUN_MIN}..${RUN_MAX}).`, "Báo người phụ trách kỹ thuật.");
+    }
+    const id = taskId(sku, type, run);
+    const existing = current.get(id);
+    const blocking = status === TaskStatus.Blocked;
+    if ((!existing && blocking) || existing?.status === TaskStatus.Cancelled) {
+      continue;
+    }
+    const base: NewTaskRow = existing ?? {
+      task_id: id,
+      sku,
+      type,
+      run_no: run,
+      status: TaskStatus.Running,
+      step: "",
+      round: 0,
+      input: "{}",
+      last_error: "",
+      status_before_block: "",
+      created_at: input.now,
+      updated_at: input.now,
+    };
+    const wasBlocked = base.status === TaskStatus.Blocked;
+    const row: NewTaskRow = {
+      ...base,
+      status,
+      step: text(change.step) || base.step,
+      round: change.round === undefined || change.round === null ? base.round : countOf(change.round),
+      input: change.input ? JSON.stringify(change.input) : base.input,
+      last_error: blocking ? cutError(change.last_error ?? base.last_error) : cutError(change.last_error ?? ""),
+      status_before_block: blocking && !wasBlocked && existing ? base.status : base.status_before_block,
+      updated_at: input.now,
+    };
+    current.set(id, row);
+    writes.set(id, { op: writes.get(id)?.op ?? (existing ? "update" : "insert"), task_id: id, row });
+  }
+  return { ok: true, sku, writes: [...writes.values()] };
 }

@@ -2843,7 +2843,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify((() => { const t = $('Pick launch').first().json; const i = $('Check inputs').first().json; return { sku: t.sku, fanpage: t.fanpage, page_name: i.page_name, dry_run: t.dry_run, now: new Date().toISOString(), target: { slot_at: t.slot_at, run_at: t.run_at, late: t.late, late_minutes: t.late_minutes, warning_vi: t.warning_vi, sku_status: t.sku_status ?? null }, post_id: $json.post_id ?? null, video_id: $json.video_id ?? null, posted_at: $json.posted_at ?? null, post_kind: $json.post_kind ?? null, post_vi: $('Check texts').first().json.post_vi, history: $('Load history').all().map((r) => ({ post_id: r.json.post_id ?? null })), dry_run_path: $json.dry_run_path ?? null, warnings_vi: [...(i.warnings_vi ?? []), ...($json.warnings_vi ?? [])] }; })()) }}",
+        "jsonBody": "={{ JSON.stringify((() => { const t = $('Pick launch').first().json; const i = $('Check inputs').first().json; return { sku: t.sku, fanpage: t.fanpage, page_name: i.page_name, dry_run: t.dry_run, now: new Date().toISOString(), target: { slot_at: t.slot_at, run_at: t.run_at, late: t.late, late_minutes: t.late_minutes, warning_vi: t.warning_vi, sku_status: t.sku_status ?? null, slots: $('Load slots').all().map((r) => r.json).filter((r) => r.sku === t.sku && r.slot_at).map((r) => ({ sku: r.sku, fanpage: r.fanpage, slot_at: new Date(r.slot_at).toISOString(), state: r.state })) }, post_id: $json.post_id ?? null, video_id: $json.video_id ?? null, posted_at: $json.posted_at ?? null, post_kind: $json.post_kind ?? null, post_vi: $('Check texts').first().json.post_vi, history: $('Load history').all().map((r) => ({ post_id: r.json.post_id ?? null })), dry_run_path: $json.dry_run_path ?? null, warnings_vi: [...(i.warnings_vi ?? []), ...($json.warnings_vi ?? [])] }; })()) }}",
         "options": {
           "timeout": 30000,
           "response": {
@@ -3299,6 +3299,41 @@
         9680,
         3000
       ]
+    },
+    {
+      "name": "Post task change",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        10340,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// TSK-1 (Task 5): the default flow's post task (post 01). host_bridge decides whether this post was the last slot of the SKU\n// (/logic/launch-finish post_done; a dry run never ends it); this node only reshapes.\nconst target = $('Pick launch').first().json;\nconst finish = $('Check finish').first().json;\nreturn [{ json: { sku: target.sku, changes: [{ type: 'post', status: finish.post_done === true ? 'done' : 'running', step: finish.sku_status || 'launching' }] } }];\n"
+      },
+      "id": "e041f817-a2fa-5b6e-9e00-f8840b9953dc"
+    },
+    {
+      "name": "Track task",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "onError": "continueRegularOutput",
+      "position": [
+        10560,
+        0
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "OAEi8DOOPCcdSugW"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "bd31cfe0-4d69-5658-93d0-3321b3141b60"
     }
   ],
   "connections": {
@@ -4637,6 +4672,11 @@
             "node": "Release lock",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "Post task change",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -4719,6 +4759,17 @@
         [
           {
             "node": "Stop launch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post task change": {
+      "main": [
+        [
+          {
+            "node": "Track task",
             "type": "main",
             "index": 0
           }

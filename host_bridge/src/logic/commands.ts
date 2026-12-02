@@ -1,4 +1,17 @@
-import { RESERVED_TASK_TYPES, RUN_MAX, RUN_MIN, TASK_TYPES, type TaskRow, type TaskType, pickRetryTask, runOf } from "./tasks.js";
+import {
+  DEFAULT_FLOW_RUN,
+  RESERVED_TASK_TYPES,
+  RUN_MAX,
+  RUN_MIN,
+  TASK_TYPES,
+  TYPE_LABEL_VI,
+  TaskStatus,
+  type TaskRow,
+  TaskType,
+  pickRetryTask,
+  runOf,
+  summarizeTasks,
+} from "./tasks.js";
 
 /**
  * Telegram slash-command routing (LOGIC-1, decision 0008): which path a typed command takes, from the SKU's row.
@@ -37,6 +50,8 @@ export interface SkuRow {
   status_before_block?: string | null;
   image_round?: number | string | null;
   content_round?: number | string | null;
+  last_error?: string | null;
+  [column: string]: unknown;
 }
 
 export interface RouteCommandInput {
@@ -104,6 +119,42 @@ const LEGACY_RETRY_TYPE: Record<string, TaskType> = {
   retry_launch: "post",
 };
 const RUN_ARG_PATTERN = /^\d{1,2}$/;
+const capitalize = (value: string): string => value.charAt(0).toUpperCase() + value.slice(1);
+const runLabel = (type: TaskType, run: number | null): string => `${TYPE_LABEL_VI[type]} ${String(run ?? 0).padStart(2, "0")}`;
+
+/**
+ * Run 01 is the default flow after /intake (Task 5): a retried run 01 goes on through the legacy retry path of its step (same
+ * workflow, same folders). Other runs belong to /images, /write, /post (Tasks 7, 8, 10); until those exist they are not retried.
+ */
+function defaultFlowRetry(sku: string, type: TaskType, step: string, startRound: number | null): RouteCommandResult | null {
+  const round = Math.max(FIRST_ROUND, startRound ?? FIRST_ROUND);
+  if (type === TaskType.Images) {
+    return { kind: "retry_images", sku, start_round: round };
+  }
+  if (type === TaskType.Write) {
+    return step === TRANSLATION_STEP ? { kind: "retry_translation", sku } : { kind: "retry_content", sku, start_round: round };
+  }
+  return LAUNCH_STEPS.includes(step) ? { kind: "retry_launch", sku, restore_status: step } : null;
+}
+
+/** What the poller does after a `retry_task`: `track` sets the task to `restore_status`; `next` is the next route item. */
+function retryTaskNext(sku: string, task: TaskRow, restoreStatus: TaskStatus, startRound: number | null): { track: boolean; next: RouteCommandResult } {
+  const type = String(task.type ?? "").toLowerCase() as TaskType;
+  const run = runOf(task);
+  const step = String(task.step ?? "");
+  const taskIdText = String(task.task_id ?? "");
+  const label = runLabel(type, run);
+  if (restoreStatus === TaskStatus.Queued) {
+    const text_vi = `${capitalize(label)} của ${sku} xếp hàng sau ${TYPE_LABEL_VI[type]} đang chạy; sẽ chạy lại khi ${TYPE_LABEL_VI[type]} đó xong.`;
+    return { track: true, next: reply("retry_task_queued", { arg: sku, task_id: taskIdText, text_vi }) };
+  }
+  const legacy = run === DEFAULT_FLOW_RUN ? defaultFlowRetry(sku, type, step, startRound) : null;
+  if (legacy) {
+    return { track: true, next: legacy };
+  }
+  const text_vi = `${capitalize(label)} của ${sku} kẹt ở bước ${step || STATUS_UNKNOWN_VI}: chưa hỗ trợ /retry tự động cho lượt này (lệnh /images, /write, /post sẽ chạy lại được).`;
+  return { track: false, next: reply("retry_task_unsupported", { arg: sku, task_id: taskIdText, step, text_vi }) };
+}
 
 /**
  * `/retry SKU [type] [NN]` (TSK-1, amend 2026-12-02): one blocked task → `retry_task`; several → ask which; none → the legacy
@@ -145,6 +196,7 @@ function routeTaskRetry(arg: string, pattern: RegExp, input: RouteCommandInput):
       status_before_block: String(task.status_before_block ?? ""),
       restore_status: pick.restore_status,
       input: String(task.input ?? ""),
+      ...retryTaskNext(sku, task, pick.restore_status, pick.start_round),
     };
   }
   if (pick.kind === "choose") {
@@ -187,6 +239,12 @@ export function routeCommand(input: RouteCommandInput): RouteCommandResult {
   }
   if (command === "retry") {
     return routeTaskRetry(arg, pattern, input);
+  }
+  if (command === "status") {
+    // `/status SKU`: the task summary (TSK-1, same text as /logic/task-summary); Build reply in telegram_poller adds the name.
+    const sku = arg.toUpperCase();
+    const summary = pattern.test(sku) && input.sku_row ? summarizeTasks({ sku, rows: input.task_rows ?? [], sku_row: input.sku_row }) : null;
+    return { kind: "reply", command, arg, ...(summary ? { text_vi: summary.text_vi } : {}), supported: true, known: true };
   }
   if (command === "video") {
     // `/video SKU` looks for the video again and asks the schedule (VID-1, P5 Task 4); the SKU's state is checked by video_watch.

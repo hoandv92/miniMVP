@@ -1699,6 +1699,41 @@
         }
       },
       "executeOnce": true
+    },
+    {
+      "name": "Track task",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "onError": "continueRegularOutput",
+      "position": [
+        6200,
+        -720
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "OAEi8DOOPCcdSugW"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "6eeb1dfb-d940-5ca3-a477-4c16eb6e7380"
+    },
+    {
+      "name": "Upscale task change",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5980,
+        -480
+      ],
+      "parameters": {
+        "jsCode": "// TSK-1 (Task 5): Bắp Đại Ca approved the set, so the image task (images 01) runs again (2K upscale) until content starts.\n// The task rules live in host_bridge (/logic/task-track); this node only reshapes.\nconst approved = $input.first().json;\nreturn [{ json: { sku: approved.sku, changes: [{ type: 'images', status: 'running', step: 'images_review', round: approved.round }] } }];\n"
+      },
+      "id": "b29e7d53-e9c8-5569-94cd-af09aa322dcd"
     }
   ],
   "connections": {
@@ -1866,6 +1901,11 @@
             "node": "Prepare progress notice",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "Track task",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -1930,6 +1970,11 @@
         [
           {
             "node": "Send album to Telegram",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Track task",
             "type": "main",
             "index": 0
           }
@@ -2050,6 +2095,11 @@
         [
           {
             "node": "Send upscale starting notice",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Upscale task change",
             "type": "main",
             "index": 0
           }
@@ -2326,6 +2376,11 @@
             "node": "Send manual fallback notice",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "Track task",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -2410,6 +2465,11 @@
             "node": "Send content ready notice",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "Track task",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -2485,6 +2545,17 @@
         [
           {
             "node": "Build approval prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upscale task change": {
+      "main": [
+        [
+          {
+            "node": "Track task",
             "type": "main",
             "index": 0
           }

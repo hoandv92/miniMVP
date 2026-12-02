@@ -285,6 +285,28 @@
         },
         "options": {}
       }
+    },
+    {
+      "name": "Track task",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "onError": "continueRegularOutput",
+      "position": [
+        1320,
+        120
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "OAEi8DOOPCcdSugW"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "7d7696fc-012a-5ee0-b49f-5f55d5001394"
     }
   ],
   "connections": {
@@ -369,6 +391,17 @@
         [
           {
             "node": "Release launch lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Block SKU": {
+      "main": [
+        [
+          {
+            "node": "Track task",
             "type": "main",
             "index": 0
           }

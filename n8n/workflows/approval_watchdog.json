@@ -397,6 +397,28 @@
         },
         "options": {}
       }
+    },
+    {
+      "name": "Track task",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "onError": "continueRegularOutput",
+      "position": [
+        2420,
+        100
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "OAEi8DOOPCcdSugW"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "3d83cfcb-25f6-51d7-b582-0973bd0b3cac"
     }
   ],
   "connections": {
@@ -522,6 +544,17 @@
         [
           {
             "node": "Block SKU",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Block SKU": {
+      "main": [
+        [
+          {
+            "node": "Track task",
             "type": "main",
             "index": 0
           }

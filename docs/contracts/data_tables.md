@@ -51,7 +51,24 @@ Mỗi việc (bộ ảnh, viết bài, đăng bài; sau này quảng cáo) là m
 4. **`/retry SKU [loại] [NN]`** (`/logic/route-command` với `task_rows`): đúng một task `blocked` → chạy lại task đó; nhiều → hỏi lệnh nào; không có → `/retry` cũ theo `skus.status` (có nêu loại thì chỉ khi `/retry` cũ chạy lại đúng loại đó).
 5. **Tóm tắt `/status`:** `/logic/task-summary`.
 
-Ghi dòng `tasks`: chỉ `telegram_poller` và các workflow của task ghi; đọc mọi dòng của SKU ngay trước khi tạo task rồi ghi ngay sau đó. Hai lệnh cùng loại xử lý chồng lên nhau có thể lấy trùng số lượt (không có ràng buộc duy nhất): workflow nối dây (Task 5) phải tạo task tuần tự trong một lượt `telegram_poller`; dòng trùng `task_id` nếu có vẫn chỉ tính một lần.
+**Luồng mặc định sau `/intake` (Task 5):** việc ảnh là task `images` lượt 01, viết bài + dịch Khmer là `write` lượt 01, video + lịch + đăng (mọi fanpage của SKU, `video_watch` + `launch_runner`) là **một** task `post` lượt 01. Mỗi node ghi `skus.status` của luồng này nối thêm một nhánh phụ tới sub-workflow `task_track` (đọc mọi dòng `tasks` của SKU, gọi `/logic/task-track`, chèn hoặc cập nhật từng dòng trả về; lỗi của nó chỉ báo, không chặn luồng và không khóa SKU). Nhánh phụ nằm cao hơn node kế tiếp để n8n (thứ tự v1) chạy nó trước. Ánh xạ `skus.status` → task:
+
+| `skus.status` vừa ghi | Task (lượt 01) |
+| --- | --- |
+| `images` | `images` `running`, bước `images`, vòng = `image_round` |
+| `images_review` | `images` `waiting`, bước `images_review`, vòng = `image_round`; Bắp Đại Ca duyệt xong (nâng 2K) → `running` |
+| `content` | `images` `done`; `write` `running`, bước `content`, vòng = `content_round` |
+| `content_review` | `write` `waiting`, vòng = `content_round` |
+| `translating` | `write` `running`, bước `translating` |
+| `waiting_video` | `write` `done`; `post` `waiting`, bước `waiting_video` |
+| `ready` | `post` `waiting`, bước `ready`, `input` `{"video": video_file}` |
+| `scheduled` | `post` `running`, bước `scheduled` |
+| `launching` (`launch_runner` xong một ô) | `post` `running`, bước `launching`; `done` khi `/logic/launch-finish` trả `post_done` (bài thật và SKU không còn ô `reserved`/`dry_run` nào khác). Chạy thử không bao giờ kết thúc task |
+| `blocked` (`error_handler`, `approval_watchdog`, trần vòng ảnh / vòng bài) | task của bước `status_before_block` thành `blocked` với `last_error`; `status_before_block` của task = trạng thái task trước đó |
+
+SKU cũ (đã có hàng `skus`, chưa có dòng `tasks`): không ghi bù. Lần đầu luồng mặc định của SKU đó tới một bước ở trên thì dòng lượt 01 được tạo; riêng `blocked` không tạo dòng mới (SKU giữ `/retry` cũ theo `skus.status`). Task `cancelled` không bị luồng mặc định ghi đè.
+
+Ghi dòng `tasks`: chỉ `telegram_poller` và các workflow của task ghi (qua `task_track`); đọc mọi dòng của SKU ngay trước khi tạo task rồi ghi ngay sau đó. Hai lệnh cùng loại xử lý chồng lên nhau có thể lấy trùng số lượt (không có ràng buộc duy nhất): workflow nối dây (Task 5) phải tạo task tuần tự trong một lượt `telegram_poller`; dòng trùng `task_id` nếu có vẫn chỉ tính một lần.
 
 ## outbound_actions — mỗi hành động ra ngoài
 | Cột | Kiểu | Ghi chú |

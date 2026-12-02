@@ -680,6 +680,20 @@ describe("launchFinish (SCH-1, LCH-1)", () => {
     expect(post.ok && post.notice_vi).not.toMatch(/Reel|P6/);
   });
 
+  it("post_done: a real post with no other slot of the SKU still reserved or dry run ends the post task (TSK-1, Task 5)", () => {
+    const real = { ...finishBase, dry_run: false, dry_run_path: null, post_id: "6159_111" };
+    const slot = (fanpage: string, state: string, slot_at = target.slot_at) => ({ sku: "GF393", fanpage, slot_at, state });
+    const thisSlot = slot("steelman", "reserved", "2026-11-27T17:05:00.000Z");
+    const withSlots = (base: typeof real | typeof finishBase, slots: ReturnType<typeof slot>[]) => launchFinish({ ...base, target: { ...target, slots } });
+    expect(withSlots(real, [thisSlot])).toMatchObject({ ok: true, post_done: true });
+    expect(withSlots(real, [thisSlot, slot("koko", "used"), slot("golden", "released"), { ...slot("koko", "reserved"), sku: "AB123" }])).toMatchObject({ post_done: true });
+    expect(withSlots(real, [thisSlot, slot("koko", "reserved", "2026-11-28T09:00:00+07:00")])).toMatchObject({ post_done: false });
+    expect(withSlots(real, [thisSlot, slot("koko", "dry_run", "2026-11-28T09:00:00+07:00")])).toMatchObject({ post_done: false });
+    expect(withSlots(real, [slot("steelman", "reserved", "2026-11-29T00:05:00+07:00")])).toMatchObject({ post_done: false });
+    expect(launchFinish(real)).toMatchObject({ ok: true, post_done: false });
+    expect(withSlots(finishBase, [thisSlot])).toMatchObject({ ok: true, post_done: false });
+  });
+
   it("a real finish needs the post id", () => {
     expect(launchFinish({ ...finishBase, dry_run: false, dry_run_path: null })).toMatchObject({ ok: false, sku: "GF393", error: { code: "LAUNCH_POST_ID_MISSING" } });
   });

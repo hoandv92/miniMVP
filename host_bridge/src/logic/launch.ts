@@ -1066,8 +1066,20 @@ export interface LaunchFinishInput {
   page_name?: string | null;
   dry_run: boolean;
   now: string;
-  /** `sku_status`: `skus.status` when the run started (launch-target's `target.sku_status`); a dry run keeps it. */
-  target: { slot_at: string; run_at: string; late: boolean; late_minutes: number; warning_vi?: string | null; sku_status?: string | null };
+  /**
+   * `sku_status`: `skus.status` when the run started (launch-target's `target.sku_status`); a dry run keeps it.
+   * `slots`: `schedule_slots` rows of the SKU read at the start of the run (this slot still `reserved` or `dry_run` in them);
+   * inside `target` (a passthrough object) so that an older host_bridge still accepts the body (TSK-1, Task 5).
+   */
+  target: {
+    slot_at: string;
+    run_at: string;
+    late: boolean;
+    late_minutes: number;
+    warning_vi?: string | null;
+    sku_status?: string | null;
+    slots?: readonly { sku?: string | null; fanpage?: string | null; slot_at?: string | null; state?: string | null }[] | null;
+  };
   post_id: string | null;
   video_id?: string | null;
   /** `created_time` of the post on Meta, any Meta time format. */
@@ -1087,9 +1099,30 @@ export type LaunchFinishResult =
       history_row: { fanpage: string; sku: string; opening_line: string; post_id: string; posted_at: string } | null;
       slot: { state: typeof SlotState.Used | typeof SlotState.DryRun; used_at: string };
       sku_status: string;
+      /** TSK-1 (Task 5): the default flow's post task (`post` 01) is done: a real post and no other slot of the SKU left to post. */
+      post_done: boolean;
       notice_vi: string;
     }
   | LaunchFailure;
+
+/** Slot states still waiting to be posted (a dry run slot is posted for real once dry run is off). */
+const PENDING_SLOT_STATES: readonly string[] = [SlotState.Reserved, SlotState.DryRun];
+
+/** True when, besides the slot just posted, the SKU has no slot left to post (no slot rows given: not known, false). */
+function lastSlotPosted(input: LaunchFinishInput): boolean {
+  const slots = input.target.slots;
+  if (!slots) {
+    return false;
+  }
+  const sku = text(input.sku).toUpperCase();
+  const thisSlotMs = Date.parse(input.target.slot_at);
+  return !slots.some(
+    (slot) =>
+      text(slot.sku).toUpperCase() === sku &&
+      PENDING_SLOT_STATES.includes(text(slot.state)) &&
+      !(text(slot.fanpage) === input.fanpage && Date.parse(text(slot.slot_at)) === thisSlotMs),
+  );
+}
 
 /** First line with letters of the Vietnamese post (drafts' `opening_line` is its first sentence or line). */
 function openingLine(post: string): string {
@@ -1121,7 +1154,7 @@ export function launchFinish(input: LaunchFinishInput): LaunchFinishResult {
       `SKU ${sku} vẫn ở ${kept}: chạy thử không dùng mất ô giờ. Khi Bắp Đại Ca tắt chạy thử (meta_dry_run = false), ô giờ này mở lại và được đăng thật (đăng bù nếu đã qua giờ).`,
       ...extra,
     ];
-    return { ok: true, history_row: null, slot: { state: SlotState.DryRun, used_at: input.target.run_at }, sku_status: kept, notice_vi: lines.join("\n") };
+    return { ok: true, history_row: null, slot: { state: SlotState.DryRun, used_at: input.target.run_at }, sku_status: kept, post_done: false, notice_vi: lines.join("\n") };
   }
   const postId = text(input.post_id);
   if (postId === "") {
@@ -1144,5 +1177,5 @@ export function launchFinish(input: LaunchFinishInput): LaunchFinishResult {
     return [`✅ Đã đăng SKU ${sku} lên ${page} (ô ${slotLabel}).`, `Mã bài: ${postId}${text(input.video_id) ? ` · mã video: ${text(input.video_id)}` : ""}.`];
   })();
   const lines = [...head, `SKU ${sku}: ${LAUNCHED_STATUS}.`, ...extra];
-  return { ok: true, history_row: historyRow, slot, sku_status: LAUNCHED_STATUS, notice_vi: lines.join("\n") };
+  return { ok: true, history_row: historyRow, slot, sku_status: LAUNCHED_STATUS, post_done: lastSlotPosted(input), notice_vi: lines.join("\n") };
 }

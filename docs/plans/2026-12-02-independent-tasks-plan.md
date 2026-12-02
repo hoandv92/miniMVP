@@ -52,7 +52,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(files): version image sets and posts inside a sku`
 
-### [ ] Task 5: Task rows for the default flow and /retry per task
+### [x] Task 5: Task rows for the default flow and /retry per task
 - **Criteria:** `TSK-1`
 - **Tier:** deep
 - **Check:** Verify

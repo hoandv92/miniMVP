@@ -1,0 +1,325 @@
+{
+  "id": "OAEi8DOOPCcdSugW",
+  "name": "task_track",
+  "nodes": [
+    {
+      "id": "2cb6606c-c737-5fcb-a321-432d0dfddb60",
+      "name": "When called",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "35d9f24d-4c3a-5723-8cd5-94f22eeffc11",
+      "name": "Load settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ypqrUvm6vQ2RuXtF"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "cbf27b0c-7acb-58a0-ad8c-f65418bf634d",
+      "name": "Load tasks",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "hvJiJtuO6frMvqkg"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sku",
+              "condition": "eq",
+              "keyValue": "={{ String($('When called').first().json.sku ?? '').toUpperCase() }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "bff5d9ca-494b-578f-bf05-236ae9abcbd7",
+      "name": "Task track",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/task-track",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify((() => { const i = $('When called').first().json; const settings = Object.fromEntries($('Load settings').all().map((r) => [r.json.key, r.json.value])); const changes = Array.isArray(i.changes) ? i.changes : null; return { sku: String(i.sku ?? '').toUpperCase(), rows: $('Load tasks').all().map((r) => r.json).filter((r) => r.task_id), now: new Date().toISOString(), sku_pattern: settings.sku_pattern || null, sku_row: changes ? null : i, changes }; })()) }}",
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "3864064d-2e1a-5857-af8e-df3943c73b44",
+      "name": "Split writes",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Shapes host_bridge's answer (/logic/task-track) into one item per task row to write. The task rules live in host_bridge\n// (decision 0008). No [sku=...] tag in the errors: a bookkeeping failure must alert, never block the SKU.\nconst res = $input.first().json ?? {};\nif (res.error || res.statusCode !== 200 || !res.body) {\n  throw new Error('task_track: lỗi gọi /logic/task-track: ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nif (!res.body.ok) {\n  throw new Error('task_track: ' + [res.body.error?.message_vi, res.body.error?.action_vi].filter(Boolean).join(' '));\n}\nreturn (res.body.writes ?? []).map((write) => ({ json: { op: write.op, ...write.row } }));\n"
+      }
+    },
+    {
+      "id": "00755c89-3892-52a9-a800-fccdc4e1a057",
+      "name": "New task?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "14bec1d3-c54b-57d7-81be-0120426d97cb",
+              "leftValue": "={{ $json.op }}",
+              "rightValue": "insert",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "67f17a57-0ae3-5bca-b56d-f599eb132858",
+      "name": "Insert task row",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        -120
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "hvJiJtuO6frMvqkg"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "task_id": "={{ $json.task_id }}",
+            "sku": "={{ $json.sku }}",
+            "type": "={{ $json.type }}",
+            "run_no": "={{ $json.run_no }}",
+            "status": "={{ $json.status }}",
+            "step": "={{ $json.step }}",
+            "round": "={{ $json.round }}",
+            "input": "={{ $json.input }}",
+            "last_error": "={{ $json.last_error }}",
+            "status_before_block": "={{ $json.status_before_block }}",
+            "created_at": "={{ $json.created_at }}",
+            "updated_at": "={{ $json.updated_at }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "091fb60b-d2d1-5d0c-b959-a866fee44565",
+      "name": "Update task row",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        120
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "hvJiJtuO6frMvqkg"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "task_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.task_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "sku": "={{ $json.sku }}",
+            "type": "={{ $json.type }}",
+            "run_no": "={{ $json.run_no }}",
+            "status": "={{ $json.status }}",
+            "step": "={{ $json.step }}",
+            "round": "={{ $json.round }}",
+            "input": "={{ $json.input }}",
+            "last_error": "={{ $json.last_error }}",
+            "status_before_block": "={{ $json.status_before_block }}",
+            "created_at": "={{ $json.created_at }}",
+            "updated_at": "={{ $json.updated_at }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "When called": {
+      "main": [
+        [
+          {
+            "node": "Load settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load settings": {
+      "main": [
+        [
+          {
+            "node": "Load tasks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load tasks": {
+      "main": [
+        [
+          {
+            "node": "Task track",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Task track": {
+      "main": [
+        [
+          {
+            "node": "Split writes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split writes": {
+      "main": [
+        [
+          {
+            "node": "New task?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New task?": {
+      "main": [
+        [
+          {
+            "node": "Insert task row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update task row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "y6By28m847mwyJwJ"
+  }
+}

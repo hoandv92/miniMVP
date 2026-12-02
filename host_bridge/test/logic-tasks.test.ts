@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TaskStatus, TaskType, nextQueuedTask, nextRunNo, pickRetryTask, startTask, summarizeTasks, taskId, type TaskRow } from "../src/logic/tasks.js";
+import { TaskStatus, TaskType, defaultFlowChanges, nextQueuedTask, nextRunNo, pickRetryTask, startTask, summarizeTasks, taskId, trackTasks, type TaskRow } from "../src/logic/tasks.js";
 
 const NOW = "2026-12-02T10:00:00+07:00";
 const task = (overrides: Partial<TaskRow> = {}): TaskRow => ({
@@ -215,5 +215,143 @@ describe("pickRetryTask (TSK-1, /retry)", () => {
     expect(pickRetryTask({ sku: "GF393", rows: [task({ status: "running" })] })).toEqual({ kind: "none" });
     expect(pickRetryTask({ sku: "GF393", type: "write", rows: [task({ status: "blocked" })] })).toEqual({ kind: "none" });
     expect(pickRetryTask({ sku: "GF393", rows: [task({ status: "blocked", sku: "AB123" })] })).toEqual({ kind: "none" });
+  });
+});
+
+describe("defaultFlowChanges (TSK-1, default flow after /intake)", () => {
+  const sku = (overrides: Record<string, unknown> = {}) => ({ sku: "GF393", status: "images", status_before_block: "", image_round: 2, content_round: 1, video_file: null, last_error: "", ...overrides });
+  it("maps each skus.status of the default flow to run 01 of its task", () => {
+    expect(defaultFlowChanges(sku())).toEqual([{ type: "images", status: "running", step: "images", round: 2 }]);
+    expect(defaultFlowChanges(sku({ status: "images_review" }))).toEqual([{ type: "images", status: "waiting", step: "images_review", round: 2 }]);
+    expect(defaultFlowChanges(sku({ status: "content" }))).toEqual([
+      { type: "images", status: "done", step: "images_review" },
+      { type: "write", status: "running", step: "content", round: 1 },
+    ]);
+    expect(defaultFlowChanges(sku({ status: "content_review", content_round: "3" }))).toEqual([{ type: "write", status: "waiting", step: "content_review", round: 3 }]);
+    expect(defaultFlowChanges(sku({ status: "translating" }))).toEqual([{ type: "write", status: "running", step: "translating", round: 1 }]);
+    expect(defaultFlowChanges(sku({ status: "waiting_video" }))).toEqual([
+      { type: "write", status: "done", step: "translating" },
+      { type: "post", status: "waiting", step: "waiting_video" },
+    ]);
+    expect(defaultFlowChanges(sku({ status: "ready", video_file: "video/clip.mp4" }))).toEqual([{ type: "post", status: "waiting", step: "ready", input: { video: "video/clip.mp4" } }]);
+    expect(defaultFlowChanges(sku({ status: "ready" }))).toEqual([{ type: "post", status: "waiting", step: "ready" }]);
+    expect(defaultFlowChanges(sku({ status: "scheduled" }))).toEqual([{ type: "post", status: "running", step: "scheduled" }]);
+    expect(defaultFlowChanges(sku({ status: "launching" }))).toEqual([{ type: "post", status: "running", step: "launching" }]);
+  });
+  it("a blocked SKU blocks the task of the step it stopped at, with the error", () => {
+    expect(defaultFlowChanges(sku({ status: "blocked", status_before_block: "images_review", last_error: "Flow lỗi" }))).toEqual([
+      { type: "images", status: "blocked", step: "images_review", last_error: "Flow lỗi" },
+    ]);
+    expect(defaultFlowChanges(sku({ status: "blocked", status_before_block: "translating" }))).toMatchObject([{ type: "write", step: "translating", last_error: "" }]);
+    expect(defaultFlowChanges(sku({ status: "blocked", status_before_block: "scheduled" }))).toMatchObject([{ type: "post", status: "blocked" }]);
+  });
+  it("intake steps, unknown statuses and a block before any task belong to no task", () => {
+    for (const status of ["intake", "analyzing", "info_review", "live", "win", "", "weird"]) {
+      expect(defaultFlowChanges(sku({ status }))).toEqual([]);
+    }
+    expect(defaultFlowChanges(sku({ status: "blocked", status_before_block: "analyzing" }))).toEqual([]);
+    expect(defaultFlowChanges(sku({ status: "blocked", status_before_block: "" }))).toEqual([]);
+    expect(defaultFlowChanges(sku({ status: "images", image_round: null }))).toEqual([{ type: "images", status: "running", step: "images", round: 0 }]);
+  });
+});
+
+describe("trackTasks (TSK-1, the default flow writes run 01)", () => {
+  const skuRow = (overrides: Record<string, unknown> = {}) => ({ sku: "GF393", status: "images", status_before_block: "", image_round: 1, content_round: 0, last_error: "", id: 3, ...overrides });
+  it("inserts run 01 the first time a step of its type is reached", () => {
+    expect(trackTasks({ sku: "gf393", rows: [], now: NOW, sku_row: skuRow() })).toEqual({
+      ok: true,
+      sku: "GF393",
+      writes: [
+        {
+          op: "insert",
+          task_id: "GF393-images-01",
+          row: {
+            task_id: "GF393-images-01",
+            sku: "GF393",
+            type: "images",
+            run_no: 1,
+            status: "running",
+            step: "images",
+            round: 1,
+            input: "{}",
+            last_error: "",
+            status_before_block: "",
+            created_at: NOW,
+            updated_at: NOW,
+          },
+        },
+      ],
+    });
+  });
+  it("updates the existing row: status, step, round; progress clears the error, the rest is kept", () => {
+    const existing = task({ status: "blocked", step: "images", round: 3, last_error: "lỗi cũ", status_before_block: "running", input: '{"set":1}', id: 9 });
+    const out = trackTasks({ sku: "GF393", rows: [existing], now: NOW, sku_row: skuRow({ status: "images_review", image_round: 3 }) });
+    expect(out).toEqual({
+      ok: true,
+      sku: "GF393",
+      writes: [
+        {
+          op: "update",
+          task_id: "GF393-images-01",
+          row: { ...task(), status: "waiting", step: "images_review", round: 3, input: '{"set":1}', last_error: "", status_before_block: "running", updated_at: NOW },
+        },
+      ],
+    });
+  });
+  it("blocking keeps the status it had before and the error; blocking again keeps the first status_before_block", () => {
+    const waiting = task({ status: "waiting", step: "images_review", round: 2 });
+    const blockRow = skuRow({ status: "blocked", status_before_block: "images_review", last_error: "Hết hạn duyệt" });
+    const first = trackTasks({ sku: "GF393", rows: [waiting], now: NOW, sku_row: blockRow });
+    expect(first).toMatchObject({ ok: true, writes: [{ op: "update", row: { status: "blocked", step: "images_review", round: 2, status_before_block: "waiting", last_error: "Hết hạn duyệt" } }] });
+    const again = trackTasks({ sku: "GF393", rows: [task({ status: "blocked", status_before_block: "waiting", last_error: "a" })], now: NOW, changes: [{ type: "images", status: "blocked", step: "images", last_error: "b" }] });
+    expect(again).toMatchObject({ ok: true, writes: [{ row: { status: "blocked", status_before_block: "waiting", last_error: "b", step: "images" } }] });
+  });
+  it("an old SKU without a row is not given a blocked row (its skus row and the legacy /retry cover it)", () => {
+    expect(trackTasks({ sku: "H0372", rows: [], now: NOW, sku_row: skuRow({ sku: "H0372", status: "blocked", status_before_block: "images", last_error: "x" }) })).toEqual({ ok: true, sku: "H0372", writes: [] });
+  });
+  it("a cancelled task is never revived; intake steps write nothing", () => {
+    expect(trackTasks({ sku: "GF393", rows: [task({ status: "cancelled" })], now: NOW, sku_row: skuRow() })).toEqual({ ok: true, sku: "GF393", writes: [] });
+    expect(trackTasks({ sku: "GF393", rows: [], now: NOW, sku_row: skuRow({ status: "analyzing" }) })).toEqual({ ok: true, sku: "GF393", writes: [] });
+  });
+  it("content closes the image task and opens the write task; duplicate rows of one task count once (latest wins)", () => {
+    const older = task({ status: "running", updated_at: "2026-12-01T09:00:00+07:00" });
+    const newer = task({ status: "waiting", updated_at: "2026-12-01T10:00:00+07:00", round: 4 });
+    const out = trackTasks({ sku: "GF393", rows: [newer, older, task({ sku: "AB123" })], now: NOW, sku_row: skuRow({ status: "content", content_round: 0 }) });
+    expect(out).toMatchObject({
+      ok: true,
+      writes: [
+        { op: "update", task_id: "GF393-images-01", row: { status: "done", step: "images_review", round: 4 } },
+        { op: "insert", task_id: "GF393-write-01", row: { type: "write", status: "running", step: "content", round: 0 } },
+      ],
+    });
+  });
+  it("explicit changes win over the skus row; a run, an input and two changes of one task merge into one write", () => {
+    const out = trackTasks({
+      sku: "GF393",
+      rows: [],
+      now: NOW,
+      sku_row: skuRow({ status: "launching" }),
+      changes: [
+        { type: "post", status: "running", step: "launching", input: { fanpage: "steelman" } },
+        { type: "post", status: "done", step: "launching" },
+        { type: "images", run_no: 2, status: "queued", step: "images", round: 1 },
+      ],
+    });
+    expect(out).toMatchObject({
+      ok: true,
+      writes: [
+        { op: "insert", task_id: "GF393-post-01", row: { status: "done", input: '{"fanpage":"steelman"}', created_at: NOW } },
+        { op: "insert", task_id: "GF393-images-02", row: { run_no: 2, status: "queued", round: 1 } },
+      ],
+    });
+  });
+  it("cuts a long error and refuses a bad SKU, type, status or run", () => {
+    const long = "x".repeat(1500);
+    const out = trackTasks({ sku: "GF393", rows: [task({ status: "running" })], now: NOW, changes: [{ type: "images", status: "blocked", step: "images", last_error: long }] });
+    expect(out.ok && out.writes[0]?.row.last_error.length).toBe(1000);
+    expect(trackTasks({ sku: "g", rows: [], now: NOW, changes: [] })).toMatchObject({ ok: false, error: { code: "TASK_SKU_INVALID" } });
+    expect(trackTasks({ sku: "GF393", rows: [], now: NOW, changes: [{ type: "ads", status: "running", step: "" }] })).toMatchObject({ ok: false, error: { code: "TASK_TYPE_RESERVED" } });
+    expect(trackTasks({ sku: "GF393", rows: [], now: NOW, changes: [{ type: "images", status: "paused", step: "" }] })).toMatchObject({ ok: false, error: { code: "TASK_STATUS_INVALID" } });
+    expect(trackTasks({ sku: "GF393", rows: [], now: NOW, changes: [{ type: "images", status: "running", step: "", run_no: 100 }] })).toMatchObject({ ok: false, error: { code: "TASK_RUN_LIMIT" } });
   });
 });

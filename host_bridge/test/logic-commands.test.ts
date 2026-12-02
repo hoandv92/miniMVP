@@ -82,6 +82,20 @@ describe("routeCommand: other commands", () => {
   it("/ping and /status are supported, known commands are flagged, unknown ones are not", () => {
     expect(routeCommand({ command: "ping", arg: "", sku_pattern: PATTERN })).toEqual({ kind: "reply", command: "ping", arg: "", supported: true, known: false }); // same as the old node: ping is not in the known list
     expect(routeCommand({ command: "status", arg: "A0123", sku_pattern: PATTERN })).toMatchObject({ supported: true, known: true });
+  });
+  it("/status SKU carries the task summary of the SKU (TSK-1, /logic/task-summary text)", () => {
+    const tasks = [{ task_id: "A0123-images-01", sku: "A0123", type: "images", run_no: 1, status: "waiting", round: 2 }];
+    expect(routeCommand({ command: "status", arg: "a0123", sku_pattern: PATTERN, sku_row: row({ status: "images_review" }), task_rows: tasks })).toEqual({
+      kind: "reply",
+      command: "status",
+      arg: "a0123",
+      text_vi: "A0123: 1 task (1 chờ Bắp Đại Ca)\n• Bộ ảnh 01: chờ Bắp Đại Ca (vòng 2)\nLuồng chính: images_review",
+      supported: true,
+      known: true,
+    });
+    expect(routeCommand({ command: "status", arg: "A0123", sku_pattern: PATTERN, sku_row: row({ status: "launching" }) })).toMatchObject({ text_vi: "A0123: chưa có task nào.\nLuồng chính: launching" });
+    expect(routeCommand({ command: "status", arg: "A0123", sku_pattern: PATTERN, sku_row: null }).text_vi).toBeUndefined();
+    expect(routeCommand({ command: "status", arg: "A0123 x", sku_pattern: PATTERN, sku_row: row() }).text_vi).toBeUndefined();
     expect(routeCommand({ command: "today", arg: "", sku_pattern: PATTERN })).toMatchObject({ supported: false, known: true });
     expect(routeCommand({ command: "zzz", arg: "", sku_pattern: PATTERN })).toMatchObject({ supported: false, known: false });
   });
@@ -134,6 +148,39 @@ describe("routeCommand: /retry per task (TSK-1, amend 2026-12-02)", () => {
       status_before_block: "waiting",
       restore_status: "running",
       input: '{"set":2}',
+      track: false,
+      next: {
+        kind: "reply",
+        command: "retry_task_unsupported",
+        arg: "A0123",
+        task_id: "A0123-images-02",
+        step: "images_review",
+        text_vi: "Bộ ảnh 02 của A0123 kẹt ở bước images_review: chưa hỗ trợ /retry tự động cho lượt này (lệnh /images, /write, /post sẽ chạy lại được).",
+        supported: true,
+        known: true,
+      },
+    });
+  });
+  it("run 01 is the default flow: /retry goes on through the legacy path of its step (TSK-1, Task 5)", () => {
+    const first = (overrides: Record<string, unknown>) => [taskRow({ task_id: "A0123-images-01", run_no: 1, ...overrides })];
+    expect(retry("A0123", first({ round: 3 }))).toMatchObject({ kind: "retry_task", track: true, start_round: 3, next: { kind: "retry_images", sku: "A0123", start_round: 3 } });
+    expect(retry("A0123", first({ round: 0 }))).toMatchObject({ next: { kind: "retry_images", start_round: 1 } });
+    const write = (step: string, round = 2) => first({ task_id: "A0123-write-01", type: "write", step, round });
+    expect(retry("A0123", write("content_review"))).toMatchObject({ track: true, next: { kind: "retry_content", sku: "A0123", start_round: 2 } });
+    expect(retry("A0123", write("content", 0))).toMatchObject({ next: { kind: "retry_content", start_round: 1 } });
+    expect(retry("A0123", write("translating"))).toMatchObject({ track: true, next: { kind: "retry_translation", sku: "A0123" } });
+    const post = (step: string) => first({ task_id: "A0123-post-01", type: "post", step, round: 0 });
+    expect(retry("A0123", post("launching"))).toMatchObject({ track: true, start_round: null, next: { kind: "retry_launch", sku: "A0123", restore_status: "launching" } });
+    expect(retry("A0123", post("scheduled"))).toMatchObject({ next: { kind: "retry_launch", restore_status: "scheduled" } });
+    expect(retry("A0123", post("waiting_video"))).toMatchObject({ track: false, next: { kind: "reply", command: "retry_task_unsupported", step: "waiting_video" } });
+  });
+  it("a retried task that has to queue says so and starts nothing", () => {
+    const rows = [taskRow({ task_id: "A0123-images-01", run_no: 1 }), taskRow({ task_id: "A0123-images-02", status: "running" })];
+    expect(retry("A0123", rows)).toMatchObject({
+      kind: "retry_task",
+      restore_status: "queued",
+      track: true,
+      next: { kind: "reply", command: "retry_task_queued", arg: "A0123", task_id: "A0123-images-01", text_vi: "Bộ ảnh 01 của A0123 xếp hàng sau bộ ảnh đang chạy; sẽ chạy lại khi bộ ảnh đó xong." },
     });
   });
   it("a busy lane queues the retried task", () => {

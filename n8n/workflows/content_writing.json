@@ -2517,6 +2517,28 @@
         8580,
         800
       ]
+    },
+    {
+      "name": "Track task",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "onError": "continueRegularOutput",
+      "position": [
+        9460,
+        -800
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "OAEi8DOOPCcdSugW"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "4a2e581b-bed9-5f17-a676-6d2272a1def2"
     }
   ],
   "connections": {
@@ -2646,6 +2668,11 @@
         [
           {
             "node": "Load feedback",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Track task",
             "type": "main",
             "index": 0
           }
@@ -3025,6 +3052,11 @@
             "node": "Build draft messages",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "Track task",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -3386,6 +3418,11 @@
             "node": "Send content done notice",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "Track task",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -3468,6 +3505,11 @@
         [
           {
             "node": "Send content fallback notice",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Track task",
             "type": "main",
             "index": 0
           }

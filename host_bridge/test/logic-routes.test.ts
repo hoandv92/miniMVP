@@ -675,6 +675,10 @@ describe("logic routes", () => {
     const reel = await post("/logic/launch-finish", { ...finishBody, post_id: "2202886183639873", video_id: "2202886183639873", post_kind: "reel" });
     expect(await reel.json()).toMatchObject({ ok: true, history_row: { post_id: "2202886183639873" } });
     expect((await post("/logic/launch-finish", { ...finishBody, post_kind: "story" })).status).toBe(400);
+    const slotsTarget = (slots: unknown) => ({ ...finishBody, target: { ...finishBody.target, slots } });
+    expect(await (await post("/logic/launch-finish", slotsTarget([{ sku: "GF393", fanpage: "koko", slot_at: "2026-11-29T09:00:00+07:00", state: "reserved", id: 3 }]))).json()).toMatchObject({ ok: true, post_done: false });
+    expect((await post("/logic/launch-finish", slotsTarget("all"))).status).toBe(400);
+    expect((await post("/logic/launch-finish", { ...finishBody, slots: [] })).status).toBe(400);
   });
 
   it("task-next-run, task-start, task-next-queued, task-summary and route-command answer with the task rules (TSK-1)", async () => {
@@ -702,7 +706,19 @@ describe("logic routes", () => {
     expect((await post("/logic/task-summary", { rows: [] })).status).toBe(400);
 
     const retry = await post("/logic/route-command", { command: "retry", arg: "GF393 images", sku_pattern: "^[A-Z][A-Z0-9]{2,15}$", sku_row: null, task_rows: [{ ...running, status: "blocked" }] });
-    expect(await retry.json()).toMatchObject({ item: { kind: "retry_task", task_id: "GF393-images-01", restore_status: "running" } });
+    expect(await retry.json()).toMatchObject({ item: { kind: "retry_task", task_id: "GF393-images-01", restore_status: "running", track: true, next: { kind: "retry_images", start_round: 1 } } });
+    const status = await post("/logic/route-command", { command: "status", arg: "GF393", sku_pattern: "^[A-Z][A-Z0-9]{2,15}$", sku_row: { sku: "GF393", status: "launching" }, task_rows: [running] });
+    expect(await status.json()).toMatchObject({ item: { kind: "reply", command: "status", text_vi: "GF393: 1 task (1 đang chạy)\n• Bộ ảnh 01: đang chạy\nLuồng chính: launching" } });
+
+    // Task 5: the default flow's rows (run 01) from the skus row after a step, or from explicit changes.
+    const skuRow = { sku: "GF393", status: "images_review", status_before_block: "", image_round: 2, content_round: 0, video_file: null, id: 4, createdAt: "2026-12-01T00:00:00.000Z" };
+    const track = await post("/logic/task-track", { sku: "GF393", rows: [running], now, sku_row: skuRow });
+    expect(await track.json()).toMatchObject({ ok: true, sku: "GF393", writes: [{ op: "update", task_id: "GF393-images-01", row: { status: "waiting", step: "images_review", round: 2, updated_at: now } }] });
+    const changes = await post("/logic/task-track", { sku: "GF393", rows: [], now, changes: [{ type: "post", status: "done", step: "launching", input: { fanpage: "steelman" } }] });
+    expect(await changes.json()).toMatchObject({ ok: true, writes: [{ op: "insert", task_id: "GF393-post-01", row: { status: "done", input: '{"fanpage":"steelman"}' } }] });
+    expect(await (await post("/logic/task-track", { sku: "GF393", rows: [], now, changes: [{ type: "post", status: "later", step: "" }] })).json()).toMatchObject({ ok: false, error: { code: "TASK_STATUS_INVALID" } });
+    expect((await post("/logic/task-track", { sku: "GF393", rows: [], now: "soon" })).status).toBe(400);
+    expect((await post("/logic/task-track", { sku: "GF393", rows: [], now, changes: [{ type: "post", status: "done", step: "", extra: 1 }] })).status).toBe(400);
   });
 
   it("answers 401 without the secret", async () => {

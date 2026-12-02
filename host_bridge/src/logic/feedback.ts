@@ -2,6 +2,10 @@ import type { LogicIssue } from "./issue.js";
 
 const SEGMENT_SEPARATOR = /[;\n]/;
 const NUMBER_SEPARATOR = /[,\s]+/;
+/** The words "ảnh" / "hình" (optionally followed by "số") in front of the numbers before the colon. */
+const IMAGE_LABEL = /(?:ảnh|hình)\s*(?:số\s*)?/giu;
+/** "2 và 4" / "2 & 4" before the colon mean "2, 4". */
+const NUMBER_JOINER = /\s+(?:và|&)\s+/giu;
 const FIRST_IMAGE_NO = 1;
 const FEEDBACK_EXAMPLE = "2,4: tay méo; 4: sai màu nắp";
 
@@ -45,7 +49,9 @@ function parseSegment(segment: string, imageCount: number): { items: FeedbackIte
     return parsePlainSentence(segment, imageCount);
   }
   const note = segment.slice(colon + 1).trim();
-  const tokens = segment.slice(0, colon).trim().split(NUMBER_SEPARATOR).filter((token) => token !== "");
+  // "Ảnh 1:", "hình số 2 và 4:" are the natural way to write the numbers: drop the label words, keep the numbers.
+  const numberPart = segment.slice(0, colon).replace(IMAGE_LABEL, " ").replace(NUMBER_JOINER, ",");
+  const tokens = numberPart.trim().split(NUMBER_SEPARATOR).filter((token) => token !== "");
   const errors: LogicIssue[] = [];
   const numbers: number[] = [];
   if (tokens.length === 0) {

@@ -182,6 +182,12 @@ function rowsOfSku(rows: readonly TaskRow[], sku: string): TaskRow[] {
 
 const ofType = (rows: readonly TaskRow[], type: string): TaskRow[] => rows.filter((row) => text(row.type).toLowerCase() === type);
 const statusOf = (row: TaskRow): string => text(row.status).toLowerCase();
+/** The latest row of task (sku, type, run) (one row per task id, the latest `updated_at` wins), or null. */
+export function latestTask(rows: readonly TaskRow[], sku: string, type: TaskType, run: number): TaskRow | null {
+  const id = taskId(sku, type, run);
+  return rowsOfSku(rows, text(sku).toUpperCase()).find((row) => text(row.task_id) === id) ?? null;
+}
+
 /** FIFO: lowest run first, then the oldest `created_at`. */
 const byRun = (a: TaskRow, b: TaskRow): number => (runOf(a) ?? RUN_MAX + 1) - (runOf(b) ?? RUN_MAX + 1) || timeOf(a.created_at) - timeOf(b.created_at);
 
@@ -551,24 +557,36 @@ export interface QueuedStart {
   sku: string;
   type: TaskType;
   run_no: number;
-  /** Image set NN (= run). */
-  set: number;
+  /** Image set NN (= run), for an `images` task. */
+  set?: number;
+  /** Post NN (= run), for a `write` task (/write, TXT-3, Task 8). */
+  post?: number;
   /** From the task input; "" when none or unreadable. */
   idea: string;
   /** The task's round (a retried task restarts there), at least 1. */
   start_round: number;
+  /** `write` only: the step to start from (`translating` runs the Khmer translation again, anything else writes the drafts). */
+  step?: string;
   /** True when the task was waiting in the queue before this call (task_track tells Bắp Đại Ca); false for a task just added. */
   from_queue: boolean;
   message_vi: string;
 }
 export type TrackTasksResult = { ok: true; sku: string; writes: TaskWrite[]; starts: QueuedStart[] } | Failure;
 
+/** Types whose runs NN >= 02 task_track starts by itself: image sets (/images, Task 7) and posts (/write, Task 8). */
+const AUTO_START_TYPES: readonly TaskType[] = [TaskType.Images, TaskType.Write];
+
 /**
- * Queued tasks that task_track may start by itself when their lane frees: image sets NN >= 02 (/images, IMG-3, Task 7).
- * A queued run 01 (a /retry of the default flow) needs its legacy retry and stays queued; /write and /post runs come later.
+ * Queued tasks that task_track may start by itself when their lane frees: image sets and posts NN >= 02.
+ * A queued run 01 (a /retry of the default flow) needs its legacy retry and stays queued; /post runs come later (Task 10).
  */
 function canAutoStart(row: NewTaskRow): boolean {
-  return row.type === TaskType.Images && row.run_no > DEFAULT_FLOW_RUN;
+  return AUTO_START_TYPES.includes(row.type) && row.run_no > DEFAULT_FLOW_RUN;
+}
+
+/** The set of a started image task, or the post of a started write task. */
+function startTarget(row: NewTaskRow): Pick<QueuedStart, "set" | "post"> {
+  return row.type === TaskType.Write ? { post: row.run_no } : { set: row.run_no };
 }
 
 function inputIdea(input: string): string {
@@ -698,9 +716,10 @@ export function trackTasks(input: TrackTasksInput): TrackTasksResult {
       sku,
       type,
       run_no: row.run_no,
-      set: row.run_no,
+      ...startTarget(row),
       idea: inputIdea(row.input),
       start_round: Math.max(FIRST_ROUND, row.round),
+      ...(type === TaskType.Write ? { step: row.step } : {}),
       from_queue: fromQueue,
       message_vi: `Bắt đầu ${TYPE_LABEL_VI[type]} ${pad(row.run_no)} của ${sku}${fromQueue ? " (tới lượt trong hàng chờ)" : ""}.`,
     });

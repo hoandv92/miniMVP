@@ -332,6 +332,95 @@
         }
       },
       "onError": "continueRegularOutput"
+    },
+    {
+      "id": "f465acc1-6170-50e1-86dc-0acc0febfaac",
+      "name": "Split post starts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        520
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// TSK-1 (Task 8): the queued posts NN >= 02 (/write) host_bridge started because their lane is free; the rows are already\n// written as running by Split writes. Each item is the content_writing / khmer_translation input (sku, post, task_id, idea, start_round).\nconst res = $('Task track').first().json ?? {};\nif (res.error || res.statusCode !== 200 || res.body?.ok !== true) {\n  return [];\n}\nreturn (res.body.starts ?? []).filter((start) => start.type === 'write').map((start) => ({ json: start }));\n"
+      }
+    },
+    {
+      "id": "ac12d723-69bd-5ef5-bde3-ce2a20bd00e0",
+      "name": "Translate post?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        640
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "09ae87e6-7bba-5137-aa83-9d6537f7e735",
+              "leftValue": "={{ $json.step === 'translating' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "82abf58e-8061-5a90-9f9d-40d2eda658be",
+      "name": "Start post translation",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1320,
+        560
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "0iksNDDEKilG4RGz"
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        },
+        "mode": "each"
+      }
+    },
+    {
+      "id": "04d682af-d3d5-5151-baeb-857539b81fa9",
+      "name": "Start post writing",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1320,
+        720
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "QAIz90Uu7FqTvyXn"
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        },
+        "mode": "each"
+      }
     }
   ],
   "connections": {
@@ -378,6 +467,11 @@
           },
           {
             "node": "Split starts",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Split post starts",
             "type": "main",
             "index": 0
           }
@@ -434,6 +528,40 @@
         [
           {
             "node": "Send queue start notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split post starts": {
+      "main": [
+        [
+          {
+            "node": "From queue?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Translate post?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Translate post?": {
+      "main": [
+        [
+          {
+            "node": "Start post translation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Start post writing",
             "type": "main",
             "index": 0
           }

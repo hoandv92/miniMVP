@@ -33,6 +33,7 @@ import { FeedPurpose, MetaStep, PostKind, SubStage, launchFinish, launchInputs, 
 import { buildDraftsContext, checkContentInput, checkDrafts, nextContentRound } from "../logic/content-flow.js";
 import { buildKhmerResults, checkKhmerInput, khmerFanpageInputs } from "../logic/khmer-flow.js";
 import { nextQueuedTask, nextRunNo, startTask, summarizeTasks, trackTasks } from "../logic/tasks.js";
+import { startPost } from "../logic/post-start.js";
 import { FIRST_VERSION, MAX_VERSION, versionPaths } from "../files/versions.js";
 
 export const ROUTE_LOGIC_PARSE_FEEDBACK = "/logic/parse-feedback";
@@ -45,6 +46,8 @@ export const ROUTE_LOGIC_PICK_SCENES = "/logic/pick-scenes";
 export const ROUTE_LOGIC_PLAN_IMAGE_SET = "/logic/plan-image-set";
 /** `/images SKU [idea]` (IMG-3, Task 7): checks, fresh scenes and the `images` NN task to open. */
 export const ROUTE_LOGIC_IMAGE_SET_START = "/logic/image-set-start";
+/** `/write SKU [idea]` (TXT-3, Task 8): checks and the `write` NN task to open. */
+export const ROUTE_LOGIC_POST_START = "/logic/post-start";
 export const ROUTE_LOGIC_ROUTE_COMMAND = "/logic/route-command";
 export const ROUTE_LOGIC_IMAGE_SETTINGS = "/logic/image-settings";
 export const ROUTE_LOGIC_NEXT_ROUND = "/logic/next-round";
@@ -573,6 +576,9 @@ const postHistoryRows = z
 const contentFanpages = z.array(z.string().min(1).max(MAX_FANPAGE_KEY_LENGTH)).min(1).max(MAX_FANPAGE_KEYS);
 const postTypeList = z.array(z.enum(POST_TYPES as [string, ...string[]])).min(1).max(POST_TYPES.length);
 const openingDays = z.number().int().min(1).max(MAX_OPENING_DAYS).default(OPENING_HISTORY_DAYS);
+/** The reviewer's idea of a new post or set as stored in the task (checked when the task was opened). */
+const MAX_IDEA_TEXT = 2000;
+const ideaText = z.string().max(MAX_IDEA_TEXT).nullable().optional();
 const checkContentInputBody = z.strictObject({
   sku: z.unknown(),
   start_round: z.unknown().optional(),
@@ -580,6 +586,9 @@ const checkContentInputBody = z.strictObject({
   sku_row: rowObject.nullable(),
   brief: rowObject.nullable(),
   fanpages_json_text: z.string().max(MAX_SOP_TEXT),
+  post: versionNo,
+  idea: ideaText,
+  task_rows: taskRows.nullable().optional(),
 });
 const nextContentRoundBody = z.strictObject({
   round: z.number().int().min(1).max(MAX_CONTENT_ROUNDS + 1),
@@ -595,6 +604,8 @@ const draftsContextBody = z.strictObject({
   days: openingDays,
   now: isoDateTime.optional(),
   feedback: z.array(rowObject).max(MAX_ROWS),
+  post: versionNo,
+  idea: ideaText,
 });
 const checkDraftsBody = z.strictObject({
   drafts: z.unknown(),
@@ -615,6 +626,7 @@ const checkKhmerInputBody = z.strictObject({
   brief: rowObject.nullable(),
   fanpages_json_text: z.string().max(MAX_SOP_TEXT),
   post: versionNo,
+  task_rows: taskRows.nullable().optional(),
 });
 const khmerFanpages = z.array(z.strictObject({ fanpage: z.string().min(1).max(MAX_FANPAGE_KEY_LENGTH) })).min(1).max(MAX_FANPAGE_KEYS);
 const khmerFanpageInputsBody = z.strictObject({
@@ -700,6 +712,15 @@ const imageSetStartBody = z.strictObject({
   explore_ratio: z.number().min(0).max(1).optional(),
   seed: z.union([z.string().max(200), z.number()]).optional(),
 });
+const postStartBody = z.strictObject({
+  sku: z.string().max(MAX_SKU_LENGTH),
+  idea: ideaText,
+  sku_row: z.object({}).passthrough().nullable(),
+  has_brief: z.boolean(),
+  task_rows: taskRows,
+  now: isoDateTime,
+  sku_pattern: skuPatternSource.nullable().optional(),
+});
 const taskSummaryBody = z.strictObject({ sku: z.string().min(1).max(MAX_SKU_LENGTH), rows: taskRows, sku_row: z.object({}).passthrough().nullable().optional() });
 
 function bodyShapeError(error: z.ZodError): ApiError {
@@ -772,6 +793,14 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
       throw bodyShapeError(body.error);
     }
     sendJson(res, HttpStatus.Ok, startImageSet(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_POST_START) {
+    const body = postStartBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, startPost(body.data));
     return true;
   }
   if (ctx.path === ROUTE_LOGIC_PICK_SCENES) {

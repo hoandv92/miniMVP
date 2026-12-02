@@ -392,10 +392,11 @@ describe("trackTasks starts the next queued image set when its lane frees (IMG-3
     const busy = [queued(2, { status: "running" }), queued(3, { status: "waiting" }), queued(4)];
     expect(startOf(trackTasks({ sku: "GF393", rows: busy, now: NOW, changes: [{ type: "images", run_no: 2, status: "done", step: "images_review" }] }))).toEqual([]);
     expect(startOf(trackTasks({ sku: "GF393", rows: [queued(2, { status: "running" }), queued(3)], now: NOW, changes: [{ type: "images", run_no: 2, status: "waiting", step: "images_review" }] }))).toEqual([]);
-    const write = task({ task_id: "GF393-write-02", type: "write", run_no: 2, status: "queued" });
-    const out = trackTasks({ sku: "GF393", rows: [task({ type: "write", task_id: "GF393-write-01", status: "running" }), write], now: NOW, changes: [{ type: "write", status: "done", step: "translating" }] });
+    // Post runs >= 02 (/post, Task 10) do not start by themselves yet; write runs do since Task 8 (see below).
+    const post = task({ task_id: "GF393-post-02", type: "post", run_no: 2, status: "queued" });
+    const out = trackTasks({ sku: "GF393", rows: [task({ type: "post", task_id: "GF393-post-01", status: "running" }), post], now: NOW, changes: [{ type: "post", status: "done", step: "launching" }] });
     expect(startOf(out)).toEqual([]);
-    expect(out.ok && out.writes.map((w) => w.task_id)).toEqual(["GF393-write-01"]);
+    expect(out.ok && out.writes.map((w) => w.task_id)).toEqual(["GF393-post-01"]);
   });
 
   it("a queued run 01 (a /retry of the default flow) is left queued and does not hold back a queued set behind it", () => {
@@ -417,5 +418,42 @@ describe("trackTasks starts the next queued image set when its lane frees (IMG-3
   it("a broken input still starts the set (no idea)", () => {
     const out = trackTasks({ sku: "GF393", rows: [queued(2, { status: "running" }), queued(3, { input: "{oops" })], now: NOW, changes: [{ type: "images", run_no: 2, status: "done", step: "images_review" }] });
     expect(startOf(out)).toMatchObject([{ task_id: "GF393-images-03", set: 3, idea: "" }]);
+  });
+});
+
+describe("trackTasks starts the next queued post when its lane frees (TXT-3, Task 8)", () => {
+  const queued = (run: number, overrides: Partial<TaskRow> = {}) =>
+    task({ task_id: `GF393-write-0${run}`, type: "write", run_no: run, status: "queued", step: "content", round: 0, input: `{"post":${run},"idea":"quà tặng"}`, created_at: `2026-12-02T0${run}:00:00+07:00`, ...overrides });
+  const startOf = (out: ReturnType<typeof trackTasks>) => (out.ok ? out.starts : null);
+
+  it("post 01 done (waiting_video) starts the oldest queued post: running row, and the content_writing input comes back", () => {
+    const rows = [task({ type: "write", task_id: "GF393-write-01", status: "running", step: "translating", round: 1 }), queued(3), queued(2)];
+    const out = trackTasks({ sku: "GF393", rows, now: NOW, sku_row: { sku: "GF393", status: "waiting_video" } });
+    expect(out).toMatchObject({ ok: true, writes: [{ task_id: "GF393-write-01", row: { status: "done" } }, { task_id: "GF393-post-01" }, { task_id: "GF393-write-02", row: { status: "running" } }] });
+    expect(startOf(out)).toEqual([
+      { task_id: "GF393-write-02", sku: "GF393", type: "write", run_no: 2, post: 2, idea: "quà tặng", start_round: 1, step: "content", from_queue: true, message_vi: "Bắt đầu bài 02 của GF393 (tới lượt trong hàng chờ)." },
+    ]);
+  });
+
+  it("a new post inserted queued (/write) starts at once when the lane is free and waits behind a running or waiting post", () => {
+    const change = { type: "write", run_no: 2, status: "queued", step: "content", round: 0, input: { post: 2, idea: "" } };
+    const free = trackTasks({ sku: "GF393", rows: [task({ type: "write", task_id: "GF393-write-01", status: "done" })], now: NOW, changes: [change] });
+    expect(startOf(free)).toEqual([{ task_id: "GF393-write-02", sku: "GF393", type: "write", run_no: 2, post: 2, idea: "", start_round: 1, step: "content", from_queue: false, message_vi: "Bắt đầu bài 02 của GF393." }]);
+    const busy = trackTasks({ sku: "GF393", rows: [task({ type: "write", task_id: "GF393-write-01", status: "waiting" })], now: NOW, changes: [change] });
+    expect(startOf(busy)).toEqual([]);
+  });
+
+  it("a retried post queued at translation restarts there, and at its round when it was writing", () => {
+    const rows = [queued(2, { status: "running" }), queued(3, { step: "translating", round: 2 })];
+    const out = trackTasks({ sku: "GF393", rows, now: NOW, changes: [{ type: "write", run_no: 2, status: "done", step: "translating" }] });
+    expect(startOf(out)).toMatchObject([{ task_id: "GF393-write-03", post: 3, step: "translating", start_round: 2 }]);
+    const writing = trackTasks({ sku: "GF393", rows: [queued(2, { status: "running" }), queued(3, { step: "content_review", round: 3 })], now: NOW, changes: [{ type: "write", run_no: 2, status: "blocked", step: "content", last_error: "x" }] });
+    expect(startOf(writing)).toMatchObject([{ task_id: "GF393-write-03", step: "content_review", start_round: 3 }]);
+  });
+
+  it("a queued post 01 (a /retry of the default flow) stays queued", () => {
+    const rows = [queued(2, { status: "running" }), task({ type: "write", task_id: "GF393-write-01", status: "queued", step: "content_review", round: 2 })];
+    const out = trackTasks({ sku: "GF393", rows, now: NOW, changes: [{ type: "write", run_no: 2, status: "done", step: "translating" }] });
+    expect(startOf(out)).toEqual([]);
   });
 });

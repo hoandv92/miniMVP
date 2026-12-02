@@ -157,15 +157,15 @@ describe("routeCommand: /retry per task (TSK-1, amend 2026-12-02)", () => {
     expect(retry("A0123", [taskRow({ input: "{oops", round: 0 })])).toMatchObject({ track: true, next: { kind: "retry_image_set", set: 2, idea: "", start_round: 1 } });
     expect(retry("A0123", [taskRow({ input: '{"idea":5}' })])).toMatchObject({ next: { idea: "" } });
   });
-  it("a write or post run >= 02 is not retried yet (Tasks 8, 10)", () => {
-    expect(retry("A0123", [taskRow({ task_id: "A0123-write-02", type: "write" })])).toEqual({
+  it("a post run >= 02 is not retried yet (Task 10)", () => {
+    expect(retry("A0123", [taskRow({ task_id: "A0123-post-02", type: "post", step: "scheduled", round: 0 })])).toEqual({
       kind: "retry_task",
       sku: "A0123",
-      task_id: "A0123-write-02",
-      type: "write",
+      task_id: "A0123-post-02",
+      type: "post",
       run_no: 2,
-      step: "images_review",
-      start_round: 2,
+      step: "scheduled",
+      start_round: null,
       status_before_block: "waiting",
       restore_status: "running",
       input: '{"set":2}',
@@ -174,9 +174,9 @@ describe("routeCommand: /retry per task (TSK-1, amend 2026-12-02)", () => {
         kind: "reply",
         command: "retry_task_unsupported",
         arg: "A0123",
-        task_id: "A0123-write-02",
-        step: "images_review",
-        text_vi: "Bài 02 của A0123 kẹt ở bước images_review: chưa hỗ trợ /retry tự động cho lượt này (lệnh /images, /write, /post sẽ chạy lại được).",
+        task_id: "A0123-post-02",
+        step: "scheduled",
+        text_vi: "Lượt đăng 02 của A0123 kẹt ở bước scheduled: chưa hỗ trợ /retry tự động cho lượt này (lệnh /images, /write, /post sẽ chạy lại được).",
         supported: true,
         known: true,
       },
@@ -258,5 +258,58 @@ describe("routeCommand: /images (IMG-3, amend 2026-12-02)", () => {
     expect(routeCommand({ command: "images", arg: "GF393  bãi biển,  ánh hoàng hôn ", sku_pattern: PATTERN })).toEqual({ kind: "images", sku: "GF393", idea: "bãi biển, ánh hoàng hôn" });
     expect(routeCommand({ command: "images", arg: "", sku_pattern: PATTERN })).toMatchObject({ kind: "reply", command: "images_bad" });
     expect(routeCommand({ command: "images", arg: "x", sku_pattern: PATTERN })).toMatchObject({ kind: "reply", command: "images_bad" });
+  });
+});
+
+describe("routeCommand: /write (TXT-3, Task 8)", () => {
+  it("starts a new post for a SKU, with an optional idea; the idea itself is checked by /logic/post-start", () => {
+    expect(routeCommand({ command: "write", arg: "gf393", sku_pattern: PATTERN })).toEqual({ kind: "write", sku: "GF393", idea: "" });
+    expect(routeCommand({ command: "write", arg: "GF393  quà tặng,\n  ngày mưa ", sku_pattern: PATTERN })).toEqual({ kind: "write", sku: "GF393", idea: "quà tặng, ngày mưa" });
+    expect(routeCommand({ command: "write", arg: "", sku_pattern: PATTERN })).toMatchObject({ kind: "reply", command: "write_bad", arg: "" });
+    expect(routeCommand({ command: "write", arg: "x quà", sku_pattern: PATTERN })).toMatchObject({ kind: "reply", command: "write_bad" });
+  });
+});
+
+describe("routeCommand: /retry of a post NN >= 02 (TXT-3, Task 8)", () => {
+  const writeRow = (overrides: Record<string, unknown> = {}) => ({
+    task_id: "A0123-write-02",
+    sku: "A0123",
+    type: "write",
+    run_no: 2,
+    status: "blocked",
+    step: "content_review",
+    round: 2,
+    input: '{"post":2,"idea":"quà tặng"}',
+    status_before_block: "waiting",
+    ...overrides,
+  });
+  const retry = (arg: string, task_rows: Record<string, unknown>[]) => routeCommand({ command: "retry", arg, sku_pattern: PATTERN, sku_row: row({ status: "launching" }), task_rows });
+
+  it("a post blocked while writing restarts content_writing for post NN at the task's round, with its idea", () => {
+    expect(retry("a0123 write 02", [writeRow()])).toMatchObject({
+      kind: "retry_task",
+      task_id: "A0123-write-02",
+      type: "write",
+      run_no: 2,
+      step: "content_review",
+      start_round: 2,
+      restore_status: "running",
+      track: true,
+      next: { kind: "retry_post", sku: "A0123", post: 2, task_id: "A0123-write-02", idea: "quà tặng", start_round: 2 },
+    });
+    expect(retry("A0123", [writeRow({ step: "content", round: 0, input: "{oops" })])).toMatchObject({ next: { kind: "retry_post", post: 2, idea: "", start_round: 1 } });
+  });
+
+  it("a post blocked while translating runs khmer_translation for post NN again", () => {
+    expect(retry("A0123 write", [writeRow({ step: "translating" })])).toMatchObject({
+      track: true,
+      next: { kind: "retry_post_translation", sku: "A0123", post: 2, task_id: "A0123-write-02" },
+    });
+  });
+
+  it("post 01 keeps its legacy retry; a queued retry of post NN only says it waits", () => {
+    expect(retry("A0123 write 01", [writeRow({ task_id: "A0123-write-01", run_no: 1 })])).toMatchObject({ next: { kind: "retry_content", sku: "A0123", start_round: 2 } });
+    const busy = [writeRow(), writeRow({ task_id: "A0123-write-03", run_no: 3, status: "running" })];
+    expect(retry("A0123 write 02", busy)).toMatchObject({ restore_status: "queued", track: true, next: { kind: "reply", command: "retry_task_queued" } });
   });
 });

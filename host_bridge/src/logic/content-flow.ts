@@ -2,14 +2,17 @@
  * Content writing rules (TXT-1, TXT-2; LOGIC-1, decision 0008): settings and input of the content_writing workflow, the round
  * after "Viết lại", the prompt context of the 3 drafts and the gates every draft must pass. Pure; n8n only reshapes data.
  */
+import { FIRST_VERSION, isValidVersion, MAX_VERSION } from "../files/versions.js";
 import { validateDrafts } from "./ai-schemas/drafts.js";
 import type { AiIssue } from "./ai-schemas/common.js";
 import { DEFAULT_SKU_PATTERN_SOURCE } from "./inputs.js";
 import type { LogicIssue } from "./issue.js";
 import { OPENING_HISTORY_DAYS, type OpeningHistoryItem, checkOpening, checkRoundOpenings, insideWindow, normaliseOpening, sameFanpage } from "./opening.js";
 import { PostLayout, checkPost, numberTokens } from "./post-check.js";
+import { type PostRun, checkPostTask, contentStage, postIdeaHint, postRun } from "./post-start.js";
 import { POST_TYPE_LABELS_VI, type PostType, isRestock } from "./post-types.js";
 import { ALLOWED_BRIEF_KEYS, briefForAi, itemValue } from "./round-context.js";
+import type { TaskRow } from "./tasks.js";
 
 export const DEFAULT_MAX_CONTENT_ROUNDS = 3;
 const MIN_SETTING = 1;
@@ -18,7 +21,6 @@ const MAX_OPENING_HISTORY_DAYS = 365;
 const FIRST_ROUND = 1;
 /** content_writing only starts on a SKU in this status (image_generation and /retry put it there). */
 export const CONTENT_STATUS = "content";
-const FEEDBACK_STAGE = "content";
 
 export const NO_PROMO_VI = "không có";
 export const NO_RECENT_OPENINGS_VI = "không có";
@@ -143,6 +145,12 @@ export interface ContentInput {
   brief: Row | null;
   /** Raw text of sop/fanpages.json. */
   fanpages_json_text: string;
+  /** Post to write (TXT-3, Task 8): absent or 1 = post 01 of the default flow (`skus.status` content); NN >= 2 = `/write`. */
+  post?: unknown;
+  /** Post NN: the reviewer's idea stored in the task input. */
+  idea?: string | null;
+  /** Post NN: the SKU's `tasks` rows (task `write` NN must be running). */
+  task_rows?: readonly TaskRow[] | null;
 }
 
 export interface ContentConfig extends ContentSettings {
@@ -157,6 +165,8 @@ export interface ContentConfig extends ContentSettings {
   has_promo: boolean;
   /** Ready-made values of sop/prompts/write_quick_reply.md (no policy, amend 2026-11-25). */
   quick_reply_variables: { has_promo: string; closing_rule: string };
+  /** Post NN >= 02 only (TXT-3): folder, label, approvals stage, task and idea; absent for post 01, whose config is unchanged. */
+  post_run?: PostRun;
 }
 
 export type ContentInputResult = { ok: true; config: ContentConfig } | { ok: false; error: ContentError };
@@ -215,15 +225,27 @@ export function checkContentInput(input: ContentInput): ContentInputResult {
   if (!new RegExp(sku_pattern).test(sku)) {
     return failure("SKU_PATTERN", `SKU "${sku}" không khớp mẫu ${sku_pattern}.`);
   }
+  const post = input.post ?? FIRST_VERSION;
+  if (!isValidVersion(post)) {
+    return failure("POST_INVALID", `[sku=${sku}] Số bài ${JSON.stringify(post)} không hợp lệ.`, `Gửi post là số nguyên ${FIRST_VERSION}..${MAX_VERSION} (bỏ trống là bài 01 trong 03_content).`);
+  }
   const tag = `[sku=${sku}] `;
   const row = input.sku_row;
   if (!row) {
     return failure("SKU_NOT_FOUND", `${tag}Không thấy SKU ${sku} trong bảng skus.`);
   }
-  const status = text(row.status);
-  if (status !== CONTENT_STATUS) {
-    // No [sku=...] tag: a call on a SKU in another status must not block a healthy row.
-    return failure("STATUS_NOT_CONTENT", `SKU ${sku} đang ở trạng thái ${status || "không rõ"}, chỉ viết bài khi trạng thái là ${CONTENT_STATUS}.`);
+  if (post === FIRST_VERSION) {
+    const status = text(row.status);
+    if (status !== CONTENT_STATUS) {
+      // No [sku=...] tag: a call on a SKU in another status must not block a healthy row.
+      return failure("STATUS_NOT_CONTENT", `SKU ${sku} đang ở trạng thái ${status || "không rõ"}, chỉ viết bài khi trạng thái là ${CONTENT_STATUS}.`);
+    }
+  } else {
+    // Post NN >= 02 (/write) runs on its task state; skus.status is the default flow's and may be anything.
+    const task = checkPostTask({ sku, post, rows: input.task_rows ?? [] });
+    if (!task.ok) {
+      return task;
+    }
   }
   const chat_id = text(settings.telegram_chat_id);
   if (chat_id === "") {
@@ -270,6 +292,7 @@ export function checkContentInput(input: ContentInput): ContentInputResult {
         has_promo: has_promo ? YES_VI : NO_VI,
         closing_rule: closingRule(itemValue(brief.colors), itemValue(brief.sizes)),
       },
+      ...(post === FIRST_VERSION ? {} : { post_run: postRun(sku, post, input.idea) }),
     },
   };
 }
@@ -333,8 +356,12 @@ export interface DraftsContextInput {
   history: readonly HistoryRow[];
   days: number;
   now?: Date | string;
-  /** `feedback` table rows; only `stage = content` rows of this SKU are used. */
+  /** `feedback` table rows; only the rows of this SKU and post (`stage = content` for post 01, `content_post_NN`) are used. */
   feedback: readonly Row[];
+  /** Post being written (TXT-3): absent or 1 = post 01. */
+  post?: number;
+  /** Post NN: the reviewer's idea, put first in the feedback variable as the direction of the new post. */
+  idea?: string | null;
 }
 
 export interface DraftsContext {
@@ -347,10 +374,10 @@ export interface DraftsContext {
 
 const labelOf = (type: string): string => POST_TYPE_LABELS_VI[type as PostType] ?? type;
 
-/** Every reviewer note on this SKU's content, in round order: "Vòng 1: ...". */
-function contentFeedback(sku: string, rows: readonly Row[]): string {
+/** Every reviewer note on this post of the SKU, in round order: "Vòng 1: ...". */
+function contentFeedback(sku: string, stage: string, rows: readonly Row[]): string {
   return rows
-    .filter((row) => text(row.sku).toUpperCase() === sku.toUpperCase() && text(row.stage) === FEEDBACK_STAGE && text(row.text) !== "")
+    .filter((row) => text(row.sku).toUpperCase() === sku.toUpperCase() && text(row.stage) === stage && text(row.text) !== "")
     .sort((a, b) => Number(a.round ?? 0) - Number(b.round ?? 0) || text(a.created_at).localeCompare(text(b.created_at)))
     .map((row) => `Vòng ${Number(row.round ?? 0)}: ${text(row.text)}`)
     .join("\n");
@@ -359,7 +386,10 @@ function contentFeedback(sku: string, rows: readonly Row[]): string {
 /** What sop/prompts/write_drafts.md needs: the brief without money, the picked types, the promo, recent openings and feedback. */
 export function buildDraftsContext(input: DraftsContextInput): DraftsContext {
   const openings = recentOpenings({ history: input.history, fanpages: input.fanpages, days: input.days, now: input.now });
-  const feedback_text = contentFeedback(input.sku, input.feedback);
+  const feedback_text = contentFeedback(input.sku, contentStage(input.post ?? FIRST_VERSION), input.feedback);
+  // A new post (TXT-3): the reviewer's idea leads, before the notes of earlier rounds of this post.
+  const hint = postIdeaHint(text(input.idea));
+  const feedback = [hint, feedback_text].filter((part) => part !== "").join("\n");
   const promo = text(input.promo);
   // Only the numbers go to the prompt: the whole field texts would bring the technical wording back (inspect 2026-11-26).
   const allowedNumbers = [...new Set(userBriefTexts(input.brief).flatMap((item) => numberTokens(item)))];
@@ -370,7 +400,7 @@ export function buildDraftsContext(input: DraftsContextInput): DraftsContext {
       promo: promo === "" ? NO_PROMO_VI : promo,
       allowed_numbers: allowedNumbers.length > 0 ? allowedNumbers.join("; ") : NO_ALLOWED_NUMBERS_VI,
       recent_openings: openings.length > 0 ? openings.map((line) => `- ${line}`).join("\n") : NO_RECENT_OPENINGS_VI,
-      feedback: feedback_text === "" ? NO_FEEDBACK_VI : feedback_text,
+      feedback: feedback === "" ? NO_FEEDBACK_VI : feedback,
     },
     recent_openings: openings,
     feedback_text,

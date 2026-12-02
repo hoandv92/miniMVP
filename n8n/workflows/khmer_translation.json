@@ -185,7 +185,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify((() => { const s = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value])); const input = $('When called').first().json ?? {}; const sku = String(($('When called').first().json ?? {}).sku ?? '').trim().toUpperCase(); const brief = $('Read brief').first().json ?? {}; const fanpages = $('Read fanpages').first().json ?? {}; return { sku: input.sku ?? null, settings: s, sku_row: $('Load skus').all().map((i) => i.json).find((r) => r.sku === sku) ?? null, brief: brief.statusCode === 200 && brief.body && typeof brief.body.content === 'object' ? brief.body.content : null, fanpages_json_text: fanpages.statusCode === 200 && typeof fanpages.body?.text === 'string' ? fanpages.body.text : '' }; })()) }}",
+        "jsonBody": "={{ JSON.stringify((() => { const s = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value])); const input = $('When called').first().json ?? {}; const sku = String(($('When called').first().json ?? {}).sku ?? '').trim().toUpperCase(); const brief = $('Read brief').first().json ?? {}; const fanpages = $('Read fanpages').first().json ?? {}; return { sku: input.sku ?? null, settings: s, sku_row: $('Load skus').all().map((i) => i.json).find((r) => r.sku === sku) ?? null, brief: brief.statusCode === 200 && brief.body && typeof brief.body.content === 'object' ? brief.body.content : null, fanpages_json_text: fanpages.statusCode === 200 && typeof fanpages.body?.text === 'string' ? fanpages.body.text : '', ...(input.post === undefined || input.post === null ? {} : { post: Number(input.post), task_rows: $('Load tasks').all().map((i) => i.json).filter((r) => r.task_id) }) }; })()) }}",
         "options": {
           "timeout": 30000,
           "response": {
@@ -214,7 +214,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Input, status, settings, fanpage, price and promo rules are decided by host_bridge (POST /logic/check-khmer-input); this node only unwraps.\nconst input = $('When called').first().json ?? {};\nconst res = $input.first().json ?? {};\nconst rawSku = String(input.sku ?? '').trim().toUpperCase();\nif (res.error || res.statusCode !== 200 || !res.body) {\n  throw new Error('[sku=' + rawSku + '] Lỗi gọi /logic/check-khmer-input: ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nif (res.body.ok !== true) {\n  // Thrown as is: the message carries [sku=...] only when host_bridge says the row may be blocked (not for a SKU outside translating).\n  const err = res.body.error ?? {};\n  throw new Error([err.message_vi, err.action_vi].filter(Boolean).join(' '));\n}\nconst cfg = res.body.config;\nconst prompt = $('Read translate prompt').first().json ?? {};\nif (prompt.error || prompt.statusCode !== 200 || typeof prompt.body?.text !== 'string' || prompt.body.text.trim() === '') {\n  throw new Error('[sku=' + cfg.sku + '] Không đọc được file SOP prompts/translate_khmer.md: ' + (prompt.body?.error?.message_vi || prompt.error?.message || ('HTTP ' + (prompt.statusCode ?? 'ERR'))));\n}\nreturn [{ json: { ...cfg, translate_prompt: prompt.body.text } }];\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst withTask = (message) => (TASK_TAG && !message.includes('[task=') ? message.replace(/^(\\[sku=[^\\]]+\\] )/, (tag) => tag + TASK_TAG) : message);\n// Input, status, settings, fanpage, price and promo rules are decided by host_bridge (POST /logic/check-khmer-input); this node only unwraps.\nconst input = $('When called').first().json ?? {};\nconst res = $input.first().json ?? {};\nconst rawSku = String(input.sku ?? '').trim().toUpperCase();\nif (res.error || res.statusCode !== 200 || !res.body) {\n  throw new Error('[sku=' + rawSku + '] ' + TASK_TAG + 'Lỗi gọi /logic/check-khmer-input: ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nif (res.body.ok !== true) {\n  // Thrown as is: the message carries [sku=...] only when host_bridge says the row may be blocked (not for a SKU outside translating).\n  const err = res.body.error ?? {};\n  // Post NN: a host_bridge refusal tagged [sku=...] also names the task, so error_handler blocks the task, not the SKU.\n  throw new Error(withTask([err.message_vi, err.action_vi].filter(Boolean).join(' ')));\n}\nconst cfg = res.body.config;\nconst prompt = $('Read translate prompt').first().json ?? {};\nif (prompt.error || prompt.statusCode !== 200 || typeof prompt.body?.text !== 'string' || prompt.body.text.trim() === '') {\n  throw new Error('[sku=' + cfg.sku + '] ' + TASK_TAG + 'Không đọc được file SOP prompts/translate_khmer.md: ' + (prompt.body?.error?.message_vi || prompt.error?.message || ('HTTP ' + (prompt.statusCode ?? 'ERR'))));\n}\nreturn [{ json: { ...cfg, translate_prompt: prompt.body.text } }];\n"
       },
       "id": "6a68ad21-3c83-5e5f-9fe0-f1d2c69202a4",
       "name": "Validate input and config",
@@ -335,7 +335,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const cfg = $('Validate input and config').first().json;\nconst tag = '[sku=' + cfg.sku + '] ';\n// File read checks only: the approved Vietnamese texts are passed on untouched, placeholders included.\nconst read = (name, path) => {\n  const r = $(name).first().json ?? {};\n  if (r.error || r.statusCode !== 200 || typeof r.body?.text !== 'string') {\n    throw new Error(tag + 'Không đọc được ' + path + ': ' + (r.body?.error?.message_vi || r.error?.message || ('HTTP ' + (r.statusCode ?? 'ERR'))));\n  }\n  if (r.body.text.trim() === '') {\n    throw new Error(tag + 'File ' + path + ' đang trống, bước viết bài chưa lưu đủ.');\n  }\n  return r.body.text;\n};\nconst source_vi = {\n  post_vi: read('Read post_vi.txt', cfg.source_files.post_vi),\n  intro_vi: read('Read quick_reply_1_vi.txt', cfg.source_files.intro_vi),\n  offer_vi: read('Read quick_reply_2_vi.txt', cfg.source_files.offer_vi),\n  promo_vi: cfg.promo_vi,\n};\nreturn [{ json: { ...cfg, source_vi } }];\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst cfg = $('Validate input and config').first().json;\nconst tag = '[sku=' + cfg.sku + '] ' + TASK_TAG + '';\n// File read checks only: the approved Vietnamese texts are passed on untouched, placeholders included.\nconst read = (name, path) => {\n  const r = $(name).first().json ?? {};\n  if (r.error || r.statusCode !== 200 || typeof r.body?.text !== 'string') {\n    throw new Error(tag + 'Không đọc được ' + path + ': ' + (r.body?.error?.message_vi || r.error?.message || ('HTTP ' + (r.statusCode ?? 'ERR'))));\n  }\n  if (r.body.text.trim() === '') {\n    throw new Error(tag + 'File ' + path + ' đang trống, bước viết bài chưa lưu đủ.');\n  }\n  return r.body.text;\n};\nconst source_vi = {\n  post_vi: read('Read post_vi.txt', cfg.source_files.post_vi),\n  intro_vi: read('Read quick_reply_1_vi.txt', cfg.source_files.intro_vi),\n  offer_vi: read('Read quick_reply_2_vi.txt', cfg.source_files.offer_vi),\n  promo_vi: cfg.promo_vi,\n};\nreturn [{ json: { ...cfg, source_vi } }];\n"
       },
       "id": "6e92635f-56a3-53c2-8a02-2d8971ebbab2",
       "name": "Collect Vietnamese texts",
@@ -432,7 +432,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const ctx = $('Build translation Gemini request').first().json;\n// Reading the Gemini answer (relay errors, thinking parts, JSON or text) is done by host_bridge (POST /logic/parse-ai-reply).\nconst parsed = $input.first().json ?? {};\nif (parsed.error || parsed.statusCode !== 200 || !parsed.body) {\n  throw new Error('[sku=' + ctx.sku + '] Lỗi gọi /logic/parse-ai-reply: ' + (parsed.error?.message || ('HTTP ' + (parsed.statusCode ?? 'ERR'))));\n}\nif (parsed.body.ok !== true) {\n  throw new Error('[sku=' + ctx.sku + '] ' + JSON.stringify(parsed.body.error));\n}\nconst usage = parsed.body.usage;\nconsole.log(JSON.stringify({ sku: ctx.sku, step: 'translate_khmer', try: 1, model: ctx.text_model, model_used: usage.model ?? null, key_index: usage.key_index, pool: usage.pool, duration_ms: Date.now() - ctx.started_ms, prompt_tokens: usage.prompt_tokens, candidate_tokens: usage.candidate_tokens, thought_tokens: usage.thought_tokens, total_tokens: usage.total_tokens, finish_reason: parsed.body.finish_reason }));\nreturn [{ json: { sku: ctx.sku, ai_payload: parsed.body.payload, finish_reason: parsed.body.finish_reason, model: usage.model ?? null } }];\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst ctx = $('Build translation Gemini request').first().json;\n// Reading the Gemini answer (relay errors, thinking parts, JSON or text) is done by host_bridge (POST /logic/parse-ai-reply).\nconst parsed = $input.first().json ?? {};\nif (parsed.error || parsed.statusCode !== 200 || !parsed.body) {\n  throw new Error('[sku=' + ctx.sku + '] ' + TASK_TAG + 'Lỗi gọi /logic/parse-ai-reply: ' + (parsed.error?.message || ('HTTP ' + (parsed.statusCode ?? 'ERR'))));\n}\nif (parsed.body.ok !== true) {\n  throw new Error('[sku=' + ctx.sku + '] ' + TASK_TAG + '' + JSON.stringify(parsed.body.error));\n}\nconst usage = parsed.body.usage;\nconsole.log(JSON.stringify({ sku: ctx.sku, step: 'translate_khmer', try: 1, model: ctx.text_model, model_used: usage.model ?? null, key_index: usage.key_index, pool: usage.pool, duration_ms: Date.now() - ctx.started_ms, prompt_tokens: usage.prompt_tokens, candidate_tokens: usage.candidate_tokens, thought_tokens: usage.thought_tokens, total_tokens: usage.total_tokens, finish_reason: parsed.body.finish_reason }));\nreturn [{ json: { sku: ctx.sku, ai_payload: parsed.body.payload, finish_reason: parsed.body.finish_reason, model: usage.model ?? null } }];\n"
       },
       "id": "cf0aefbe-2150-519c-a298-4a76b6ecd1b8",
       "name": "Parse Gemini translation (try 1)",
@@ -481,7 +481,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const parsed = $('Parse Gemini translation (try 1)').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + parsed.sku + '] ';\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n  throw new Error(tag + 'Lỗi gọi /logic/validate-ai cho bản dịch Khmer (lần 1): ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconsole.log(JSON.stringify({ sku: parsed.sku, step: 'translate_khmer_validate', try: 1, ok: res.body.ok, error_count: (res.body.errors ?? []).length }));\nreturn [{ json: { ok: res.body.ok, errors: res.body.errors ?? [] } }];\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst parsed = $('Parse Gemini translation (try 1)').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + parsed.sku + '] ' + TASK_TAG + '';\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n  throw new Error(tag + 'Lỗi gọi /logic/validate-ai cho bản dịch Khmer (lần 1): ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconsole.log(JSON.stringify({ sku: parsed.sku, step: 'translate_khmer_validate', try: 1, ok: res.body.ok, error_count: (res.body.errors ?? []).length }));\nreturn [{ json: { ok: res.body.ok, errors: res.body.errors ?? [] } }];\n"
       },
       "id": "c685ec4a-2609-5729-b9fe-48bc2384d8de",
       "name": "Check translation valid (try 1)",
@@ -575,7 +575,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const build = $('Build translation Gemini request').first().json;\n// The retry prompt (original prompt, intro, reason the last answer was empty, every error) is written by host_bridge (POST /logic/build-retry-prompt).\nconst built = $input.first().json ?? {};\nif (built.error || built.statusCode !== 200 || typeof built.body?.prompt !== 'string') {\n  throw new Error('[sku=' + build.sku + '] Lỗi gọi /logic/build-retry-prompt: ' + (built.error?.message || ('HTTP ' + (built.statusCode ?? 'ERR'))));\n}\nconst geminiBody = {\n  contents: [{ role: 'user', parts: [{ text: built.body.prompt }] }],\n  generationConfig: { responseMimeType: 'application/json', responseSchema: build.response_schema },\n};\nreturn [{ json: { ...build, gemini_body: geminiBody, started_ms: Date.now() } }];\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst build = $('Build translation Gemini request').first().json;\n// The retry prompt (original prompt, intro, reason the last answer was empty, every error) is written by host_bridge (POST /logic/build-retry-prompt).\nconst built = $input.first().json ?? {};\nif (built.error || built.statusCode !== 200 || typeof built.body?.prompt !== 'string') {\n  throw new Error('[sku=' + build.sku + '] ' + TASK_TAG + 'Lỗi gọi /logic/build-retry-prompt: ' + (built.error?.message || ('HTTP ' + (built.statusCode ?? 'ERR'))));\n}\nconst geminiBody = {\n  contents: [{ role: 'user', parts: [{ text: built.body.prompt }] }],\n  generationConfig: { responseMimeType: 'application/json', responseSchema: build.response_schema },\n};\nreturn [{ json: { ...build, gemini_body: geminiBody, started_ms: Date.now() } }];\n"
       },
       "id": "1e064449-2535-5ace-8d58-4a8583586161",
       "name": "Build retry Gemini translation",
@@ -659,7 +659,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const ctx = $('Build retry Gemini translation').first().json;\n// Reading the Gemini answer (relay errors, thinking parts, JSON or text) is done by host_bridge (POST /logic/parse-ai-reply).\nconst parsed = $input.first().json ?? {};\nif (parsed.error || parsed.statusCode !== 200 || !parsed.body) {\n  throw new Error('[sku=' + ctx.sku + '] Lỗi gọi /logic/parse-ai-reply: ' + (parsed.error?.message || ('HTTP ' + (parsed.statusCode ?? 'ERR'))));\n}\nif (parsed.body.ok !== true) {\n  throw new Error('[sku=' + ctx.sku + '] ' + JSON.stringify(parsed.body.error));\n}\nconst usage = parsed.body.usage;\nconsole.log(JSON.stringify({ sku: ctx.sku, step: 'translate_khmer', try: 2, model: ctx.text_model, model_used: usage.model ?? null, key_index: usage.key_index, pool: usage.pool, duration_ms: Date.now() - ctx.started_ms, prompt_tokens: usage.prompt_tokens, candidate_tokens: usage.candidate_tokens, thought_tokens: usage.thought_tokens, total_tokens: usage.total_tokens, finish_reason: parsed.body.finish_reason }));\nreturn [{ json: { sku: ctx.sku, ai_payload: parsed.body.payload, finish_reason: parsed.body.finish_reason, model: usage.model ?? null } }];\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst ctx = $('Build retry Gemini translation').first().json;\n// Reading the Gemini answer (relay errors, thinking parts, JSON or text) is done by host_bridge (POST /logic/parse-ai-reply).\nconst parsed = $input.first().json ?? {};\nif (parsed.error || parsed.statusCode !== 200 || !parsed.body) {\n  throw new Error('[sku=' + ctx.sku + '] ' + TASK_TAG + 'Lỗi gọi /logic/parse-ai-reply: ' + (parsed.error?.message || ('HTTP ' + (parsed.statusCode ?? 'ERR'))));\n}\nif (parsed.body.ok !== true) {\n  throw new Error('[sku=' + ctx.sku + '] ' + TASK_TAG + '' + JSON.stringify(parsed.body.error));\n}\nconst usage = parsed.body.usage;\nconsole.log(JSON.stringify({ sku: ctx.sku, step: 'translate_khmer', try: 2, model: ctx.text_model, model_used: usage.model ?? null, key_index: usage.key_index, pool: usage.pool, duration_ms: Date.now() - ctx.started_ms, prompt_tokens: usage.prompt_tokens, candidate_tokens: usage.candidate_tokens, thought_tokens: usage.thought_tokens, total_tokens: usage.total_tokens, finish_reason: parsed.body.finish_reason }));\nreturn [{ json: { sku: ctx.sku, ai_payload: parsed.body.payload, finish_reason: parsed.body.finish_reason, model: usage.model ?? null } }];\n"
       },
       "id": "8a5ffdb7-ac0d-5826-9885-167d5ab71da8",
       "name": "Parse Gemini translation (try 2)",
@@ -708,7 +708,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const parsed = $('Parse Gemini translation (try 2)').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + parsed.sku + '] ';\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n  throw new Error(tag + 'Lỗi gọi /logic/validate-ai cho bản dịch Khmer (lần 2): ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconsole.log(JSON.stringify({ sku: parsed.sku, step: 'translate_khmer_validate', try: 2, ok: res.body.ok, error_count: (res.body.errors ?? []).length }));\nif (!res.body.ok) {\n  const msg = (res.body.errors ?? []).map((e) => (e.path || 'translation') + ': ' + e.message_vi).join('; ');\n  throw new Error(tag + 'Bản dịch Khmer AI trả về sai định dạng sau 2 lần gọi: ' + msg);\n}\nreturn [{ json: { ai_payload: parsed.ai_payload } }];\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst parsed = $('Parse Gemini translation (try 2)').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + parsed.sku + '] ' + TASK_TAG + '';\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n  throw new Error(tag + 'Lỗi gọi /logic/validate-ai cho bản dịch Khmer (lần 2): ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconsole.log(JSON.stringify({ sku: parsed.sku, step: 'translate_khmer_validate', try: 2, ok: res.body.ok, error_count: (res.body.errors ?? []).length }));\nif (!res.body.ok) {\n  const msg = (res.body.errors ?? []).map((e) => (e.path || 'translation') + ': ' + e.message_vi).join('; ');\n  throw new Error(tag + 'Bản dịch Khmer AI trả về sai định dạng sau 2 lần gọi: ' + msg);\n}\nreturn [{ json: { ai_payload: parsed.ai_payload } }];\n"
       },
       "id": "176a3c46-d874-5849-8dd5-901adc1ec8a3",
       "name": "Require valid translation",
@@ -757,7 +757,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const st = $('Collect Vietnamese texts').first().json;\nconst res = $input.first().json ?? {};\nif (res.error || res.statusCode !== 200 || !Array.isArray(res.body?.items) || res.body.items.length === 0) {\n  throw new Error('[sku=' + st.sku + '] Lỗi gọi /logic/khmer-fanpage-inputs: ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\n// One item per fanpage of the SKU: fill-templates, append-sku and check-khmer then run once per item, in this order.\nreturn res.body.items.map((item) => ({ json: item }));\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst st = $('Collect Vietnamese texts').first().json;\nconst res = $input.first().json ?? {};\nif (res.error || res.statusCode !== 200 || !Array.isArray(res.body?.items) || res.body.items.length === 0) {\n  throw new Error('[sku=' + st.sku + '] ' + TASK_TAG + 'Lỗi gọi /logic/khmer-fanpage-inputs: ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\n// One item per fanpage of the SKU: fill-templates, append-sku and check-khmer then run once per item, in this order.\nreturn res.body.items.map((item) => ({ json: item }));\n"
       },
       "id": "b6717821-ca41-58f1-a766-e0d4eb0ce2bc",
       "name": "Split fanpages",
@@ -805,7 +805,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const st = $('Collect Vietnamese texts').first().json;\nconst tag = '[sku=' + st.sku + '] ';\nconst pages = $('Split fanpages').all().map((i) => i.json);\nconst answers = $input.all().map((i) => i.json ?? {});\n// Pairs each fanpage with its fill-templates answer (same order); whether it passes is decided by POST /logic/khmer-results.\nreturn pages.map((page, index) => {\n  const res = answers[index] ?? {};\n  if (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n    throw new Error(tag + 'Lỗi gọi /logic/fill-templates cho fanpage ' + page.fanpage + ': ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n  }\n  const fill = res.body;\n  return { json: { fanpage: page.fanpage, fill, append_body: { text: fill.filled?.post_km ?? '', ...page.append_base } } };\n});\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst st = $('Collect Vietnamese texts').first().json;\nconst tag = '[sku=' + st.sku + '] ' + TASK_TAG + '';\nconst pages = $('Split fanpages').all().map((i) => i.json);\nconst answers = $input.all().map((i) => i.json ?? {});\n// Pairs each fanpage with its fill-templates answer (same order); whether it passes is decided by POST /logic/khmer-results.\nreturn pages.map((page, index) => {\n  const res = answers[index] ?? {};\n  if (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n    throw new Error(tag + 'Lỗi gọi /logic/fill-templates cho fanpage ' + page.fanpage + ': ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n  }\n  const fill = res.body;\n  return { json: { fanpage: page.fanpage, fill, append_body: { text: fill.filled?.post_km ?? '', ...page.append_base } } };\n});\n"
       },
       "id": "f91f8cfa-f1f0-57c5-841d-9e4497e4d8ed",
       "name": "Prepare append SKU",
@@ -853,7 +853,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const st = $('Collect Vietnamese texts').first().json;\nconst tag = '[sku=' + st.sku + '] ';\nconst pages = $('Split fanpages').all().map((i) => i.json);\nconst prev = $('Prepare append SKU').all().map((i) => i.json);\nconst answers = $input.all().map((i) => i.json ?? {});\n// The final texts of each fanpage: post_km with (SKU) from append-sku, the two filled quick replies, the translated promo.\nreturn prev.map((p, index) => {\n  const res = answers[index] ?? {};\n  if (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n    throw new Error(tag + 'Lỗi gọi /logic/append-sku cho fanpage ' + p.fanpage + ': ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n  }\n  const page = pages[index];\n  const append = res.body;\n  const filled = p.fill.filled ?? {};\n  return {\n    json: {\n      fanpage: p.fanpage,\n      fill: p.fill,\n      append,\n      check_body: { ...page.check_base, texts: { post_km: append.text ?? '', intro_km: filled.intro_km ?? '', offer_km: filled.offer_km ?? '', promo_km: page.promo_km } },\n    },\n  };\n});\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst st = $('Collect Vietnamese texts').first().json;\nconst tag = '[sku=' + st.sku + '] ' + TASK_TAG + '';\nconst pages = $('Split fanpages').all().map((i) => i.json);\nconst prev = $('Prepare append SKU').all().map((i) => i.json);\nconst answers = $input.all().map((i) => i.json ?? {});\n// The final texts of each fanpage: post_km with (SKU) from append-sku, the two filled quick replies, the translated promo.\nreturn prev.map((p, index) => {\n  const res = answers[index] ?? {};\n  if (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n    throw new Error(tag + 'Lỗi gọi /logic/append-sku cho fanpage ' + p.fanpage + ': ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n  }\n  const page = pages[index];\n  const append = res.body;\n  const filled = p.fill.filled ?? {};\n  return {\n    json: {\n      fanpage: p.fanpage,\n      fill: p.fill,\n      append,\n      check_body: { ...page.check_base, texts: { post_km: append.text ?? '', intro_km: filled.intro_km ?? '', offer_km: filled.offer_km ?? '', promo_km: page.promo_km } },\n    },\n  };\n});\n"
       },
       "id": "8d63320f-6e64-5e04-965d-740e87e5dfde",
       "name": "Prepare Khmer check",
@@ -901,7 +901,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const st = $('Collect Vietnamese texts').first().json;\nconst tag = '[sku=' + st.sku + '] ';\nconst prev = $('Prepare Khmer check').all().map((i) => i.json);\nconst answers = $input.all().map((i) => i.json ?? {});\nconst results = prev.map((p, index) => {\n  const res = answers[index] ?? {};\n  if (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n    throw new Error(tag + 'Lỗi gọi /logic/check-khmer cho fanpage ' + p.fanpage + ': ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n  }\n  return { fanpage: p.fanpage, fill: p.fill, append: p.append, check: res.body };\n});\nreturn [{ json: { results_body: { sku: st.sku, now: new Date().toISOString(), price: st.price, expected_fanpages: st.fanpages.map((f) => f.fanpage), results } } }];\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst st = $('Collect Vietnamese texts').first().json;\nconst tag = '[sku=' + st.sku + '] ' + TASK_TAG + '';\nconst prev = $('Prepare Khmer check').all().map((i) => i.json);\nconst answers = $input.all().map((i) => i.json ?? {});\nconst results = prev.map((p, index) => {\n  const res = answers[index] ?? {};\n  if (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n    throw new Error(tag + 'Lỗi gọi /logic/check-khmer cho fanpage ' + p.fanpage + ': ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n  }\n  return { fanpage: p.fanpage, fill: p.fill, append: p.append, check: res.body };\n});\nreturn [{ json: { results_body: { sku: st.sku, now: new Date().toISOString(), price: st.price, expected_fanpages: st.fanpages.map((f) => f.fanpage), results, ...(st.post_run ? { post: st.post_run.post } : {}) } } }];\n"
       },
       "id": "189d770a-b23c-554b-9575-ee703c010b3b",
       "name": "Collect Khmer checks",
@@ -950,7 +950,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const st = $('Collect Vietnamese texts').first().json;\nconst tag = '[sku=' + st.sku + '] ';\nconst res = $input.first().json ?? {};\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n  throw new Error(tag + 'Lỗi gọi /logic/khmer-results: ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconst out = res.body;\nconsole.log(JSON.stringify({ sku: st.sku, step: 'check_khmer', ok: out.ok, layout: out.layout, fanpages: (out.checks?.fanpages ?? []).map((f) => ({ fanpage: f.fanpage, ok: f.ok, codes: (f.errors ?? []).map((e) => e.code) })) }));\nif (out.ok !== true) {\n  // KM-1: one fanpage failing blocks the SKU. Every write node comes after this one, so nothing is written and nothing is posted.\n  const msg = [out.message_vi, out.action_vi].filter(Boolean).join(' ') || 'Bản dịch Khmer không qua kiểm tra KM-2.';\n  throw new Error(msg.includes('[sku=') ? msg : tag + msg);\n}\nif (!Array.isArray(out.files) || out.files.length === 0) {\n  throw new Error(tag + 'host_bridge không trả file Khmer nào để ghi (/logic/khmer-results).');\n}\nreturn out.files.map((file) => ({ json: { path: file.path, write_body: { sku: st.sku, path: file.path, content: file.content, sku_pattern: st.sku_pattern } } }));\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst withTask = (message) => (TASK_TAG && !message.includes('[task=') ? message.replace(/^(\\[sku=[^\\]]+\\] )/, (tag) => tag + TASK_TAG) : message);\nconst st = $('Collect Vietnamese texts').first().json;\nconst tag = '[sku=' + st.sku + '] ' + TASK_TAG + '';\nconst res = $input.first().json ?? {};\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n  throw new Error(tag + 'Lỗi gọi /logic/khmer-results: ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconst out = res.body;\nconsole.log(JSON.stringify({ sku: st.sku, step: 'check_khmer', ok: out.ok, layout: out.layout, fanpages: (out.checks?.fanpages ?? []).map((f) => ({ fanpage: f.fanpage, ok: f.ok, codes: (f.errors ?? []).map((e) => e.code) })) }));\nif (out.ok !== true) {\n  // KM-1: one fanpage failing blocks the SKU. Every write node comes after this one, so nothing is written and nothing is posted.\n  const msg = [out.message_vi, out.action_vi].filter(Boolean).join(' ') || 'Bản dịch Khmer không qua kiểm tra KM-2.';\n  throw new Error(msg.includes('[sku=') ? withTask(msg) : tag + msg);\n}\nif (!Array.isArray(out.files) || out.files.length === 0) {\n  throw new Error(tag + 'host_bridge không trả file Khmer nào để ghi (/logic/khmer-results).');\n}\nreturn out.files.map((file) => ({ json: { path: file.path, write_body: { sku: st.sku, path: file.path, content: file.content, sku_pattern: st.sku_pattern } } }));\n"
       },
       "id": "f05b5966-5300-5300-aece-50f09d7eccaf",
       "name": "Require Khmer checks pass",
@@ -1004,7 +1004,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const st = $('Collect Vietnamese texts').first().json;\nconst tag = '[sku=' + st.sku + '] ';\nconst files = $('Require Khmer checks pass').all().map((i) => i.json.path);\nconst answers = $input.all().map((i) => i.json ?? {});\nfiles.forEach((path, index) => {\n  const res = answers[index] ?? {};\n  if (res.error || res.statusCode !== 200) {\n    const errMsg = res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'));\n    throw new Error(tag + 'Không ghi được ' + path + ': ' + errMsg);\n  }\n});\nconst escape = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst pages = st.fanpages.map((f) => f.fanpage).join(', ');\n// The video step is P5 (VID-1): this workflow does not look for a video; P5 moves the SKU from waiting_video to ready.\n// AI-1 (inspect 2026-11-26): a translation by a fallback model needs a closer read by the Cambodian staff.\nconst modelOf = (name) => { try { return $(name).first().json.model ?? null; } catch { return null; } };\nconst fallbacks = [...new Set(['Parse Gemini translation (try 1)', 'Parse Gemini translation (try 2)'].map(modelOf).filter((m) => m && m !== st.text_model))];\nconst fallbackLine = fallbacks.length > 0 ? '\\n⚠️ Bản Khmer dịch bằng model dự phòng ' + fallbacks.join(', ') + ' (model chính ' + st.text_model + ' quá tải hoặc hết lượt); nhờ nhân viên Campuchia đọc kỹ.' : '';\nconst msg = '✅ SKU ' + st.sku + ': đã dịch Khmer và qua kiểm tra KM-2 cho fanpage ' + pages + '.\\nĐã lưu ' + files.join(', ') + '.\\nTrạng thái: waiting_video. Bước tìm video (VID-1) làm ở P5: khi SKU có video, P5 sẽ chuyển sang ready.' + fallbackLine;\nreturn [{ json: { sku: st.sku, chat_id: st.chat_id, notice_text: escape(msg) } }];\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst st = $('Collect Vietnamese texts').first().json;\nconst tag = '[sku=' + st.sku + '] ' + TASK_TAG + '';\nconst files = $('Require Khmer checks pass').all().map((i) => i.json.path);\nconst answers = $input.all().map((i) => i.json ?? {});\nfiles.forEach((path, index) => {\n  const res = answers[index] ?? {};\n  if (res.error || res.statusCode !== 200) {\n    const errMsg = res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'));\n    throw new Error(tag + 'Không ghi được ' + path + ': ' + errMsg);\n  }\n});\nconst escape = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst pages = st.fanpages.map((f) => f.fanpage).join(', ');\n// The video step is P5 (VID-1): this workflow does not look for a video; P5 moves the SKU from waiting_video to ready.\n// AI-1 (inspect 2026-11-26): a translation by a fallback model needs a closer read by the Cambodian staff.\nconst modelOf = (name) => { try { return $(name).first().json.model ?? null; } catch { return null; } };\nconst fallbacks = [...new Set(['Parse Gemini translation (try 1)', 'Parse Gemini translation (try 2)'].map(modelOf).filter((m) => m && m !== st.text_model))];\nconst fallbackLine = fallbacks.length > 0 ? '\\n⚠️ Bản Khmer dịch bằng model dự phòng ' + fallbacks.join(', ') + ' (model chính ' + st.text_model + ' quá tải hoặc hết lượt); nhờ nhân viên Campuchia đọc kỹ.' : '';\nconst pr = st.post_run;\n// Post NN (TXT-3): no main status, no video watch; posting is /post.\nconst msg = pr\n  ? '✅ SKU ' + st.sku + pr.post_label + ': đã dịch Khmer và qua kiểm tra KM-2 cho fanpage ' + pages + '.\\nĐã lưu ' + files.join(', ') + '.\\nBài ' + pr.post_no + ' không tự đăng: dùng lệnh /post để đăng.' + fallbackLine\n  : '✅ SKU ' + st.sku + ': đã dịch Khmer và qua kiểm tra KM-2 cho fanpage ' + pages + '.\\nĐã lưu ' + files.join(', ') + '.\\nTrạng thái: waiting_video. Bước tìm video (VID-1) làm ở P5: khi SKU có video, P5 sẽ chuyển sang ready.' + fallbackLine;\nreturn [{ json: { sku: st.sku, chat_id: st.chat_id, notice_text: escape(msg) } }];\n"
       },
       "id": "1dcfd9bb-d1cc-5a04-9751-d1a2525e427b",
       "name": "Verify Khmer files written",
@@ -1134,6 +1134,110 @@
         }
       },
       "id": "bff15f4d-a2cc-541e-9073-c60c0017326d"
+    },
+    {
+      "id": "fe90767c-1021-50f4-9891-24bac204508f",
+      "name": "Load tasks",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        550,
+        200
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "hvJiJtuO6frMvqkg"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sku",
+              "condition": "eq",
+              "keyValue": "={{ String($('When called').first().json.sku ?? '').trim().toUpperCase() }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "32b9e4e9-f958-5621-b705-f4d636bd9e4c",
+      "name": "Send post done notice",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        8580,
+        160
+      ],
+      "parameters": {
+        "chatId": "={{ $('Verify Khmer files written').first().json.chat_id }}",
+        "text": "={{ $('Verify Khmer files written').first().json.notice_text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "telegram_bot"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "999e7b7a-9ee9-54d6-b3a5-d3fa5feec95c",
+      "name": "Main post? (done)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        8250,
+        -140
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "01b65d8f-1cae-5106-90ca-0017c4897cfb",
+              "leftValue": "={{ !$('Validate input and config').first().json.post_run }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "9d59ac62-0a3b-52ca-b7e8-bfa5fcf0bc62",
+      "name": "Extra post done",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8360,
+        -280
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// TSK-1 (Task 8): post NN >= 02 is task write NN; the skus row (status, content_round) is post 01's only.\nconst pr = $('Validate input and config').first().json.post_run;\nreturn [{ json: { sku: $('Validate input and config').first().json.sku, changes: [{ type: 'write', run_no: pr.post, status: 'done', step: 'translating' }] } }];\n"
+      }
     }
   ],
   "connections": {
@@ -1163,7 +1267,7 @@
       "main": [
         [
           {
-            "node": "Read fanpages",
+            "node": "Load tasks",
             "type": "main",
             "index": 0
           }
@@ -1566,7 +1670,7 @@
       "main": [
         [
           {
-            "node": "Mark SKU waiting_video",
+            "node": "Main post? (done)",
             "type": "main",
             "index": 0
           }
@@ -1605,6 +1709,51 @@
         [
           {
             "node": "Start video watch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load tasks": {
+      "main": [
+        [
+          {
+            "node": "Read fanpages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Main post? (done)": {
+      "main": [
+        [
+          {
+            "node": "Mark SKU waiting_video",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Extra post done",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send post done notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extra post done": {
+      "main": [
+        [
+          {
+            "node": "Track task",
             "type": "main",
             "index": 0
           }

@@ -253,6 +253,32 @@ describe("logic routes", () => {
     expect((await post("/logic/image-set-start", { sku: "GF393" })).status).toBe(400);
   });
 
+  it("post-start opens task write NN >= 02 or refuses with a reason (TXT-3, Task 8)", async () => {
+    const body = { sku: "gf393", idea: "quà tặng", sku_row: { sku: "GF393", status: "launching" }, has_brief: true, task_rows: [{ task_id: "GF393-write-01", sku: "GF393", type: "write", run_no: 1, status: "waiting" }], now: "2026-12-02T10:00:00+07:00", sku_pattern: "^[A-Z][A-Z0-9]{2,15}$" };
+    expect(await (await post("/logic/post-start", body)).json()).toMatchObject({ ok: true, post: 2, task_id: "GF393-write-02", queued: true, change: { type: "write", status: "queued", run_no: 2, input: { post: 2, idea: "quà tặng" } } });
+    expect(await (await post("/logic/post-start", { ...body, has_brief: false })).json()).toMatchObject({ ok: false, error: { code: "BRIEF_MISSING" } });
+    expect((await post("/logic/post-start", { ...body, has_brief: "yes" })).status).toBe(400);
+    expect((await post("/logic/post-start", { sku: "GF393" })).status).toBe(400);
+  });
+
+  it("check-content-input, drafts-context and check-khmer-input take the post, its idea and the task rows (TXT-3, Task 8)", async () => {
+    const settings = { telegram_chat_id: "77", gemini_model_text: "gemini-x" };
+    const fanpages_json_text = JSON.stringify({ golden_home: { display_name: "Golden Home" } });
+    const brief = { name: { value: "Túi", source: "ai" }, sell_price_usd: { value: 29, source: "user" } };
+    const sku_row = { sku: "GF393", status: "launching", fanpages: '["golden_home"]' };
+    const task_rows = [{ task_id: "GF393-write-02", sku: "GF393", type: "write", run_no: 2, status: "running" }];
+    const content = await (await post("/logic/check-content-input", { sku: "GF393", settings, sku_row, brief, fanpages_json_text, post: 2, idea: "quà", task_rows })).json();
+    expect(content).toMatchObject({ ok: true, config: { post_run: { post: 2, approval_stage: "content_post_02", idea: "quà" } } });
+    const khmer = await (await post("/logic/check-khmer-input", { sku: "GF393", settings, sku_row, brief, fanpages_json_text, post: 2, task_rows })).json();
+    expect(khmer).toMatchObject({ ok: true, config: { post_run: { post: 2, task_id: "GF393-write-02" } } });
+    expect((await post("/logic/check-content-input", { sku: "GF393", settings, sku_row, brief, fanpages_json_text, post: 0 })).status).toBe(400);
+    const context = (await (
+      await post("/logic/drafts-context", { sku: "GF393", types: ["feature"], brief, fanpages: ["golden_home"], history: [], feedback: [{ sku: "GF393", stage: "content_post_02", round: 1, text: "vui hơn" }], post: 2, idea: "quà" })
+    ).json()) as { feedback_text: string; variables: { feedback: string } };
+    expect(context.feedback_text).toBe("Vòng 1: vui hơn");
+    expect(context.variables.feedback).toMatch(/quà\nVòng 1: vui hơn$/u);
+  });
+
   it("video-targets, video-buttons and schedule-choice drive video_watch (P5 Task 4)", async () => {
     const targets = (await (await post("/logic/video-targets", { source: "schedule", rows: [{ sku: "GF393", status: "waiting_video" }], open_approvals: [] })).json()) as { targets: string[] };
     expect(targets.targets).toEqual(["GF393"]);

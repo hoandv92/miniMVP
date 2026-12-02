@@ -1177,7 +1177,8 @@ describe("content_writing workflow (P4 Task 10, TXT-1, TXT-2)", () => {
     );
     assert.throws(() => run(nodeOf(wf, "Reject unknown choice"), { "Round loop state": st }, { choice: "zz" }), /\[sku=GF393\] Lựa chọn duyệt bài không hợp lệ: "zz"/);
     const insert = nodeOf(wf, "Insert content feedback").parameters.columns.value;
-    assert.equal(insert.stage, "content");
+    // Task 8 (TXT-3): post 01 keeps stage content, post NN writes its own stage content_post_NN.
+    assert.equal(insert.stage, "={{ $('Round loop state').first().json.post_run?.approval_stage ?? 'content' }}");
     assert.equal(insert.text, "={{ $json.answer_text }}");
     assert.deepEqual(run(nodeOf(wf, "Unpack draft choice"), {}, { choice: "fb", text: "  ngắn hơn " })[0].json.answer_text, "ngắn hơn");
   });
@@ -1641,7 +1642,9 @@ describe("khmer_translation workflow (P4 Task 11, KM-1)", () => {
     const same = run(node, { ...refs, "Parse Gemini translation (try 1)": { model: st.text_model } }, [ok({}), ok({})])[0].json;
     assert.doesNotMatch(same.notice_text, /model dự phòng/);
     assert.throws(() => run(node, refs, [ok({}), { statusCode: 500, body: { error: { message_vi: "đĩa đầy" } } }]), /\[sku=GF393\] Không ghi được 03_content\/checks\.json: đĩa đầy/);
-    assert.deepEqual(targets(wf, "Verify Khmer files written"), [["Mark SKU waiting_video"]]);
+    // Task 8 (TXT-3): the skus write is post 01's, behind the post gate (post NN ends its task instead).
+    assert.deepEqual(targets(wf, "Verify Khmer files written"), [["Main post? (done)"]]);
+    assert.deepEqual(targets(wf, "Main post? (done)")[0], ["Mark SKU waiting_video"]);
     assert.deepEqual(nodeOf(wf, "Mark SKU waiting_video").parameters.columns.value, { status: "waiting_video", last_error: "" });
     assert.deepEqual(targets(wf, "Mark SKU waiting_video"), [["Send Khmer done notice", "Track task"]], "Track task: TSK-1 side branch (Task 5)");
     // P5 Task 4: the video is looked for right away, quietly (the notice above already says what to do).
@@ -2666,8 +2669,8 @@ describe("tasks rows of the default flow and /retry, /status per task (TSK-1, Ta
     assert.deepEqual(targets(wf, "When called"), [["Load settings"]]);
     assert.deepEqual(targets(wf, "Load settings"), [["Load tasks"]]);
     assert.deepEqual(targets(wf, "Load tasks"), [["Task track"]]);
-    // Task 7: the rows are written first, then the queued image sets host_bridge started (Split starts).
-    assert.deepEqual(targets(wf, "Task track"), [["Split writes", "Split starts"]]);
+    // Task 7: the rows are written first, then the queued image sets host_bridge started (Split starts); Task 8: then the posts.
+    assert.deepEqual(targets(wf, "Task track"), [["Split writes", "Split starts", "Split post starts"]]);
     assert.deepEqual(targets(wf, "Split writes"), [["New task?"]]);
     assert.deepEqual(targets(wf, "New task?"), [["Insert task row"], ["Update task row"]]);
     const loadTasks = nodeOf(wf, "Load tasks");
@@ -2792,9 +2795,10 @@ describe("tasks rows of the default flow and /retry, /status per task (TSK-1, Ta
     assert.ok(nodeOf(wf, "Retried task change").position[1] < nodeOf(wf, "Route retry task").position[1], "the task row is written before the retry starts");
     assert.deepEqual(targets(wf, "Retried task change"), [["Track task"]]);
     assert.deepEqual(targets(wf, "Route retry task"), [["Retry task next"]]);
-    assert.deepEqual(nodeOf(wf, "Retry task next").parameters.rules.values.map((r) => r.outputKey), ["retry_images", "retry_content", "retry_translation", "retry_launch", "retry_image_set"]);
+    // Task 8: posts NN >= 02 (retry_post, retry_post_translation) after the image sets of Task 7.
+    assert.deepEqual(nodeOf(wf, "Retry task next").parameters.rules.values.map((r) => r.outputKey), ["retry_images", "retry_content", "retry_translation", "retry_launch", "retry_image_set", "retry_post", "retry_post_translation"]);
     assert.equal(nodeOf(wf, "Retry task next").parameters.options.fallbackOutput, "extra");
-    assert.deepEqual(targets(wf, "Retry task next"), [["Reset SKU for retry"], ["Reset SKU for content retry"], ["Reset SKU for translation retry"], ["Reset SKU for launch retry"], ["Build image set retry input"], ["Host bridge health"]]);
+    assert.deepEqual(targets(wf, "Retry task next"), [["Reset SKU for retry"], ["Reset SKU for content retry"], ["Reset SKU for translation retry"], ["Reset SKU for launch retry"], ["Build image set retry input"], ["Build post retry input"], ["Build post translation retry input"], ["Host bridge health"]]);
 
     const item = { update_id: 5, next_offset: 6, chat_id: "7", kind: "retry_task", sku: "GF393", task_id: "GF393-post-01", type: "post", run_no: 1, step: "launching", start_round: null, restore_status: "running" };
     const change = nodeOf(wf, "Retried task change");
@@ -3201,5 +3205,331 @@ describe("image set NN >= 02 on demand: /images SKU [idea] (IMG-3, TSK-1, Task 7
     assert.deepEqual(built, { sku: "GF393", set: 2, task_id: "GF393-images-02", idea: "biển", start_round: 3, chat_id: "7", notice_text: "🔄 Đang chạy lại bộ ảnh 02 của SKU GF393 từ vòng 3..." });
     const item = { update_id: 5, next_offset: 6, chat_id: "7", kind: "retry_task", sku: "GF393", type: "images", run_no: 2, step: "images_review", start_round: 3, restore_status: "running", track: true };
     assert.deepEqual(runAll(nodeOf(wf, "Retried task change"), {}, [item])[0].json, { sku: "GF393", changes: [{ type: "images", run_no: 2, status: "running", step: "images_review", round: 3 }] });
+  });
+});
+
+describe("new post NN >= 02 on demand: /write SKU [idea] (TXT-3, TSK-1, Task 8)", () => {
+  async function load(name) {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    return JSON.parse(readFileSync(fileURLToPath(new URL(`../../workflows/${name}.json`, import.meta.url)), "utf8"));
+  }
+  const nodeOf = (wf, name) => {
+    const found = wf.nodes.find((n) => n.name === name);
+    assert.ok(found, `node ${name} exists`);
+    return found;
+  };
+  const targets = (wf, name) => (wf.connections[name]?.main ?? []).map((out) => out.map((t) => t.node));
+  const fake = (refs) => (name) => {
+    if (!(name in refs)) throw new Error(`unexpected $('${name}')`);
+    const list = Array.isArray(refs[name]) ? refs[name] : [refs[name]];
+    return { first: () => ({ json: list[0] }), all: () => list.map((json) => ({ json })), item: { json: list[0] } };
+  };
+  const runAll = (node, refs, items) => new Function("$", "$input", node.parameters.jsCode)(fake(refs), { first: () => ({ json: items[0] }), all: () => items.map((json) => ({ json })) });
+  const runEach = (node, refs, json) => new Function("$", "$input", node.parameters.jsCode)(fake(refs), { item: { json } });
+  const bodyOf = (node, refs, json = {}) => JSON.parse(new Function("$", "$json", `return (${node.parameters.jsonBody.slice(3, -2)});`)(fake(refs), json));
+  const exprOf = (value, refs) => new Function("$", `return (${value.slice(3, -2)});`)(fake(refs));
+  const ok = (body) => ({ statusCode: 200, body });
+
+  const postRun = { post: 2, post_no: "02", post_dir: "03_content/post_02", post_label: " · bài 02", approval_stage: "content_post_02", task_id: "GF393-write-02", idea: "quà tặng" };
+  const cfg2 = { sku: "GF393", sku_pattern: "^[A-Z][A-Z0-9]{2,15}$", chat_id: "7", round: 2, max_content_rounds: 3, post_run: postRun };
+  const cfg1 = { sku: "GF393", sku_pattern: "^[A-Z][A-Z0-9]{2,15}$", chat_id: "7", round: 2, max_content_rounds: 3 };
+  const drafts = [
+    { type: "feature", text_vi: "Bài một", opening_line: "Một" },
+    { type: "pain_solution", text_vi: "Bài hai", opening_line: "Hai" },
+    { type: "offer_message", text_vi: "Bài ba", opening_line: "Ba" },
+  ];
+  const build = { sku: "GF393", text_model: "m", types: drafts.map((d) => d.type), type_labels_vi: { feature: "tính năng", pain_solution: "nỗi đau", offer_message: "ưu đãi" }, brief_json: "{}" };
+
+  it("content_writing reads the SKU's tasks rows and sends post, idea and rows to check-content-input only for a post NN", async () => {
+    const wf = await load("content_writing");
+    assert.deepEqual(targets(wf, "Load skus"), [["Load tasks"]]);
+    assert.deepEqual(targets(wf, "Load tasks"), [["Read fanpages"]]);
+    const loadTasks = nodeOf(wf, "Load tasks");
+    assert.equal(loadTasks.parameters.dataTableId.value, "hvJiJtuO6frMvqkg");
+    assert.equal(loadTasks.alwaysOutputData, true);
+    const refs = (called) => ({
+      "Load settings": [{ key: "telegram_chat_id", value: "7" }],
+      "When called": called,
+      "Load skus": [{ sku: "GF393", status: "launching" }],
+      "Load tasks": [{}, { task_id: "GF393-write-02", sku: "GF393", status: "running" }],
+      "Read brief": ok({ content: {} }),
+      "Read fanpages": ok({ text: "{}" }),
+    });
+    const extra = bodyOf(nodeOf(wf, "Check content input"), refs({ sku: "GF393", post: 2, task_id: "GF393-write-02", idea: "quà tặng", start_round: 1 }));
+    assert.deepEqual([extra.post, extra.idea, extra.task_rows], [2, "quà tặng", [{ task_id: "GF393-write-02", sku: "GF393", status: "running" }]]);
+    const main = bodyOf(nodeOf(wf, "Check content input"), refs({ sku: "GF393", start_round: 1 }));
+    assert.ok(!("post" in main) && !("task_rows" in main) && !("idea" in main), "post 01 sends what it sent before");
+  });
+
+  it("errors of a post NN carry [task=SKU-write-NN] after the SKU tag, host_bridge refusals included; post 01 errors are unchanged", async () => {
+    for (const name of ["content_writing", "khmer_translation"]) {
+      const wf = await load(name);
+      for (const node of wf.nodes.filter((n) => n.parameters?.jsCode?.includes("'[sku='"))) {
+        assert.ok(node.parameters.jsCode.startsWith("const TASK_TAG = "), `${name}/${node.name}`);
+        assert.doesNotMatch(node.parameters.jsCode, /'\[sku=' \+ [\w.]+ \+ '\] '(?! \+ TASK_TAG)/, `${name}/${node.name}`);
+      }
+      const validate = nodeOf(wf, "Validate input and config");
+      const fail = (called, body) => {
+        try {
+          runAll(validate, { "When called": called }, [ok(body)]);
+        } catch (error) {
+          return error.message;
+        }
+        return "";
+      };
+      const tagged = { ok: false, error: { message_vi: "[sku=GF393] Thiếu fanpage.", action_vi: "Sửa." } };
+      assert.equal(fail({ sku: "GF393", post: 2, task_id: "GF393-write-02" }, tagged), "[sku=GF393] [task=GF393-write-02] Thiếu fanpage. Sửa.", name);
+      assert.equal(fail({ sku: "GF393" }, tagged), "[sku=GF393] Thiếu fanpage. Sửa.", name);
+      const stale = { ok: false, error: { code: "POST_TASK_NOT_RUNNING", message_vi: "Bài 02 của SKU GF393 đang ở trạng thái done.", action_vi: "" } };
+      assert.equal(fail({ sku: "GF393", post: 2, task_id: "GF393-write-02" }, stale), "Bài 02 của SKU GF393 đang ở trạng thái done.", `${name}: a stale run blocks nothing`);
+    }
+  });
+
+  it("every skus write of content_writing is behind a post 01 gate; post NN writes task write NN instead and goes on the same way", async () => {
+    const wf = await load("content_writing");
+    const gates = {
+      "Main post? (round)": ["Mark SKU content round", "Extra post running", "Load feedback"],
+      "Main post? (review)": ["Mark SKU content_review", "Extra post waiting", "Build draft messages"],
+      "Main post? (translating)": ["Mark SKU translating", "Extra post translating", "Send content done notice"],
+      "Main post? (max rounds)": ["Block SKU max content rounds", "Extra post blocked", "Send content fallback notice"],
+    };
+    for (const [gate, [mark, side, next]] of Object.entries(gates)) {
+      assert.equal(nodeOf(wf, gate).parameters.conditions.conditions[0].leftValue, "={{ !$('Validate input and config').first().json.post_run }}");
+      assert.deepEqual(targets(wf, gate), [[mark], [side, next]], gate);
+      assert.deepEqual(targets(wf, side), [["Track task"]]);
+      assert.ok(nodeOf(wf, side).position[1] < nodeOf(wf, next).position[1], `${side} sits above ${next}`);
+      const into = Object.entries(wf.connections).filter(([, c]) => c.main.flat().some((t) => t.node === mark)).map(([name]) => name);
+      assert.deepEqual(into, [gate], `${mark} is only reached through ${gate}`);
+    }
+    const refs = { "Validate input and config": cfg2, "Round loop state": { round: 3 }, "Build content fallback alert": { last_error: "Quá 3 vòng" } };
+    assert.deepEqual(runAll(nodeOf(wf, "Extra post running"), refs, [{}])[0].json, { sku: "GF393", changes: [{ type: "write", run_no: 2, status: "running", step: "content", round: 3 }] });
+    assert.deepEqual(runAll(nodeOf(wf, "Extra post waiting"), refs, [{}])[0].json.changes, [{ type: "write", run_no: 2, status: "waiting", step: "content_review", round: 3 }]);
+    assert.deepEqual(runAll(nodeOf(wf, "Extra post translating"), refs, [{}])[0].json.changes, [{ type: "write", run_no: 2, status: "running", step: "translating", round: 3 }]);
+    assert.deepEqual(runAll(nodeOf(wf, "Extra post blocked"), refs, [{}])[0].json.changes, [{ type: "write", run_no: 2, status: "blocked", step: "content_review", last_error: "Quá 3 vòng" }]);
+    // An expired review blocks task NN (approval_watchdog does not block the SKU for content_post_NN); post 01 is unchanged.
+    assert.deepEqual(targets(wf, "Stop on expired"), [["Extra post? (expired)"]]);
+    assert.deepEqual(targets(wf, "Extra post? (expired)"), [["Extra post expired"]]);
+    assert.equal(exprOf(nodeOf(wf, "Extra post? (expired)").parameters.conditions.conditions[0].leftValue, { "Validate input and config": cfg1 }), false);
+    assert.deepEqual(runAll(nodeOf(wf, "Extra post expired"), refs, [{}])[0].json.changes, [{ type: "write", run_no: 2, status: "blocked", step: "content_review", round: 3, last_error: "Hết hạn duyệt bài 02 vòng 3." }]);
+  });
+
+  it("content_writing writes post NN in 03_content/post_NN, on its own stage, and names the post in its messages", async () => {
+    const wf = await load("content_writing");
+    const st = { ...cfg2, brief: {}, fanpages: ["golden_home"], opening_history_days: 60, promo: null, restock: false, quick_reply_variables: {} };
+    assert.equal(exprOf(nodeOf(wf, "Load feedback").parameters.filters.conditions[1].keyValue, { "Round loop state": st }), "content_post_02");
+    assert.equal(exprOf(nodeOf(wf, "Load feedback").parameters.filters.conditions[1].keyValue, { "Round loop state": cfg1 }), "content");
+    assert.equal(exprOf(nodeOf(wf, "Insert content feedback").parameters.columns.value.stage, { "Round loop state": st }), "content_post_02");
+    assert.equal(bodyOf(nodeOf(wf, "Pick post types"), { "Round loop state": st }).seed, "GF393:p02:2", "post 02 does not repeat the types of post 01");
+    const context = bodyOf(nodeOf(wf, "Drafts context"), { "Round loop state": st, "Load post history": [], "Load feedback": [] }, ok({ types: build.types }));
+    assert.deepEqual([context.post, context.idea], [2, "quà tặng"]);
+    const prep = runAll(nodeOf(wf, "Prepare drafts write"), { "Round loop state": st, "Build drafts Gemini request": build }, [{ drafts }])[0].json;
+    assert.equal(prep.write_body.path, "03_content/post_02/round_2/drafts.json");
+    assert.throws(() => runAll(nodeOf(wf, "Verify drafts written"), { "Prepare drafts write": prep }, [{ statusCode: 500 }]), /Không ghi được 03_content\/post_02\/round_2\/drafts\.json/);
+    const messages = runAll(nodeOf(wf, "Build draft messages"), { "Round loop state": st, "Build drafts Gemini request": build, "Verify drafts written": { drafts } }, [{}]);
+    assert.match(messages[0].json.text, /^📝 SKU GF393 · bài 02 · vòng 2\/3 · Bài 1/);
+    const prompt = runAll(nodeOf(wf, "Build approval prompt"), { "Round loop state": st, "Build drafts Gemini request": build, "Verify drafts written": { drafts } }, [{}])[0].json;
+    assert.equal(prompt.stage, "content_post_02");
+    assert.match(prompt.text, /^📝 SKU GF393 · bài 02 · vòng 2\/3 · Bài 3/);
+    const chosen = runAll(nodeOf(wf, "Prepare chosen post"), { "Round loop state": st, "Verify drafts written": { drafts } }, [{ choice: "d2" }])[0].json;
+    assert.equal(chosen.write_body.path, "03_content/post_02/post_vi.txt");
+    const writes = runAll(nodeOf(wf, "Prepare quick reply writes"), { "Round loop state": st }, [{ ai_payload: { intro_vi: "a", offer_vi: "b" } }])[0].json;
+    assert.deepEqual([writes.intro_body.path, writes.offer_body.path], ["03_content/post_02/quick_reply_1_vi.txt", "03_content/post_02/quick_reply_2_vi.txt"]);
+    const verifyRefs = (first) => ({ "Round loop state": st, "Prepare chosen post": chosen, "Build drafts Gemini request": build, "Write quick_reply_1_vi.txt": first });
+    const done = runAll(nodeOf(wf, "Verify quick replies written"), verifyRefs({ statusCode: 200 }), [{ statusCode: 200 }])[0].json;
+    assert.match(done.notice_text, /^✅ SKU GF393 · bài 02: đã chọn Bài 2/);
+    assert.match(done.notice_text, /03_content\/post_02\/post_vi\.txt/);
+    assert.doesNotMatch(done.notice_text, /Trạng thái: translating/);
+    assert.deepEqual(done.post_run, postRun);
+    assert.throws(() => runAll(nodeOf(wf, "Verify quick replies written"), verifyRefs({ statusCode: 500 }), [{ statusCode: 200 }]), /Không ghi được 03_content\/post_02\/quick_reply_1_vi\.txt/);
+    const khmer = runAll(nodeOf(wf, "Prepare khmer_translation input"), { "Verify quick replies written": done }, [{}])[0].json;
+    assert.deepEqual(khmer, { sku: "GF393", post: 2, task_id: "GF393-write-02" });
+    const rounds = runAll(nodeOf(wf, "Check content rounds left"), { "Round loop state": st, "Unpack draft choice": { answer_text: "vui hơn" } }, [ok({ has_more: false, next_round: 4 })])[0].json;
+    const alert = runAll(nodeOf(wf, "Build content fallback alert"), {}, [rounds])[0].json;
+    assert.match(alert.notice_text, /^⛔ SKU GF393 · bài 02 đã dùng hết 3 vòng/);
+    assert.match(alert.notice_text, /Gõ \/retry GF393 write 02 để AI viết thêm/);
+  });
+
+  it("khmer_translation translates post NN on its task, writes its folder, ends its task and never starts the video watch", async () => {
+    const wf = await load("khmer_translation");
+    assert.deepEqual(targets(wf, "Load skus"), [["Load tasks"]]);
+    assert.deepEqual(targets(wf, "Load tasks"), [["Read fanpages"]]);
+    const refs = (called) => ({
+      "Load settings": [{ key: "telegram_chat_id", value: "7" }],
+      "When called": called,
+      "Load skus": [{ sku: "GF393", status: "launching" }],
+      "Load tasks": [{ task_id: "GF393-write-02", sku: "GF393", status: "running" }],
+      "Read brief": ok({ content: {} }),
+      "Read fanpages": ok({ text: "{}" }),
+    });
+    const extra = bodyOf(nodeOf(wf, "Check Khmer input"), refs({ sku: "GF393", post: 2, task_id: "GF393-write-02" }));
+    assert.deepEqual([extra.post, extra.task_rows.length], [2, 1]);
+    assert.ok(!("post" in bodyOf(nodeOf(wf, "Check Khmer input"), refs({ sku: "GF393" }))));
+    const st = { sku: "GF393", sku_pattern: "x", chat_id: "7", text_model: "m", price: 29, fanpages: [{ fanpage: "golden_home" }], post_run: postRun };
+    const collect = runAll(nodeOf(wf, "Collect Khmer checks"), { "Collect Vietnamese texts": st, "Prepare Khmer check": [{ fanpage: "golden_home", fill: {}, append: {} }] }, [ok({ ok: true })])[0].json;
+    assert.equal(collect.results_body.post, 2);
+    const require = nodeOf(wf, "Require Khmer checks pass");
+    const failed = ok({ ok: false, message_vi: "[sku=GF393] Bản dịch Khmer không qua kiểm tra KM-2.", action_vi: "/retry GF393 write 02" });
+    assert.throws(() => runAll(require, { "Collect Vietnamese texts": st, "When called": { sku: "GF393", post: 2, task_id: "GF393-write-02" } }, [failed]), /^Error: \[sku=GF393\] \[task=GF393-write-02\] Bản dịch Khmer/);
+    assert.throws(() => runAll(require, { "Collect Vietnamese texts": st, "When called": { sku: "GF393" } }, [failed]), /^Error: \[sku=GF393\] Bản dịch Khmer/);
+    const verify = runAll(nodeOf(wf, "Verify Khmer files written"), { "Collect Vietnamese texts": st, "Require Khmer checks pass": [{ path: "03_content/post_02/post_km.txt" }] }, [ok({})])[0].json;
+    assert.match(verify.notice_text, /^✅ SKU GF393 · bài 02: đã dịch Khmer/);
+    assert.match(verify.notice_text, /Bài 02 không tự đăng: dùng lệnh \/post để đăng\./);
+    assert.doesNotMatch(verify.notice_text, /waiting_video/);
+    assert.deepEqual(targets(wf, "Main post? (done)"), [["Mark SKU waiting_video"], ["Extra post done", "Send post done notice"]]);
+    assert.deepEqual(targets(wf, "Extra post done"), [["Track task"]]);
+    assert.deepEqual(targets(wf, "Send post done notice"), [], "post NN never starts the video watch nor posting");
+    assert.ok(nodeOf(wf, "Extra post done").position[1] < nodeOf(wf, "Send post done notice").position[1]);
+    assert.deepEqual(runAll(nodeOf(wf, "Extra post done"), { "Validate input and config": { sku: "GF393", post_run: postRun } }, [{}])[0].json, {
+      sku: "GF393",
+      changes: [{ type: "write", run_no: 2, status: "done", step: "translating" }],
+    });
+  });
+
+  it("task_track starts the posts host_bridge started: the drafts, or the translation after a retry there", async () => {
+    const wf = await load("task_track");
+    assert.deepEqual(targets(wf, "Split post starts"), [["From queue?", "Translate post?"]]);
+    assert.deepEqual(targets(wf, "Translate post?"), [["Start post translation"], ["Start post writing"]]);
+    assert.ok(nodeOf(wf, "Split writes").position[1] < nodeOf(wf, "Split post starts").position[1], "rows are written before the posts start");
+    assert.equal(nodeOf(wf, "Start post writing").parameters.workflowId.value, (await load("content_writing")).id);
+    assert.equal(nodeOf(wf, "Start post translation").parameters.workflowId.value, (await load("khmer_translation")).id);
+    for (const name of ["Start post writing", "Start post translation"]) assert.equal(nodeOf(wf, name).parameters.options.waitForSubWorkflow, false);
+    const item = { task_id: "GF393-write-02", sku: "GF393", type: "write", run_no: 2, post: 2, idea: "", start_round: 1, step: "content", from_queue: false, message_vi: "Bắt đầu" };
+    const split = nodeOf(wf, "Split post starts");
+    assert.deepEqual(runAll(split, { "Task track": ok({ ok: true, writes: [], starts: [item, { ...item, type: "images" }] }) }, [{}]), [{ json: item }]);
+    assert.deepEqual(runAll(split, { "Task track": { statusCode: 500 } }, [{}]), []);
+    const translate = nodeOf(wf, "Translate post?").parameters.conditions.conditions[0].leftValue;
+    assert.equal(new Function("$json", `return (${translate.slice(3, -2)});`)({ step: "translating" }), true);
+    assert.equal(new Function("$json", `return (${translate.slice(3, -2)});`)({ step: "content_review" }), false);
+  });
+
+  it("approval_watchdog never blocks the SKU for an expired post NN review and tells how to retry it", async () => {
+    const watchdog = await load("approval_watchdog");
+    const old = new Date(Date.now() - 50 * 3600 * 1000).toISOString();
+    const recent = new Date(Date.now() - 5 * 3600 * 1000).toISOString();
+    const out = runAll(
+      nodeOf(watchdog, "Plan"),
+      {
+        "Load settings": [{ key: "approval_remind_hours", value: "4" }, { key: "approval_expire_hours", value: "48" }, { key: "telegram_chat_id", value: "7" }],
+        "Load skus": [{ sku: "GF393", status: "launching" }],
+        "Load approvals": [
+          { approval_id: "a1", sku: "GF393", stage: "content_post_02", state: "waiting", created_at: old, resume_url: "http://n8n:5678/webhook-waiting/1" },
+          { approval_id: "a2", sku: "GF393", stage: "content_post_03", state: "waiting", created_at: recent, resume_url: "http://n8n:5678/webhook-waiting/2" },
+          { approval_id: "a3", sku: "GF393", stage: "content", state: "waiting", created_at: old, resume_url: "http://n8n:5678/webhook-waiting/3" },
+        ],
+      },
+      [{}],
+    ).map((i) => i.json);
+    assert.equal(out[0].block, false);
+    assert.match(out[0].text, /GF393 · bài 02\nGõ \/retry GF393 write 02 để làm lại\./);
+    assert.match(out[1].text, /Nhắc: GF393 · bài 03 đang chờ duyệt/);
+    assert.equal(out[2].block, true, "post 01 is unchanged");
+  });
+
+  it("telegram_poller: /write goes through host_bridge, opens the task through task_track and replies; one /write per SKU per poll", async () => {
+    const wf = await load("telegram_poller");
+    const keys = nodeOf(wf, "Route kind").parameters.rules.values.map((r) => r.outputKey);
+    assert.equal(keys.at(-1), "retry_task");
+    assert.deepEqual(targets(wf, "Route kind")[keys.indexOf("write")], ["Post command"]);
+    for (const [from, to] of [
+      ["Post command", "Read post brief"],
+      ["Read post brief", "Post start body"],
+      ["Post start body", "Post start"],
+      ["Post start", "Post outcome"],
+      ["Open post task?", "Track post task"],
+    ]) {
+      assert.deepEqual(targets(wf, from), [[to]], from);
+    }
+    assert.deepEqual(targets(wf, "Post outcome"), [["Open post task?", "Send post reply"]]);
+    assert.ok(nodeOf(wf, "Open post task?").position[1] < nodeOf(wf, "Send post reply").position[1], "the task row is written before the reply");
+    assert.equal(nodeOf(wf, "Track post task").parameters.workflowId.value, (await load("task_track")).id);
+    assert.match(nodeOf(wf, "Post start").parameters.url, /\/logic\/post-start$/);
+    const inputs = Object.values(wf.connections).flatMap((c) => c.main.flat()).filter((t) => t.node === "All processed").map((t) => t.index);
+    assert.equal(new Set(inputs).size, inputs.length);
+    assert.equal(nodeOf(wf, "All processed").parameters.numberInputs, Math.max(...inputs) + 1);
+
+    const skuRow = { sku: "GF393", status: "launching" };
+    const command = runAll(nodeOf(wf, "Post command"), { "Route updates": [{ update_id: 5, sku_pattern: "^[A-Z0-9]+$", sku_row: skuRow, task_rows: [{ task_id: "GF393-write-01" }] }] }, [
+      { update_id: 5, next_offset: 7, chat_id: "7", kind: "write", sku: "GF393", idea: "quà tặng" },
+      { update_id: 6, next_offset: 7, chat_id: "7", kind: "write", sku: "GF393", idea: "" },
+    ]).map((i) => i.json);
+    assert.deepEqual(command[0], { update_id: 5, next_offset: 7, chat_id: "7", sku: "GF393", idea: "quà tặng", duplicate: false, sku_pattern: "^[A-Z0-9]+$", sku_row: skuRow, task_rows: [{ task_id: "GF393-write-01" }] });
+    assert.equal(command[1].duplicate, true);
+    assert.deepEqual(bodyOf(nodeOf(wf, "Read post brief"), {}, command[0]), { sku: "GF393", path: "01_analysis/brief.json", sku_pattern: "^[A-Z0-9]+$" });
+    const body = runAll(nodeOf(wf, "Post start body"), { "Post command": [command[0], command[0], command[0]] }, [ok({ content: { name: {} } }), { statusCode: 404, body: { error: { code: "SKU_FILE_NOT_FOUND" } } }, { error: { message: "ECONNREFUSED" } }]).map((i) => i.json);
+    assert.deepEqual({ ...body[0].start_body, now: "x" }, { sku: "GF393", idea: "quà tặng", sku_row: skuRow, has_brief: true, task_rows: [{ task_id: "GF393-write-01" }], now: "x", sku_pattern: "^[A-Z0-9]+$" });
+    assert.deepEqual([body[1].error_vi, body[1].start_body.has_brief], ["", false]);
+    assert.match(body[2].error_vi, /Không đọc được brief\.json của SKU GF393: ECONNREFUSED/);
+
+    const change = { type: "write", run_no: 2, status: "queued", step: "content", round: 0, input: { post: 2, idea: "quà tặng" } };
+    const outcome = runAll(nodeOf(wf, "Post outcome"), { "Post start body": [body[0], { ...body[0], duplicate: true }] }, [
+      ok({ ok: true, message_vi: "Bắt đầu bài 02 của GF393.", idea: "quà tặng", change }),
+      ok({ ok: true, message_vi: "x", change }),
+    ]).map((i) => i.json);
+    assert.deepEqual(outcome[0], { update_id: 5, next_offset: 7, chat_id: "7", sku: "GF393", text: "Bắt đầu bài 02 của GF393.\nÝ tưởng: quà tặng", changes: [change] });
+    assert.equal(outcome[1].changes, null);
+    assert.match(outcome[1].text, /Đang xử lý lệnh \/write GF393/);
+    const refused = runAll(nodeOf(wf, "Post outcome"), { "Post start body": [body[0]] }, [ok({ ok: false, error: { message_vi: "SKU GF393 chưa có brief.", action_vi: "Xác nhận <lại>." } })])[0].json;
+    assert.deepEqual([refused.changes, refused.text], [null, "SKU GF393 chưa có brief.\nXác nhận &lt;lại&gt;."]);
+
+    const reply = (route) => new Function("$", "$input", nodeOf(wf, "Build reply").parameters.jsCode)(() => ({ item: { json: route }, first: () => ({ json: route }), all: () => [] }), { item: { json: {} } })?.json?.text;
+    assert.match(String(reply({ command: "write_bad", arg: "", chat_id: "1", known: true })), /Dùng: \/write A0123 \[ý tưởng\]/);
+    assert.match(String(reply({ command: "zzz", arg: "", chat_id: "1", known: false })), /\/write A0123 \[ý tưởng\]/);
+  });
+
+  it("telegram_poller: Viết lại on a post NN asks the rewrite note naming the post; the text goes to the review pressed last", async () => {
+    const wf = await load("telegram_poller");
+    const route = nodeOf(wf, "Route updates");
+    const run = (approvals, updates) =>
+      new Function("$", "$input", route.parameters.jsCode)(
+        (name) => {
+          if (name === "Load settings") return { all: () => [{ json: { key: "telegram_chat_id", value: "7" } }] };
+          if (name === "Load approvals") return { all: () => approvals.map((json) => ({ json })) };
+          return { all: () => [] };
+        },
+        { first: () => ({ json: { updates } }) },
+      ).map((i) => i.json);
+    const url = (n) => `http://n8n:5678/webhook-waiting/${n}?signature=s`;
+    const press = (id, choice, update_id) => ({ update_id, callback_query: { id: "q", data: `a:${id}:${choice}`, message: { chat: { id: 7 }, message_id: 9, text: "t", reply_markup: { inline_keyboard: [] } } } });
+    const ask = run([{ approval_id: "p2", sku: "GF393", stage: "content_post_02", state: "waiting", resume_url: url(1) }], [press("p2", "fb", 8)])[0];
+    assert.equal(ask.new_state, "awaiting_text:fb:8");
+    assert.match(ask.question, /^GF393 · bài 02: Gõ góp ý cho lần viết lại/);
+    const main = run([{ approval_id: "p1", sku: "GF393", stage: "content", state: "waiting", resume_url: url(1) }], [press("p1", "fb", 8)])[0];
+    assert.match(main.question, /^Gõ góp ý cho lần viết lại/, "post 01 is unchanged");
+    const both = [
+      { approval_id: "p1", sku: "GF393", stage: "content", state: "awaiting_text:fb:21", created_at: "2026-12-02T09:00:00Z", resume_url: url(1) },
+      { approval_id: "p2", sku: "GF393", stage: "content_post_02", state: "awaiting_text:fb:20", created_at: "2026-12-02T10:00:00Z", resume_url: url(2) },
+    ];
+    const answer = run(both, [{ update_id: 30, message: { chat: { id: 7 }, text: "vui hơn" } }])[0];
+    assert.deepEqual([answer.kind, answer.approval_id], ["text_answer", "p1"], "post 01's Viết lại was pressed after post 02's");
+  });
+
+  it("telegram_poller: /retry SKU write NN restarts content_writing or khmer_translation of post NN without touching the skus row", async () => {
+    const wf = await load("telegram_poller");
+    assert.deepEqual(targets(wf, "Build post retry input"), [["Start post writing (retry)"]]);
+    assert.deepEqual(targets(wf, "Start post writing (retry)"), [["Send post retry notice"]]);
+    assert.deepEqual(targets(wf, "Send post retry notice"), [["All processed"]]);
+    assert.deepEqual(targets(wf, "Build post translation retry input"), [["Start post translation (retry)"]]);
+    assert.deepEqual(targets(wf, "Start post translation (retry)"), [["Send post translation retry notice"]]);
+    assert.deepEqual(targets(wf, "Send post translation retry notice"), [["All processed"]]);
+    assert.deepEqual(nodeOf(wf, "Start post writing (retry)").parameters, { workflowId: { __rl: true, mode: "id", value: (await load("content_writing")).id }, options: { waitForSubWorkflow: false }, mode: "each" });
+    assert.deepEqual(nodeOf(wf, "Start post translation (retry)").parameters, { workflowId: { __rl: true, mode: "id", value: (await load("khmer_translation")).id }, options: { waitForSubWorkflow: false }, mode: "each" });
+    const base = { update_id: 5, next_offset: 6, chat_id: " 7 ", sku: "gf393", post: 2, task_id: "GF393-write-02" };
+    assert.deepEqual(runEach(nodeOf(wf, "Build post retry input"), {}, { ...base, kind: "retry_post", idea: "quà tặng", start_round: 3 }).json, {
+      sku: "GF393",
+      post: 2,
+      task_id: "GF393-write-02",
+      idea: "quà tặng",
+      start_round: 3,
+      chat_id: "7",
+      notice_text: "🔄 Đang viết lại bài 02 của SKU GF393 từ vòng 3...",
+    });
+    assert.deepEqual(runEach(nodeOf(wf, "Build post translation retry input"), {}, { ...base, kind: "retry_post_translation" }).json, {
+      sku: "GF393",
+      post: 2,
+      task_id: "GF393-write-02",
+      chat_id: "7",
+      notice_text: "🔄 Đang dịch Khmer lại bài 02 của SKU GF393...",
+    });
   });
 });

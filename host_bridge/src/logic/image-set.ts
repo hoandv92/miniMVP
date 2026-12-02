@@ -29,14 +29,29 @@ export type PlanImageSetResult = { ok: true; scene_ids: string[]; idea: string }
 
 const issue = (code: string, message_vi: string, action_vi: string): { ok: false; error: LogicIssue } => ({ ok: false, error: { code, message_vi, action_vi } });
 
-export function planImageSet(input: PlanImageSetInput): PlanImageSetResult {
-  const idea = (input.idea ?? "").replace(/\s+/g, " ").trim();
+export type CheckIdeaResult = { ok: true; idea: string } | { ok: false; error: LogicIssue };
+
+/**
+ * The reviewer's idea of `/images` and `/write` (IMG-3, TXT-3): spaces collapsed, at most 300 characters, never an amount of money
+ * or a percentage (numbers come only from product_info.txt; the AI output still goes through /logic/validate-ai). Empty is fine.
+ */
+export function checkIdea(raw: string | null | undefined): CheckIdeaResult {
+  const idea = (raw ?? "").replace(/\s+/g, " ").trim();
   if (idea.length > IDEA_MAX_LENGTH) {
-    return issue("IDEA_TOO_LONG", `Ý tưởng dài ${idea.length} ký tự, tối đa ${IDEA_MAX_LENGTH}.`, "Rút gọn ý tưởng: nêu bối cảnh hoặc không khí, không cần mô tả cả kịch bản.");
+    return issue("IDEA_TOO_LONG", `Ý tưởng dài ${idea.length} ký tự, tối đa ${IDEA_MAX_LENGTH}.`, "Rút gọn ý tưởng: chỉ nêu hướng chính (bối cảnh, không khí, góc bán), không cần viết cả nội dung.");
   }
   if (MONEY_OR_PERCENT.test(idea)) {
     return issue("IDEA_HAS_NUMBER", "Ý tưởng có số tiền hoặc phần trăm.", "Bỏ giá và phần trăm khỏi ý tưởng: con số chỉ lấy từ thông tin sản phẩm, AI không tự tạo.");
   }
+  return { ok: true, idea };
+}
+
+export function planImageSet(input: PlanImageSetInput): PlanImageSetResult {
+  const checked = checkIdea(input.idea);
+  if (!checked.ok) {
+    return checked;
+  }
+  const { idea } = checked;
   const used = new Set(input.used_scene_ids);
   const fresh = input.scenes.filter((scene) => !used.has(scene.scene_id));
   const picked = pickScenes({ category: input.category, scenes: fresh, n: input.n ?? DEFAULT_PICK_COUNT, explore_ratio: input.explore_ratio, seed: input.seed });

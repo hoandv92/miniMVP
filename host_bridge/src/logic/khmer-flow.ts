@@ -3,11 +3,13 @@
  * bodies of fill-templates / append-sku / check-khmer, and the verdict that decides whether any file is written. Pure; n8n only
  * reshapes data and calls these through POST /logic/...
  */
-import { FIRST_VERSION, isValidVersion, isVersionFolderName, MAX_VERSION, postDir } from "../files/versions.js";
+import { FIRST_VERSION, isValidVersion, isVersionFolderName, MAX_VERSION, postDir, versionLabel } from "../files/versions.js";
 import { type ContentError, skuFanpages, userBriefTexts } from "./content-flow.js";
 import { DEFAULT_SKU_PATTERN_SOURCE } from "./inputs.js";
 import type { LogicIssue } from "./issue.js";
+import { type PostRun, checkPostTask, postRun } from "./post-start.js";
 import { itemValue } from "./round-context.js";
+import type { TaskRow } from "./tasks.js";
 import { formatPrice } from "./templates.js";
 
 /** khmer_translation only starts on a SKU in this status (content_writing and /retry put it there). */
@@ -61,6 +63,8 @@ export interface KhmerInput {
   fanpages_json_text: string;
   /** Post to translate (TXT-3): absent or 1 = `03_content/`, NN >= 2 = `03_content/post_NN/`. */
   post?: unknown;
+  /** Post NN >= 2 (/write, Task 8): the SKU's `tasks` rows; task `write` NN must be running (skus.status is not looked at). */
+  task_rows?: readonly TaskRow[] | null;
 }
 
 /** A fanpage of the SKU; fields of sop/fanpages.json are not used (no policy, amend 2026-11-25). */
@@ -84,6 +88,8 @@ export interface KhmerConfig {
   user_numbers: string[];
   has_promo: boolean;
   source_files: KhmerSourceFiles;
+  /** Post NN >= 02 only (TXT-3): folder, label, task; absent for post 01, whose config is unchanged. */
+  post_run?: PostRun;
 }
 
 export type KhmerInputResult = { ok: true; config: KhmerConfig } | { ok: false; error: ContentError };
@@ -105,10 +111,18 @@ export function checkKhmerInput(input: KhmerInput): KhmerInputResult {
   if (!row) {
     return failure("SKU_NOT_FOUND", `${tag}Không thấy SKU ${sku} trong bảng skus.`);
   }
-  const status = text(row.status);
-  if (status !== TRANSLATING_STATUS) {
-    // No [sku=...] tag: a call on a SKU in another status must not block a healthy row.
-    return failure("STATUS_NOT_TRANSLATING", `SKU ${sku} đang ở trạng thái ${status || "không rõ"}, chỉ dịch Khmer khi trạng thái là ${TRANSLATING_STATUS}.`);
+  if (post === FIRST_VERSION) {
+    const status = text(row.status);
+    if (status !== TRANSLATING_STATUS) {
+      // No [sku=...] tag: a call on a SKU in another status must not block a healthy row.
+      return failure("STATUS_NOT_TRANSLATING", `SKU ${sku} đang ở trạng thái ${status || "không rõ"}, chỉ dịch Khmer khi trạng thái là ${TRANSLATING_STATUS}.`);
+    }
+  } else {
+    // Post NN >= 02 (/write, Task 8) runs on its task state; skus.status is the default flow's and may be anything.
+    const task = checkPostTask({ sku, post, rows: input.task_rows ?? [] });
+    if (!task.ok) {
+      return task;
+    }
   }
   const chat_id = text(settings.telegram_chat_id);
   if (chat_id === "") {
@@ -158,6 +172,7 @@ export function checkKhmerInput(input: KhmerInput): KhmerInputResult {
       user_numbers: userBriefTexts(brief as Record<string, unknown>),
       has_promo: promo_vi !== "",
       source_files: khmerSourceFiles(post),
+      ...(post === FIRST_VERSION ? {} : { post_run: postRun(sku, post) }),
     },
   };
 }
@@ -359,6 +374,8 @@ export function buildKhmerResults(input: KhmerResultsInput): KhmerResults {
 
   if (!ok) {
     const tag = `[sku=${input.sku}] `;
+    // Post NN >= 02 (/write) is retried as its own task.
+    const retry = post === FIRST_VERSION ? `/retry ${input.sku}` : `/retry ${input.sku} write ${versionLabel(post)}`;
     const failing = pages.filter((page) => !page.check.ok);
     const detail =
       failing.length === 0
@@ -372,7 +389,7 @@ export function buildKhmerResults(input: KhmerResultsInput): KhmerResults {
       checks,
       files: [],
       message_vi: `${tag}Bản dịch Khmer không qua kiểm tra KM-2, chưa ghi file nào. ${detail}`,
-      action_vi: `Sửa theo lỗi (giá hoặc khuyến mãi trong product_info.txt) rồi gõ /retry ${input.sku} để dịch lại; lỗi do AI dịch thì /retry ${input.sku} là đủ.`,
+      action_vi: `Sửa theo lỗi (giá hoặc khuyến mãi trong product_info.txt) rồi gõ ${retry} để dịch lại; lỗi do AI dịch thì ${retry} là đủ.`,
     };
   }
 

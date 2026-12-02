@@ -124,8 +124,8 @@ const runLabel = (type: TaskType, run: number | null): string => `${TYPE_LABEL_V
 
 /**
  * Run 01 is the default flow after /intake (Task 5): a retried run 01 goes on through the legacy retry path of its step (same
- * workflow, same folders). Image sets NN >= 02 (/images, Task 7) restart through `retry_image_set`; other runs belong to /write,
- * /post (Tasks 8, 10) and are not retried until those exist.
+ * workflow, same folders). Image sets NN >= 02 (/images, Task 7) restart through `retry_image_set`, posts NN >= 02 (/write,
+ * Task 8) through `retry_post` / `retry_post_translation`; post runs NN >= 02 belong to /post (Task 10) and are not retried yet.
  */
 function defaultFlowRetry(sku: string, type: TaskType, step: string, startRound: number | null): RouteCommandResult | null {
   const round = Math.max(FIRST_ROUND, startRound ?? FIRST_ROUND);
@@ -167,6 +167,14 @@ function retryTaskNext(sku: string, task: TaskRow, restoreStatus: TaskStatus, st
   if (type === TaskType.Images && run !== null && run > DEFAULT_FLOW_RUN) {
     // Image set NN >= 02 (/images, IMG-3, Task 7): image_generation starts set NN again at the task's round.
     return { track: true, next: { kind: "retry_image_set", sku, set: run, task_id: taskIdText, idea: ideaOf(task.input), start_round: Math.max(FIRST_ROUND, startRound ?? FIRST_ROUND) } };
+  }
+  if (type === TaskType.Write && run !== null && run > DEFAULT_FLOW_RUN) {
+    // Post NN >= 02 (/write, TXT-3, Task 8): khmer_translation again when it stopped while translating, otherwise content_writing
+    // writes post NN again from the task's round; the skus row is never touched.
+    if (step === TRANSLATION_STEP) {
+      return { track: true, next: { kind: "retry_post_translation", sku, post: run, task_id: taskIdText } };
+    }
+    return { track: true, next: { kind: "retry_post", sku, post: run, task_id: taskIdText, idea: ideaOf(task.input), start_round: Math.max(FIRST_ROUND, startRound ?? FIRST_ROUND) } };
   }
   const text_vi = `${capitalize(label)} của ${sku} kẹt ở bước ${step || STATUS_UNKNOWN_VI}: chưa hỗ trợ /retry tự động cho lượt này (lệnh /images, /write, /post sẽ chạy lại được).`;
   return { track: false, next: reply("retry_task_unsupported", { arg: sku, task_id: taskIdText, step, text_vi }) };
@@ -273,6 +281,13 @@ export function routeCommand(input: RouteCommandInput): RouteCommandResult {
     const sku = (match?.[1] ?? "").toUpperCase();
     const idea = (match?.[2] ?? "").replace(/\s+/g, " ").trim();
     return pattern.test(sku) ? { kind: "images", sku, idea } : reply("images_bad", { arg });
+  }
+  if (command === "write") {
+    // `/write SKU [idea]` writes a new post on demand (TXT-3, Task 8); the SKU and the idea are checked by /logic/post-start.
+    const match = /^(\S+)(?:\s+([\s\S]*))?$/.exec(arg.trim());
+    const sku = (match?.[1] ?? "").toUpperCase();
+    const idea = (match?.[2] ?? "").replace(/\s+/g, " ").trim();
+    return pattern.test(sku) ? { kind: "write", sku, idea } : reply("write_bad", { arg });
   }
   if (command === "prompt") {
     // `/prompt SKU [image no]` sends the image prompts of the SKU's latest set (IMG-4, amend 2026-12-02).

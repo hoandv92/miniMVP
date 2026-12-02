@@ -52,7 +52,8 @@ describe("khmer translation of a post", () => {
   });
 
   it("post 02 reads its texts from 03_content/post_02", () => {
-    const res = checkKhmerInput(khmerInput({ post: 2 }));
+    // Task 8: post NN runs on its task state (task write NN running), not on skus.status.
+    const res = checkKhmerInput(khmerInput({ post: 2, task_rows: [{ task_id: "GF393-write-02", sku: "GF393", type: "write", run_no: 2, status: "running" }] }));
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.config.source_files).toEqual({
@@ -175,7 +176,9 @@ describe("logic routes with set / post", () => {
   });
 
   it("check-khmer-input, khmer-results, launch-inputs and flow-poll-decision take the optional set / post", async () => {
-    const input = (await (await post("/logic/check-khmer-input", { ...khmerInput(), post: 2 })).json()) as { config: { source_files: { post_vi: string } } };
+    // Task 8: post NN runs on its task state (task write NN running).
+    const task_rows = [{ task_id: "GF393-write-02", sku: "GF393", type: "write", run_no: 2, status: "running" }];
+    const input = (await (await post("/logic/check-khmer-input", { ...khmerInput(), post: 2, task_rows })).json()) as { config: { source_files: { post_vi: string } } };
     expect(input.config.source_files.post_vi).toBe("03_content/post_02/post_vi.txt");
     const results = (await (await post("/logic/khmer-results", { sku: "GF393", now: NOW, price: 29, expected_fanpages: ["golden_home"], results: run1(), post: 2 })).json()) as { files: { path: string }[] };
     expect(results.files.at(-1)?.path).toBe("03_content/post_02/checks.json");

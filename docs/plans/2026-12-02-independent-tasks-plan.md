@@ -85,7 +85,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** gõ `/images GF393 bãi biển` → album ảnh bộ 02 kèm nút Duyệt / Góp ý / Lấy prompt.
 - **Planned commit:** `feat(n8n): make a new image set on demand`
 
-### [ ] Task 8: /write workflow (new post)
+### [x] Task 8: /write workflow (new post)
 - **Criteria:** `TXT-3`, `TSK-1`
 - **Tier:** deep
 - **Check:** Verify

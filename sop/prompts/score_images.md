@@ -10,7 +10,7 @@ Check strictly for every generated image:
 - Natural hands, fingers, and faces (if any people appear).
 - Follows these image rules: {{image_rules}}
 - If a person appears: exactly one young slim woman with fair, light, warm natural skin and a modern chic outfit. Dark or tanned skin, traditional or rural clothes, winter clothes (sweater, coat, scarf) or a second person anywhere in the image make the image fail (issues such as "da ngăm", "trang phục truyền thống", "có người phía sau").
-- Background must be minimal and uncluttered: a market, street crowd, shop shelves, goods for sale or many small objects make the image fail (issue "nền rối"). A studio, seamless or plain backdrop also fails (issue "nền studio, không tự nhiên").
+- Background must be minimal and uncluttered: a market, street crowd, shop shelves, goods for sale or many small objects make the image fail (issue "nền rối"). A studio, seamless or plain backdrop also fails (issue "nền studio, không tự nhiên"). Dense trees, foliage or many details behind the subject fail too (issue "nền nhiều chi tiết").
 
 Rules for scoring:
 - Return one entry in `images` for EACH labeled `image_no` above (exact match, no missing or duplicate `image_no`).

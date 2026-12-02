@@ -10,7 +10,7 @@ bedroom_night,"Phòng ngủ ban đêm, đèn ngủ vàng",Bedroom at night with 
 bathroom_bright,"Phòng tắm sáng sủa, gạch trắng",Bright bathroom with white tiles,bathroom;cleaning;beauty,true
 laundry_corner,Góc giặt phơi trong nhà,Home laundry corner,cleaning;storage,true
 storage_closet,Tủ đồ được sắp xếp gọn,Neatly organized closet,storage;fashion_women;fashion_men,true
-balcony_plants,"Ban công tối giản, vài chậu cây","Minimal apartment balcony with a few green plants, plain wall",outdoor;home_living,true
+balcony_plants,"Ban công tối giản, một chậu cây nhỏ","Minimal apartment balcony with one small plant, plain wall and open sky",outdoor;home_living,true
 garden_yard,Sân vườn nhà phố,Small house garden yard,outdoor;tools,true
 garage_workbench,"Bàn làm việc trong nhà xe, dụng cụ gọn",Garage workbench with tidy tools,tools;car,true
 construction_site,"Công trình nhỏ, người thợ đang làm","Small construction site, worker using equipment",tools,false
@@ -19,7 +19,7 @@ roadside_motorbike,Xe máy đỗ bên đường phố,Motorbike parked on a city
 office_desk,Bàn làm việc văn phòng gọn,"Tidy office desk in a bright modern office, no other people",electronics;home_living;fashion_women;fashion_men,true
 cafe_table,"Góc quán cà phê vắng, tối giản, ánh sáng ấm","Quiet empty minimal cafe corner in warm light, plain wall",fashion_women;beauty;electronics,true
 market_cambodia,Chợ địa phương nhộn nhịp,Busy local market scene,all,false
-street_city,"Góc phố yên tĩnh, vỉa hè sạch","Quiet clean city sidewalk corner in late afternoon light, no other people",fashion_women;fashion_men;all,true
+street_city,"Góc phố yên tĩnh, tường trơn, vỉa hè sạch","Quiet clean city sidewalk by a plain building wall in late afternoon light, few details, no other people",fashion_women;fashion_men;all,true
 gym_home,Góc tập thể dục tại nhà,Home workout corner,sport,true
 park_morning,"Công viên buổi sáng, người chạy bộ",Park in the morning with joggers,sport;outdoor,false
 kids_room,Phòng trẻ em sáng màu,Bright kids room,kids;home_living,true
@@ -29,5 +29,5 @@ studio_white,Phông trắng studio đơn giản,Simple white studio background,a
 studio_wood,"Mặt gỗ ấm, phông trơn","Warm wooden surface, plain backdrop",all,false
 rainy_window,"Bên cửa sổ sáng, tối giản","Bright minimal room by a large window, soft daylight, plain wall",home_living;electronics;all,true
 festival_home,Nhà trang trí dịp lễ Campuchia,"Home decorated for a Cambodian festival (Khmer New Year): tropical flowers, lights and palm leaves, light clothes; no Christmas, no winter, no fireplace",home_living;kitchen;all,true
-travel_spot,"Điểm du lịch yên tĩnh, ánh chiều","Quiet scenic travel spot such as a riverside promenade at golden hour, no crowds, no other people",fashion_women;fashion_men;all,true
+travel_spot,"Điểm du lịch thoáng, ít cây, ánh chiều","Quiet riverside promenade at golden hour with open sky and calm water, very few trees, no crowds, no other people",fashion_women;fashion_men;all,true
 home_entry,"Lối vào nhà sáng sủa, chuẩn bị ra ngoài","Bright home entryway, getting ready to go out, natural light",fashion_women;fashion_men,true

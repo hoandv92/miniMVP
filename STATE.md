@@ -1,12 +1,12 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/start`, `/steps`, `/code`, `/fix`, `/tweak`, `/ship`, `/pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-02` (`/amend`)
+- **Updated At:** `2026-12-02` (`/steps`)
 - **Active Branch:** `feat/independent-tasks` (from `fix/feedback-image-prefix`, which holds the P6 plan and the feedback parser fix, both unmerged)
-- **Current Phase:** `AMENDED` (needs `/steps`)
+- **Current Phase:** `READY_TO_BUILD`
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-12-02: TSK-1, IMG-3, IMG-4, TXT-3, LCH-2)
-- **Active Plan File:** none yet for independent tasks (P6 plan `docs/plans/2026-11-27-p6-ads-plan.md` is on hold)
-- **Task Progress:** `0/0` (plan to be written by `/steps`)
+- **Active Plan File:** `docs/plans/2026-12-02-independent-tasks-plan.md` (P6 plan on hold)
+- **Task Progress:** `0/11`
 - **Last Commit:** `fix(logic): accept the word anh/hinh before the colon in image feedback` (dd8b0d5, branch fix/feedback-image-prefix)
 
 ## Next Action

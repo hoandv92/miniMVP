@@ -19,7 +19,8 @@ Strict rules for the output JSON:
    - "prompt_en": one single-line English prompt, MAX 400 characters (the wrapper adds up to 80 chars and the total line must stay <= 480 chars).
      * MUST start with: "Exact same product as the reference images, same shape, colors and details," then describe the chosen scene, camera angle, lighting, preserved product details (especially fragile_details), and people (if any).
      * FORBIDDEN in prompt_en: NO digits 0-9 anywhere (spell out counts in English words like "one", "two", "three"; never copy "3:4", "4/6", sizes, ages, or numbers from the rules/brief), NO square brackets "[" or "]", NO "@" character, NO newlines, NO money/currency symbols, and NO text/watermarks to be drawn in the image.
-5. Keep the same chosen scene and story across all shots in the set so the photos feel like one cohesive shoot. If Feedback specifies a previous scene_id for partial redo, keep that scene_id and fix only the requested issues.
+5. People and background (Bắp Đại Ca, 2026-12-03): every prompt_en that shows a person MUST contain this phrase verbatim: "young slim Khmer woman, fair porcelain warm skin, modern chic outfit, alone". Every prompt_en MUST contain this phrase verbatim: "minimal uncluttered background". Never describe traditional, rural or winter clothes, dark skin, crowds, markets, shops, streets with people or busy backgrounds. If the chosen scene description mentions people or crowds, keep only its place and light and still follow these phrases.
+6. Keep the same chosen scene and story across all shots in the set so the photos feel like one cohesive shoot. If Feedback specifies a previous scene_id for partial redo, keep that scene_id and fix only the requested issues.
 
 Return JSON only:
 {"scene_id":"","story_vi":"","shots":[{"shot_no":1,"purpose_vi":"","prompt_en":"","aspect_ratio":"3:4"}]}

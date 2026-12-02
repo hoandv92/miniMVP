@@ -241,6 +241,97 @@
         },
         "options": {}
       }
+    },
+    {
+      "id": "9f2d7417-ab1f-519e-84dd-b406396b20e6",
+      "name": "Split starts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        260
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// TSK-1 (Task 7): the queued tasks host_bridge started because their lane is free (/logic/task-track `starts`; the rows are\n// already written as running by Split writes). Only image sets NN >= 02 start by themselves (trackTasks canAutoStart).\nconst res = $('Task track').first().json ?? {};\nif (res.error || res.statusCode !== 200 || res.body?.ok !== true) {\n  return [];\n}\nreturn (res.body.starts ?? []).filter((start) => start.type === 'images').map((start) => ({ json: start }));\n"
+      }
+    },
+    {
+      "id": "33fc63b8-df47-574c-a65f-b442244d3b7d",
+      "name": "Start image set",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        260
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "lD4q7RQhU1x60wDj"
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        },
+        "mode": "each"
+      }
+    },
+    {
+      "id": "a75b03f2-3625-5584-8323-241be9a57f43",
+      "name": "From queue?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        120
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "324f0185-44d1-576c-aa73-90fca642bce9",
+              "leftValue": "={{ $json.from_queue === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "b012a8ab-cb6b-51ac-a2ba-b4a5dbfc349e",
+      "name": "Send queue start notice",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1320,
+        120
+      ],
+      "parameters": {
+        "chatId": "={{ String(Object.fromEntries($('Load settings').all().map((r) => [r.json.key, r.json.value])).telegram_chat_id ?? '') }}",
+        "text": "={{ $json.message_vi }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "telegram_bot"
+        }
+      },
+      "onError": "continueRegularOutput"
     }
   ],
   "connections": {
@@ -284,6 +375,11 @@
             "node": "Split writes",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "Split starts",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -311,6 +407,33 @@
         [
           {
             "node": "Update task row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split starts": {
+      "main": [
+        [
+          {
+            "node": "From queue?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Start image set",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "From queue?": {
+      "main": [
+        [
+          {
+            "node": "Send queue start notice",
             "type": "main",
             "index": 0
           }

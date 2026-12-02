@@ -136,7 +136,7 @@ describe("routeCommand: /retry per task (TSK-1, amend 2026-12-02)", () => {
   const retry = (arg: string, task_rows: Record<string, unknown>[] | null, sku_row: ReturnType<typeof row> | null = row({ status: "launching" })) =>
     routeCommand({ command: "retry", arg, sku_pattern: PATTERN, sku_row, task_rows });
 
-  it("one blocked task is retried, whatever the legacy SKU status", () => {
+  it("one blocked task is retried, whatever the legacy SKU status; image set 02 starts again at its round (IMG-3, Task 7)", () => {
     expect(retry("a0123", [taskRow()])).toEqual({
       kind: "retry_task",
       sku: "A0123",
@@ -148,14 +148,35 @@ describe("routeCommand: /retry per task (TSK-1, amend 2026-12-02)", () => {
       status_before_block: "waiting",
       restore_status: "running",
       input: '{"set":2}',
+      track: true,
+      next: { kind: "retry_image_set", sku: "A0123", set: 2, task_id: "A0123-images-02", idea: "", start_round: 2 },
+    });
+  });
+  it("the retried image set keeps the idea stored in the task input; a broken input loses only the idea", () => {
+    expect(retry("A0123", [taskRow({ input: '{"set":2,"idea":"bãi biển"}' })])).toMatchObject({ next: { kind: "retry_image_set", set: 2, idea: "bãi biển", start_round: 2 } });
+    expect(retry("A0123", [taskRow({ input: "{oops", round: 0 })])).toMatchObject({ track: true, next: { kind: "retry_image_set", set: 2, idea: "", start_round: 1 } });
+    expect(retry("A0123", [taskRow({ input: '{"idea":5}' })])).toMatchObject({ next: { idea: "" } });
+  });
+  it("a write or post run >= 02 is not retried yet (Tasks 8, 10)", () => {
+    expect(retry("A0123", [taskRow({ task_id: "A0123-write-02", type: "write" })])).toEqual({
+      kind: "retry_task",
+      sku: "A0123",
+      task_id: "A0123-write-02",
+      type: "write",
+      run_no: 2,
+      step: "images_review",
+      start_round: 2,
+      status_before_block: "waiting",
+      restore_status: "running",
+      input: '{"set":2}',
       track: false,
       next: {
         kind: "reply",
         command: "retry_task_unsupported",
         arg: "A0123",
-        task_id: "A0123-images-02",
+        task_id: "A0123-write-02",
         step: "images_review",
-        text_vi: "Bộ ảnh 02 của A0123 kẹt ở bước images_review: chưa hỗ trợ /retry tự động cho lượt này (lệnh /images, /write, /post sẽ chạy lại được).",
+        text_vi: "Bài 02 của A0123 kẹt ở bước images_review: chưa hỗ trợ /retry tự động cho lượt này (lệnh /images, /write, /post sẽ chạy lại được).",
         supported: true,
         known: true,
       },

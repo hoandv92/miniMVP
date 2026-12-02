@@ -47,7 +47,7 @@ Mỗi việc (bộ ảnh, viết bài, đăng bài; sau này quảng cáo) là m
 **Luật** (`host_bridge/src/logic/tasks.ts`, `/logic/task-*`):
 1. **Lượt:** `/logic/task-next-run`. Dòng trùng `task_id` (không có ràng buộc duy nhất) tính một lần, dòng có `updated_at` mới nhất thắng; `run_no` thiếu thì đọc `NN` cuối `task_id`. Quá 99 lượt thì từ chối (`TASK_RUN_LIMIT`).
 2. **Bắt đầu hay xếp hàng:** `/logic/task-start`. Cùng SKU cùng loại đã có task `queued`/`running`/`waiting` → task mới `queued`; khác loại, khác SKU, hay task cùng loại đã `done`/`blocked`/`cancelled` → `running`. Trả về nguyên dòng để ghi.
-3. **Task kế tiếp khi một task kết thúc** (`done`, `blocked`, `cancelled`): `/logic/task-next-queued`. Hàng còn task `running`/`waiting` → chưa chạy gì; ngược lại chạy task `queued` có lượt nhỏ nhất (rồi `created_at` cũ nhất).
+3. **Task kế tiếp khi một task kết thúc** (`done`, `blocked`, `cancelled`): `/logic/task-next-queued`. Hàng còn task `running`/`waiting` → chưa chạy gì; ngược lại chạy task `queued` có lượt nhỏ nhất (rồi `created_at` cũ nhất). `/logic/task-track` làm luôn việc này (Task 7): sau mỗi lần ghi, ở mỗi hàng vừa có thay đổi mà không còn task `running`/`waiting`, task `queued` đầu tiên **tự chạy được** (hiện chỉ `images` lượt ≥ 02) được ghi `running` và trả trong `starts`; `task_track` chạy `image_generation` cho nó (không chờ) và báo Telegram khi task đó vốn nằm trong hàng chờ (`from_queue`). Task `queued` lượt 01 (`/retry` của luồng mặc định khi hàng bận) không tự chạy, cũng không chặn bộ ảnh xếp sau nó.
 4. **`/retry SKU [loại] [NN]`** (`/logic/route-command` với `task_rows`): đúng một task `blocked` → chạy lại task đó; nhiều → hỏi lệnh nào; không có → `/retry` cũ theo `skus.status` (có nêu loại thì chỉ khi `/retry` cũ chạy lại đúng loại đó).
 5. **Tóm tắt `/status`:** `/logic/task-summary`.
 
@@ -67,6 +67,8 @@ Mỗi việc (bộ ảnh, viết bài, đăng bài; sau này quảng cáo) là m
 | `blocked` (`error_handler`, `approval_watchdog`, trần vòng ảnh / vòng bài) | task của bước `status_before_block` thành `blocked` với `last_error`; `status_before_block` của task = trạng thái task trước đó |
 
 SKU cũ (đã có hàng `skus`, chưa có dòng `tasks`): không ghi bù. Lần đầu luồng mặc định của SKU đó tới một bước ở trên thì dòng lượt 01 được tạo; riêng `blocked` không tạo dòng mới (SKU giữ `/retry` cũ theo `skus.status`). Task `cancelled` không bị luồng mặc định ghi đè.
+
+**Bộ ảnh `/images` (Task 7, IMG-3):** task `images` lượt `NN ≥ 02`, `input` `{"set": NN, "idea": "..."}`; bộ `NN` = lượt `NN`, bộ 01 luôn là của luồng mặc định (kể cả SKU chưa có bộ 01). `telegram_poller` ghi dòng `queued`, `task_track` chạy ngay khi hàng rảnh. `image_generation` (tham số `set`) ghi task này thay vì `skus`: vòng bắt đầu `running` bước `images` (vòng N), album gửi xong `waiting` bước `images_review`, Duyệt → `running` (nâng 2K), nâng xong → `done`; trần vòng hoặc hết hạn duyệt → `blocked` bước `images_review`; lỗi workflow → `error_handler` đọc thẻ `[task=...]` → `blocked` (bước giữ nguyên). `skus.status`, `skus.image_round`, `skus.scene_ids` không bao giờ đổi vì bộ `NN ≥ 02`; bảng `scenes` (`uses`, `last_used_at`) vẫn cộng như mọi bộ.
 
 Ghi dòng `tasks`: chỉ `telegram_poller` và các workflow của task ghi (qua `task_track`); đọc mọi dòng của SKU ngay trước khi tạo task rồi ghi ngay sau đó. Hai lệnh cùng loại xử lý chồng lên nhau có thể lấy trùng số lượt (không có ràng buộc duy nhất): workflow nối dây (Task 5) phải tạo task tuần tự trong một lượt `telegram_poller`; dòng trùng `task_id` nếu có vẫn chỉ tính một lần.
 
@@ -106,14 +108,14 @@ Luật nằm ở `POST /logic/decide-outbound` (`host_bridge/src/logic/outbound.
 | Cột | Kiểu | Ghi chú |
 | --- | --- | --- |
 | `approval_id` | string | Ngắn, dùng trong `callback_data` |
-| `sku`, `stage` | string | `info`, `images`, `content`, `schedule`, `scene_suggestion`, `video_choice` |
+| `sku`, `stage` | string | `info`, `images` (bộ ảnh 01), `images_set_NN` (bộ ảnh `NN ≥ 02` của `/images`, ví dụ `images_set_02`; IMG-3, Task 7), `content`, `schedule`, `scene_suggestion`, `video_choice` |
 | `resume_url` | string | Địa chỉ tiếp tục của node Wait (chỉ gọi trong máy) |
-| `state` | string | `waiting` → `awaiting_text:<choice>` (`edit` hoặc `fb`, ví dụ `awaiting_text:fb`) → `answered` \| `expired` \| `resume_failed` |
+| `state` | string | `waiting` → `awaiting_text:<choice>:<update_id>` (`edit` hoặc `fb` và mã update Telegram của lần bấm, ví dụ `awaiting_text:fb:123456`; dòng cũ không có mã vẫn đọc được) → `answered` \| `expired` \| `resume_failed`. Tin chữ trả lời lượt chờ chữ được bấm sau cùng |
 | `telegram_message_id` | number | Để sửa tin, gỡ nút sau khi bấm |
 | `created_at`, `reminded_at`, `expires_at` | date | |
 
 ## feedback — góp ý
-`sku`, `stage` (`images` \| `content` \| `info`), `round`, `image_no` (rỗng nếu không theo ảnh), `text`, `created_at`.
+`sku`, `stage` (`images` \| `images_set_NN` \| `content` \| `info`; `round` của `images_set_NN` là vòng của bộ đó), `round`, `image_no` (rỗng nếu không theo ảnh), `text`, `created_at`.
 
 ## scenes — thư viện bối cảnh
 `scene_id`, `description_vi`, `description_en` (đưa vào prompt), `categories` (JSON mảng), `uses`, `wins`, `last_used_at`, `active`. Dữ liệu khởi đầu: `sop/scenes_seed.csv`.

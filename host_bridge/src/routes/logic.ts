@@ -18,7 +18,7 @@ import { buildRetryPrompt, parseAiReply } from "../logic/ai-reply.js";
 import { decideFlowPoll } from "../logic/flow-poll.js";
 import { checkIntakeInput, checkRoundInput } from "../logic/inputs.js";
 import { buildRoundContext, matchRoundFiles } from "../logic/round-context.js";
-import { ideaHint, planImageSet } from "../logic/image-set.js";
+import { ideaHint, planImageSet, startImageSet } from "../logic/image-set.js";
 import { pickScenes } from "../logic/scenes.js";
 import { PostLayout, checkPost } from "../logic/post-check.js";
 import { OPENING_HISTORY_DAYS, checkOpening } from "../logic/opening.js";
@@ -43,6 +43,8 @@ export const ROUTE_LOGIC_VALIDATE_AI = "/logic/validate-ai";
 export const ROUTE_LOGIC_PICK_SCENES = "/logic/pick-scenes";
 /** Scenes and idea hint of a new image set (IMG-3, amend 2026-12-02). */
 export const ROUTE_LOGIC_PLAN_IMAGE_SET = "/logic/plan-image-set";
+/** `/images SKU [idea]` (IMG-3, Task 7): checks, fresh scenes and the `images` NN task to open. */
+export const ROUTE_LOGIC_IMAGE_SET_START = "/logic/image-set-start";
 export const ROUTE_LOGIC_ROUTE_COMMAND = "/logic/route-command";
 export const ROUTE_LOGIC_IMAGE_SETTINGS = "/logic/image-settings";
 export const ROUTE_LOGIC_NEXT_ROUND = "/logic/next-round";
@@ -682,6 +684,22 @@ const taskTrackBody = z.strictObject({
   sku_row: z.object({}).passthrough().nullable().optional(),
   changes: z.array(taskChange).max(MAX_TASK_CHANGES).nullable().optional(),
 });
+/** Raw `scenes` rows from n8n (counters may be empty); host_bridge normalises them. */
+const rawSceneRow = z.object({ scene_id: z.string().min(1).max(120) }).passthrough();
+const MAX_IMAGE_COUNT_SOURCE = 10_000;
+const imageSetStartBody = z.strictObject({
+  sku: z.string().max(MAX_SKU_LENGTH),
+  idea: z.string().max(2000).nullable().optional(),
+  sku_row: z.object({}).passthrough().nullable(),
+  source_images: z.number().int().min(0).max(MAX_IMAGE_COUNT_SOURCE),
+  used_scene_ids: z.array(z.string().max(120)).max(MAX_SCENES),
+  scenes: z.array(rawSceneRow).max(MAX_SCENES),
+  task_rows: taskRows,
+  now: isoDateTime,
+  sku_pattern: skuPatternSource.nullable().optional(),
+  explore_ratio: z.number().min(0).max(1).optional(),
+  seed: z.union([z.string().max(200), z.number()]).optional(),
+});
 const taskSummaryBody = z.strictObject({ sku: z.string().min(1).max(MAX_SKU_LENGTH), rows: taskRows, sku_row: z.object({}).passthrough().nullable().optional() });
 
 function bodyShapeError(error: z.ZodError): ApiError {
@@ -746,6 +764,14 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
     }
     const plan = planImageSet(body.data);
     sendJson(res, HttpStatus.Ok, plan.ok ? { ...plan, hint: ideaHint(plan.idea) } : plan);
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_IMAGE_SET_START) {
+    const body = imageSetStartBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, startImageSet(body.data));
     return true;
   }
   if (ctx.path === ROUTE_LOGIC_PICK_SCENES) {

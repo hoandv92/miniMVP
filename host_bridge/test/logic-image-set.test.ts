@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { IDEA_MAX_LENGTH, ideaHint, planImageSet } from "../src/logic/image-set.js";
+import { IDEA_MAX_LENGTH, ideaHint, planImageSet, startImageSet } from "../src/logic/image-set.js";
 
 const scenes = ["cafe", "street", "beach", "office", "park", "mall"].map((scene_id) => ({ scene_id, categories: ["fashion_women"], uses: 1, wins: 0 }));
 const base = { sku: "GF393", category: "fashion_women", scenes, used_scene_ids: ["cafe", "street"], seed: "s1" };
@@ -31,5 +31,60 @@ describe("planImageSet (IMG-3)", () => {
       expect(planImageSet({ ...base, idea })).toMatchObject({ ok: false, error: { code: "IDEA_HAS_NUMBER" } });
     }
     expect(planImageSet({ ...base, idea: "ba người bạn đi dạo, 2 túi cùng màu" }).ok).toBe(true);
+  });
+});
+
+describe("startImageSet (IMG-3, TSK-1: /images SKU [idea])", () => {
+  const NOW = "2026-12-02T10:00:00+07:00";
+  const PATTERN = "^[A-Z][A-Z0-9]{2,15}$";
+  // Scene rows as the n8n Data Table returns them: JSON text categories, empty counters, extra columns.
+  const rawScenes = ["cafe", "street", "beach", "office", "park", "mall"].map((scene_id, id) => ({ id, scene_id, categories: '["fashion_women"]', uses: null, wins: null, active: true, last_used_at: null }));
+  const skuRow = { sku: "GF393", status: "launching", category: "fashion_women", scene_ids: '["cafe"]', image_round: 2 };
+  const task = (overrides: Record<string, unknown>) => ({ task_id: "GF393-images-01", sku: "GF393", type: "images", run_no: 1, status: "done", step: "images_review", round: 2, input: "{}", ...overrides });
+  const start = (overrides: Record<string, unknown> = {}) =>
+    startImageSet({ sku: "gf393", idea: "", sku_row: skuRow, source_images: 3, used_scene_ids: ["street"], scenes: rawScenes, task_rows: [], now: NOW, sku_pattern: PATTERN, seed: "s1", ...overrides });
+
+  it("starts set 02 of a SKU whose set 01 exists, whatever its main status, avoiding every scene used in any set", () => {
+    const result = start({ idea: "  bãi biển  " });
+    expect(result).toMatchObject({
+      ok: true,
+      sku: "GF393",
+      set: 2,
+      task_id: "GF393-images-02",
+      queued: false,
+      message_vi: "Bắt đầu bộ ảnh 02 của GF393.",
+      // Always written queued: task_track starts it at once when the lane is free (one start path with the queue).
+      change: { type: "images", run_no: 2, status: "queued", step: "images", round: 0, input: { set: 2, idea: "bãi biển" } },
+    });
+    expect(result).not.toHaveProperty("start");
+    if (!result.ok) return;
+    expect(result.scene_ids.length).toBeGreaterThan(0);
+    expect(result.scene_ids).not.toContain("cafe");
+    expect(result.scene_ids).not.toContain("street");
+  });
+
+  it("never takes set 01 (the default flow's), even for a SKU without set 01 or task rows; the next set follows the task rows", () => {
+    expect(start({ sku_row: { ...skuRow, scene_ids: "" }, used_scene_ids: [] })).toMatchObject({ ok: true, set: 2 });
+    expect(start({ task_rows: [task({}), task({ task_id: "GF393-images-02", run_no: 2, status: "done" })] })).toMatchObject({ ok: true, set: 3, queued: false });
+  });
+
+  it("queues behind an image task of the SKU that is queued, running or waiting and says so", () => {
+    for (const status of ["queued", "running", "waiting"]) {
+      const result = start({ task_rows: [task({ status })] });
+      expect(result).toMatchObject({ ok: true, set: 2, queued: true, change: { status: "queued", run_no: 2 }, message_vi: "Bộ ảnh 02 của GF393 xếp hàng sau: bộ ảnh 01." });
+    }
+    expect(start({ task_rows: [task({ status: "blocked" })] })).toMatchObject({ ok: true, queued: false }); // a blocked task does not hold the lane
+    expect(start({ task_rows: [task({ type: "post", task_id: "GF393-post-01", status: "running" })] })).toMatchObject({ ok: true, queued: false }); // other types run side by side
+  });
+
+  it("refuses with a Vietnamese reason: no SKU row, no source photo, no category, a bad idea, no fresh scene, a bad SKU", () => {
+    expect(start({ sku_row: null })).toMatchObject({ ok: false, error: { code: "SKU_NOT_FOUND" } });
+    expect(start({ source_images: 0 })).toMatchObject({ ok: false, error: { code: "NO_SOURCE_PHOTOS" } });
+    expect(start({ sku_row: { ...skuRow, category: " " } })).toMatchObject({ ok: false, error: { code: "CATEGORY_MISSING" } });
+    expect(start({ idea: "giảm 30%" })).toMatchObject({ ok: false, error: { code: "IDEA_HAS_NUMBER" } });
+    expect(start({ used_scene_ids: rawScenes.map((s) => s.scene_id) })).toMatchObject({ ok: false, error: { code: "NO_FRESH_SCENE" } });
+    expect(start({ sku: "x" })).toMatchObject({ ok: false, error: { code: "TASK_SKU_INVALID" } });
+    const refused = start({ source_images: 0 });
+    expect(!refused.ok && refused.error.message_vi).toContain("GF393");
   });
 });

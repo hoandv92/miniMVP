@@ -2,8 +2,9 @@ import { copyFile, mkdir, readFile, readdir, rename, rm, stat } from "node:fs/pr
 import { extname, join } from "node:path";
 import { GEMINI_IMAGE_MIME } from "./analysis.js";
 import { FilesError, FilesErrorCode } from "./errors.js";
+import { listFiles, SOURCE_FOLDER } from "./intake.js";
 import { DataArea, resolveSkuPath } from "./paths.js";
-import { approvedDir, FIRST_VERSION, imageRoundDir, imageSetDir, ROUND_FOLDER_PREFIX } from "./versions.js";
+import { approvedDir, FIRST_VERSION, IMAGES_DIR, imageRoundDir, imageSetDir, MAX_VERSION, ROUND_FOLDER_PREFIX, SET_FOLDER_PREFIX } from "./versions.js";
 
 export const DEFAULT_IMAGES_PER_SET = 6;
 const ROUND_FOLDER = new RegExp(`^${ROUND_FOLDER_PREFIX}(\\d+)$`);
@@ -259,4 +260,47 @@ export async function readRoundScripts(
       }
     }),
   );
+}
+
+const SET_FOLDER = new RegExp(`^${SET_FOLDER_PREFIX}(\\d{2})$`);
+
+export interface ImageSetInputs {
+  sku: string;
+  /** Reference-usable photos (.jpg/.jpeg/.png/.webp) in `00_source`, the only reference of every set. */
+  source_images: number;
+  /** Every `scene_id` of every round of every set (set 01 first, then set_02, set_03…), without repeats. */
+  used_scene_ids: string[];
+}
+
+/**
+ * What `/images SKU` needs from the SKU folder (IMG-3, Task 7): how many source photos it has and which scenes any image set
+ * already used (a new set never reuses one). Unreadable scripts and folders that are not `set_NN` are skipped.
+ */
+export async function readImageSetInputs(dataRoot: string, sku: string, options: { skuPattern?: RegExp } = {}): Promise<ImageSetInputs> {
+  const sets = [FIRST_VERSION];
+  try {
+    const names = await readdir(resolveSkuPath(dataRoot, sku, IMAGES_DIR, { area: DataArea.Sku, skuPattern: options.skuPattern }));
+    for (const name of names) {
+      const set = Number(SET_FOLDER.exec(name)?.[1] ?? Number.NaN);
+      if (set > FIRST_VERSION && set <= MAX_VERSION) sets.push(set);
+    }
+  } catch {
+    // No 02_images yet: only set 01 (empty) is looked at, and readRoundScripts checks the SKU folder.
+  }
+  const used: string[] = [];
+  for (const set of sets.sort((a, b) => a - b)) {
+    const scripts = (await readRoundScripts(dataRoot, sku, { skuPattern: options.skuPattern, set })).sort((a, b) => a.round - b.round);
+    for (const { script } of scripts) {
+      const sceneId = script !== null && typeof script === "object" ? (script as { scene_id?: unknown }).scene_id : undefined;
+      if (typeof sceneId === "string" && sceneId.trim() !== "" && !used.includes(sceneId.trim())) used.push(sceneId.trim());
+    }
+  }
+  let sourceImages = 0;
+  try {
+    const files = await listFiles(resolveSkuPath(dataRoot, sku, SOURCE_FOLDER, { area: DataArea.Sku, skuPattern: options.skuPattern }));
+    sourceImages = files.filter((file) => Boolean(GEMINI_IMAGE_MIME[extname(file.path).toLowerCase()])).length;
+  } catch {
+    sourceImages = 0;
+  }
+  return { sku, source_images: sourceImages, used_scene_ids: used };
 }

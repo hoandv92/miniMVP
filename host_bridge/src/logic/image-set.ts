@@ -4,7 +4,9 @@
  * (`00_source`) stay the reference. Pure.
  */
 import type { LogicIssue } from "./issue.js";
+import { idList, normalizeSceneRows } from "./round-context.js";
 import { DEFAULT_PICK_COUNT, type SceneRecord, pickScenes } from "./scenes.js";
+import { type TaskChange, type TaskRow, TaskStatus, TaskType, nextRunNo, startTask } from "./tasks.js";
 
 export const IDEA_MAX_LENGTH = 300;
 
@@ -53,4 +55,90 @@ export function ideaHint(idea: string): string {
   const text = idea.trim();
   if (text === "") return "";
   return `Reviewer's idea for this NEW set (use it as the direction for the scene and the story; do not reuse any earlier set, shot or scene of this product): ${text}`;
+}
+
+/** Set 01 is always the default flow's (`02_images\`): `/images` makes set 02 or later, even for a SKU without set 01 yet. */
+const DEFAULT_FLOW_SET_IS_RESERVED = true;
+const STEP_IMAGES = "images";
+
+export interface StartImageSetInput {
+  sku: string;
+  idea?: string | null;
+  /** The `skus` row of the SKU, or null when there is none. */
+  sku_row: { category?: unknown; scene_ids?: unknown; [column: string]: unknown } | null;
+  /** Reference-usable photos in `00_source` (`/files/image-set-inputs`). */
+  source_images: number;
+  /** Scenes of every round of every set, from the scripts (`/files/image-set-inputs`); `skus.scene_ids` is added here. */
+  used_scene_ids: readonly string[];
+  /** `scenes` rows as n8n returns them. */
+  scenes: readonly Record<string, unknown>[];
+  /** The SKU's `tasks` rows. */
+  task_rows: readonly TaskRow[];
+  now: string;
+  sku_pattern?: string | null;
+  explore_ratio?: number;
+  seed?: string | number;
+}
+
+export type StartImageSetResult =
+  | {
+      ok: true;
+      sku: string;
+      set: number;
+      task_id: string;
+      queued: boolean;
+      scene_ids: string[];
+      idea: string;
+      /**
+       * The `tasks` row to write through task_track, always `queued`: task_track starts it at once when the lane is free
+       * (`queued` false) or when the task ahead ends, through the same start path (trackTasks `starts`).
+       */
+      change: TaskChange & { run_no: number; round: number; input: { set: number; idea: string } };
+      message_vi: string;
+    }
+  | { ok: false; error: LogicIssue };
+
+/**
+ * `/images SKU [idea]` (IMG-3, TSK-1, Task 7): checks the SKU (row, source photos, category), plans fresh scenes from the idea,
+ * and opens task `images` NN (NN >= 02; set NN lives in `02_images\set_NN\`). Queued behind an image task of the SKU that is
+ * queued, running or waiting. Changes nothing of the SKU's main status or set 01.
+ */
+export function startImageSet(input: StartImageSetInput): StartImageSetResult {
+  const next = nextRunNo({ sku: input.sku, type: TaskType.Images, rows: input.task_rows, has_legacy: DEFAULT_FLOW_SET_IS_RESERVED, sku_pattern: input.sku_pattern });
+  if (!next.ok) {
+    return next;
+  }
+  const { sku, run_no: set } = next;
+  if (!input.sku_row) {
+    return issue("SKU_NOT_FOUND", `Không thấy SKU ${sku}.`, `Gõ /intake ${sku} trước, rồi /images ${sku}.`);
+  }
+  if (!(input.source_images > 0)) {
+    return issue("NO_SOURCE_PHOTOS", `SKU ${sku} chưa có ảnh gốc trong 00_source.`, `Bỏ ảnh sản phẩm (.jpg, .png, .webp) vào D:\\camflow\\sku\\${sku}\\00_source\\ rồi gõ lại /images ${sku}.`);
+  }
+  const category = String(input.sku_row.category ?? "").trim();
+  if (category === "") {
+    return issue("CATEGORY_MISSING", `SKU ${sku} chưa có ngành hàng.`, `Xác nhận lại thông tin SKU ${sku} (chọn ngành hàng) rồi gõ lại /images.`);
+  }
+  const used = [...new Set([...idList(input.sku_row.scene_ids), ...input.used_scene_ids.map(String)])];
+  const plan = planImageSet({ sku, category, scenes: normalizeSceneRows(input.scenes), used_scene_ids: used, idea: input.idea, explore_ratio: input.explore_ratio, seed: input.seed ?? `${sku}-set${set}` });
+  if (!plan.ok) {
+    return plan;
+  }
+  const taskInput = { set, idea: plan.idea };
+  const started = startTask({ sku, type: TaskType.Images, rows: input.task_rows, has_legacy: DEFAULT_FLOW_SET_IS_RESERVED, input: taskInput, now: input.now, sku_pattern: input.sku_pattern });
+  if (!started.ok) {
+    return started;
+  }
+  const { task, queued } = started;
+  return {
+    ok: true,
+    sku,
+    set,
+    task_id: task.task_id,
+    queued,
+    scene_ids: plan.scene_ids,
+    idea: plan.idea,
+    change: { type: TaskType.Images, run_no: set, status: TaskStatus.Queued, step: STEP_IMAGES, round: 0, input: taskInput },
+    message_vi: started.message_vi,
+  };
 }

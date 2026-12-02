@@ -545,7 +545,41 @@ export interface TaskWrite {
   task_id: string;
   row: NewTaskRow;
 }
-export type TrackTasksResult = { ok: true; sku: string; writes: TaskWrite[] } | Failure;
+/** A queued task task_track starts because its lane freed (its row is already in `writes` as `running`). */
+export interface QueuedStart {
+  task_id: string;
+  sku: string;
+  type: TaskType;
+  run_no: number;
+  /** Image set NN (= run). */
+  set: number;
+  /** From the task input; "" when none or unreadable. */
+  idea: string;
+  /** The task's round (a retried task restarts there), at least 1. */
+  start_round: number;
+  /** True when the task was waiting in the queue before this call (task_track tells Bắp Đại Ca); false for a task just added. */
+  from_queue: boolean;
+  message_vi: string;
+}
+export type TrackTasksResult = { ok: true; sku: string; writes: TaskWrite[]; starts: QueuedStart[] } | Failure;
+
+/**
+ * Queued tasks that task_track may start by itself when their lane frees: image sets NN >= 02 (/images, IMG-3, Task 7).
+ * A queued run 01 (a /retry of the default flow) needs its legacy retry and stays queued; /write and /post runs come later.
+ */
+function canAutoStart(row: NewTaskRow): boolean {
+  return row.type === TaskType.Images && row.run_no > DEFAULT_FLOW_RUN;
+}
+
+function inputIdea(input: string): string {
+  try {
+    const parsed: unknown = JSON.parse(input);
+    const idea = parsed !== null && typeof parsed === "object" ? (parsed as { idea?: unknown }).idea : undefined;
+    return typeof idea === "string" ? idea : "";
+  } catch {
+    return "";
+  }
+}
 
 function isTaskStatus(value: string): value is TaskStatus {
   return (Object.values(TaskStatus) as string[]).includes(value);
@@ -576,6 +610,9 @@ const cutError = (value: unknown): string => text(value).slice(0, MAX_STORED_ERR
  * The rows to write for the default flow's progress (read before write: the caller read the SKU's `tasks` rows just before).
  * A missing row is inserted, except for a block (an old SKU without rows keeps the legacy `/retry`); a cancelled task is left alone.
  * Blocking keeps the status the task had (`status_before_block`) and the error; any other change clears the error.
+ * In every lane a change touched, when no task of that lane runs or waits, the oldest queued task that can start by itself
+ * (`canAutoStart`) is set running and returned in `starts` for task_track to launch: the next of the queue when a task ends,
+ * or a task just added queued (/images) when its lane is free.
  */
 export function trackTasks(input: TrackTasksInput): TrackTasksResult {
   const sku = checkSku(input.sku, input.sku_pattern);
@@ -592,6 +629,8 @@ export function trackTasks(input: TrackTasksInput): TrackTasksResult {
     }
   }
   const writes = new Map<string, TaskWrite>();
+  /** Lanes touched by a change: when none of their tasks runs or waits, their next queued task may start. */
+  const lanes = new Set<TaskType>();
   for (const change of changes) {
     const type = checkType(change.type);
     if (typeof type !== "string") {
@@ -638,6 +677,33 @@ export function trackTasks(input: TrackTasksInput): TrackTasksResult {
     };
     current.set(id, row);
     writes.set(id, { op: writes.get(id)?.op ?? (existing ? "update" : "insert"), task_id: id, row });
+    lanes.add(type);
   }
-  return { ok: true, sku, writes: [...writes.values()] };
+  const starts: QueuedStart[] = [];
+  for (const type of lanes) {
+    const lane = [...current.values()].filter((row) => row.type === type);
+    if (lane.some((row) => STARTED_STATUSES.includes(row.status))) {
+      continue;
+    }
+    const [first] = lane.filter((row) => row.status === TaskStatus.Queued && canAutoStart(row)).sort((a, b) => byRun({ ...a }, { ...b }));
+    if (!first) {
+      continue;
+    }
+    const row: NewTaskRow = { ...first, status: TaskStatus.Running, updated_at: input.now };
+    const fromQueue = writes.get(row.task_id)?.op !== "insert";
+    current.set(row.task_id, row);
+    writes.set(row.task_id, { op: writes.get(row.task_id)?.op ?? "update", task_id: row.task_id, row });
+    starts.push({
+      task_id: row.task_id,
+      sku,
+      type,
+      run_no: row.run_no,
+      set: row.run_no,
+      idea: inputIdea(row.input),
+      start_round: Math.max(FIRST_ROUND, row.round),
+      from_queue: fromQueue,
+      message_vi: `Bắt đầu ${TYPE_LABEL_VI[type]} ${pad(row.run_no)} của ${sku}${fromQueue ? " (tới lượt trong hàng chờ)" : ""}.`,
+    });
+  }
+  return { ok: true, sku, writes: [...writes.values()], starts };
 }

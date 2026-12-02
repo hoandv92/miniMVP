@@ -74,7 +74,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(logic): plan a new image set from the source photos and an idea`
 
-### [ ] Task 7: /images workflow
+### [x] Task 7: /images workflow
 - **Criteria:** `IMG-3`, `TSK-1`
 - **Tier:** deep
 - **Check:** Verify

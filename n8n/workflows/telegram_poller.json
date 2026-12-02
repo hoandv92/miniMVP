@@ -139,7 +139,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const PROMPT_CHOICE = 'prompt';\n// Shapes the Telegram updates into one item each. Hard business rules live in host_bridge, not here.\nconst CALLBACK_PATTERN = /^a:([a-z0-9]{1,16}):([a-z0-9]{1,16})$/;\nconst STATE_WAITING = 'waiting';\nconst STATE_AWAITING_TEXT = 'awaiting_text';\nconst STATE_ANSWERED = 'answered';\nconst STATE_EXPIRED = 'expired';\nconst N8N_LOCAL_ORIGIN = 'http://localhost:5678';\nconst NEEDS_TEXT = {\n  edit: 'Gõ nội dung cần sửa, ví dụ:\\ncolors: đen, bạc',\n  fb: 'Gõ góp ý theo từng ảnh, ví dụ:\\n2,4: tay méo; 4: sai màu nắp',\n};\n// The content stage asks for rewrite notes instead of per-image notes (\"Viết lại\" uses the fb choice).\nconst NEEDS_TEXT_BY_STAGE = {\n  content: { fb: 'Gõ góp ý cho lần viết lại, ví dụ:\\nmở đầu bằng câu hỏi, nhấn mạnh da mềm' },\n};\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst allowedChat = String(settings.telegram_chat_id ?? '').trim();\nconst skuPattern = new RegExp(String(settings.sku_pattern || '^[A-Z][A-Z0-9]{2,15}$'));\nconst skus = $('Load skus').all().map((i) => i.json).filter((row) => row.sku);\n// TSK-1: the SKU's tasks rows go to /logic/route-command (/retry per task, /status summary).\nconst tasks = $('Load tasks').all().map((i) => i.json).filter((row) => row.task_id);\n// Working copy of the approvals so that two updates in one batch cannot both resume the same approval.\nconst live = new Map($('Load approvals').all().map((i) => i.json).filter((row) => row.approval_id).map((row) => [row.approval_id, { ...row }]));\n// Only the origin is rewritten; path and signature query stay as n8n produced them.\nconst localResumeUrl = (url) => {\n  const parsed = /^https?:\\/\\/[^\\/?#]+(\\/webhook-waiting\\/[^\\s#]+)$/.exec(String(url));\n  return parsed ? N8N_LOCAL_ORIGIN + parsed[1] : null;\n};\nconst updates = $input.first()?.json?.updates ?? [];\nif (updates.length === 0) return [];\nconst nextOffset = Math.max(...updates.map((u) => u.update_id)) + 1;\nconst out = [];\nfor (const update of updates) {\n  const message = update.message;\n  const query = update.callback_query;\n  const chatId = String(message?.chat?.id ?? query?.message?.chat?.id ?? '');\n  const base = { update_id: update.update_id, next_offset: nextOffset };\n  if (allowedChat === '' || chatId !== allowedChat) {\n    console.warn('telegram_poller: update ' + update.update_id + ' from a chat that is not telegram_chat_id was ignored');\n    out.push({ json: { ...base, kind: 'noop' } });\n    continue;\n  }\n  if (query) {\n    const match = CALLBACK_PATTERN.exec(String(query.data ?? ''));\n    const row = match ? live.get(match[1]) : undefined;\n    const stale = (answerText) => out.push({ json: { ...base, kind: 'callback', action: 'stale', callback_query_id: query.id, answer_text: answerText } });\n    if (!match) { stale('Nút không hợp lệ'); continue; }\n    if (!row) { stale('Không tìm thấy lượt duyệt'); continue; }\n    if (row.state === STATE_EXPIRED) { stale('Đã hết hạn'); continue; }\n    if (row.state !== STATE_WAITING) { stale('Đã xử lý'); continue; }\n    const resumeUrl = localResumeUrl(row.resume_url);\n    if (resumeUrl === null) { console.warn('telegram_poller: approval ' + row.approval_id + ' has an unusable resume_url'); stale('Lỗi địa chỉ tiếp tục, báo MeoHuHong'); continue; }\n    const choice = match[2];\n    if (choice === PROMPT_CHOICE) {\n      // IMG-4: send the prompts of the set; the approval stays waiting for Duyệt / Góp ý.\n      out.push({ json: { ...base, kind: 'prompt', sku: String(row.sku ?? ''), image_no: null, chat_id: allowedChat, callback_query_id: query.id } });\n      continue;\n    }\n    const buttons = (query.message?.reply_markup?.inline_keyboard ?? []).flat();\n    const label = buttons.find((b) => b.callback_data === query.data)?.text ?? choice;\n    const question = NEEDS_TEXT_BY_STAGE[row.stage]?.[choice] ?? NEEDS_TEXT[choice];\n    row.state = question ? STATE_AWAITING_TEXT + ':' + choice : STATE_ANSWERED;\n    out.push({ json: { ...base, kind: 'callback', action: question ? 'ask' : 'resume', callback_query_id: query.id, answer_text: question ? 'Đang chờ nội dung' : 'Đã nhận', approval_id: row.approval_id, choice, resume_url: resumeUrl, chat_id: allowedChat, message_id: query.message?.message_id, edited_text: escape(query.message?.text ?? '') + '\\n\\n<i>Đã chọn: ' + escape(label) + '</i>', question: escape(question ?? ''), new_state: row.state } });\n    continue;\n  }\n  // A video (or a video sent as a file) goes to host_bridge POST /telegram/save-video, which checks the caption (VID-1).\n  const media = message?.video ?? (/^video\\//.test(String(message?.document?.mime_type ?? '')) ? message.document : null);\n  if (media) {\n    out.push({ json: { ...base, kind: 'video', chat_id: allowedChat, caption: message.caption ?? '', file_id: media.file_id, file_name: media.file_name ?? null, mime_type: media.mime_type ?? null, file_size: media.file_size ?? null, sku_pattern: skuPattern.source } });\n    continue;\n  }\n  const text = (message?.text ?? '').trim();\n  const match = /^\\/([a-zA-Z_]+)(?:@\\w+)?(?:\\s+([\\s\\S]*))?$/.exec(text);\n  if (!match) {\n    const awaiting = [...live.values()]\n      .filter((r) => String(r.state).startsWith(STATE_AWAITING_TEXT + ':'))\n      .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];\n    const resumeUrl = awaiting ? localResumeUrl(awaiting.resume_url) : null;\n    if (text !== '' && awaiting && resumeUrl !== null) {\n      const choiceOfAwaiting = String(awaiting.state).slice(STATE_AWAITING_TEXT.length + 1);\n      awaiting.state = STATE_ANSWERED;\n      out.push({ json: { ...base, kind: 'text_answer', approval_id: awaiting.approval_id, choice: choiceOfAwaiting, resume_url: resumeUrl, text } });\n      continue;\n    }\n    out.push({ json: { ...base, kind: 'noop' } });\n    continue;\n  }\n  const command = match[1].toLowerCase();\n  const arg = (match[2] ?? '').trim();\n  // Command rules (intake, retry, flow commands, unknown) live in host_bridge: POST /logic/route-command.\n  // The SKU is the first word (/retry A0123 images 02).\n  const skuArg = (arg.split(/\\s+/)[0] ?? '').toUpperCase();\n  out.push({ json: { ...base, kind: 'command', chat_id: allowedChat, command, arg, sku_pattern: skuPattern.source, sku_row: skus.find((r) => r.sku === skuArg) ?? null, task_rows: tasks.filter((r) => String(r.sku ?? '').toUpperCase() === skuArg) } });\n}\nreturn out;"
+        "jsCode": "const PROMPT_CHOICE = 'prompt';\n// Shapes the Telegram updates into one item each. Hard business rules live in host_bridge, not here.\nconst CALLBACK_PATTERN = /^a:([a-z0-9]{1,16}):([a-z0-9]{1,16})$/;\nconst STATE_WAITING = 'waiting';\nconst STATE_AWAITING_TEXT = 'awaiting_text';\nconst STATE_ANSWERED = 'answered';\nconst STATE_EXPIRED = 'expired';\nconst N8N_LOCAL_ORIGIN = 'http://localhost:5678';\nconst NEEDS_TEXT = {\n  edit: 'Gõ nội dung cần sửa, ví dụ:\\ncolors: đen, bạc',\n  fb: 'Gõ góp ý theo từng ảnh, ví dụ:\\n2,4: tay méo; 4: sai màu nắp',\n};\n// The content stage asks for rewrite notes instead of per-image notes (\"Viết lại\" uses the fb choice).\nconst NEEDS_TEXT_BY_STAGE = {\n  content: { fb: 'Gõ góp ý cho lần viết lại, ví dụ:\\nmở đầu bằng câu hỏi, nhấn mạnh da mềm' },\n};\n// Image set NN >= 02 (IMG-3, Task 7): its approvals have stage images_set_NN.\nconst setOfStage = (stage) => {\n  const found = /^images_set_(\\d{2})$/.exec(String(stage ?? ''));\n  return found ? Number(found[1]) : null;\n};\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst allowedChat = String(settings.telegram_chat_id ?? '').trim();\nconst skuPattern = new RegExp(String(settings.sku_pattern || '^[A-Z][A-Z0-9]{2,15}$'));\nconst skus = $('Load skus').all().map((i) => i.json).filter((row) => row.sku);\n// TSK-1: the SKU's tasks rows go to /logic/route-command (/retry per task, /status summary).\nconst tasks = $('Load tasks').all().map((i) => i.json).filter((row) => row.task_id);\n// Working copy of the approvals so that two updates in one batch cannot both resume the same approval.\nconst live = new Map($('Load approvals').all().map((i) => i.json).filter((row) => row.approval_id).map((row) => [row.approval_id, { ...row }]));\n// Only the origin is rewritten; path and signature query stay as n8n produced them.\nconst localResumeUrl = (url) => {\n  const parsed = /^https?:\\/\\/[^\\/?#]+(\\/webhook-waiting\\/[^\\s#]+)$/.exec(String(url));\n  return parsed ? N8N_LOCAL_ORIGIN + parsed[1] : null;\n};\nconst updates = $input.first()?.json?.updates ?? [];\nif (updates.length === 0) return [];\nconst nextOffset = Math.max(...updates.map((u) => u.update_id)) + 1;\nconst out = [];\nfor (const update of updates) {\n  const message = update.message;\n  const query = update.callback_query;\n  const chatId = String(message?.chat?.id ?? query?.message?.chat?.id ?? '');\n  const base = { update_id: update.update_id, next_offset: nextOffset };\n  if (allowedChat === '' || chatId !== allowedChat) {\n    console.warn('telegram_poller: update ' + update.update_id + ' from a chat that is not telegram_chat_id was ignored');\n    out.push({ json: { ...base, kind: 'noop' } });\n    continue;\n  }\n  if (query) {\n    const match = CALLBACK_PATTERN.exec(String(query.data ?? ''));\n    const row = match ? live.get(match[1]) : undefined;\n    const stale = (answerText) => out.push({ json: { ...base, kind: 'callback', action: 'stale', callback_query_id: query.id, answer_text: answerText } });\n    if (!match) { stale('Nút không hợp lệ'); continue; }\n    if (!row) { stale('Không tìm thấy lượt duyệt'); continue; }\n    if (row.state === STATE_EXPIRED) { stale('Đã hết hạn'); continue; }\n    if (row.state !== STATE_WAITING) { stale('Đã xử lý'); continue; }\n    const resumeUrl = localResumeUrl(row.resume_url);\n    if (resumeUrl === null) { console.warn('telegram_poller: approval ' + row.approval_id + ' has an unusable resume_url'); stale('Lỗi địa chỉ tiếp tục, báo MeoHuHong'); continue; }\n    const choice = match[2];\n    if (choice === PROMPT_CHOICE) {\n      // IMG-4: send the prompts of the set; the approval stays waiting for Duyệt / Góp ý.\n      const set = setOfStage(row.stage);\n      out.push({ json: { ...base, kind: 'prompt', sku: String(row.sku ?? ''), image_no: null, ...(set ? { set } : {}), chat_id: allowedChat, callback_query_id: query.id } });\n      continue;\n    }\n    const buttons = (query.message?.reply_markup?.inline_keyboard ?? []).flat();\n    const label = buttons.find((b) => b.callback_data === query.data)?.text ?? choice;\n    const set = setOfStage(row.stage);\n    const baseQuestion = NEEDS_TEXT_BY_STAGE[row.stage]?.[choice] ?? NEEDS_TEXT[choice];\n    // The question names the set, so the next text clearly belongs to it.\n    const question = baseQuestion && set ? String(row.sku ?? '') + ' · bộ ảnh ' + String(set).padStart(2, '0') + ': ' + baseQuestion : baseQuestion;\n    // awaiting_text:<choice>:<update_id>: when several approvals wait for a text, the text goes to the one pressed last.\n    row.state = question ? STATE_AWAITING_TEXT + ':' + choice + ':' + update.update_id : STATE_ANSWERED;\n    out.push({ json: { ...base, kind: 'callback', action: question ? 'ask' : 'resume', callback_query_id: query.id, answer_text: question ? 'Đang chờ nội dung' : 'Đã nhận', approval_id: row.approval_id, choice, resume_url: resumeUrl, chat_id: allowedChat, message_id: query.message?.message_id, edited_text: escape(query.message?.text ?? '') + '\\n\\n<i>Đã chọn: ' + escape(label) + '</i>', question: escape(question ?? ''), new_state: row.state } });\n    continue;\n  }\n  // A video (or a video sent as a file) goes to host_bridge POST /telegram/save-video, which checks the caption (VID-1).\n  const media = message?.video ?? (/^video\\//.test(String(message?.document?.mime_type ?? '')) ? message.document : null);\n  if (media) {\n    out.push({ json: { ...base, kind: 'video', chat_id: allowedChat, caption: message.caption ?? '', file_id: media.file_id, file_name: media.file_name ?? null, mime_type: media.mime_type ?? null, file_size: media.file_size ?? null, sku_pattern: skuPattern.source } });\n    continue;\n  }\n  const text = (message?.text ?? '').trim();\n  const match = /^\\/([a-zA-Z_]+)(?:@\\w+)?(?:\\s+([\\s\\S]*))?$/.exec(text);\n  if (!match) {\n    // The approval whose Góp ý / Sửa was pressed last (update id in the state); rows written before that rank by creation time.\n    const askedAt = (r) => Number(String(r.state).split(':')[2] ?? 0) || 0;\n    const awaiting = [...live.values()]\n      .filter((r) => String(r.state).startsWith(STATE_AWAITING_TEXT + ':'))\n      .sort((a, b) => askedAt(b) - askedAt(a) || String(b.created_at).localeCompare(String(a.created_at)))[0];\n    const resumeUrl = awaiting ? localResumeUrl(awaiting.resume_url) : null;\n    if (text !== '' && awaiting && resumeUrl !== null) {\n      const choiceOfAwaiting = String(awaiting.state).split(':')[1] ?? '';\n      awaiting.state = STATE_ANSWERED;\n      out.push({ json: { ...base, kind: 'text_answer', approval_id: awaiting.approval_id, choice: choiceOfAwaiting, resume_url: resumeUrl, text } });\n      continue;\n    }\n    out.push({ json: { ...base, kind: 'noop' } });\n    continue;\n  }\n  const command = match[1].toLowerCase();\n  const arg = (match[2] ?? '').trim();\n  // Command rules (intake, retry, flow commands, unknown) live in host_bridge: POST /logic/route-command.\n  // The SKU is the first word (/retry A0123 images 02).\n  const skuArg = (arg.split(/\\s+/)[0] ?? '').toUpperCase();\n  out.push({ json: { ...base, kind: 'command', chat_id: allowedChat, command, arg, sku_pattern: skuPattern.source, sku_row: skus.find((r) => r.sku === skuArg) ?? null, task_rows: tasks.filter((r) => String(r.sku ?? '').toUpperCase() === skuArg) } });\n}\nreturn out;"
       }
     },
     {
@@ -452,6 +452,30 @@
                 },
                 "conditions": [
                   {
+                    "id": "5d9279e0-1c0c-5f09-9fd2-05e7182d5538",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "images",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "images"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
                     "id": "8823b018-fbbc-5369-bc9d-9d36eb97457b",
                     "leftValue": "={{ $json.kind }}",
                     "rightValue": "retry_task",
@@ -502,7 +526,7 @@
       ],
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "const merged = $('Merge command route').item.json;\n// /retry of one task (TSK-1): the reply is the next step host_bridge chose (queued, not supported yet).\nconst route = merged.kind === 'retry_task' && merged.next ? { ...merged, ...merged.next } : merged;\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst skus = $('Load skus').all().map((i) => i.json).filter((row) => row.sku);\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nlet text;\nif (route.command === 'ping') {\n  const health = $input.item.json;\n  const timeZone = settings.timezone || 'UTC';\n  const now = new Date().toLocaleString('vi-VN', { timeZone });\n  let bridge = 'host_bridge: KHÔNG TRẢ LỜI (kiểm host_bridge)';\n  if (health && health.ok === true) {\n    const flow = health.flow ?? {};\n    const gem = health.gemini ?? {};\n    bridge = 'host_bridge: OK v' + health.version + '\\nCầu dao Flow: ' + (flow.state ?? 'không rõ') + (flow.reason_vi ? ' (' + flow.reason_vi + ')' : '') + '\\nKhóa Gemini: ' + (gem.available ?? 0) + '/' + (gem.configured ?? 0) + ' sẵn sàng';\n  }\n  text = 'pong\\nGiờ máy: ' + now + ' (' + timeZone + ')\\n' + bridge;\n} else if (route.command === 'status') {\n  const sku = route.arg.toUpperCase();\n  const pattern = new RegExp(String(settings.sku_pattern || '^[A-Z][A-Z0-9]{2,15}$'));\n  if (!pattern.test(sku)) {\n    text = 'Dùng: /status A0123 (mã SKU đúng dạng, ví dụ A0123).';\n  } else {\n    const row = skus.find((r) => r.sku === sku);\n    // TSK-1: host_bridge sends the task summary (/logic/route-command uses the /logic/task-summary text); the old lines are the fallback.\n    const head = row ? sku + (row.name ? ' · ' + row.name : '') : '';\n    if (!row) {\n      text = 'Không thấy SKU ' + sku + '.';\n    } else if (route.text_vi) {\n      text = head + '\\n' + route.text_vi + '\\nVòng ảnh: ' + (row.image_round ?? 0) + ' · vòng bài: ' + (row.content_round ?? 0);\n    } else {\n      text = head + '\\nTrạng thái: ' + (row.status || 'không rõ') + '\\nVòng ảnh: ' + (row.image_round ?? 0) + '\\nLỗi gần nhất: ' + (row.last_error || 'không');\n    }\n  }\n} else if (route.command === 'intake_bad') {\n  text = 'Dùng: /intake A0123 (mã SKU đúng dạng, ví dụ H013).';\n} else if (route.command === 'intake_exists') {\n  text = 'SKU ' + route.arg + ' đã tồn tại (trạng thái: ' + route.existing_status + '), không nhập đè.';\n} else if (route.command === 'retry_bad') {\n  text = 'Dùng: /retry A0123, hoặc /retry A0123 images|write|post [NN] (mã SKU đúng dạng, ví dụ A0123).';\n} else if (route.command === 'video_bad') {\n  text = 'Dùng: /video A0123 (mã SKU đúng dạng, ví dụ GF393).';\n} else if (route.command === 'prompt_bad') {\n  text = 'Dùng: /prompt A0123 (cả bộ) hoặc /prompt A0123 3 (ảnh 3).';\n} else if (route.command === 'retry_missing') {\n  text = 'Không thấy SKU ' + route.arg + '.';\n} else if (route.command === 'retry_not_blocked') {\n  text = 'SKU ' + route.arg + ' đang ở trạng thái ' + route.current_status + ', chỉ /retry khi đang blocked.';\n} else if (route.command === 'retry_unsupported') {\n  text = 'SKU ' + route.arg + ' bị blocked ở bước \"' + route.status_before_block + '\", chưa hỗ trợ /retry tự động (sẽ hoàn thiện ở P8).';\n} else if (route.command === 'retry_task_not_blocked') {\n  const label = route.type + (route.run_no ? ' ' + String(route.run_no).padStart(2, '0') : '');\n  text = route.current_status\n    ? 'Task ' + label + ' của ' + route.arg + ' đang ở trạng thái ' + route.current_status + ', chỉ /retry khi đang blocked.'\n    : 'SKU ' + route.arg + ' không có task ' + label + ' đang blocked.';\n} else if (route.command === 'retry_type_bad') {\n  text = 'Không có loại task \"' + route.type + '\". Dùng: /retry ' + route.arg + ' ' + (route.types ?? []).join('|') + ' [NN].';\n} else if (typeof route.text_vi === 'string' && route.text_vi !== '') {\n  // retry_choose, retry_task_queued, retry_task_unsupported: host_bridge writes the text.\n  text = route.text_vi;\n} else if (route.known) {\n  text = 'Lệnh /' + route.command + ' chưa hỗ trợ ở bản hiện tại.';\n} else {\n  text = 'Lệnh không hợp lệ. Dùng /ping, /intake A0123, /video A0123, /prompt A0123, /status A0123, /retry A0123, /resume_flow hoặc /login_flow.';\n}\nreturn { json: { chat_id: route.chat_id, text: escape(text) } };"
+        "jsCode": "const merged = $('Merge command route').item.json;\n// /retry of one task (TSK-1): the reply is the next step host_bridge chose (queued, not supported yet).\nconst route = merged.kind === 'retry_task' && merged.next ? { ...merged, ...merged.next } : merged;\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst skus = $('Load skus').all().map((i) => i.json).filter((row) => row.sku);\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nlet text;\nif (route.command === 'ping') {\n  const health = $input.item.json;\n  const timeZone = settings.timezone || 'UTC';\n  const now = new Date().toLocaleString('vi-VN', { timeZone });\n  let bridge = 'host_bridge: KHÔNG TRẢ LỜI (kiểm host_bridge)';\n  if (health && health.ok === true) {\n    const flow = health.flow ?? {};\n    const gem = health.gemini ?? {};\n    bridge = 'host_bridge: OK v' + health.version + '\\nCầu dao Flow: ' + (flow.state ?? 'không rõ') + (flow.reason_vi ? ' (' + flow.reason_vi + ')' : '') + '\\nKhóa Gemini: ' + (gem.available ?? 0) + '/' + (gem.configured ?? 0) + ' sẵn sàng';\n  }\n  text = 'pong\\nGiờ máy: ' + now + ' (' + timeZone + ')\\n' + bridge;\n} else if (route.command === 'status') {\n  const sku = route.arg.toUpperCase();\n  const pattern = new RegExp(String(settings.sku_pattern || '^[A-Z][A-Z0-9]{2,15}$'));\n  if (!pattern.test(sku)) {\n    text = 'Dùng: /status A0123 (mã SKU đúng dạng, ví dụ A0123).';\n  } else {\n    const row = skus.find((r) => r.sku === sku);\n    // TSK-1: host_bridge sends the task summary (/logic/route-command uses the /logic/task-summary text); the old lines are the fallback.\n    const head = row ? sku + (row.name ? ' · ' + row.name : '') : '';\n    if (!row) {\n      text = 'Không thấy SKU ' + sku + '.';\n    } else if (route.text_vi) {\n      text = head + '\\n' + route.text_vi + '\\nVòng ảnh: ' + (row.image_round ?? 0) + ' · vòng bài: ' + (row.content_round ?? 0);\n    } else {\n      text = head + '\\nTrạng thái: ' + (row.status || 'không rõ') + '\\nVòng ảnh: ' + (row.image_round ?? 0) + '\\nLỗi gần nhất: ' + (row.last_error || 'không');\n    }\n  }\n} else if (route.command === 'intake_bad') {\n  text = 'Dùng: /intake A0123 (mã SKU đúng dạng, ví dụ H013).';\n} else if (route.command === 'intake_exists') {\n  text = 'SKU ' + route.arg + ' đã tồn tại (trạng thái: ' + route.existing_status + '), không nhập đè.';\n} else if (route.command === 'retry_bad') {\n  text = 'Dùng: /retry A0123, hoặc /retry A0123 images|write|post [NN] (mã SKU đúng dạng, ví dụ A0123).';\n} else if (route.command === 'video_bad') {\n  text = 'Dùng: /video A0123 (mã SKU đúng dạng, ví dụ GF393).';\n} else if (route.command === 'images_bad') {\n  text = 'Dùng: /images A0123 [ý tưởng] (mã SKU đúng dạng; ý tưởng bối cảnh, câu chuyện tùy chọn, ví dụ /images GF393 bãi biển).';\n} else if (route.command === 'prompt_bad') {\n  text = 'Dùng: /prompt A0123 (cả bộ) hoặc /prompt A0123 3 (ảnh 3).';\n} else if (route.command === 'retry_missing') {\n  text = 'Không thấy SKU ' + route.arg + '.';\n} else if (route.command === 'retry_not_blocked') {\n  text = 'SKU ' + route.arg + ' đang ở trạng thái ' + route.current_status + ', chỉ /retry khi đang blocked.';\n} else if (route.command === 'retry_unsupported') {\n  text = 'SKU ' + route.arg + ' bị blocked ở bước \"' + route.status_before_block + '\", chưa hỗ trợ /retry tự động (sẽ hoàn thiện ở P8).';\n} else if (route.command === 'retry_task_not_blocked') {\n  const label = route.type + (route.run_no ? ' ' + String(route.run_no).padStart(2, '0') : '');\n  text = route.current_status\n    ? 'Task ' + label + ' của ' + route.arg + ' đang ở trạng thái ' + route.current_status + ', chỉ /retry khi đang blocked.'\n    : 'SKU ' + route.arg + ' không có task ' + label + ' đang blocked.';\n} else if (route.command === 'retry_type_bad') {\n  text = 'Không có loại task \"' + route.type + '\". Dùng: /retry ' + route.arg + ' ' + (route.types ?? []).join('|') + ' [NN].';\n} else if (typeof route.text_vi === 'string' && route.text_vi !== '') {\n  // retry_choose, retry_task_queued, retry_task_unsupported: host_bridge writes the text.\n  text = route.text_vi;\n} else if (route.known) {\n  text = 'Lệnh /' + route.command + ' chưa hỗ trợ ở bản hiện tại.';\n} else {\n  text = 'Lệnh không hợp lệ. Dùng /ping, /intake A0123, /images A0123 [ý tưởng], /video A0123, /prompt A0123, /status A0123, /retry A0123, /resume_flow hoặc /login_flow.';\n}\nreturn { json: { chat_id: route.chat_id, text: escape(text) } };"
       }
     },
     {
@@ -1079,7 +1103,7 @@
       ],
       "parameters": {
         "mode": "append",
-        "numberInputs": 15
+        "numberInputs": 17
       }
     },
     {
@@ -1644,7 +1668,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ sku: $('Route kind').item.json.sku, image_no: $('Route kind').item.json.image_no ?? null, sku_pattern: $('Route kind').item.json.sku_pattern }) }}",
+        "jsonBody": "={{ JSON.stringify({ sku: $('Route kind').item.json.sku, image_no: $('Route kind').item.json.image_no ?? null, ...($('Route kind').item.json.set ? { set: $('Route kind').item.json.set } : {}), sku_pattern: $('Route kind').item.json.sku_pattern }) }}",
         "options": {
           "timeout": 120000,
           "response": {
@@ -1908,6 +1932,30 @@
               },
               "renamedOutput": true,
               "outputKey": "retry_launch"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "3ddfe809-1daa-51cd-b384-7aec5b257dac",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "retry_image_set",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "retry_image_set"
             }
           ]
         },
@@ -1915,6 +1963,283 @@
           "fallbackOutput": "extra"
         }
       }
+    },
+    {
+      "id": "17f6a142-ae9f-5053-824e-58a0b34507bc",
+      "name": "Image set command",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        2320
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// IMG-3 (Task 7): one item per /images command, with the SKU row and its tasks rows read by Route updates. Two /images of one\n// SKU in the same poll would read the same rows (same set number): only the first goes on, the next is asked to type it again.\nconst updates = $('Route updates').all().map((i) => i.json);\nconst seen = new Set();\nreturn $input.all().map((i) => {\n  const cmd = i.json;\n  const src = updates.find((u) => u.update_id === cmd.update_id) ?? {};\n  const sku = String(cmd.sku ?? '').toUpperCase();\n  const duplicate = seen.has(sku);\n  seen.add(sku);\n  return { json: { update_id: cmd.update_id, next_offset: cmd.next_offset, chat_id: cmd.chat_id, sku, idea: String(cmd.idea ?? ''), duplicate, sku_pattern: String(src.sku_pattern ?? ''), sku_row: src.sku_row ?? null, task_rows: Array.isArray(src.task_rows) ? src.task_rows : [] } };\n});\n"
+      }
+    },
+    {
+      "id": "6b68edff-5af4-5749-a17c-8d58f7457670",
+      "name": "Image set inputs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1780,
+        2320
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/image-set-inputs",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 8000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $json.sku, ...($json.sku_pattern ? { sku_pattern: $json.sku_pattern } : {}) }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "f7da86c1-9677-52ac-9a56-3ae55c1f313b",
+      "name": "Load scenes",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        2000,
+        2320
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "lmzGBaWTG5rIyLIg"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "37be4899-ed3b-5743-ad35-62c23af8437c",
+      "name": "Image set start body",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2220,
+        2320
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Shapes each /images command into the /logic/image-set-start body (source photos and used scenes from /files/image-set-inputs).\nconst cmds = $('Image set command').all().map((i) => i.json);\nconst inputs = $('Image set inputs').all().map((i) => i.json);\nconst scenes = $('Load scenes').all().map((i) => i.json).filter((r) => r.scene_id);\nconst now = new Date().toISOString();\nreturn cmds.map((cmd, index) => {\n  const res = inputs[index] ?? {};\n  const found = res.statusCode === 200 && Array.isArray(res.body?.used_scene_ids);\n  // 404: no SKU folder, answered by host_bridge as \"no source photo\" (or \"no SKU\" when the row is missing too).\n  const errorVi = found || res.statusCode === 404 ? '' : 'Không đọc được thư mục SKU ' + cmd.sku + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR')));\n  return {\n    json: {\n      ...cmd,\n      error_vi: errorVi,\n      start_body: {\n        sku: cmd.sku,\n        idea: cmd.idea,\n        sku_row: cmd.sku_row,\n        source_images: found ? Number(res.body.source_images) || 0 : 0,\n        used_scene_ids: found ? res.body.used_scene_ids : [],\n        scenes,\n        task_rows: cmd.task_rows,\n        now,\n        ...(cmd.sku_pattern ? { sku_pattern: cmd.sku_pattern } : {}),\n      },\n    },\n  };\n});\n"
+      }
+    },
+    {
+      "id": "880409e0-5fd3-5ec2-82fb-79c33721b84c",
+      "name": "Image set start",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2440,
+        2320
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/image-set-start",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 8000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.start_body) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "a7e42372-6f20-5875-b5fa-7331b4aa5b72",
+      "name": "Image set outcome",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2660,
+        2320
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Shapes the host_bridge answer (/logic/image-set-start) into the reply and the task row to open (always queued: task_track\n// starts it at once when no image task of the SKU is queued, running or waiting).\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst cmds = $('Image set start body').all().map((i) => i.json);\nconst answers = $input.all().map((i) => i.json);\nreturn cmds.map((cmd, index) => {\n  const res = answers[index] ?? {};\n  let text;\n  let changes = null;\n  if (cmd.duplicate) {\n    text = 'Đang xử lý lệnh /images ' + cmd.sku + ' trước đó. Gõ lại sau 10 giây nếu muốn thêm một bộ nữa.';\n  } else if (cmd.error_vi) {\n    text = cmd.error_vi;\n  } else if (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n    text = 'Không mở được bộ ảnh mới cho ' + cmd.sku + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '. Kiểm host_bridge.';\n  } else if (!res.body.ok) {\n    text = res.body.error.message_vi + (res.body.error.action_vi ? '\\n' + res.body.error.action_vi : '');\n  } else {\n    text = res.body.message_vi + (res.body.idea ? '\\nÝ tưởng: ' + res.body.idea : '');\n    changes = [res.body.change];\n  }\n  return { json: { update_id: cmd.update_id, next_offset: cmd.next_offset, chat_id: cmd.chat_id, sku: cmd.sku, text: escape(text), changes } };\n});\n"
+      }
+    },
+    {
+      "id": "0bca574f-2276-5c4b-b595-3f4160e483c8",
+      "name": "Open image task?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2880,
+        2200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "250dff46-5756-54ec-bb74-7c69cd8417b9",
+              "leftValue": "={{ Array.isArray($json.changes) && $json.changes.length > 0 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "04dcc9f6-a4ba-5632-b5fb-51eec6274956",
+      "name": "Track image task",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        3100,
+        2200
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "OAEi8DOOPCcdSugW"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "mode": "each"
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "feea90f3-2cbe-5b51-bb90-4a4882b93543",
+      "name": "Send image set reply",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2880,
+        2380
+      ],
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "telegram_bot"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "23d0adb5-35fc-519e-8e39-869917ccf00c",
+      "name": "Build image set retry input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2000,
+        2300
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// kind retry_image_set comes from host_bridge (/logic/route-command): task images NN >= 02 was blocked; the task row is already\n// written back (Retried task change). Its folder, round and idea are the task's; the skus row is not touched.\nconst item = $input.item.json;\nconst escape = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst sku = String(item.sku ?? '').trim().toUpperCase();\nconst startRound = Math.max(1, Number(item.start_round || 1));\nreturn {\n  json: {\n    sku,\n    set: Number(item.set),\n    task_id: String(item.task_id ?? ''),\n    idea: String(item.idea ?? ''),\n    start_round: startRound,\n    chat_id: String(item.chat_id ?? '').trim(),\n    notice_text: escape('🔄 Đang chạy lại bộ ảnh ' + String(item.set).padStart(2, '0') + ' của SKU ' + sku + ' từ vòng ' + startRound + '...'),\n  },\n};\n"
+      }
+    },
+    {
+      "id": "a2c09b43-0b26-523d-b193-285b2441e056",
+      "name": "Start image set (retry)",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        2220,
+        2300
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "lD4q7RQhU1x60wDj"
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        },
+        "mode": "each"
+      }
+    },
+    {
+      "id": "5d674549-7a0c-5b3c-bfb7-38791e0439dc",
+      "name": "Send image set retry notice",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2440,
+        2300
+      ],
+      "parameters": {
+        "chatId": "={{ $('Build image set retry input').item.json.chat_id }}",
+        "text": "={{ $('Build image set retry input').item.json.notice_text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "telegram_bot"
+        }
+      },
+      "onError": "continueRegularOutput"
     }
   ],
   "connections": {
@@ -2055,6 +2380,13 @@
         [
           {
             "node": "Prompt from button?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Image set command",
             "type": "main",
             "index": 0
           }
@@ -2701,9 +3033,142 @@
         ],
         [
           {
+            "node": "Build image set retry input",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
             "node": "Host bridge health",
             "type": "main",
             "index": 0
+          }
+        ]
+      ]
+    },
+    "Image set command": {
+      "main": [
+        [
+          {
+            "node": "Image set inputs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Image set inputs": {
+      "main": [
+        [
+          {
+            "node": "Load scenes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load scenes": {
+      "main": [
+        [
+          {
+            "node": "Image set start body",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Image set start body": {
+      "main": [
+        [
+          {
+            "node": "Image set start",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Image set start": {
+      "main": [
+        [
+          {
+            "node": "Image set outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Image set outcome": {
+      "main": [
+        [
+          {
+            "node": "Open image task?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send image set reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Open image task?": {
+      "main": [
+        [
+          {
+            "node": "Track image task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send image set reply": {
+      "main": [
+        [
+          {
+            "node": "All processed",
+            "type": "main",
+            "index": 15
+          }
+        ]
+      ]
+    },
+    "Build image set retry input": {
+      "main": [
+        [
+          {
+            "node": "Start image set (retry)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start image set (retry)": {
+      "main": [
+        [
+          {
+            "node": "Send image set retry notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send image set retry notice": {
+      "main": [
+        [
+          {
+            "node": "All processed",
+            "type": "main",
+            "index": 16
           }
         ]
       ]

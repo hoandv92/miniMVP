@@ -124,7 +124,8 @@ const runLabel = (type: TaskType, run: number | null): string => `${TYPE_LABEL_V
 
 /**
  * Run 01 is the default flow after /intake (Task 5): a retried run 01 goes on through the legacy retry path of its step (same
- * workflow, same folders). Other runs belong to /images, /write, /post (Tasks 7, 8, 10); until those exist they are not retried.
+ * workflow, same folders). Image sets NN >= 02 (/images, Task 7) restart through `retry_image_set`; other runs belong to /write,
+ * /post (Tasks 8, 10) and are not retried until those exist.
  */
 function defaultFlowRetry(sku: string, type: TaskType, step: string, startRound: number | null): RouteCommandResult | null {
   const round = Math.max(FIRST_ROUND, startRound ?? FIRST_ROUND);
@@ -135,6 +136,17 @@ function defaultFlowRetry(sku: string, type: TaskType, step: string, startRound:
     return step === TRANSLATION_STEP ? { kind: "retry_translation", sku } : { kind: "retry_content", sku, start_round: round };
   }
   return LAUNCH_STEPS.includes(step) ? { kind: "retry_launch", sku, restore_status: step } : null;
+}
+
+/** The idea stored in an image task's input (`{"set":2,"idea":"..."}`); anything unreadable is no idea. */
+function ideaOf(input: unknown): string {
+  try {
+    const parsed: unknown = JSON.parse(String(input ?? ""));
+    const idea = parsed !== null && typeof parsed === "object" ? (parsed as { idea?: unknown }).idea : undefined;
+    return typeof idea === "string" ? idea : "";
+  } catch {
+    return "";
+  }
 }
 
 /** What the poller does after a `retry_task`: `track` sets the task to `restore_status`; `next` is the next route item. */
@@ -151,6 +163,10 @@ function retryTaskNext(sku: string, task: TaskRow, restoreStatus: TaskStatus, st
   const legacy = run === DEFAULT_FLOW_RUN ? defaultFlowRetry(sku, type, step, startRound) : null;
   if (legacy) {
     return { track: true, next: legacy };
+  }
+  if (type === TaskType.Images && run !== null && run > DEFAULT_FLOW_RUN) {
+    // Image set NN >= 02 (/images, IMG-3, Task 7): image_generation starts set NN again at the task's round.
+    return { track: true, next: { kind: "retry_image_set", sku, set: run, task_id: taskIdText, idea: ideaOf(task.input), start_round: Math.max(FIRST_ROUND, startRound ?? FIRST_ROUND) } };
   }
   const text_vi = `${capitalize(label)} của ${sku} kẹt ở bước ${step || STATUS_UNKNOWN_VI}: chưa hỗ trợ /retry tự động cho lượt này (lệnh /images, /write, /post sẽ chạy lại được).`;
   return { track: false, next: reply("retry_task_unsupported", { arg: sku, task_id: taskIdText, step, text_vi }) };

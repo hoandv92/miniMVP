@@ -241,6 +241,18 @@ describe("logic routes", () => {
     expect((await post("/logic/plan-image-set", { sku: "GF393" })).status).toBe(400);
   });
 
+  it("image-set-start opens task images NN >= 02 from raw Data Table rows, or refuses with a reason (IMG-3, Task 7)", async () => {
+    const scenes = ["a", "b", "c"].map((scene_id) => ({ scene_id, categories: '["kitchen"]', uses: null, wins: null, active: true, last_used_at: null, id: 1 }));
+    const body = { sku: "gf393", idea: "bãi biển", sku_row: { sku: "GF393", category: "kitchen", scene_ids: '["a"]', status: "launching" }, source_images: 2, used_scene_ids: ["b"], scenes, task_rows: [{ task_id: "GF393-images-01", sku: "GF393", type: "images", run_no: 1, status: "waiting" }], now: "2026-12-02T10:00:00+07:00", sku_pattern: "^[A-Z][A-Z0-9]{2,15}$" };
+    const queued = (await (await post("/logic/image-set-start", body)).json()) as Record<string, unknown>;
+    expect(queued).toMatchObject({ ok: true, set: 2, task_id: "GF393-images-02", queued: true, scene_ids: ["c"], change: { status: "queued", run_no: 2, input: { set: 2, idea: "bãi biển" } } });
+    const started = (await (await post("/logic/image-set-start", { ...body, task_rows: [] })).json()) as Record<string, unknown>;
+    expect(started).toMatchObject({ ok: true, queued: false, message_vi: "Bắt đầu bộ ảnh 02 của GF393.", change: { status: "queued" } });
+    expect(await (await post("/logic/image-set-start", { ...body, sku_row: null })).json()).toMatchObject({ ok: false, error: { code: "SKU_NOT_FOUND" } });
+    expect((await post("/logic/image-set-start", { ...body, source_images: -1 })).status).toBe(400);
+    expect((await post("/logic/image-set-start", { sku: "GF393" })).status).toBe(400);
+  });
+
   it("video-targets, video-buttons and schedule-choice drive video_watch (P5 Task 4)", async () => {
     const targets = (await (await post("/logic/video-targets", { source: "schedule", rows: [{ sku: "GF393", status: "waiting_video" }], open_approvals: [] })).json()) as { targets: string[] };
     expect(targets.targets).toEqual(["GF393"]);

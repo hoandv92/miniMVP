@@ -251,6 +251,13 @@ export function routeCommand(input: RouteCommandInput): RouteCommandResult {
     const sku = arg.toUpperCase();
     return pattern.test(sku) ? { kind: "video_watch", sku } : reply("video_bad", { arg });
   }
+  if (command === "images") {
+    // `/images SKU [idea]` makes a new image set on demand (IMG-3, amend 2026-12-02); the idea is checked by /logic/plan-image-set.
+    const match = /^(\S+)(?:\s+([\s\S]*))?$/.exec(arg.trim());
+    const sku = (match?.[1] ?? "").toUpperCase();
+    const idea = (match?.[2] ?? "").replace(/\s+/g, " ").trim();
+    return pattern.test(sku) ? { kind: "images", sku, idea } : reply("images_bad", { arg });
+  }
   if (command === "prompt") {
     // `/prompt SKU [image no]` sends the image prompts of the SKU's latest set (IMG-4, amend 2026-12-02).
     const [rawSku = "", rawImage, ...rest] = arg.split(/\s+/).filter((part) => part !== "");

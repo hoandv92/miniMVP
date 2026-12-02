@@ -230,6 +230,17 @@ describe("logic routes", () => {
     expect((await post("/logic/pick-scenes", { category: "" })).status).toBe(400);
   });
 
+  it("plan-image-set picks only unused scenes and turns an idea into a hint (IMG-3)", async () => {
+    const scenes = ["a", "b", "c"].map((scene_id) => ({ scene_id, categories: ["kitchen"], uses: 0, wins: 0, active: true }));
+    const ok = (await (await post("/logic/plan-image-set", { sku: "GF393", category: "kitchen", scenes, used_scene_ids: ["a"], idea: "bãi biển", seed: "x" })).json()) as { ok: boolean; scene_ids: string[]; hint: string };
+    expect(ok.ok).toBe(true);
+    expect(ok.scene_ids.sort()).toEqual(["b", "c"]);
+    expect(ok.hint).toContain("bãi biển");
+    expect(await (await post("/logic/plan-image-set", { sku: "GF393", category: "kitchen", scenes, used_scene_ids: ["a", "b", "c"] })).json()).toMatchObject({ ok: false, error: { code: "NO_FRESH_SCENE" } });
+    expect(await (await post("/logic/plan-image-set", { sku: "GF393", category: "kitchen", scenes, used_scene_ids: [], idea: "giảm 30%" })).json()).toMatchObject({ ok: false, error: { code: "IDEA_HAS_NUMBER" } });
+    expect((await post("/logic/plan-image-set", { sku: "GF393" })).status).toBe(400);
+  });
+
   it("video-targets, video-buttons and schedule-choice drive video_watch (P5 Task 4)", async () => {
     const targets = (await (await post("/logic/video-targets", { source: "schedule", rows: [{ sku: "GF393", status: "waiting_video" }], open_approvals: [] })).json()) as { targets: string[] };
     expect(targets.targets).toEqual(["GF393"]);

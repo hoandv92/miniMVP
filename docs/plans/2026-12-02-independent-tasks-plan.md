@@ -63,7 +63,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** `/status GF393` → danh sách task (ảnh 01, bài 01, đăng 01) kèm trạng thái.
 - **Planned commit:** `feat(n8n): record tasks in the default flow and retry per task`
 
-### [ ] Task 6: New image set with an optional idea (logic)
+### [x] Task 6: New image set with an optional idea (logic)
 - **Criteria:** `IMG-3`
 - **Tier:** standard
 - **Check:** TDD

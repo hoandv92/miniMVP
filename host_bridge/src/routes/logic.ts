@@ -18,6 +18,7 @@ import { buildRetryPrompt, parseAiReply } from "../logic/ai-reply.js";
 import { decideFlowPoll } from "../logic/flow-poll.js";
 import { checkIntakeInput, checkRoundInput } from "../logic/inputs.js";
 import { buildRoundContext, matchRoundFiles } from "../logic/round-context.js";
+import { ideaHint, planImageSet } from "../logic/image-set.js";
 import { pickScenes } from "../logic/scenes.js";
 import { PostLayout, checkPost } from "../logic/post-check.js";
 import { OPENING_HISTORY_DAYS, checkOpening } from "../logic/opening.js";
@@ -40,6 +41,8 @@ export const ROUTE_LOGIC_PARSE_PRODUCT_INFO = "/logic/parse-product-info";
 export const ROUTE_LOGIC_MERGE_BRIEF = "/logic/merge-brief";
 export const ROUTE_LOGIC_VALIDATE_AI = "/logic/validate-ai";
 export const ROUTE_LOGIC_PICK_SCENES = "/logic/pick-scenes";
+/** Scenes and idea hint of a new image set (IMG-3, amend 2026-12-02). */
+export const ROUTE_LOGIC_PLAN_IMAGE_SET = "/logic/plan-image-set";
 export const ROUTE_LOGIC_ROUTE_COMMAND = "/logic/route-command";
 export const ROUTE_LOGIC_IMAGE_SETTINGS = "/logic/image-settings";
 export const ROUTE_LOGIC_NEXT_ROUND = "/logic/next-round";
@@ -156,6 +159,17 @@ const pickScenesBody = z.strictObject({
   category: z.string().min(1).max(64),
   scenes: z.array(sceneRowSchema).max(MAX_SCENES),
   recent_scene_ids: z.array(z.string().max(120)).max(MAX_SCENES).optional(),
+  n: z.number().int().min(1).max(50).optional(),
+  explore_ratio: z.number().min(0).max(1).optional(),
+  seed: z.union([z.string().max(200), z.number()]).optional(),
+});
+
+const planImageSetBody = z.strictObject({
+  sku: z.string().min(1).max(MAX_SKU_LENGTH),
+  category: z.string().min(1).max(64),
+  scenes: z.array(sceneRowSchema).max(MAX_SCENES),
+  used_scene_ids: z.array(z.string().max(120)).max(MAX_SCENES),
+  idea: z.string().max(2000).nullable().optional(),
   n: z.number().int().min(1).max(50).optional(),
   explore_ratio: z.number().min(0).max(1).optional(),
   seed: z.union([z.string().max(200), z.number()]).optional(),
@@ -723,6 +737,15 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
       throw bodyShapeError(body.error);
     }
     sendJson(res, HttpStatus.Ok, mergeBrief(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_PLAN_IMAGE_SET) {
+    const body = planImageSetBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    const plan = planImageSet(body.data);
+    sendJson(res, HttpStatus.Ok, plan.ok ? { ...plan, hint: ideaHint(plan.idea) } : plan);
     return true;
   }
   if (ctx.path === ROUTE_LOGIC_PICK_SCENES) {

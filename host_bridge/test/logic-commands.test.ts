@@ -230,3 +230,12 @@ describe("routeCommand: /retry per task (TSK-1, amend 2026-12-02)", () => {
     expect(retry("A0123 images", [], row({ status: "content" }))).toMatchObject({ command: "retry_not_blocked", current_status: "content" });
   });
 });
+
+describe("routeCommand: /images (IMG-3, amend 2026-12-02)", () => {
+  it("starts a new image set for a SKU, with an optional idea", () => {
+    expect(routeCommand({ command: "images", arg: "gf393", sku_pattern: PATTERN })).toEqual({ kind: "images", sku: "GF393", idea: "" });
+    expect(routeCommand({ command: "images", arg: "GF393  bãi biển,  ánh hoàng hôn ", sku_pattern: PATTERN })).toEqual({ kind: "images", sku: "GF393", idea: "bãi biển, ánh hoàng hôn" });
+    expect(routeCommand({ command: "images", arg: "", sku_pattern: PATTERN })).toMatchObject({ kind: "reply", command: "images_bad" });
+    expect(routeCommand({ command: "images", arg: "x", sku_pattern: PATTERN })).toMatchObject({ kind: "reply", command: "images_bad" });
+  });
+});

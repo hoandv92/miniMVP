@@ -13,7 +13,7 @@ Workflow đưa nguyên file này vào prompt viết kịch bản ảnh và promp
 - Dịp lễ (nếu có): lễ hội của Campuchia như Tết Khmer, Pchum Ben, lễ hội nước; trang trí kiểu nhiệt đới (hoa, đèn, lá cọ). **Không** dùng Giáng sinh mùa đông (cây thông tuyết, lò sưởi). *(Bắp Đại Ca duyệt 2026-12-02)*
 - Tập trung vào sản phẩm: mắt người xem phải rơi vào sản phẩm đầu tiên.
 - Trong ảnh không có ai ngoài người mẫu: không người đi đường, không người đứng phía sau, không đám đông, không bóng người ở nền.
-- Bối cảnh **tối giản**: nền đơn giản, sạch, ít chi tiết; không biển hiệu, không hàng hoá bày bán, không đồ đạc hay vật dụng lặt vặt gây rối mắt; nền mờ nhẹ để sản phẩm nổi bật. Không chợ, không phố đông, không quán đông người. Câu tiếng Anh bắt buộc chép nguyên vào prompt của mọi ảnh: `minimal uncluttered background`. *(chỉnh 2026-12-03)*
+- Bối cảnh **đời thật, tự nhiên, chân thực**: như ảnh chụp ngoài đời ở quán cà phê, góc phố yên tĩnh, bàn làm việc, văn phòng, trong nhà, điểm du lịch; **không** chụp studio, **không** phông trơn, **không** kiểu lookbook. Bộ ảnh phải thuyết phục khách mua, **sản phẩm là trung tâm**. Bối cảnh vẫn gọn: không người nào khác ngoài người mẫu, không đám đông, không chợ, không hàng hoá bày bán, không biển hiệu, không đồ lặt vặt rối mắt; nền mờ nhẹ để sản phẩm nổi bật. Câu tiếng Anh bắt buộc chép nguyên vào prompt của mọi ảnh: `real-life candid setting, uncluttered background`. *(Bắp Đại Ca duyệt 2026-12-03)*
 
 ## Tránh
 - Cận cảnh bàn tay phức tạp khi sản phẩm nhỏ.

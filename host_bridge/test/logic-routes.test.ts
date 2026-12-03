@@ -328,6 +328,18 @@ describe("logic routes", () => {
     expect(await (await post("/logic/check-budget", { budget_vnd: "222222", cap_vnd: 300000 })).json()).toEqual({ ok: true, budget_vnd: 222222, cap_vnd: 300000 });
     expect(await (await post("/logic/check-budget", { budget_vnd: 222222, cap_vnd: "" })).json()).toMatchObject({ ok: false, error: { code: "ADS_BUDGET_CAP_MISSING" } });
     expect((await post("/logic/check-budget", { budget_vnd: [1], cap_vnd: 1 })).status).toBe(400);
+    const plan = {
+      sku: "H0382",
+      page: { page_code: "STEELMAN", facebook_page_id: "1001", ad_account_id: "2002", display_name: "SteelMan" },
+      post_id: "122136280593468083",
+      video_file: "video/01.mp4",
+      now: "2026-12-03T10:00:00+07:00",
+      brief: { gender: "female", age_min: 20 },
+      settings: { budget_vnd_default: "222222", budget_vnd_cap: "300000", age_max_default: "40" },
+    };
+    expect(await (await post("/logic/ad-plan", plan)).json()).toMatchObject({ ok: true, ad_account: "act_2002", adset: { daily_budget: 222222, targeting: { genders: [2], age_min: 20, age_max: 40 } }, creative: { object_story_id: "1001_122136280593468083" } });
+    expect(await (await post("/logic/ad-plan", { ...plan, post_id: "2202886183639873_1" })).json()).toMatchObject({ ok: false, error: { code: "ADS_POST_ID_INVALID" } });
+    expect((await post("/logic/ad-plan", { ...plan, extra: 1 })).status).toBe(400);
     expect((await post("/logic/schedule-choice", { sku: "GF393", fanpages: [], video_name: "a.mp4", now: "x", slots: [] })).status).toBe(400);
   });
 

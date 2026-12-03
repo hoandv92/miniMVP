@@ -5,7 +5,7 @@ Bắp Đại Ca chốt 2026-12-03, theo mẫu app PostForMe đang dùng. Mỗi S
 | Mục trong "Cuộc trò chuyện" | Giá trị |
 | --- | --- |
 | Tên mẫu | Mã SKU, ví dụ `H0380` |
-| Lời chào | Chỉ văn bản: `សួស្តីបង {tên khách}!` (biến tên của Meta, nghi là `{{user_first_name}}`; kiểm ở cổng bằng "Xem trước trong Messenger") |
+| Lời chào | Chỉ văn bản: `សួស្តីបងៗ {{user_full_name}}!` (như ảnh mẫu và ecom-flow; `{{user_full_name}}` là tên khách Meta điền). SKU có brief nhắm nữ: `សួស្តីបងស្រី {{user_full_name}}!` (như ecom-flow) |
 | Mời mọi người gọi cho bạn trên Messenger | Tắt |
 | Hành động của khách hàng | Câu hỏi thường gặp, đúng một câu: câu hỏi #1 = mã SKU; không tin trả lời tự động, không file đính kèm |
 | Tin nhắn trao đổi thêm | Tắt |

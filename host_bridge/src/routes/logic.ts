@@ -26,7 +26,7 @@ import { POST_TYPES, pickPostTypes } from "../logic/post-types.js";
 import { appendSku, fillTemplates } from "../logic/templates.js";
 import { checkKhmer } from "../logic/khmer-check.js";
 import { pickVideo } from "../logic/video.js";
-import { adNames, checkBudget } from "../logic/ads.js";
+import { adNames, adPlan, checkBudget } from "../logic/ads.js";
 import { campScheduleOfChoice, scheduleChoice, videoChoiceButtons, videoWatchTargets } from "../logic/video-watch.js";
 import { ScheduleMode, SlotKind, SlotState, dueSlots, planSlots } from "../logic/schedule.js";
 import { decideOutbound } from "../logic/outbound.js";
@@ -79,6 +79,8 @@ export const ROUTE_LOGIC_CAMP_SCHEDULE = "/logic/camp-schedule";
 /** ADS-1, AD-1 (P6 Task 7): camp, ad set, ad and template names; the daily budget under the cap. */
 export const ROUTE_LOGIC_AD_NAMES = "/logic/ad-names";
 export const ROUTE_LOGIC_CHECK_BUDGET = "/logic/check-budget";
+/** P6 Task 8: camp, ad set, creative and ad parameters of one post on one fanpage. */
+export const ROUTE_LOGIC_AD_PLAN = "/logic/ad-plan";
 /** Posting slots: reserve (next day / now) and catch-up (SCH-1, P5 Task 3). */
 export const ROUTE_LOGIC_PLAN_SLOTS = "/logic/plan-slots";
 export const ROUTE_LOGIC_DUE_SLOTS = "/logic/due-slots";
@@ -398,6 +400,18 @@ const adNamesBody = z.strictObject({
 /** Settings values as n8n returns them (number or text); the rule reads and checks them. */
 const budgetValue = z.union([z.number(), z.string().max(MAX_TEXT_LENGTH)]).nullable().optional();
 const checkBudgetBody = z.strictObject({ budget_vnd: budgetValue, cap_vnd: budgetValue });
+const adPlanText = z.string().max(MAX_TEXT_LENGTH).nullable().optional();
+const adPlanBody = z.strictObject({
+  sku: z.string().max(MAX_SKU_LENGTH),
+  page: z.object({ page_code: adPlanText, facebook_page_id: adPlanText, ad_account_id: adPlanText }).passthrough(),
+  post_id: z.string().max(MAX_TEXT_LENGTH),
+  video_file: z.string().max(MAX_TEXT_LENGTH),
+  now: z.string().max(MAX_TEXT_LENGTH),
+  brief: z.object({ age_min: budgetValue, age_max: budgetValue, gender: adPlanText }).passthrough().nullable().optional(),
+  settings: z.record(z.string(), z.unknown()).nullable().optional(),
+  template_id: adPlanText,
+  sku_pattern: adPlanText,
+});
 const pickVideoBody = z.strictObject({
   sku: z.string().min(1).max(MAX_SKU_LENGTH),
   video: z.array(videoFile).max(MAX_VIDEO_FILES),
@@ -1097,6 +1111,14 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
       throw bodyShapeError(body.error);
     }
     sendJson(res, HttpStatus.Ok, checkBudget(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_AD_PLAN) {
+    const body = adPlanBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, adPlan(body.data));
     return true;
   }
   if (ctx.path === ROUTE_LOGIC_PICK_VIDEO) {

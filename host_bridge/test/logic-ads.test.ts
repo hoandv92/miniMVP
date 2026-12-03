@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adNames, checkBudget } from "../src/logic/ads.js";
+import { adNames, adPlan, checkBudget } from "../src/logic/ads.js";
 
 /** ADS-1, AD-1 (P6 Task 7): names of the camp, ad set, ad and message template; the daily budget under the cap. */
 const base = { sku: "h0382", page_code: "STEELMAN", now: "2026-12-03T10:00:00+07:00", video_file: "video/01.mp4" };
@@ -52,5 +52,111 @@ describe("checkBudget (ADS-1)", () => {
     expect(checkBudget({ budget_vnd: 1000, cap_vnd: "x" })).toMatchObject({ ok: false, error: { code: "ADS_BUDGET_INVALID" } });
     const over = checkBudget({ budget_vnd: 300001, cap_vnd: 300000 });
     expect(over.ok === false && over.error.message_vi).toMatch(/300\.001/);
+  });
+});
+
+describe("adPlan (ADS-1, P6 Task 8)", () => {
+  const plan = {
+    sku: "H0382",
+    page: { page_code: "STEELMAN", facebook_page_id: "1001", ad_account_id: "2002" },
+    post_id: "122136280593468083",
+    video_file: "video/01.mp4",
+    now: "2026-12-03T10:00:00+07:00",
+    brief: { age_min: 20, age_max: 45, gender: "male" },
+    settings: { age_min_default: "18", age_max_default: "40", budget_vnd_default: "222222", budget_vnd_cap: "300000" },
+    template_id: "777",
+  };
+  const ok = (result: ReturnType<typeof adPlan>) => {
+    if (!result.ok) throw new Error(`expected ok, got ${result.error.code}`);
+    return result;
+  };
+
+  it("builds one camp, one ad set, one creative from the posted post and one ad, all ACTIVE, no start_time", () => {
+    const out = ok(adPlan(plan));
+    expect(out.ad_account).toBe("act_2002");
+    expect(out.names).toMatchObject({ campaign: "H0382 | STEELMAN | Mess", adset: "H0382 | STEELMAN | 031226 | 01", message_template: "H0382" });
+    expect(out.campaign).toEqual({
+      name: "H0382 | STEELMAN | Mess",
+      objective: "OUTCOME_ENGAGEMENT",
+      buying_type: "AUCTION",
+      status: "ACTIVE",
+      special_ad_categories: [],
+      is_adset_budget_sharing_enabled: false,
+    });
+    expect(out.adset).toEqual({
+      name: "H0382 | STEELMAN | 031226 | 01",
+      status: "ACTIVE",
+      destination_type: "MESSENGER",
+      optimization_goal: "CONVERSATIONS",
+      billing_event: "IMPRESSIONS",
+      bid_strategy: "LOWEST_COST_WITHOUT_CAP",
+      promoted_object: { page_id: "1001" },
+      daily_budget: 222222,
+      targeting: {
+        geo_locations: { countries: ["KH"], location_types: ["home", "recent"] },
+        age_min: 20,
+        age_max: 45,
+        genders: [1],
+        brand_safety_content_filter_levels: ["FACEBOOK_RELAXED"],
+        targeting_automation: { advantage_audience: 0 },
+        publisher_platforms: ["facebook"],
+        device_platforms: ["mobile"],
+        facebook_positions: ["feed", "facebook_reels", "instream_video", "facebook_reels_overlay"],
+      },
+    });
+    expect("start_time" in out.adset).toBe(false);
+    expect(out.creative).toMatchObject({
+      name: "H0382 | STEELMAN | 031226 | 01",
+      object_story_id: "1001_122136280593468083",
+      call_to_action: { type: "MESSAGE_PAGE", value: { app_destination: "MESSENGER" } },
+      contextual_multi_ads: { enroll_status: "OPT_OUT" },
+    });
+    expect(out.ad).toEqual({ name: "H0382 | STEELMAN | 031226 | 01", status: "ACTIVE" });
+  });
+
+  it("greets in Khmer with the full name, asks exactly the SKU, never lets Meta AI write questions, and names the template", () => {
+    const welcome = JSON.parse(ok(adPlan(plan)).creative.page_welcome_message);
+    expect(welcome).toMatchObject({ type: "VISUAL_EDITOR", landing_screen_type: "welcome_message", media_type: "text", template_id: "777" });
+    expect(welcome.text_format.message.text).toBe("សួស្តីបងៗ {{user_full_name}}!");
+    expect(welcome.text_format.message.ice_breakers).toEqual([{ title: "H0382", response: null }]);
+    expect(welcome.text_format.ai_generated_icebreaker_toggle_enabled).toBe(false);
+    const female = JSON.parse(ok(adPlan({ ...plan, brief: { gender: "female" } })).creative.page_welcome_message);
+    expect(female.text_format.message.text).toBe("សួស្តីបងស្រី {{user_full_name}}!");
+    expect("template_id" in JSON.parse(ok(adPlan({ ...plan, template_id: null })).creative.page_welcome_message)).toBe(false);
+  });
+
+  it("opts out of every video and general Advantage+ creative enhancement", () => {
+    const features = ok(adPlan(plan)).creative.degrees_of_freedom_spec.creative_features_spec;
+    expect(Object.keys(features).length).toBeGreaterThan(10);
+    for (const value of Object.values(features)) expect(value).toEqual({ enroll_status: "OPT_OUT" });
+    expect(features).toHaveProperty("video_auto_crop");
+    expect(features).not.toHaveProperty("image_touchups");
+  });
+
+  it("takes the age from the settings defaults and every gender when the brief has none", () => {
+    const out = ok(adPlan({ ...plan, brief: {} }));
+    expect(out.adset.targeting).toMatchObject({ age_min: 18, age_max: 40 });
+    expect("genders" in out.adset.targeting).toBe(false);
+    expect(ok(adPlan({ ...plan, brief: { gender: "all" } })).adset.targeting).not.toHaveProperty("genders");
+    expect(ok(adPlan({ ...plan, brief: { gender: "female" } })).adset.targeting).toMatchObject({ genders: [2] });
+  });
+
+  it("accepts a post id already written as PAGEID_POSTID of the same page only", () => {
+    expect(ok(adPlan({ ...plan, post_id: "1001_555" })).creative.object_story_id).toBe("1001_555");
+    expect(adPlan({ ...plan, post_id: "9999_555" })).toMatchObject({ ok: false, error: { code: "ADS_POST_ID_INVALID" } });
+    expect(adPlan({ ...plan, post_id: "" })).toMatchObject({ ok: false, error: { code: "ADS_POST_ID_INVALID" } });
+    expect(adPlan({ ...plan, post_id: "abc" })).toMatchObject({ ok: false, error: { code: "ADS_POST_ID_INVALID" } });
+  });
+
+  it("refuses a missing ad account or page id, an age outside 18-65 or reversed, and passes budget and name errors through", () => {
+    expect(adPlan({ ...plan, page: { ...plan.page, ad_account_id: "" } })).toMatchObject({ ok: false, error: { code: "ADS_AD_ACCOUNT_MISSING" } });
+    expect(adPlan({ ...plan, page: { ...plan.page, facebook_page_id: " " } })).toMatchObject({ ok: false, error: { code: "ADS_PAGE_ID_MISSING" } });
+    expect(ok(adPlan({ ...plan, page: { ...plan.page, ad_account_id: "act_2002" } })).ad_account).toBe("act_2002");
+    for (const brief of [{ age_min: 17 }, { age_max: 66 }, { age_min: 40, age_max: 30 }, { age_min: "x" }]) {
+      expect(adPlan({ ...plan, brief })).toMatchObject({ ok: false, error: { code: "ADS_AGE_INVALID" } });
+    }
+    expect(adPlan({ ...plan, brief: { gender: "robot" } })).toMatchObject({ ok: false, error: { code: "ADS_GENDER_INVALID" } });
+    expect(adPlan({ ...plan, settings: { ...plan.settings, budget_vnd_cap: "" } })).toMatchObject({ ok: false, error: { code: "ADS_BUDGET_CAP_MISSING" } });
+    expect(adPlan({ ...plan, video_file: "" })).toMatchObject({ ok: false, error: { code: "ADS_VIDEO_MISSING" } });
   });
 });

@@ -13,7 +13,7 @@ Mỗi bước theo quy tắc chống trùng trong `data_tables.md`. Lỗi ở b�
 
 **Ô camp** (`ADS-1`: "Camp chạy ngay" = ô camp trống sớm nhất sau khi có mã bài; "Camp 0:05 ngày mai" = từ 0:05 +07:00 của ngày lịch kế tiếp, kể cả khi chọn sau nửa đêm):
 5. Kiểm bài còn trên trang và quảng cáo được; chưa được thì chờ, thử lại đúng bài đó, quá hạn thì `blocked` (không chọn bài khác).
-6. `message_template`: tìm mẫu tin nhắn tên = SKU trên trang, trong các mẫu do app PostForMe tạo (cùng app với miniMVP). Có thì dùng luôn, không tạo trùng; chưa có thì tạo: lời chào "Chỉ văn bản" `សួស្តីបង {tên khách}!`, tắt "Mời gọi trên Messenger", một câu hỏi thường gặp = SKU (không trả lời tự động, không đính kèm), tắt "Tin nhắn trao đổi thêm", tên mẫu = SKU (AD-3; Bắp Đại Ca chốt 2026-12-03). Không bao giờ dùng mẫu mang SKU khác.
+6. `message_template`: tìm mẫu tin nhắn tên = SKU trên trang, trong các mẫu do app PostForMe tạo (cùng app với miniMVP). Có thì dùng luôn, không tạo trùng; chưa có thì tạo: lời chào "Chỉ văn bản" `សួស្តីបងៗ {{user_full_name}}!` (brief nhắm nữ: `សួស្តីបងស្រី {{user_full_name}}!`; `sop/message_template.md`), tắt "Mời gọi trên Messenger", một câu hỏi thường gặp = SKU (không trả lời tự động, không đính kèm), tắt "Tin nhắn trao đổi thêm", tên mẫu = SKU (AD-3; Bắp Đại Ca chốt 2026-12-03). Không bao giờ dùng mẫu mang SKU khác.
 7. *(Bỏ, Bắp Đại Ca chốt Q4 2026-12-03)* Không gắn nút vào chính bài: bài đăng đã có nút Gửi tin nhắn; creative của quảng cáo luôn đặt nút `MESSAGE_PAGE`, nên bài thiếu nút thì quảng cáo vẫn có.
 8. `campaign`: tìm camp **đúng tên** `SKU | PAGE | Mess` trong tài khoản quảng cáo mặc định của fanpage; chưa có thì tạo.
 9. `adset`: tên `SKU | PAGE | DDMMYY | <tên file video không đuôi>` (AD-1, amend 2026-12-03). Ngân sách từ `settings.budget_vnd_default`, **qua `/logic/check-budget` với `budget_vnd_cap`**. Đối tượng và vị trí theo bảng mặc định.
@@ -34,7 +34,7 @@ Camp, nhóm, quảng cáo bật (ACTIVE) ngay khi tạo ở ô camp. Không đ�
 | Giờ chạy | Bật ngay khi tạo ở ô camp; lịch "chạy ngay" / "0:05 ngày mai" nằm ở hàng chờ camp (amend 2026-12-03, bỏ 23:59) |
 | Giá thầu, phân bổ | Số lượng cao nhất; phân bổ để mặc định của Meta, không gửi `attribution_spec` (Q7, 2026-12-03) |
 | An toàn thương hiệu | `brand_safety_content_filter_levels = ["FACEBOOK_RELAXED"]` như ecom-flow (Q5, 2026-12-03) |
-| Nội dung Advantage+ | Tắt hết điểm cải thiện nội dung, để chữ Khmer, bố cục và nhạc giữ nguyên (2026-12-03) |
+| Nội dung Advantage+ | Tắt hết điểm cải thiện nội dung, để chữ Khmer, bố cục và nhạc giữ nguyên (2026-12-03). API không có công tắc chung: creative gửi `degrees_of_freedom_spec.creative_features_spec.<tính năng> = {"enroll_status": "OPT_OUT"}` cho từng tính năng video và chung (danh sách `CREATIVE_FEATURES_OFF` trong `host_bridge/src/logic/ads.ts`, theo trang developers.facebook.com/docs/marketing-api/creative/advantage-creative/get-started, tra 2026-12-03; `standard_enhancements` ngừng opt-in từ v22.0). Nhạc tắt bằng `asset_feed_spec.audios` rỗng, **chưa gửi** vì có thể xung đột với bài có sẵn: kiểm ở cổng thật |
 | Tài khoản quảng cáo | Tài khoản mặc định của fanpage (`fanpages.json`) |
 
 ## Chế độ giả (`meta_dry_run`, `pancake_dry_run`)

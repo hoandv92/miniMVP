@@ -118,7 +118,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** gõ `/post GF393 steelman` → chọn bài 01, video mới, Đăng ngay → tin "🧪 CHẠY THỬ" lượt 02.
 - **Planned commit:** `feat(n8n): post again or post a new post on demand`
 
-### [ ] Task 11: Gate (dry run)
+### [x] Task 11: Gate (dry run)
 - **Criteria:** `TSK-1`, `IMG-3`, `IMG-4`, `TXT-3`, `LCH-2`
 - **Tier:** standard
 - **Check:** Verify

@@ -42,6 +42,8 @@ describe("adsChoices (ADS-2)", () => {
       { label: "Camp 0:05 ngày mai", choice: "next" },
     ]);
     expect(out.text_vi).toMatch(/Quảng cáo bài đã đăng · SKU GF393/);
+    // P6 Task 14: the approvals stage of both questions (no task exists yet; Huỷ closes only the dialogue).
+    expect(out.stage).toBe("ads_choice");
   });
 
   it("adds the dry-run post slots, marked chạy thử, only while dry run is on", () => {
@@ -74,7 +76,7 @@ describe("adsChoices (ADS-2)", () => {
 
 describe("adsStart (ADS-2)", () => {
   const posts = choicesOk(adsChoices(base)).posts;
-  const start = { sku: "GF393", posts, choice: "a2", camp_choice: "next", tasks: [] as TaskRow[], now: NOW, dry_run: false };
+  const start = { sku: "GF393", posts, choice: "a2", camp_choice: "next", tasks: [] as TaskRow[], slots: [] as ScheduleSlotRow[], now: NOW, dry_run: false };
 
   it("opens task ads NN for the chosen post with its fanpage, post id, video and camp schedule; the SKU row is untouched", () => {
     expect(adsStart(start)).toMatchObject({
@@ -99,5 +101,68 @@ describe("adsStart (ADS-2)", () => {
     const dryPosts = [{ ...posts[0]!, post_id: "", dry_run: true }];
     expect(adsStart({ ...start, posts: dryPosts, choice: "a1" })).toMatchObject({ ok: false, error: { code: "ADS_POST_DRY_ONLY" } });
     expect(adsStart({ ...start, posts: dryPosts, choice: "a1", dry_run: true })).toMatchObject({ ok: true, task: { input: expect.stringContaining('"post_id":""') } });
+  });
+});
+
+describe("adsStart: the camp slot and the task_track change of the new ads task (ADS-2, P6 Task 14)", () => {
+  const posts = choicesOk(adsChoices(base)).posts;
+  const start = { sku: "GF393", posts, choice: "a2", camp_choice: "now", tasks: [] as TaskRow[], slots: [] as ScheduleSlotRow[], now: NOW, dry_run: false };
+  const camp = (extra: Partial<ScheduleSlotRow> & { id?: unknown }): ScheduleSlotRow & { id?: unknown } => ({
+    slot_at: "2026-12-03T15:00:00+07:00",
+    sku: "H013",
+    fanpage: "steelman",
+    state: "reserved",
+    kind: "ads",
+    run_no: 1,
+    post: 1,
+    video_file: "video/H013_01.mp4",
+    ...extra,
+  });
+  function startOk(result: ReturnType<typeof adsStart>) {
+    if (!result.ok) throw new Error(`expected ok, got ${result.error.code}`);
+    return result;
+  }
+
+  it("Camp chạy ngay: the earliest free camp slot, 3 minutes from the other camps; post slots never take it", () => {
+    const out = startOk(adsStart({ ...start, slots: [camp({}), { slot_at: "2026-12-03T15:03:00+07:00", sku: "H013", fanpage: "koko", state: "reserved" }] }));
+    expect(out.slot).toEqual({ sku: "GF393", fanpage: "steelman", kind: "ads", slot_at: "2026-12-03T15:03:00+07:00", state: "reserved", run_no: 1, post: 1, video_file: "video/GF393_01.mp4" });
+    expect(out.release_slot_ids).toEqual([]);
+    expect(out.message_vi).toMatch(/Camp chạy ngay: ô camp 15:03 ngày 3\/12/);
+  });
+
+  it("Camp 0:05 ngày mai: from 0:05 of the next calendar day, even when chosen after midnight", () => {
+    const out = startOk(adsStart({ ...start, camp_choice: "next" }));
+    expect(out.slot).toMatchObject({ slot_at: "2026-12-04T00:05:00+07:00", run_no: 1 });
+    const night = startOk(adsStart({ ...start, camp_choice: "next", now: "2026-12-04T00:30:00+07:00" }));
+    expect(night.slot).toMatchObject({ slot_at: "2026-12-05T00:05:00+07:00" });
+  });
+
+  it("the task waits for its slot at step scheduled; task_track gets the row as a change (input as an object)", () => {
+    const out = startOk(adsStart(start));
+    expect(out.task).toMatchObject({ task_id: "GF393-ads-01", status: "running", step: "scheduled" });
+    expect(out.changes).toEqual([
+      { type: "ads", run_no: 1, status: "running", step: "scheduled", input: { fanpage: "steelman", post_id: "1001_500", video: "video/GF393_01.mp4", camp_schedule: "now" } },
+    ]);
+  });
+
+  it("a queued task still reserves its slot (it runs late, with the catch-up warning, once its lane frees) and says it waits", () => {
+    const running = { task_id: "GF393-ads-01", sku: "GF393", type: "ads", run_no: 1, status: "running", step: "scheduled", round: 0, input: "{}", last_error: "", status_before_block: "", created_at: NOW, updated_at: NOW };
+    const out = startOk(adsStart({ ...start, tasks: [running] }));
+    expect(out).toMatchObject({ queued: true, slot: { run_no: 2 }, changes: [{ run_no: 2, status: "queued", step: "scheduled" }] });
+    expect(out.message_vi).toMatch(/xếp hàng sau: quảng cáo 01/);
+  });
+
+  it("releases the camp slots a failed earlier /ads left for this run (no task row holds it) and plans afresh", () => {
+    const orphanOther = camp({ id: 7, sku: "GF393", fanpage: "koko", run_no: 1, video_file: "video/GF393_05.mp4" });
+    const orphanSame = camp({ id: 8, sku: "GF393", fanpage: "steelman", run_no: 1, slot_at: "2026-12-03T18:00:00+07:00", video_file: "video/GF393_09.mp4" });
+    const kept = [camp({ id: 9, sku: "GF393", fanpage: "koko", run_no: 2 }), camp({ id: 10, sku: "GF393", run_no: 1, state: "released" }), { ...camp({ id: 11, sku: "GF393", run_no: 1 }), kind: null }];
+    const out = startOk(adsStart({ ...start, slots: [orphanOther, orphanSame, ...kept] }));
+    expect(out.release_slot_ids).toEqual([7, 8]);
+    // The orphans no longer hold their time: the new slot is the earliest, with this post's own video.
+    expect(out.slot).toMatchObject({ slot_at: "2026-12-03T15:03:00+07:00", fanpage: "steelman", video_file: "video/GF393_01.mp4" });
+  });
+
+  it("a refused schedule setting opens nothing", () => {
+    expect(adsStart({ ...start, settings: { interval_min: "0" } })).toMatchObject({ ok: false, error: { code: expect.stringMatching(/^SCHEDULE_/) } });
   });
 });

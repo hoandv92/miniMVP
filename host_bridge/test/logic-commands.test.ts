@@ -351,6 +351,18 @@ describe("routeCommand: /post (LCH-2, Task 10)", () => {
   });
 });
 
+describe("routeCommand: /ads (ADS-2, P6 Task 14)", () => {
+  it("asks for the posted posts of the SKU; the posts themselves come from /logic/ads-choices", () => {
+    expect(routeCommand({ command: "ads", arg: "gf393", sku_pattern: PATTERN })).toEqual({ kind: "ads", sku: "GF393" });
+    expect(routeCommand({ command: "ads", arg: "  GF393 ", sku_pattern: PATTERN })).toEqual({ kind: "ads", sku: "GF393" });
+  });
+  it("a missing or bad SKU, or anything after the SKU, gets the usage reply", () => {
+    for (const arg of ["", "x", "GF393 steelman"]) {
+      expect(routeCommand({ command: "ads", arg, sku_pattern: PATTERN })).toMatchObject({ kind: "reply", command: "ads_bad", arg });
+    }
+  });
+});
+
 describe("routeCommand: /retry of a post run NN >= 02 (LCH-2, Task 10)", () => {
   const postRow = (overrides: Record<string, unknown> = {}) => ({
     task_id: "A0123-post-02",

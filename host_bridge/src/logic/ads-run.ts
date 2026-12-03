@@ -1,13 +1,16 @@
 /**
- * `/ads SKU` (ADS-2, P6 Task 13): the posted posts of the SKU as buttons, then one task `ads NN` for the chosen post and camp
- * schedule. Pure; the workflow gathers the rows, asks the questions, writes the task (task_track) and reserves the camp slot
- * (`/logic/plan-slots` with `kind: ads`, `mode` = `plan_mode`). The SKU row is never changed here.
+ * `/ads SKU` (ADS-2, P6 Task 13–14): the posted posts of the SKU as buttons, then one task `ads NN` for the chosen post and
+ * camp schedule, with its camp slot. Pure; ads_request gathers the rows, asks both questions (approvals stage
+ * `ADS_CHOICE_STAGE`), then writes what adsStart returns: the camp slot first, then the task (task_track). The SKU row is
+ * never changed here.
  */
+import { ADS_CHOICE_STAGE } from "./approvals.js";
+import { CAMP_SLOT_POST, CAMP_TASK_STEP, type CampSlotInsert } from "./camp.js";
 import type { LogicIssue } from "./issue.js";
 import { POST_BUTTON_MAX } from "./post-run.js";
-import { type ScheduleSlotRow, ScheduleMode, SlotKind, SlotState, scheduleLabel, slotRunOf, toScheduleIso } from "./schedule.js";
-import { type TaskRow, TaskType, checkSku, startTask } from "./tasks.js";
-import { CAMP_SCHEDULE_LABEL_VI, CampChoice, CampSchedule, type ChoiceButton, campScheduleOfChoice } from "./video-watch.js";
+import { type ScheduleSlotRow, ScheduleMode, SlotKind, SlotState, planSlots, scheduleLabel, slotKindOf, slotRunOf, toScheduleIso } from "./schedule.js";
+import { type TaskChange, type TaskRow, TaskType, checkSku, startTask } from "./tasks.js";
+import { CAMP_SCHEDULE_LABEL_VI, CampChoice, type CampSchedule, type ChoiceButton, campScheduleOfChoice } from "./video-watch.js";
 
 export const ADS_CHOICE_PREFIX = "a";
 const LABEL_SEPARATOR = " · ";
@@ -51,7 +54,9 @@ export interface AdsChoicesInput {
   sku_pattern?: string | null;
 }
 
-export type AdsChoicesResult = { ok: true; sku: string; posts: AdsPost[]; post_buttons: ChoiceButton[]; camp_buttons: ChoiceButton[]; text_vi: string } | Failure;
+export type AdsChoicesResult =
+  | { ok: true; sku: string; posts: AdsPost[]; post_buttons: ChoiceButton[]; camp_buttons: ChoiceButton[]; text_vi: string; stage: typeof ADS_CHOICE_STAGE }
+  | Failure;
 
 const isPostSlot = (slot: ScheduleSlotRow) => text(slot.kind) === "" || text(slot.kind).toLowerCase() === SlotKind.Post;
 const sameTarget = (row: { sku?: string | null; fanpage?: string | null }, sku: string, fanpage: string) =>
@@ -133,8 +138,12 @@ export function adsChoices(input: AdsChoicesInput): AdsChoicesResult {
       { label: CAMP_SCHEDULE_LABEL_VI.tomorrow, choice: CampChoice.Next },
     ],
     text_vi: lines.join("\n"),
+    stage: ADS_CHOICE_STAGE,
   };
 }
+
+/** A `schedule_slots` row with its Data Table `id` (orphan camp slots are released by id). */
+export type AdsSlotRow = ScheduleSlotRow & { id?: unknown };
 
 export interface AdsStartInput {
   sku: string;
@@ -145,6 +154,10 @@ export interface AdsStartInput {
   /** Camp button pressed (`now`, `next`). */
   camp_choice: string;
   tasks: readonly TaskRow[];
+  /** Every `schedule_slots` row with its `id` (the camp queue is shared by every SKU and fanpage). */
+  slots: readonly AdsSlotRow[];
+  /** `settings` (`interval_min`, `start_time`) for the camp slot. */
+  settings?: Readonly<Record<string, unknown>> | null;
   now: string;
   dry_run: boolean;
   sku_pattern?: string | null;
@@ -159,6 +172,12 @@ export type AdsStartResult =
       plan_mode: ScheduleMode;
       queued: boolean;
       task: ReturnType<typeof startTask> extends infer R ? (R extends { ok: true; task: infer T } ? T : never) : never;
+      /** For task_track: the new task at step `scheduled` (running, or queued behind the SKU's ads task). */
+      changes: TaskChange[];
+      /** The camp slot to insert (written before the task, so a task never waits without its slot). */
+      slot: CampSlotInsert;
+      /** `id`s of camp slots of this run left by an earlier /ads that stopped before its task row: set them `released`. */
+      release_slot_ids: unknown[];
       message_vi: string;
     }
   | Failure;
@@ -175,22 +194,46 @@ export function adsStart(input: AdsStartInput): AdsStartResult {
   }
   const camp = campScheduleOfChoice(input.camp_choice);
   if (!camp.ok) return camp;
-  const started = startTask({
-    sku,
-    type: TaskType.Ads,
-    rows: input.tasks,
-    now: input.now,
-    sku_pattern: input.sku_pattern,
-    input: { fanpage: post.fanpage, post_id: post.post_id, video: post.video_file, camp_schedule: camp.camp_schedule },
-  });
+  const taskInput = { fanpage: post.fanpage, post_id: post.post_id, video: post.video_file, camp_schedule: camp.camp_schedule };
+  const started = startTask({ sku, type: TaskType.Ads, rows: input.tasks, now: input.now, sku_pattern: input.sku_pattern, input: taskInput });
   if (!started.ok) return started;
+  const run = started.task.run_no;
+  // No task row holds this run yet (it is the SKU's next ads run): a camp slot of it was left by an earlier /ads that stopped
+  // between the slot and the task. It is released and never reused (its fanpage or video may differ from this choice).
+  const orphans = input.slots.filter((slot) => {
+    if ((slot.state !== SlotState.Reserved && slot.state !== SlotState.DryRun) || text(slot.sku).toUpperCase() !== sku) return false;
+    const read = slotRunOf(slot);
+    return slotKindOf(slot) === SlotKind.Ads && read.ok && read.run_no === run;
+  });
+  const mode = PLAN_MODE_BY_SCHEDULE[camp.camp_schedule];
+  const planned = planSlots({
+    mode,
+    kind: SlotKind.Ads,
+    sku,
+    fanpages: [post.fanpage],
+    now: input.now,
+    slots: input.slots.filter((slot) => !orphans.includes(slot)),
+    settings: input.settings ?? {},
+    run_no: run,
+    post: CAMP_SLOT_POST,
+    video_file: post.video_file,
+  });
+  if (!planned.ok) return planned;
+  const [planSlot] = planned.slots;
+  if (!planSlot) {
+    return fail("ADS_SLOT_NONE", `Không xếp được ô camp cho quảng cáo của ${sku} trên ${post.fanpage}.`, `Gõ lại /ads ${sku}; lặp lại thì báo người phụ trách kỹ thuật.`);
+  }
+  const task = { ...started.task, step: CAMP_TASK_STEP };
   return {
     ok: true,
     fanpage: post.fanpage,
     camp_schedule: camp.camp_schedule,
-    plan_mode: PLAN_MODE_BY_SCHEDULE[camp.camp_schedule],
+    plan_mode: mode,
     queued: started.queued,
-    task: started.task,
-    message_vi: `${started.message_vi} Bài: ${post.label}. ${camp.label_vi}.`,
+    task,
+    changes: [{ type: TaskType.Ads, run_no: run, status: task.status, step: CAMP_TASK_STEP, input: taskInput }],
+    slot: { sku, fanpage: post.fanpage, kind: SlotKind.Ads, slot_at: planSlot.slot_at, state: SlotState.Reserved, run_no: run, post: CAMP_SLOT_POST, video_file: post.video_file },
+    release_slot_ids: orphans.map((slot) => slot.id),
+    message_vi: `${started.message_vi} Bài: ${post.label}. ${camp.label_vi}: ô camp ${scheduleLabel(Date.parse(planSlot.slot_at))}.`,
   };
 }

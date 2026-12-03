@@ -136,6 +136,21 @@ describe("planApprovalCancel (TSK-2): what Huỷ hẳn closes", () => {
     }
   });
 
+  it("the /ads questions (stage ads_choice) open no task yet: Huỷ hẳn closes nothing but the dialogue (ADS-2, P6 Task 14)", () => {
+    const plan = planApprovalCancel({ sku: "gf393", stage: "ads_choice", sku_row: { sku: "GF393", status: "live" }, sku_pattern: PATTERN });
+    expect(plan).toEqual({
+      ok: true,
+      sku: "GF393",
+      type: "ads",
+      run_no: null,
+      task_id: null,
+      default_flow: false,
+      changes: [],
+      sku_update: null,
+      notice_vi: "🛑 Đã huỷ /ads GF393: không mở task quảng cáo, không giữ ô camp. Gõ lại /ads GF393 khi cần.",
+    });
+  });
+
   it("refuses a stage without a Huỷ button and a SKU that does not match the pattern", () => {
     expect(planApprovalCancel({ sku: "H0372", stage: "schedule" })).toMatchObject({ ok: false, error: { code: "APPROVAL_NOT_CANCELLABLE" } });
     expect(planApprovalCancel({ sku: "h-1", stage: "images", sku_pattern: PATTERN })).toMatchObject({ ok: false, error: { code: "TASK_SKU_INVALID" } });

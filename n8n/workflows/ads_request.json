@@ -1,0 +1,1210 @@
+{
+  "id": "iCIx4KXXidihLLA8",
+  "name": "ads_request",
+  "nodes": [
+    {
+      "id": "bf34f4a6-8fe6-4255-90cc-fb90ad4eb1b1",
+      "name": "When called",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "f1d60632-d018-476c-91e8-b1698579b0ae",
+      "name": "Load settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        220,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ypqrUvm6vQ2RuXtF"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "65904ef2-dd61-48ff-9363-1fd4c0a9f9da",
+      "name": "Ads input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// ADS-2 (P6 Task 14): /ads SKU from telegram_poller, started without waiting (both questions may take hours).\nconst called = $('When called').first().json ?? {};\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nreturn [{ json: {\n  sku: String(called.sku ?? '').trim().toUpperCase(),\n  chat_id: String(settings.telegram_chat_id ?? '').trim(),\n  sku_pattern: settings.sku_pattern ? String(settings.sku_pattern) : null,\n  // Anything but \"false\" is a dry run (meta_dry_run blank means true, as in launch_runner, post_request and meta_ads).\n  dry_run: String(settings.meta_dry_run ?? '').trim().toLowerCase() !== 'false',\n} }];\n"
+      }
+    },
+    {
+      "id": "b4aeaa82-d0cd-4383-99a8-1cc6fbce2e13",
+      "name": "Load skus",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        660,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "3fue6piiRntYFHx5"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sku",
+              "condition": "eq",
+              "keyValue": "={{ $('Ads input').first().json.sku }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "63b66029-251c-4a78-a901-6faf6ee200da",
+      "name": "Load history",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        880,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "CRLeZ3sOLoi8b19Y"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sku",
+              "condition": "eq",
+              "keyValue": "={{ $('Ads input').first().json.sku }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "c9fe2b27-2cc6-4020-a44d-8fefbdfe47aa",
+      "name": "Load slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "TQBMGpleXYmO6VY6"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "aaabffcd-05f3-4557-bb1b-baede2d85fb9",
+      "name": "Choices",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/ads-choices",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify((() => { const r = $('Ads input').first().json; const row = $('Load skus').all().map((i) => i.json).find((x) => String(x.sku ?? '').toUpperCase() === r.sku) ?? null; const iso = (value) => { const ms = Date.parse(value); return Number.isNaN(ms) ? null : new Date(ms).toISOString(); }; return { sku: r.sku, history: $('Load history').all().map((i) => i.json).filter((h) => h.post_id).map((h) => ({ sku: h.sku ?? null, fanpage: h.fanpage ?? null, post_id: String(h.post_id), posted_at: h.posted_at ? iso(h.posted_at) : null })), slots: $('Load slots').all().map((i) => i.json).filter((x) => x.slot_at && x.sku).map((x) => ({ slot_at: new Date(x.slot_at).toISOString(), sku: x.sku, fanpage: x.fanpage, state: x.state, used_at: x.used_at ? new Date(x.used_at).toISOString() : null, run_no: x.run_no ?? null, post: x.post ?? null, video_file: x.video_file ?? null, kind: x.kind ?? null })), sku_video_file: row ? (row.video_file ?? null) : null, dry_run: r.dry_run, ...(r.sku_pattern ? { sku_pattern: r.sku_pattern } : {}) }; })()) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "9d27326a-4af8-4126-86e4-4586c59ddfc3",
+      "name": "Choices outcome",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Shapes /logic/ads-choices (the rules live in host_bridge). No task exists before both answers: a refusal or a failed\n// call is only a reply, never an error with [sku=...] (error_handler would block the SKU row; /ads never changes skus.status).\nconst r = $('Ads input').first().json;\nconst res = $input.first().json ?? {};\nconst reply = (text) => [{ json: { kind: 'reply', chat_id: r.chat_id, text } }];\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n  return reply('Không mở được /ads cho SKU ' + r.sku + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '. Kiểm host_bridge rồi gõ lại /ads ' + r.sku + '.');\n}\nconst b = res.body;\nif (!b.ok) return reply([b.error?.message_vi, b.error?.action_vi].filter(Boolean).join('\\n'));\nif (!b.stage) return reply('host_bridge đang chạy bản cũ (chưa có /ads của Task 14): khởi động lại host_bridge rồi gõ lại /ads ' + r.sku + '.');\nreturn [{ json: { kind: 'ask', sku: b.sku, stage: b.stage, text: b.text_vi + '\\n\\n1/2 · Chọn bài để chạy quảng cáo:', buttons: b.post_buttons, cancellable: true } }];\n"
+      }
+    },
+    {
+      "id": "cb5355f5-f63b-41d5-a23c-0040cf4462e0",
+      "name": "Choices kind",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1760,
+        0
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "608d7f9f-b0ce-4354-a59f-ac58e65295ac",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "reply",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "reply"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "721aa20e-4636-49a8-8a1c-a38519697d99",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "ask",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "ask"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "9ad481a2-2394-4085-a53e-d4f6f109ccaa",
+      "name": "Ask post",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1980,
+        200
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "OVZFdOE0LEWdrbov"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "mode": "each"
+      }
+    },
+    {
+      "id": "1a8850ff-4c30-460f-8c20-f44056475013",
+      "name": "Unpack post",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// TSK-2: Huỷ hẳn (telegram_poller already edited the question to \"🛑 Đã huỷ /ads\") and expired buttons (approval_watchdog\n// told) end the dialogue quietly: no task was opened, nothing to write.\nconst r = $('Ads input').first().json;\nconst c = $('Choices').first().json.body;\nconst choice = String($input.first().json?.choice ?? '');\nif (choice === 'cancel' || choice === 'expired') return [{ json: { kind: 'stop', chat_id: r.chat_id, text: '' } }];\nconst button = (c.post_buttons ?? []).find((b) => b.choice === choice);\nif (!button) return [{ json: { kind: 'stop', chat_id: r.chat_id, text: 'Câu trả lời \"' + choice + '\" không có trong các bài của /ads ' + r.sku + '. Gõ lại /ads ' + r.sku + '.' } }];\nreturn [{ json: { kind: 'next', choice, sku: r.sku, stage: c.stage, text: 'SKU ' + r.sku + ' · ' + button.label + '\\n2/2 · Lịch camp:', buttons: c.camp_buttons, cancellable: true } }];\n"
+      }
+    },
+    {
+      "id": "656fb350-8478-434f-a983-038ba0ed3bee",
+      "name": "Post kind",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        2420,
+        200
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "d0801749-1412-400e-bab6-5c7e6bc7518b",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "stop",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "stop"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "669e6b3e-4481-494e-9c86-ce08557fb9b9",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "next",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "next"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "92b1eecb-8a52-481c-a048-f3f05b969577",
+      "name": "Ask camp",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        2640,
+        400
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "OVZFdOE0LEWdrbov"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "mode": "each"
+      }
+    },
+    {
+      "id": "0c6617ae-f53b-4a45-80b4-2c58bc10e385",
+      "name": "Unpack camp",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        400
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Huỷ hẳn or expired: the dialogue ends quietly (no task yet). The camp choice itself is checked by /logic/ads-start.\nconst r = $('Ads input').first().json;\nconst choice = String($input.first().json?.choice ?? '');\nif (choice === 'cancel' || choice === 'expired') return [{ json: { kind: 'stop', chat_id: r.chat_id, text: '' } }];\nreturn [{ json: { kind: 'next', camp_choice: choice } }];\n"
+      }
+    },
+    {
+      "id": "096348fa-44f6-46c0-865e-56282f03acde",
+      "name": "Camp kind",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        3080,
+        400
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "bfc6afb0-786c-46d4-869a-e2413632ca76",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "stop",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "stop"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "552a9bd9-ca6c-444a-a414-db5aaa8b46b0",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "next",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "next"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "8be42ca9-6aed-4817-a3fe-0bfc59b5a2bc",
+      "name": "Reload tasks",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        3300,
+        600
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "hvJiJtuO6frMvqkg"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sku",
+              "condition": "eq",
+              "keyValue": "={{ $('Ads input').first().json.sku }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "123fc6ad-55a8-4bbf-b4e3-48b4f3bcc28d",
+      "name": "Reload slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        3520,
+        600
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "TQBMGpleXYmO6VY6"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "de835f99-1e04-4c1e-969d-7f4000bf8d6f",
+      "name": "Ads start",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3740,
+        600
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/ads-start",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify((() => { const r = $('Ads input').first().json; const c = $('Choices').first().json.body; return { sku: r.sku, posts: c.posts, choice: $('Unpack post').first().json.choice, camp_choice: $('Unpack camp').first().json.camp_choice, tasks: $('Reload tasks').all().map((i) => i.json).filter((x) => x.task_id), slots: $('Reload slots').all().map((i) => i.json).filter((x) => x.slot_at && x.sku).map((x) => ({ id: x.id, slot_at: new Date(x.slot_at).toISOString(), sku: x.sku, fanpage: x.fanpage, state: x.state, used_at: x.used_at ? new Date(x.used_at).toISOString() : null, run_no: x.run_no ?? null, post: x.post ?? null, video_file: x.video_file ?? null, kind: x.kind ?? null })), settings: Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value])), now: new Date().toISOString(), dry_run: r.dry_run, ...(r.sku_pattern ? { sku_pattern: r.sku_pattern } : {}) }; })()) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "1de55b0d-f777-4d24-867a-7f4fada1d432",
+      "name": "Start outcome",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3960,
+        600
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Shapes /logic/ads-start: task ads NN (running, or queued behind the SKU's ads task) and its camp slot. Nothing is written\n// on a refusal or a failed call, so it is only a reply (no [sku=...] tag: the SKU row is never blocked by /ads).\nconst r = $('Ads input').first().json;\nconst res = $input.first().json ?? {};\nconst reply = (text) => [{ json: { kind: 'reply', chat_id: r.chat_id, text } }];\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n  return reply('Không mở được quảng cáo cho SKU ' + r.sku + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '. Chưa tạo task, chưa giữ ô camp: kiểm host_bridge rồi gõ lại /ads ' + r.sku + '.');\n}\nconst b = res.body;\nif (!b.ok) return reply([b.error?.message_vi, b.error?.action_vi].filter(Boolean).join('\\n'));\nif (!b.slot || !Array.isArray(b.changes)) return reply('host_bridge đang chạy bản cũ (ads-start chưa trả ô camp, Task 14): khởi động lại host_bridge rồi gõ lại /ads ' + r.sku + '.');\nreturn [{ json: { kind: 'go', sku: r.sku, task_id: b.task?.task_id ?? null, queued: b.queued === true, slot: b.slot, release_slot_ids: b.release_slot_ids ?? [], changes: b.changes, message_vi: b.message_vi } }];\n"
+      }
+    },
+    {
+      "id": "08b2ecbe-8436-4483-98f0-be6f3ec46bcc",
+      "name": "Start kind",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        4180,
+        600
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "1274cff5-9596-4c87-962f-55ab2ac5456f",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "reply",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "reply"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "f06351af-73dd-4c45-9165-2a0d6a5439a5",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "go",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "go"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "f804a6f2-9f09-4532-b751-e17cd8b12802",
+      "name": "Release orphan slots?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4400,
+        800
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "9c24ae0d-fe38-417b-b269-ab9c51649b52",
+              "leftValue": "={{ ($json.release_slot_ids ?? []).length > 0 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "1b8f8700-77c9-4dd2-89e9-8c90526d7550",
+      "name": "Orphan slots",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4620,
+        700
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Camp slots of this run left by an earlier /ads that stopped before its task row (host_bridge named them).\nreturn ($('Start outcome').first().json.release_slot_ids ?? []).map((id) => ({ json: { id } }));\n"
+      }
+    },
+    {
+      "id": "e0e7cdc7-5da3-494c-b2b5-66508c76b22c",
+      "name": "Release orphan slot",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        4840,
+        700
+      ],
+      "alwaysOutputData": true,
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "TQBMGpleXYmO6VY6"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "state": "released"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "91a5d035-35fe-46ea-b36b-c3bcb130fdfe",
+      "name": "Insert camp slot",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        5060,
+        800
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "TQBMGpleXYmO6VY6"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "slot_at": "={{ $('Start outcome').first().json.slot.slot_at }}",
+            "sku": "={{ $('Start outcome').first().json.slot.sku }}",
+            "fanpage": "={{ $('Start outcome').first().json.slot.fanpage }}",
+            "state": "={{ $('Start outcome').first().json.slot.state }}",
+            "kind": "={{ $('Start outcome').first().json.slot.kind }}",
+            "run_no": "={{ $('Start outcome').first().json.slot.run_no }}",
+            "post": "={{ $('Start outcome').first().json.slot.post }}",
+            "video_file": "={{ $('Start outcome').first().json.slot.video_file }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "b93aa574-032b-4773-b49d-992f8150d460",
+      "name": "Ads task change",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5280,
+        800
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// The camp slot is written first, then the task (task_track), so a running task never waits without its slot.\nconst s = $('Start outcome').first().json;\nreturn [{ json: { sku: s.sku, changes: s.changes } }];\n"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "978a0a12-e204-4fd0-a0ad-1b5e9e0f99ef",
+      "name": "Write ads task",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        5500,
+        800
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "OAEi8DOOPCcdSugW"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "mode": "each"
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "1f931f46-8894-4bb8-9a53-f327e0ae9692",
+      "name": "Build notice",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5720,
+        800
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// The task is open: launch_runner runs meta_ads at the camp slot (queued: once the SKU's ads task ahead ends). skus is untouched.\nconst s = $('Start outcome').first().json;\nconst r = $('Ads input').first().json;\nconst lines = ['📣 ' + s.message_vi];\nif (s.queued) lines.push('⏳ Quảng cáo này xếp hàng: launch_runner chỉ chạy camp khi quảng cáo trước của SKU xong (ô camp đã giữ; quá giờ thì chạy bù, có cảnh báo).');\nif (r.dry_run) lines.push('🧪 Đang chạy thử (meta_dry_run = true): tới ô camp chỉ ghi file 04_launch/dry_run_*_ads_' + String(s.slot.run_no).padStart(2, '0') + '.json, không gửi gì lên Meta.');\nreturn [{ json: { chat_id: r.chat_id, text: lines.join('\\n') } }];\n"
+      }
+    },
+    {
+      "id": "faf4fff1-3b9a-4a7f-ab7f-0de10ad9da4b",
+      "name": "Escape reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5940,
+        1100
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Telegram HTML: every reply is escaped; an empty text (expired buttons: approval_watchdog already said it) sends nothing.\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nreturn $input.all().map((i) => i.json).filter((item) => String(item.text ?? '').trim() !== '').map((item) => ({ json: { chat_id: item.chat_id, text: escape(item.text) } }));\n"
+      }
+    },
+    {
+      "id": "c01cec63-355a-45d7-aa81-f88fb1c4f4aa",
+      "name": "Send reply",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        6160,
+        1100
+      ],
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "telegram_bot"
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "When called": {
+      "main": [
+        [
+          {
+            "node": "Load settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load settings": {
+      "main": [
+        [
+          {
+            "node": "Ads input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ads input": {
+      "main": [
+        [
+          {
+            "node": "Load skus",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load skus": {
+      "main": [
+        [
+          {
+            "node": "Load history",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load history": {
+      "main": [
+        [
+          {
+            "node": "Load slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load slots": {
+      "main": [
+        [
+          {
+            "node": "Choices",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Choices": {
+      "main": [
+        [
+          {
+            "node": "Choices outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Choices outcome": {
+      "main": [
+        [
+          {
+            "node": "Choices kind",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Choices kind": {
+      "main": [
+        [
+          {
+            "node": "Escape reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ask post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask post": {
+      "main": [
+        [
+          {
+            "node": "Unpack post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unpack post": {
+      "main": [
+        [
+          {
+            "node": "Post kind",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post kind": {
+      "main": [
+        [
+          {
+            "node": "Escape reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ask camp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask camp": {
+      "main": [
+        [
+          {
+            "node": "Unpack camp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unpack camp": {
+      "main": [
+        [
+          {
+            "node": "Camp kind",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Camp kind": {
+      "main": [
+        [
+          {
+            "node": "Escape reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reload tasks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reload tasks": {
+      "main": [
+        [
+          {
+            "node": "Reload slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reload slots": {
+      "main": [
+        [
+          {
+            "node": "Ads start",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ads start": {
+      "main": [
+        [
+          {
+            "node": "Start outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start outcome": {
+      "main": [
+        [
+          {
+            "node": "Start kind",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start kind": {
+      "main": [
+        [
+          {
+            "node": "Escape reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Release orphan slots?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Release orphan slots?": {
+      "main": [
+        [
+          {
+            "node": "Orphan slots",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Insert camp slot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Orphan slots": {
+      "main": [
+        [
+          {
+            "node": "Release orphan slot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Release orphan slot": {
+      "main": [
+        [
+          {
+            "node": "Insert camp slot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert camp slot": {
+      "main": [
+        [
+          {
+            "node": "Ads task change",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ads task change": {
+      "main": [
+        [
+          {
+            "node": "Write ads task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write ads task": {
+      "main": [
+        [
+          {
+            "node": "Build notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build notice": {
+      "main": [
+        [
+          {
+            "node": "Escape reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Escape reply": {
+      "main": [
+        [
+          {
+            "node": "Send reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "y6By28m847mwyJwJ"
+  }
+}

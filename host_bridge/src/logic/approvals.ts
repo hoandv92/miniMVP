@@ -92,6 +92,12 @@ export interface ApprovalRun {
   label_vi: string;
 }
 
+/**
+ * Stage of both `/ads SKU` questions (ADS-2, P6 Task 14: which post, which camp schedule). Task `ads NN` is only opened once
+ * both are answered (/logic/ads-start), so Huỷ there closes the dialogue and nothing else; the SKU row is never touched.
+ */
+export const ADS_CHOICE_STAGE = "ads_choice";
+
 /** Stages of the reviews that carry Huỷ, and the task they belong to. Other stages (info, schedule, video_choice) have no Huỷ. */
 const RUN_STAGES: readonly { pattern: RegExp; type: TaskType; step: string }[] = [
   { pattern: /^images$/, type: TaskType.Images, step: "images_review" },
@@ -132,8 +138,9 @@ export type CancelPlan =
       ok: true;
       sku: string;
       type: TaskType;
-      run_no: number;
-      task_id: string;
+      /** null for the /ads questions (ADS_CHOICE_STAGE): no task exists before both answers, so `changes` is empty. */
+      run_no: number | null;
+      task_id: string | null;
       default_flow: boolean;
       /** For task_track: the task becomes `cancelled` (closed: no more rounds, no next step, not stuck for /retry, /status). */
       changes: { type: TaskType; run_no: number; status: typeof TaskStatus.Cancelled; step: string; last_error: string }[];
@@ -157,6 +164,19 @@ export function planApprovalCancel(input: PlanCancelInput): CancelPlan {
   if (typeof sku !== "string") {
     return sku;
   }
+  if (text(input.stage) === ADS_CHOICE_STAGE) {
+    return {
+      ok: true,
+      sku,
+      type: TaskType.Ads,
+      run_no: null,
+      task_id: null,
+      default_flow: false,
+      changes: [],
+      sku_update: null,
+      notice_vi: `🛑 Đã huỷ /ads ${sku}: không mở task quảng cáo, không giữ ô camp. Gõ lại /ads ${sku} khi cần.`,
+    };
+  }
   const run = approvalRun(input.stage);
   if (!run) {
     return {
@@ -164,7 +184,7 @@ export function planApprovalCancel(input: PlanCancelInput): CancelPlan {
       error: {
         code: "APPROVAL_NOT_CANCELLABLE",
         message_vi: `Lượt duyệt "${text(input.stage)}" của ${sku} không có nút Huỷ.`,
-        action_vi: "Chỉ huỷ được tin duyệt ảnh, chọn bài và các câu hỏi của /post.",
+        action_vi: "Chỉ huỷ được tin duyệt ảnh, chọn bài và các câu hỏi của /post, /ads.",
       },
     };
   }

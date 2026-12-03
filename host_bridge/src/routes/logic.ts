@@ -744,6 +744,9 @@ const adsStartBody = z.strictObject({
   choice: z.string().max(MAX_ACTION_LENGTH),
   camp_choice: z.string().max(MAX_ACTION_LENGTH),
   tasks: taskRows,
+  /** P6 Task 14: every schedule_slots row (with `id`) and the settings, for the camp slot of the new task. */
+  slots: scheduleSlotRows,
+  settings: settingsRecord.nullable().optional(),
   now: isoDateTime,
   dry_run: dryRunFlag,
   sku_pattern: skuPatternSource.nullable().optional(),

@@ -331,6 +331,12 @@ export function routeCommand(input: RouteCommandInput): RouteCommandResult {
     const sku = rawSku.toUpperCase();
     return pattern.test(sku) && rest.length === 0 ? { kind: "post", sku, fanpage: rawFanpage ? rawFanpage.toLowerCase() : null } : reply("post_bad", { arg });
   }
+  if (command === "ads") {
+    // `/ads SKU` advertises one posted post (ADS-2, P6 Task 14); the posts and the camp schedule are asked by ads_request.
+    const [rawSku = "", ...rest] = arg.split(/\s+/).filter((part) => part !== "");
+    const sku = rawSku.toUpperCase();
+    return pattern.test(sku) && rest.length === 0 ? { kind: "ads", sku } : reply("ads_bad", { arg });
+  }
   if (command === "prompt") {
     // `/prompt SKU [image no]` sends the image prompts of the SKU's latest set (IMG-4, amend 2026-12-02).
     const [rawSku = "", rawImage, ...rest] = arg.split(/\s+/).filter((part) => part !== "");

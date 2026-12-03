@@ -834,9 +834,18 @@ describe("logic routes", () => {
     const listed = await (await post("/logic/ads-choices", choices)).json();
     expect(listed).toMatchObject({ ok: true, post_buttons: [{ choice: "a1" }] });
     expect((await post("/logic/ads-choices", { ...choices, dry_run: "maybe" })).status).toBe(400);
-    const start = { sku: "GF393", posts: listed.posts, choice: "a1", camp_choice: "next", tasks: [], now: "2026-12-03T15:00:00+07:00", dry_run: false };
-    expect(await (await post("/logic/ads-start", start)).json()).toMatchObject({ ok: true, plan_mode: "next_day", task: { task_id: "GF393-ads-01" } });
+    const start = { sku: "GF393", posts: listed.posts, choice: "a1", camp_choice: "next", tasks: [], slots: choices.slots, settings: { interval_min: "3" }, now: "2026-12-03T15:00:00+07:00", dry_run: false };
+    expect(await (await post("/logic/ads-start", start)).json()).toMatchObject({
+      ok: true,
+      plan_mode: "next_day",
+      task: { task_id: "GF393-ads-01", step: "scheduled" },
+      slot: { kind: "ads", slot_at: "2026-12-04T00:05:00+07:00", run_no: 1, post: 1 },
+      release_slot_ids: [],
+    });
     expect((await post("/logic/ads-start", { ...start, now: "later" })).status).toBe(400);
+    // P6 Task 14: the camp slot needs the slots (the camp queue): a body without them is refused, never planned blind.
+    const { slots: _slots, ...blind } = start;
+    expect((await post("/logic/ads-start", blind)).status).toBe(400);
   });
 
   it("launch-inputs, launch-plan, meta-reply and launch-finish answer 200 and refuse bad bodies (LCH-1)", async () => {

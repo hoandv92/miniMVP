@@ -15,8 +15,8 @@ import { CAMP_SCHEDULE_LABEL_VI, CampSchedule } from "./video-watch.js";
 
 /** Run 01 of the default flow: the only post run whose finish opens a camp (ADS-2: `/post` NN >= 02 never does). */
 export const CAMP_POST_RUN = 1;
-/** Post number written on the camp slot (the post of run 01 is post 01). */
-const CAMP_SLOT_POST = 1;
+/** Post number written on every camp slot (run 01's camp and /ads alike: the slot's run is the ads task NN, not a post run). */
+export const CAMP_SLOT_POST = 1;
 /** Step of an ads task waiting for its camp slot (same word as the post task's step). */
 export const CAMP_TASK_STEP = "scheduled";
 /** Post reference of a camp whose post was only dry-run: adPlan accepts it in a dry run only (story `<PAGE_ID>_DRY_RUN`). */

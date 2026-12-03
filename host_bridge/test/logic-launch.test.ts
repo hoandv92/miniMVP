@@ -693,7 +693,9 @@ describe("launchFinish (SCH-1, LCH-1)", () => {
     expect(withSlots(real, [thisSlot, slot("koko", "dry_run", "2026-11-28T09:00:00+07:00")])).toMatchObject({ post_done: false });
     expect(withSlots(real, [slot("steelman", "reserved", "2026-11-29T00:05:00+07:00")])).toMatchObject({ post_done: false });
     expect(launchFinish(real)).toMatchObject({ ok: true, post_done: false });
-    expect(withSlots(finishBase, [thisSlot])).toMatchObject({ ok: true, post_done: false });
+    expect(withSlots(finishBase, [thisSlot])).toMatchObject({ ok: true, post_done: true });
+    // A dry run ends the task only when no slot of the SKU is still reserved; without slots it is not known.
+    expect(withSlots(finishBase, [thisSlot, slot("koko", "reserved", "2026-11-28T09:00:00+07:00")])).toMatchObject({ post_done: false });
   });
 
   it("a real finish needs the post id", () => {

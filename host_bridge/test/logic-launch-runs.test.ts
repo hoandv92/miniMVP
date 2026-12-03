@@ -167,9 +167,9 @@ describe("launchFinish of a post run", () => {
     expect(launchFinish({ ...finishBase, dry_run: true, run_no: 2, dry_run_path: dryPath, target: { ...finishTarget, slots: undefined } })).toMatchObject({ ok: true, post_done: false });
   });
 
-  it("a dry run of run 01 (default flow) still never ends its task and keeps its notice", () => {
+  it("a dry run of run 01 (default flow) ends its task once no slot is reserved and keeps its notice", () => {
     const out = launchFinish({ ...finishBase, dry_run: true, dry_run_path: "04_launch/dry_run_20261203_002010.json", target: { ...finishTarget, slots: [] } });
-    expect(out).toMatchObject({ ok: true, run_no: 1, post_done: false, update_sku: true, sku_status: "launching" });
+    expect(out).toMatchObject({ ok: true, run_no: 1, post_done: true, update_sku: true, sku_status: "launching" });
     expect(out.ok && out.notice_vi).toMatch(/SKU GF393 vẫn ở launching/);
   });
 });

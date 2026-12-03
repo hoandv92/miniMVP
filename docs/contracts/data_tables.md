@@ -65,7 +65,7 @@ Mỗi việc (bộ ảnh, viết bài, đăng bài; sau này quảng cáo) là m
 | `waiting_video` | `write` `done`; `post` `waiting`, bước `waiting_video` |
 | `ready` | `post` `waiting`, bước `ready`, `input` `{"video": video_file}` |
 | `scheduled` | `post` `running`, bước `scheduled` |
-| `launching` (`launch_runner` xong một ô) | `post` `running`, bước `launching`; `done` khi `/logic/launch-finish` trả `post_done` (bài thật và SKU không còn ô `reserved`/`dry_run` nào khác). Chạy thử không bao giờ kết thúc task |
+| `launching` (`launch_runner` xong một ô) | `post` `running`, bước `launching`; `done` khi `/logic/launch-finish` trả `post_done` (bài thật và SKU không còn ô `reserved`/`dry_run` nào khác). Chạy thử cũng kết thúc task khi mọi ô của lượt đã chạy thử (không còn ô `reserved`), để `/post` xếp hàng sau không bị giữ mãi; ô `dry_run` của lượt 01 vẫn được đăng thật khi tắt chạy thử |
 | `blocked` (`error_handler`, `approval_watchdog`, trần vòng ảnh / vòng bài) | task của bước `status_before_block` thành `blocked` với `last_error`; `status_before_block` của task = trạng thái task trước đó |
 
 SKU cũ (đã có hàng `skus`, chưa có dòng `tasks`): không ghi bù. Lần đầu luồng mặc định của SKU đó tới một bước ở trên thì dòng lượt 01 được tạo; riêng `blocked` không tạo dòng mới (SKU giữ `/retry` cũ theo `skus.status`). Task `cancelled` không bị luồng mặc định ghi đè.

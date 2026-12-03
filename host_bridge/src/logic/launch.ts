@@ -1246,9 +1246,10 @@ export function launchFinish(input: LaunchFinishInput): LaunchFinishResult {
     const before = text(input.target.sku_status);
     const kept = isRun || LAUNCHABLE_STATUSES.includes(before) ? before : DRY_RUN_KEPT_STATUS;
     const reopen = "chạy thử không dùng mất ô giờ. Khi Bắp Đại Ca tắt chạy thử (meta_dry_run = false), ô giờ này mở lại và được đăng thật (đăng bù nếu đã qua giờ).";
-    // Task 10: a /post run (NN >= 02) ends once each of its slots has been dry-run, so it never holds the SKU's post lane
-    // for ever; its dry-run slots are then not posted for real (a slot of run NN runs only while its task runs).
-    const runDone = isRun && lastSlotPosted(input, [SlotState.Reserved]);
+    // A post task (run 01 included) ends once each of its slots has been dry-run, so it never holds the SKU's post lane
+    // for ever and a queued /post run can start. A run NN >= 02 is then not posted for real (a slot of run NN runs only while
+    // its task runs); the run 01 slots stay `dry_run` and are posted for real once dry run is off.
+    const runDone = lastSlotPosted(input, [SlotState.Reserved]);
     const runLine = runDone
       ? `Trạng thái chính của SKU ${sku} không đổi. Lượt đăng ${versionLabel(run)} đã chạy thử hết các ô và kết thúc: khi tắt chạy thử, lượt này không tự đăng thật; muốn đăng thật thì gõ /post ${sku} sau khi tắt chạy thử.`
       : `Trạng thái chính của SKU ${sku} không đổi: ${reopen}`;

@@ -218,7 +218,12 @@ describe("campPostRef: the post the camp slot advertises comes from post_history
 
   it("real run: no post id, or one post_history does not hold for that fanpage, blocks the ads task (no other post is picked)", () => {
     const none = [adsTask(1, "running", { fanpage: "steelman", post_run: 1, post_id: "" })];
-    expect(campPostRef({ ...base, tasks: none })).toMatchObject({ ok: false, sku: "GF393", task_id: "GF393-ads-01", error: { code: "CAMP_POST_MISSING" } });
+    expect(campPostRef({ ...base, tasks: none })).toMatchObject({ ok: false, sku: "GF393", task_id: "GF393-ads-01", error: { code: "CAMP_POST_MISSING", action_vi: expect.stringContaining("tự mở lại") } });
+    // A /ads task (no post_run) on a dry-run post is never reopened: only a new /ads on a real post helps.
+    const fromAds = [adsTask(1, "running", { fanpage: "steelman", post_id: "" })];
+    const adsOut = campPostRef({ ...base, tasks: fromAds });
+    expect(adsOut).toMatchObject({ ok: false, error: { code: "CAMP_POST_MISSING", action_vi: expect.stringContaining("/ads GF393") } });
+    expect(adsOut.ok ? "" : adsOut.error.action_vi).not.toContain("tự mở lại");
     expect(campPostRef({ ...base, history: [] })).toMatchObject({ ok: false, task_id: "GF393-ads-01", error: { code: "CAMP_POST_NOT_IN_HISTORY" } });
     expect(campPostRef({ ...base, history: [{ ...history[0], fanpage: "koko" }] })).toMatchObject({ ok: false, error: { code: "CAMP_POST_NOT_IN_HISTORY" } });
     const odd = [adsTask(1, "running", { fanpage: "steelman", post_run: 1, post_id: "abc" })];

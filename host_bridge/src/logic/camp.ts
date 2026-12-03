@@ -293,8 +293,10 @@ export function campPostRef(input: CampPostRefInput): CampPostRefResult {
     return fail(
       sku,
       "CAMP_POST_MISSING",
-      `Task ${label} chưa có bài thật (lượt đăng 01 mới chạy thử): không tạo camp cho bài chưa có trên trang.`,
-      `Khi bài thật lên (tắt chạy thử), hệ thống tự mở lại task này; hoặc gõ /ads ${sku} để chọn bài đã đăng.`,
+      `Task ${label} chưa có bài thật (bài đã chọn mới chạy thử): không tạo camp cho bài chưa có trên trang.`,
+      Number(inputOf(task).post_run) === CAMP_POST_RUN
+        ? `Khi bài thật lên (tắt chạy thử), hệ thống tự mở lại task này; hoặc gõ /ads ${sku} để chọn bài đã đăng.`
+        : `Gõ /ads ${sku} và chọn một bài đã đăng thật (task của /ads không mở lại khi bài thật lên).`,
       id,
     );
   }

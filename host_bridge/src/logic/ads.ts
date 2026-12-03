@@ -335,7 +335,7 @@ export const AD_STEP_RUN_ACTIONS: readonly OutboundAction[] = [OutboundAction.Ad
 /** Camp steps shared by every run of the SKU on the fanpage (key without `NN`), always looked up by name before creating. */
 export const AD_STEP_SHARED_ACTIONS: readonly OutboundAction[] = [OutboundAction.MessageTemplate, OutboundAction.Campaign];
 const AD_STEP_ACTIONS: readonly string[] = [...AD_STEP_SHARED_ACTIONS, ...AD_STEP_RUN_ACTIONS];
-/** `effective_status` of a camp that cannot be used again (Q6: such a namesake stops the step, no new camp of that name). */
+/** `effective_status` of an object that cannot be used again: a camp namesake stops the step (Q6), an ad set or ad namesake is ignored (1a). */
 export const GONE_STATUSES: readonly string[] = ["ARCHIVED", "DELETED"];
 /** States whose `external_id` marks an object as owned by that row's run (failed rows own nothing). */
 const OWNING_STATES: readonly string[] = [OutboundState.Done, OutboundState.Started];
@@ -468,7 +468,9 @@ export function decideAdStep(input: DecideAdStepInput): DecideAdStepResult {
     const row = base.decision === OutboundDecision.Lookup ? null : base.row;
     return answer(AdStepDecision.DryRun, DRY_RUN_EXTERNAL_ID, row, record(OutboundState.Done, DRY_RUN_EXTERNAL_ID), `Chạy thử ${base.key} "${name}": không tra, không gửi Meta, ghi done với mã ${DRY_RUN_EXTERNAL_ID}.`);
   }
-  const mustLookUp = base.decision === OutboundDecision.Lookup || !perRun;
+  // 2a (Bắp Đại Ca 2026-12-03): after a failed attempt Meta may have created the object anyway, so look it up before creating again.
+  const lastFailed = text(base.row?.state) === OutboundState.Failed;
+  const mustLookUp = base.decision === OutboundDecision.Lookup || !perRun || lastFailed;
   if (!mustLookUp) {
     return answer(AdStepDecision.Create, null, base.row, base.record, base.message_vi);
   }
@@ -491,7 +493,8 @@ function pickByName(
   const { action, name } = step;
   const others = step.perRun ? idsOfOtherRuns(step.rows, base.key) : new Set<string>();
   const named = exactMatches(found, name).filter((item) => !others.has(text(item.id)));
-  const usable = action === OutboundAction.Campaign ? named.filter((item) => !isGone(item)) : named;
+  // An archived or deleted namesake is never reused: Q6 stops for a camp; 1a (2026-12-03) creates a new ad set or ad.
+  const usable = named.filter((item) => !isGone(item));
   if (usable.length > 1) {
     return fail(
       "ADS_LOOKUP_NAME_DUPLICATE",
@@ -499,7 +502,7 @@ function pickByName(
       "Bắp Đại Ca giữ lại một cái (đổi tên hoặc xoá các cái thừa trong trình quản lý quảng cáo) rồi /retry.",
     );
   }
-  if (usable.length === 0 && named.length > 0) {
+  if (action === OutboundAction.Campaign && usable.length === 0 && named.length > 0) {
     return fail(
       "ADS_CAMPAIGN_ARCHIVED",
       `Camp "${name}" chỉ còn bản đã lưu trữ hoặc đã xoá (mã ${idList(named)}); không tạo camp mới cùng tên.`,

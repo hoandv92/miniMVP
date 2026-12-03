@@ -147,7 +147,7 @@ describe("decideAdStep: message template named SKU", () => {
 });
 
 describe("decideAdStep: ad set and ad of one ads run", () => {
-  it("keys the run SKU:fanpage:adset:NN and creates without a lookup when the run has no row (or failed)", () => {
+  it("keys the run SKU:fanpage:adset:NN and creates without a lookup when the run has no row", () => {
     expect(ok(decideAdStep(adset))).toMatchObject({
       key: "H0382:steelman:adset:02",
       run: 2,
@@ -155,7 +155,24 @@ describe("decideAdStep: ad set and ad of one ads run", () => {
       record: { idempotency_key: "H0382:steelman:adset:02", state: OutboundState.Started, external_id: "" },
     });
     expect(ok(decideAdStep({ ...adset, action: OutboundAction.Ad, run: 11 }))).toMatchObject({ key: "H0382:steelman:ad:11", decision: AdStepDecision.Create });
-    expect(ok(decideAdStep({ ...adset, rows: [row("H0382:steelman:adset:02", "failed")] }))).toMatchObject({ decision: AdStepDecision.Create });
+  });
+
+  it("looks up by name before creating again after a failed attempt: Meta may have created it anyway (Bắp Đại Ca 2026-12-03, 2a)", () => {
+    const failed = row("H0382:steelman:adset:02", "failed", { id: 7 });
+    expect(ok(decideAdStep({ ...adset, rows: [failed] }))).toMatchObject({ decision: AdStepDecision.Lookup, row: failed, record: null });
+    const hit = [{ id: "s2", name: ADSET, effective_status: "ACTIVE" }];
+    expect(ok(decideAdStep({ ...adset, rows: [failed], found: hit }))).toMatchObject({ decision: AdStepDecision.Reuse, external_id: "s2", row: failed, record: { state: OutboundState.Done, external_id: "s2" } });
+    expect(ok(decideAdStep({ ...adset, rows: [failed], found: [] }))).toMatchObject({ decision: AdStepDecision.Create, row: failed, record: { state: OutboundState.Started } });
+  });
+
+  it("ignores an archived or deleted ad set or ad of the same name and creates a new one (Bắp Đại Ca 2026-12-03, 1a)", () => {
+    const started = row("H0382:steelman:adset:02", "started", { external_id: "" });
+    const gone = [{ id: "g1", name: ADSET, effective_status: "ARCHIVED" }, { id: "g2", name: ADSET, effective_status: "deleted" }];
+    expect(ok(decideAdStep({ ...adset, rows: [started], found: gone }))).toMatchObject({ decision: AdStepDecision.Create, record: { state: OutboundState.Started } });
+    const withLive = [...gone, { id: "s2", name: ADSET, effective_status: "PAUSED" }];
+    expect(ok(decideAdStep({ ...adset, rows: [started], found: withLive }))).toMatchObject({ decision: AdStepDecision.Reuse, external_id: "s2" });
+    const adRow = row("H0382:steelman:ad:02", "failed");
+    expect(ok(decideAdStep({ ...adset, action: OutboundAction.Ad, rows: [adRow], found: gone }))).toMatchObject({ decision: AdStepDecision.Create });
   });
 
   it("does not look up for a run without a crash even if the same name exists for another run", () => {

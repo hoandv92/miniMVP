@@ -3619,6 +3619,23 @@ describe("post again or post a new post on demand: /post SKU [fanpage] (LCH-2, T
     }
   });
 
+  it("a task_track call with nodes after it always outputs an item (task_track itself ends with 0 items; GF393 /post 2026-12-03)", async () => {
+    const { readdirSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const names = readdirSync(fileURLToPath(new URL("../../workflows/", import.meta.url))).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5));
+    const track = (await load("task_track")).id;
+    const continued = [];
+    for (const name of names) {
+      const wf = await load(name);
+      for (const node of wf.nodes.filter((n) => n.type === "n8n-nodes-base.executeWorkflow" && n.parameters.workflowId?.value === track)) {
+        if (targets(wf, node.name).flat().length === 0) continue;
+        continued.push(`${name}/${node.name}`);
+        assert.equal(node.alwaysOutputData, true, `${name}/${node.name}`);
+      }
+    }
+    assert.deepEqual(continued.sort(), ["post_request/Open run task", "post_request/Write run task"]);
+  });
+
   it("post_request: Run input and Run start send the SKU, the fanpage, the tasks rows and, for a /retry, the run", async () => {
     const wf = await load("post_request");
     const settings = [{ key: "telegram_chat_id", value: " 7 " }, { key: "sku_pattern", value: PATTERN }, { key: "meta_dry_run", value: "true" }, { key: "opening_history_days", value: "60" }];

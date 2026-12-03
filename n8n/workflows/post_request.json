@@ -292,7 +292,8 @@
           "waitForSubWorkflow": true
         },
         "mode": "each"
-      }
+      },
+      "alwaysOutputData": true
     },
     {
       "id": "e40b3f3b-280d-5047-9819-efe0b2df6652",
@@ -1205,7 +1206,8 @@
           "waitForSubWorkflow": true
         },
         "mode": "each"
-      }
+      },
+      "alwaysOutputData": true
     },
     {
       "id": "fd2fca8d-ce55-50e0-be24-db8abb8f4c42",

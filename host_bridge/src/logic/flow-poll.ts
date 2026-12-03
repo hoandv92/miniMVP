@@ -2,6 +2,7 @@
  * What to do after asking host_bridge for a Flow job's state (LOGIC-1, decision 0008): wait, give up, report the reason, or
  * take the finished images by image number. Moved out of the image_round `Check Flow status` Code node; pure.
  */
+import { FIRST_VERSION, imageRoundDir } from "../files/versions.js";
 
 /** Polls before giving up: 90 polls every 20 s = 30 minutes (the Wait node holds the 20 s). */
 export const FLOW_MAX_POLLS = 90;
@@ -12,6 +13,8 @@ const SHOT_PREFIX = "S";
 export interface FlowPollInput {
   sku: string;
   round: number;
+  /** Image set (IMG-3): absent or 1 = `02_images/`, NN >= 2 = `02_images/set_NN/`; only names the folder in messages. */
+  set?: number;
   job_id: string;
   /** Image numbers this round makes. */
   shots_to_make: readonly number[];
@@ -94,7 +97,7 @@ export function decideFlowPoll(input: FlowPollInput): FlowPollResult {
       return fail(
         "FLOW_SHOTS_FAILED",
         clean(`Một số cảnh sinh ảnh thất bại trên Flow: ${failed.join("; ")}`),
-        `Kiểm ảnh trong 02_images/round_${input.round}/ hoặc chạy lại bằng /retry ${input.sku}.`,
+        `Kiểm ảnh trong ${imageRoundDir(input.set ?? FIRST_VERSION, input.round)}/ hoặc chạy lại bằng /retry ${input.sku}.`,
       );
     }
     return { ok: true, done: true, status, poll_count: input.poll_count, generated_by_shot };

@@ -121,7 +121,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ now: new Date().toISOString(), execution_id: String($execution.id), settings: Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value])), slots: $('Load slots').all().map((i) => i.json).filter((r) => r.slot_at && r.sku).map((r) => ({ id: r.id, slot_at: new Date(r.slot_at).toISOString(), sku: r.sku, fanpage: r.fanpage, state: r.state, used_at: r.used_at ? new Date(r.used_at).toISOString() : null })), skus: $('Load skus').all().map((i) => ({ sku: i.json.sku ?? null, status: i.json.status ?? null, video_file: i.json.video_file ?? null })) }) }}",
+        "jsonBody": "={{ JSON.stringify({ now: new Date().toISOString(), execution_id: String($execution.id), settings: Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value])), slots: $('Load slots').all().map((i) => i.json).filter((r) => r.slot_at && r.sku).map((r) => ({ id: r.id, slot_at: new Date(r.slot_at).toISOString(), sku: r.sku, fanpage: r.fanpage, state: r.state, used_at: r.used_at ? new Date(r.used_at).toISOString() : null, run_no: r.run_no ?? null, post: r.post ?? null, video_file: r.video_file ?? null })), skus: $('Load skus').all().map((i) => ({ sku: i.json.sku ?? null, status: i.json.status ?? null, video_file: i.json.video_file ?? null })), tasks: $('Load tasks').all().map((i) => i.json).filter((r) => r.task_id) }) }}",
         "options": {
           "timeout": 30000,
           "response": {
@@ -136,14 +136,17 @@
       "position": [
         880,
         200
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Pick launch",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "// Before the lock: a failure here stops the run (error_handler alerts; a [sku=...] tag blocks that SKU).\nconst res = $input.first().json ?? {};\nif (res.error || res.statusCode !== 200 || !res.body) {\n  throw new Error('Lỗi gọi /logic/launch-target: ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconst body = res.body;\nif (!body.ok) throw new Error((body.sku ? '[sku=' + body.sku + '] ' : '') + [body.error?.message_vi, body.error?.action_vi].filter(Boolean).join(' '));\n// Paused, another run holds the lock, or no slot is due: nothing to do this minute.\nif (!body.run) return [];\nreturn [{ json: { ...body.target, dry_run: body.dry_run, lock_value: body.lock_value, chat_id: body.chat_id, sku_pattern: body.sku_pattern } }];\n"
+        "jsCode": "// Before the lock: a failure here stops the run (error_handler alerts; a [sku=...] tag blocks that SKU).\nconst res = $input.first().json ?? {};\nif (res.error || res.statusCode !== 200 || !res.body) {\n  throw new Error('Lỗi gọi /logic/launch-target: ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconst body = res.body;\n// A slot of post run NN >= 02 names its task (Task 10): error_handler blocks that task, not the SKU.\nif (!body.ok) throw new Error((body.sku ? '[sku=' + body.sku + '] ' : '') + (body.task_id ? '[task=' + body.task_id + '] ' : '') + [body.error?.message_vi, body.error?.action_vi].filter(Boolean).join(' '));\n// Paused, another run holds the lock, or no slot is due: nothing to do this minute.\nif (!body.run) return [];\nreturn [{ json: { ...body.target, dry_run: body.dry_run, lock_value: body.lock_value, chat_id: body.chat_id, sku_pattern: body.sku_pattern } }];\n"
       },
       "id": "0a9de56f-e89d-5551-8ce1-9a6950bca2a9",
       "position": [
@@ -226,7 +229,10 @@
       "position": [
         1540,
         200
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Read checks",
@@ -246,7 +252,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ sku: $('Pick launch').first().json.sku, path: '03_content/checks.json', sku_pattern: $('Pick launch').first().json.sku_pattern }) }}",
+        "jsonBody": "={{ JSON.stringify({ sku: $('Pick launch').first().json.sku, path: $('Pick launch').first().json.checks_path || '03_content/checks.json', sku_pattern: $('Pick launch').first().json.sku_pattern }) }}",
         "options": {
           "timeout": 30000,
           "response": {
@@ -262,7 +268,10 @@
       "position": [
         1760,
         200
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "List videos",
@@ -298,7 +307,10 @@
       "position": [
         1980,
         200
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Launch inputs",
@@ -318,7 +330,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify((() => { const t = $('Pick launch').first().json; const sop = $('Read fanpages').first().json; const checks = $('Read checks').first().json; const vids = $('List videos').first().json; return { sku: t.sku, fanpage: t.fanpage, dry_run: t.dry_run, fanpages_json_text: sop.statusCode === 200 ? (sop.body?.text ?? null) : null, checks: checks.statusCode === 200 ? (checks.body?.content ?? null) : null, videos: vids.statusCode === 200 ? (vids.body ?? null) : null, video_file: t.video_file }; })()) }}",
+        "jsonBody": "={{ JSON.stringify((() => { const t = $('Pick launch').first().json; const sop = $('Read fanpages').first().json; const checks = $('Read checks').first().json; const vids = $('List videos').first().json; return { sku: t.sku, fanpage: t.fanpage, dry_run: t.dry_run, fanpages_json_text: sop.statusCode === 200 ? (sop.body?.text ?? null) : null, checks: checks.statusCode === 200 ? (checks.body?.content ?? null) : null, videos: vids.statusCode === 200 ? (vids.body ?? null) : null, video_file: t.video_file, ...(t.post ? { post: t.post } : {}) }; })()) }}",
         "options": {
           "timeout": 30000,
           "response": {
@@ -334,14 +346,17 @@
       "position": [
         2200,
         200
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Check inputs",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "const t = $('Pick launch').first().json;\n// A failed host_bridge call or a refused rule becomes a failure item: the failure tail marks rows, releases the lock, then stops.\nconst fail = (error, actions) => ({ failed: true, message_vi: error?.message_vi || 'Lỗi không rõ.', action_vi: error?.action_vi || '', fail_actions: actions ?? [] });\nconst bridgeFail = (res, route) => (res.error || res.statusCode !== 200 || !res.body)\n  ? fail({ message_vi: 'Lỗi gọi host_bridge ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '.', action_vi: 'Kiểm host_bridge đang chạy rồi gõ /retry ' + t.sku + '.' })\n  : null;\nconst res = $input.first().json ?? {};\nconst bad = bridgeFail(res, '/logic/launch-inputs');\nif (bad) return [{ json: bad }];\nconst b = res.body;\nif (!b.ok) return [{ json: fail(b.error, b.fail_actions) }];\nreturn [{ json: { failed: false, page_id: b.page_id, page_name: b.page_name, post_path: b.post_path, video: b.video, warnings_vi: b.warnings_vi } }];\n"
+        "jsCode": "const t = $('Pick launch').first().json;\n// A failed host_bridge call or a refused rule becomes a failure item: the failure tail marks rows, releases the lock, then stops.\nconst fail = (error, actions) => ({ failed: true, message_vi: error?.message_vi || 'Lỗi không rõ.', action_vi: error?.action_vi || '', fail_actions: actions ?? [] });\nconst bridgeFail = (res, route) => (res.error || res.statusCode !== 200 || !res.body)\n  ? fail({ message_vi: 'Lỗi gọi host_bridge ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '.', action_vi: 'Kiểm host_bridge đang chạy rồi gõ /retry ' + t.sku + '.' })\n  : null;\nconst res = $input.first().json ?? {};\nconst bad = bridgeFail(res, '/logic/launch-inputs');\nif (bad) return [{ json: bad }];\nconst b = res.body;\nif (!b.ok) return [{ json: fail(b.error, b.fail_actions) }];\nreturn [{ json: { failed: false, page_id: b.page_id, page_name: b.page_name, post_path: b.post_path, post_vi_path: b.post_vi_path || '03_content/post_vi.txt', video: b.video, warnings_vi: b.warnings_vi } }];\n"
       },
       "id": "41093667-4313-568a-ba13-95907114c90c",
       "position": [
@@ -416,7 +431,10 @@
       "position": [
         2860,
         200
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Read post vi",
@@ -436,7 +454,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ sku: $('Pick launch').first().json.sku, path: '03_content/post_vi.txt', sku_pattern: $('Pick launch').first().json.sku_pattern }) }}",
+        "jsonBody": "={{ JSON.stringify({ sku: $('Pick launch').first().json.sku, path: $('Check inputs').first().json.post_vi_path || '03_content/post_vi.txt', sku_pattern: $('Pick launch').first().json.sku_pattern }) }}",
         "options": {
           "timeout": 30000,
           "response": {
@@ -452,14 +470,17 @@
       "position": [
         3080,
         200
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Check texts",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "const t = $('Pick launch').first().json;\n// A failed host_bridge call or a refused rule becomes a failure item: the failure tail marks rows, releases the lock, then stops.\nconst fail = (error, actions) => ({ failed: true, message_vi: error?.message_vi || 'Lỗi không rõ.', action_vi: error?.action_vi || '', fail_actions: actions ?? [] });\nconst bridgeFail = (res, route) => (res.error || res.statusCode !== 200 || !res.body)\n  ? fail({ message_vi: 'Lỗi gọi host_bridge ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '.', action_vi: 'Kiểm host_bridge đang chạy rồi gõ /retry ' + t.sku + '.' })\n  : null;\nconst km = $('Read post').first().json ?? {};\nconst vi = $input.first().json ?? {};\nconst bad = bridgeFail(km, '/files/read-text (' + $('Check inputs').first().json.post_path + ')') || bridgeFail(vi, '/files/read-text (03_content/post_vi.txt)');\nif (bad) return [{ json: bad }];\nreturn [{ json: { failed: false, post_km: km.body.text, post_vi: vi.body.text } }];\n"
+        "jsCode": "const t = $('Pick launch').first().json;\n// A failed host_bridge call or a refused rule becomes a failure item: the failure tail marks rows, releases the lock, then stops.\nconst fail = (error, actions) => ({ failed: true, message_vi: error?.message_vi || 'Lỗi không rõ.', action_vi: error?.action_vi || '', fail_actions: actions ?? [] });\nconst bridgeFail = (res, route) => (res.error || res.statusCode !== 200 || !res.body)\n  ? fail({ message_vi: 'Lỗi gọi host_bridge ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '.', action_vi: 'Kiểm host_bridge đang chạy rồi gõ /retry ' + t.sku + '.' })\n  : null;\nconst km = $('Read post').first().json ?? {};\nconst vi = $input.first().json ?? {};\nconst bad = bridgeFail(km, '/files/read-text (' + $('Check inputs').first().json.post_path + ')') || bridgeFail(vi, '/files/read-text (' + ($('Check inputs').first().json.post_vi_path || '03_content/post_vi.txt') + ')');\nif (bad) return [{ json: bad }];\nreturn [{ json: { failed: false, post_km: km.body.text, post_vi: vi.body.text } }];\n"
       },
       "id": "2d3d3f95-03f2-5b18-a6a1-40bb067c9695",
       "position": [
@@ -584,7 +605,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify((() => { const t = $('Pick launch').first().json; const i = $('Check inputs').first().json; return { sku: t.sku, fanpage: t.fanpage, dry_run: t.dry_run, now: new Date().toISOString(), sku_pattern: t.sku_pattern, rows: $('Load outbound').all().map((r) => r.json).filter((r) => r.idempotency_key).map((r) => ({ id: r.id, idempotency_key: r.idempotency_key, state: r.state ?? null, external_id: r.external_id ?? null, created_at: r.created_at ? new Date(r.created_at).toISOString() : null, updated_at: r.updated_at ? new Date(r.updated_at).toISOString() : null })), post_km: $('Check texts').first().json.post_km, target: { slot_at: t.slot_at, run_at: t.run_at, late: t.late, late_minutes: t.late_minutes, warning_vi: t.warning_vi }, inputs: { page_id: i.page_id, page_name: i.page_name, post_path: i.post_path, video: i.video }, warnings_vi: i.warnings_vi }; })()) }}",
+        "jsonBody": "={{ JSON.stringify((() => { const t = $('Pick launch').first().json; const i = $('Check inputs').first().json; return { sku: t.sku, fanpage: t.fanpage, dry_run: t.dry_run, now: new Date().toISOString(), sku_pattern: t.sku_pattern, rows: $('Load outbound').all().map((r) => r.json).filter((r) => r.idempotency_key).map((r) => ({ id: r.id, idempotency_key: r.idempotency_key, state: r.state ?? null, external_id: r.external_id ?? null, created_at: r.created_at ? new Date(r.created_at).toISOString() : null, updated_at: r.updated_at ? new Date(r.updated_at).toISOString() : null })), post_km: $('Check texts').first().json.post_km, target: { slot_at: t.slot_at, run_at: t.run_at, late: t.late, late_minutes: t.late_minutes, warning_vi: t.warning_vi }, inputs: { page_id: i.page_id, page_name: i.page_name, post_path: i.post_path, video: i.video }, warnings_vi: i.warnings_vi, ...(t.run_no ? { run_no: t.run_no } : {}), ...(t.post ? { post: t.post } : {}) }; })()) }}",
         "options": {
           "timeout": 30000,
           "response": {
@@ -600,7 +621,10 @@
       "position": [
         4180,
         200
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Check plan",
@@ -1138,7 +1162,10 @@
       "position": [
         7040,
         500
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Start result",
@@ -1354,7 +1381,10 @@
       "position": [
         9020,
         800
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Chunk result",
@@ -1656,7 +1686,10 @@
       "position": [
         7480,
         1100
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Post result",
@@ -1929,7 +1962,10 @@
       "position": [
         6710,
         1700
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Feed result",
@@ -2264,7 +2300,10 @@
       "position": [
         6380,
         2300
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Status result",
@@ -2507,7 +2546,10 @@
       "position": [
         7480,
         2400
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Found result",
@@ -2717,7 +2759,10 @@
       "position": [
         8360,
         2600
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Video result",
@@ -2843,7 +2888,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify((() => { const t = $('Pick launch').first().json; const i = $('Check inputs').first().json; return { sku: t.sku, fanpage: t.fanpage, page_name: i.page_name, dry_run: t.dry_run, now: new Date().toISOString(), target: { slot_at: t.slot_at, run_at: t.run_at, late: t.late, late_minutes: t.late_minutes, warning_vi: t.warning_vi, sku_status: t.sku_status ?? null }, post_id: $json.post_id ?? null, video_id: $json.video_id ?? null, posted_at: $json.posted_at ?? null, post_kind: $json.post_kind ?? null, post_vi: $('Check texts').first().json.post_vi, history: $('Load history').all().map((r) => ({ post_id: r.json.post_id ?? null })), dry_run_path: $json.dry_run_path ?? null, warnings_vi: [...(i.warnings_vi ?? []), ...($json.warnings_vi ?? [])] }; })()) }}",
+        "jsonBody": "={{ JSON.stringify((() => { const t = $('Pick launch').first().json; const i = $('Check inputs').first().json; return { sku: t.sku, fanpage: t.fanpage, page_name: i.page_name, dry_run: t.dry_run, now: new Date().toISOString(), target: { slot_at: t.slot_at, run_at: t.run_at, late: t.late, late_minutes: t.late_minutes, warning_vi: t.warning_vi, sku_status: t.sku_status ?? null, slots: $('Load slots').all().map((r) => r.json).filter((r) => r.sku === t.sku && r.slot_at).map((r) => ({ sku: r.sku, fanpage: r.fanpage, slot_at: new Date(r.slot_at).toISOString(), state: r.state, run_no: r.run_no ?? null })) }, post_id: $json.post_id ?? null, video_id: $json.video_id ?? null, posted_at: $json.posted_at ?? null, post_kind: $json.post_kind ?? null, post_vi: $('Check texts').first().json.post_vi, history: $('Load history').all().map((r) => ({ post_id: r.json.post_id ?? null })), dry_run_path: $json.dry_run_path ?? null, warnings_vi: [...(i.warnings_vi ?? []), ...($json.warnings_vi ?? [])], ...(t.run_no ? { run_no: t.run_no } : {}), ...(t.post ? { post: t.post } : {}) }; })()) }}",
         "options": {
           "timeout": 30000,
           "response": {
@@ -2859,7 +2904,10 @@
       "position": [
         8800,
         200
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Check finish",
@@ -2989,19 +3037,9 @@
         "filters": {
           "conditions": [
             {
-              "keyName": "sku",
+              "keyName": "id",
               "condition": "eq",
-              "keyValue": "={{ $('Pick launch').first().json.sku }}"
-            },
-            {
-              "keyName": "fanpage",
-              "condition": "eq",
-              "keyValue": "={{ $('Pick launch').first().json.fanpage }}"
-            },
-            {
-              "keyName": "state",
-              "condition": "eq",
-              "keyValue": "={{ $('Pick launch').first().json.slot_state || 'reserved' }}"
+              "keyValue": "={{ $('Pick launch').first().json.slot_id }}"
             }
           ]
         },
@@ -3292,13 +3330,108 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "const t = $('Pick launch').first().json;\nconst f = $('Failure info').first().json;\nthrow new Error('[sku=' + t.sku + '] ' + [f.message_vi, f.action_vi].filter(Boolean).join(' '));\n"
+        "jsCode": "const t = $('Pick launch').first().json;\nconst f = $('Failure info').first().json;\n// Post run NN >= 02 (Task 10): the task tag makes error_handler block task post NN, never the SKU row (run 01 has none).\nthrow new Error('[sku=' + t.sku + '] ' + (t.task_id ? '[task=' + t.task_id + '] ' : '') + [f.message_vi, f.action_vi].filter(Boolean).join(' '));\n"
       },
       "id": "e1bb0de4-2ff1-5f04-978f-70e075ce5b7f",
       "position": [
         9680,
         3000
       ]
+    },
+    {
+      "name": "Post task change",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        10340,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// TSK-1 (Task 5): the default flow's post task (post 01). host_bridge decides whether this post was the last slot of the SKU\n// (/logic/launch-finish post_done; a dry run never ends it); this node only reshapes.\n// LCH-2 (Task 10): a slot of post run NN >= 02 moves task post NN instead (launching, done with the run's last slot; a dry\n// run ends it too once every slot of the run has been dry-run, so it does not hold the SKU's post lane).\nconst target = $('Pick launch').first().json;\nconst finish = $('Check finish').first().json;\nconst run = Number(target.run_no);\nif (Number.isInteger(run) && run > 1) {\n  return [{ json: { sku: target.sku, changes: [{ type: 'post', run_no: run, status: finish.post_done === true ? 'done' : 'running', step: 'launching' }] } }];\n}\nreturn [{ json: { sku: target.sku, changes: [{ type: 'post', status: finish.post_done === true ? 'done' : 'running', step: finish.sku_status || 'launching' }] } }];\n"
+      },
+      "id": "e041f817-a2fa-5b6e-9e00-f8840b9953dc"
+    },
+    {
+      "name": "Track task",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "onError": "continueRegularOutput",
+      "position": [
+        10560,
+        0
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "OAEi8DOOPCcdSugW"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "bd31cfe0-4d69-5658-93d0-3321b3141b60"
+    },
+    {
+      "id": "d73746e2-9f90-50ec-b638-20440b31cb7a",
+      "name": "Load tasks",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        770,
+        400
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "hvJiJtuO6frMvqkg"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "2ad8ddfd-a743-594a-bf22-31122af049d5",
+      "name": "Update SKU?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        10010,
+        360
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "cd0df0b0-3d34-551a-8ea3-1207556acfdc",
+              "leftValue": "={{ $('Check finish').first().json.update_sku !== false }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
     }
   ],
   "connections": {
@@ -3339,7 +3472,7 @@
       "main": [
         [
           {
-            "node": "Launch target",
+            "node": "Load tasks",
             "type": "main",
             "index": 0
           }
@@ -4623,7 +4756,7 @@
       "main": [
         [
           {
-            "node": "Mark SKU launching",
+            "node": "Update SKU?",
             "type": "main",
             "index": 0
           }
@@ -4635,6 +4768,11 @@
         [
           {
             "node": "Release lock",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Post task change",
             "type": "main",
             "index": 0
           }
@@ -4719,6 +4857,51 @@
         [
           {
             "node": "Stop launch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post task change": {
+      "main": [
+        [
+          {
+            "node": "Track task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load tasks": {
+      "main": [
+        [
+          {
+            "node": "Launch target",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update SKU?": {
+      "main": [
+        [
+          {
+            "node": "Mark SKU launching",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Release lock",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Post task change",
             "type": "main",
             "index": 0
           }

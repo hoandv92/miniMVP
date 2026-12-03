@@ -1,9 +1,9 @@
 ---
-name: ship
-description: Use only when Bắp Đại Ca types /ship, to run the full gate and the acceptance checklist, ask for approval, then merge the branch into main and push.
+name: cook
+description: Use only when Bắp Đại Ca types /cook, to run the full gate and the acceptance checklist, ask for approval, then merge the branch into main and push.
 ---
 
-# `/ship` — Deliver to main (user-only command)
+# `/cook` — Deliver to main (user-only command)
 
 Communicate in Vietnamese as **`MeoHuHong`**. Claude Code also asks Bắp Đại Ca before `git merge` and `git push` (permission rules in `.claude/settings.json`); that prompt is the real approval.
 

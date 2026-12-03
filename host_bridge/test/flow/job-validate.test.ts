@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   agentBatchSizeOf,
@@ -253,5 +253,39 @@ describe("validateJob: Agent mode needs", () => {
     const input = agentJob();
     input.shots[0] = { ...shotAt(input, 0), promptText: " " };
     expect(run(input).shotIssues.S1?.map((issue) => issue.code)).toEqual(["PROMPT_EMPTY"]);
+  });
+});
+
+describe("validateJob on a versioned image set (IMG-3, amend 2026-12-02)", () => {
+  const skuDir = join(DATA_ROOT, "sku", "A0123");
+
+  it("set 1 gives exactly the old round folder", () => {
+    const result = run(job({ set: 1 }));
+    expect(result.jobIssues).toEqual([]);
+    expect(result.outputDir).toBe(join(skuDir, "02_images", "round_1"));
+    expect(result.outputDir).toBe(run(job()).outputDir);
+    expect(result.skuDir).toBe(skuDir);
+  });
+
+  it("writes set 02 under 02_images/set_02/round_<n>, inside the SKU's images area", () => {
+    const result = run(job({ set: 2, round: 3 }));
+    expect(result.jobIssues).toEqual([]);
+    expect(result.outputDir).toBe(join(skuDir, "02_images", "set_02", "round_3"));
+    expect(result.outputDir?.startsWith(`${join(skuDir, "02_images")}${sep}`)).toBe(true);
+  });
+
+  it("rejects the whole job when set is not a whole number 1..99", () => {
+    for (const set of [0, 100, 1.5, -2, "02" as unknown as number]) {
+      const result = run(job({ set }));
+      expect(result.jobIssues.map((issue) => issue.code)).toContain("SET_INVALID");
+      expect(result.outputDir).toBeNull();
+    }
+  });
+
+  it("still refuses references outside the SKU folder for a set 02 job", () => {
+    const input = job({ set: 2 });
+    input.shots[0] = { ...shotAt(input, 0), referenceImages: ["../B0001/00_source/a.jpg"] };
+    const result = run(input);
+    expect(result.shotIssues["1"]?.map((issue) => issue.code)).toContain("REFERENCE_PATH_INVALID");
   });
 });

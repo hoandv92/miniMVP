@@ -20,4 +20,4 @@ Refuse and redirect when:
 3. **Green:** minimal fix at the root cause; no broad try/except, silent fallbacks or hardcoded patches.
 4. `python .hooks/kit.py check` must pass.
 5. Commit `fix(<scope>): <root cause>` (`git add …` then `git commit`), update `Last Commit` in `STATE.md`.
-6. Finish with `.agent/REPORT_FORMAT.md` (include "Xem trong app" when the bug was visible); "Tiếp" is `/ship` or back to `/code`.
+6. Finish with `.agent/REPORT_FORMAT.md` (include "Xem trong app" when the bug was visible); "Tiếp" is `/cook` or back to `/code`.

@@ -292,3 +292,36 @@ describe("buildKhmerResults", () => {
     expect(res.checks.fanpages[0]?.errors).toEqual([{ step: "append_sku", code: "SKU_INVALID", text: "post_km", message_vi: "x", action_vi: "y" }]);
   });
 });
+
+describe("Khmer translation of a post NN >= 02 (/write, TXT-3, Task 8)", () => {
+  const running = { task_id: "GF393-write-02", sku: "GF393", type: "write", run_no: 2, status: "running", step: "translating", round: 1 };
+
+  it("post 02 runs on its running task whatever skus.status, and carries its post run in the config", () => {
+    const res = checkKhmerInput(input({ post: 2, sku_row: row({ status: "launching" }), task_rows: [running] }));
+    expect(res).toMatchObject({
+      ok: true,
+      config: {
+        source_files: { post_vi: "03_content/post_02/post_vi.txt" },
+        post_run: { post: 2, post_dir: "03_content/post_02", post_label: " · bài 02", approval_stage: "content_post_02", task_id: "GF393-write-02" },
+      },
+    });
+  });
+
+  it("refuses post 02 when its task is not running, untagged; post 01 ignores the tasks and keeps its config", () => {
+    for (const task_rows of [[], [{ ...running, status: "waiting" }], [{ ...running, status: "done" }]]) {
+      const res = checkKhmerInput(input({ post: 2, task_rows }));
+      expect(res).toMatchObject({ ok: false, error: { code: "POST_TASK_NOT_RUNNING" } });
+      expect(!res.ok && res.error.message_vi).not.toContain("[sku=");
+    }
+    expect(checkKhmerInput(input({ post: 1, task_rows: [] }))).toEqual(checkKhmerInput(input()));
+    expect(checkKhmerInput(input({ sku_row: row({ status: "launching" }), task_rows: [running] }))).toMatchObject({ ok: false, error: { code: "STATUS_NOT_TRANSLATING" } });
+  });
+
+  it("a failed check of post 02 tells to retry that post", () => {
+    const res = buildKhmerResults({ sku: "GF393", now: NOW, price: 29, expected_fanpages: ["golden_home"], results: [], post: 2 });
+    expect(res.ok).toBe(false);
+    expect(res.action_vi).toContain("/retry GF393 write 02");
+    const first = buildKhmerResults({ sku: "GF393", now: NOW, price: 29, expected_fanpages: ["golden_home"], results: [] });
+    expect(first.action_vi).not.toContain("write");
+  });
+});

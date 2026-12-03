@@ -162,7 +162,10 @@
       "position": [
         1100,
         200
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Pick target",
@@ -311,7 +314,10 @@
       "position": [
         1760,
         400
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Pick video",
@@ -346,7 +352,10 @@
       "position": [
         1980,
         400
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Video decision",
@@ -483,7 +492,10 @@
       "position": [
         2640,
         600
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Build video question",
@@ -670,7 +682,10 @@
       "position": [
         2860,
         800
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Load slots",
@@ -717,7 +732,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify((() => { const t = $('Pick target').first().json; const brief = $('Read brief').first().json.body?.content ?? {}; const price = brief.sell_price_usd?.value ?? brief.sell_price_usd ?? null; const videoFile = String($('Mark SKU ready').first().json.video_file ?? ''); return { sku: t.sku, name: t.name, fanpages: t.fanpages, video_name: videoFile.split('/').pop(), price, now: new Date().toISOString(), slots: $('Load slots').all().map((i) => i.json).filter((r) => r.slot_at && r.sku).map((r) => ({ slot_at: new Date(r.slot_at).toISOString(), sku: r.sku, fanpage: r.fanpage, state: r.state, used_at: r.used_at ? new Date(r.used_at).toISOString() : null })), settings: Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value])) }; })()) }}",
+        "jsonBody": "={{ JSON.stringify((() => { const t = $('Pick target').first().json; const brief = $('Read brief').first().json.body?.content ?? {}; const price = brief.sell_price_usd?.value ?? brief.sell_price_usd ?? null; const videoFile = String($('Mark SKU ready').first().json.video_file ?? ''); return { sku: t.sku, name: t.name, fanpages: t.fanpages, video_name: videoFile.split('/').pop(), price, now: new Date().toISOString(), slots: $('Load slots').all().map((i) => i.json).filter((r) => r.slot_at && r.sku).map((r) => ({ slot_at: new Date(r.slot_at).toISOString(), sku: r.sku, fanpage: r.fanpage, state: r.state, used_at: r.used_at ? new Date(r.used_at).toISOString() : null, run_no: r.run_no ?? null, post: r.post ?? null, video_file: r.video_file ?? null })), settings: Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value])) }; })()) }}",
         "options": {
           "timeout": 30000,
           "response": {
@@ -732,7 +747,10 @@
       "position": [
         3300,
         800
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Build schedule question",
@@ -890,7 +908,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify((() => { const t = $('Pick target').first().json; return { mode: $('Unpack schedule choice').first().json.mode, sku: t.sku, fanpages: t.fanpages, now: new Date().toISOString(), slots: $('Reload slots').all().map((i) => i.json).filter((r) => r.slot_at && r.sku).map((r) => ({ slot_at: new Date(r.slot_at).toISOString(), sku: r.sku, fanpage: r.fanpage, state: r.state, used_at: r.used_at ? new Date(r.used_at).toISOString() : null })), settings: Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value])) }; })()) }}",
+        "jsonBody": "={{ JSON.stringify((() => { const t = $('Pick target').first().json; return { mode: $('Unpack schedule choice').first().json.mode, sku: t.sku, fanpages: t.fanpages, now: new Date().toISOString(), slots: $('Reload slots').all().map((i) => i.json).filter((r) => r.slot_at && r.sku).map((r) => ({ slot_at: new Date(r.slot_at).toISOString(), sku: r.sku, fanpage: r.fanpage, state: r.state, used_at: r.used_at ? new Date(r.used_at).toISOString() : null, run_no: r.run_no ?? null, post: r.post ?? null, video_file: r.video_file ?? null })), settings: Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value])) }; })()) }}",
         "options": {
           "timeout": 30000,
           "response": {
@@ -905,7 +923,10 @@
       "position": [
         4620,
         1000
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Slots to reserve",
@@ -1037,6 +1058,28 @@
         5720,
         1000
       ]
+    },
+    {
+      "name": "Track task",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "onError": "continueRegularOutput",
+      "position": [
+        2860,
+        600
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "OAEi8DOOPCcdSugW"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "63fe3fac-480b-5782-8bc1-f32aee7f8984"
     }
   ],
   "connections": {
@@ -1284,6 +1327,11 @@
             "node": "Read brief",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "Track task",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -1439,6 +1487,11 @@
         [
           {
             "node": "Build scheduled notice",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Track task",
             "type": "main",
             "index": 0
           }

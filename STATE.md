@@ -1,17 +1,18 @@
 # Session State Tracker (`STATE.md`)
-> On-disk working memory across sessions and machines. Updated by `/start`, `/steps`, `/code`, `/fix`, `/tweak`, `/ship`, `/pause` and by `python .hooks/kit.py commit`.
+> On-disk working memory across sessions and machines. Updated by `/start`, `/steps`, `/code`, `/fix`, `/tweak`, `/cook`, `/pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-11-27 14:10` (`/pause`)
-- **Active Branch:** `main`
-- **Current Phase:** `IDLE`
-- **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-11-25 — do not run `/spec`)
-- **Active Plan File:** `docs/plans/2026-11-26-p5-schedule-post-plan.md` (done)
-- **Task Progress:** `P5 shipped`
-- **Last Commit:** `chore(state): p5 shipped, tick vid-1 sch-1 lch-1` (3ff9add, pushed; merge a566ba5)
+- **Updated At:** `2026-12-03 09:02` (`/fix`)
+- **Active Branch:** `feat/independent-tasks` (from `fix/feedback-image-prefix`, which holds the P6 plan and the feedback parser fix, both unmerged)
+- **Current Phase:** `READY_TO_SHIP`
+- **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-12-02: TSK-1, IMG-3, IMG-4, TXT-3, LCH-2)
+- **Active Plan File:** `docs/plans/2026-12-02-independent-tasks-plan.md` (P6 plan on hold)
+- **Task Progress:** `13/13` (Task 11 gate closed 2026-12-03; Task 12 done; `/inspect` 2026-12-03 added Task 13, the TSK-2 cancel gate; then `/cook`)
+- **Last Commit:** `docs(runbook): record the cancel gate (Task 13)`
 
 ## Next Action
-- P5 is built and has run for real once: GF393 was posted on SteelMan as a Reel on 2026-11-27 (`https://www.facebook.com/reel/2202886183639873`, `post_history.post_id` = the video id). `/inspect` of P5 done; its fixes are committed (ed6db95). Gate deviation accepted by Bắp Đại Ca: only 1 SKU was posted for real; the 3-SKU "next day" run (0:05, 0:20, 0:35) and the network-cut `lookup` test are NOT done: do them at the start of P6 (see `docs/runbook/launch.md`). P5 shipped to main 2026-11-27 (a566ba5, pushed). Next: `/start` then `/steps` for P6 (`feat/p6-ads`: camp, nhóm, quảng cáo; ADS-1); do the deferred P5 gate first (3 SKUs "next day" + network-cut lookup test).
-- **Before shipping or leaving the machine:** `settings.meta_dry_run` is still `false` (only Bắp Đại Ca changes it): set it back to `true`; while `false`, any `reserved` slot posts for real. H018, GM300, H013 are `ready` again with their slots released; GF393 is `launching`.
+- P5 is built and has run for real once: GF393 was posted on SteelMan as a Reel on 2026-11-27 (`https://www.facebook.com/reel/2202886183639873`, `post_history.post_id` = the video id). `/inspect` of P5 done; its fixes are committed (ed6db95). Gate deviation accepted by Bắp Đại Ca: only 1 SKU was posted for real; the 3-SKU "next day" run (0:05, 0:20, 0:35) and the network-cut `lookup` test are NOT done: do them at the start of P6 (see `docs/runbook/launch.md`). P5 shipped to main 2026-11-27 (a566ba5, pushed). P6 planned (`docs/plans/2026-11-27-p6-ads-plan.md`, 9 tasks; the deferred P5 gate is folded into Tasks 8–9). Next: `/code all` (Task 1 needs the ad accounts' VND/+07:00 facts, now recorded; still needs the ad accounts' currency/timezone and the message template text from Bắp Đại Ca).
+- **Before shipping or leaving the machine:** `settings.meta_dry_run` and `pancake_dry_run` are `true` (read from n8n 2026-12-03); keep them `true` (only Bắp Đại Ca changes them). H018, GM300, H013 are `ready`; GF393 is `launching`.
+- Ops: SKU H0372 was reset for a fresh `/intake H0372` (old work moved to `D:\camflow\backup\H0372_old_20261127`); `meta_dry_run` must be `true` unless Bắp Đại Ca switches it for a real run.
 - Open P5 items: check the Reel shows the `post_km` description (the `lookup` matches by description); `ffprobe` check of a video before upload (GF393_03.mp4 was corrupt, `moov atom not found`); P6 must check whether the ad needs `object_story_id` or `video_id` (a Reel's id is the video id); `/status` does not show the slot time and post id (P8); `.mov` is refused for real runs; workflow builder scripts live in the scratchpad outside the repo (`build_launch_runner.py`, `build_video_watch.py`): move them into the repo; keep the workflow ids in the JSON files when rebuilding (a missing id makes `push.mjs` create a duplicate).
 - Meta: System User token in n8n credential `meta_system_user` (Header Auth `Authorization: OAuth <token>`, domain `graph.facebook.com`), `settings.meta_app_id` set, `fanpages.json` holds the real Page ids (copy of the Pancake ids); fanpage golden_home has no ids yet. Page token lives only in the `meta_page_post` sub-workflow, which saves no execution data. Meta MCP (Ads MCP) was studied and deliberately left out of the project for now.
 - Open P4 gate: a Cambodian reader checks 5 posts + 5 quick replies in `docs/runbook/khmer-review.md` (Khmer written by `flash-lite` needs a closer read). GF393's Khmer hook still has a pronoun.
@@ -32,4 +33,4 @@
 - P1 Task 8 is the project gate: 20 real Flow runs, ≥ 95% complete, else stop the whole project and report to Bắp Đại Ca.
 - Runtime data `D:\camflow` (inbox, sku created) is outside the repo; never commit it.
 - Writing files from PowerShell: never use `-Encoding ASCII` for text with Vietnamese (it turns letters into `?`); use the write_file/edit_file tools or UTF-8 without BOM.
-<!-- PreCompact Checkpoint: 2026-11-26 14:26:31 | Branch: feat/p5-schedule-post | Commit: b1ec94d -->
+<!-- PreCompact Checkpoint: 2026-12-03 07:34:16 | Branch: feat/independent-tasks | Commit: 3c3e7b7 -->

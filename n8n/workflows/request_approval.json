@@ -51,7 +51,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Validates the request and prepares the message, the keyboard and the approval id.\nconst MAX_CALLBACK_BYTES = 64;\nconst CHOICE_PATTERN = /^[a-z0-9]{1,16}$/;\nconst ID_LENGTH = 8;\nconst ID_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';\nconst MAX_BUTTONS = 9;\nconst input = $('When called').first().json;\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst chatId = String(settings.telegram_chat_id ?? '').trim();\nif (chatId === '') throw new Error('settings.telegram_chat_id is empty');\nconst expireHours = Number(settings.approval_expire_hours);\nif (!Number.isFinite(expireHours) || expireHours <= 0) throw new Error('settings.approval_expire_hours is not a positive number');\nconst buttons = input.buttons;\nif (!Array.isArray(buttons) || buttons.length === 0) throw new Error('buttons must be a non-empty array of {label, choice}');\nlet approvalId = '';\nfor (let n = 0; n < ID_LENGTH; n++) approvalId += ID_ALPHABET[Math.floor(Math.random() * ID_ALPHABET.length)];\nif (buttons.length > MAX_BUTTONS) throw new Error('at most ' + MAX_BUTTONS + ' buttons');\nconst flat = buttons.map((b) => {\n  const label = String(b?.label ?? '').trim();\n  const choice = String(b?.choice ?? '');\n  if (label === '') throw new Error('every button needs a label');\n  if (!CHOICE_PATTERN.test(choice)) throw new Error('invalid button choice: ' + choice);\n  const data = 'a:' + approvalId + ':' + choice;\n  if (Buffer.byteLength(data, 'utf8') > MAX_CALLBACK_BYTES) throw new Error('callback_data longer than 64 bytes for choice: ' + choice);\n  return { text: label, callback_data: data };\n});\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst text = String(input.text ?? '').trim();\nif (text === '') throw new Error('text must not be empty');\nreturn [{ json: {\n  approval_id: approvalId,\n  sku: String(input.sku ?? ''),\n  stage: String(input.stage ?? ''),\n  chat_id: chatId,\n  text: escape(text),\n  buttons: flat,\n  button_count: String(flat.length),\n  created_at: new Date().toISOString(),\n  expires_at: new Date(Date.now() + expireHours * 3600 * 1000).toISOString(),\n} }];"
+        "jsCode": "// Validates the request and prepares the message, the keyboard and the approval id.\nconst MAX_CALLBACK_BYTES = 64;\nconst CHOICE_PATTERN = /^[a-z0-9]{1,16}$/;\nconst ID_LENGTH = 8;\nconst ID_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';\nconst MAX_BUTTONS = 9;\n// TSK-2: with cancellable: true, Huỷ is added as the last button (so up to 9 + 1). Its choices are reserved: Huỷ asks once\n// and the confirm buttons (telegram_poller) carry cancelok / cancelno of the same approval.\nconst CANCEL_BUTTON = { label: 'Huỷ', choice: 'cancel' };\nconst RESERVED_CHOICES = ['cancel', 'cancelok', 'cancelno'];\nconst input = $('When called').first().json;\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst chatId = String(settings.telegram_chat_id ?? '').trim();\nif (chatId === '') throw new Error('settings.telegram_chat_id is empty');\nconst expireHours = Number(settings.approval_expire_hours);\nif (!Number.isFinite(expireHours) || expireHours <= 0) throw new Error('settings.approval_expire_hours is not a positive number');\nconst buttons = input.buttons;\nif (!Array.isArray(buttons) || buttons.length === 0) throw new Error('buttons must be a non-empty array of {label, choice}');\nlet approvalId = '';\nfor (let n = 0; n < ID_LENGTH; n++) approvalId += ID_ALPHABET[Math.floor(Math.random() * ID_ALPHABET.length)];\nif (buttons.length > MAX_BUTTONS) throw new Error('at most ' + MAX_BUTTONS + ' buttons');\nconst all = input.cancellable === true ? [...buttons, CANCEL_BUTTON] : buttons;\nconst flat = all.map((b, index) => {\n  const label = String(b?.label ?? '').trim();\n  const choice = String(b?.choice ?? '');\n  if (index < buttons.length && RESERVED_CHOICES.includes(choice)) throw new Error('reserved button choice: ' + choice + ' (use cancellable: true for Huỷ)');\n  if (label === '') throw new Error('every button needs a label');\n  if (!CHOICE_PATTERN.test(choice)) throw new Error('invalid button choice: ' + choice);\n  const data = 'a:' + approvalId + ':' + choice;\n  if (Buffer.byteLength(data, 'utf8') > MAX_CALLBACK_BYTES) throw new Error('callback_data longer than 64 bytes for choice: ' + choice);\n  return { text: label, callback_data: data };\n});\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst text = String(input.text ?? '').trim();\nif (text === '') throw new Error('text must not be empty');\nreturn [{ json: {\n  approval_id: approvalId,\n  sku: String(input.sku ?? ''),\n  stage: String(input.stage ?? ''),\n  chat_id: chatId,\n  text: escape(text),\n  buttons: flat,\n  button_count: String(flat.length),\n  created_at: new Date().toISOString(),\n  expires_at: new Date(Date.now() + expireHours * 3600 * 1000).toISOString(),\n} }];"
       }
     },
     {
@@ -281,6 +281,30 @@
               },
               "renamedOutput": true,
               "outputKey": "9"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e57b3a76-8eca-59fd-9193-5a3da7bffd21",
+                    "leftValue": "={{ $json.button_count }}",
+                    "rightValue": "10",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "10"
             }
           ]
         },
@@ -1047,6 +1071,118 @@
         "mode": "runOnceForAllItems",
         "jsCode": "const answer = $('Finish approval').first().json;\nreturn [{ json: { choice: answer.choice, text: answer.text } }];"
       }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "={{ $json.buttons[0].text }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.buttons[0].callback_data }}"
+                    }
+                  },
+                  {
+                    "text": "={{ $json.buttons[1].text }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.buttons[1].callback_data }}"
+                    }
+                  },
+                  {
+                    "text": "={{ $json.buttons[2].text }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.buttons[2].callback_data }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "={{ $json.buttons[3].text }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.buttons[3].callback_data }}"
+                    }
+                  },
+                  {
+                    "text": "={{ $json.buttons[4].text }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.buttons[4].callback_data }}"
+                    }
+                  },
+                  {
+                    "text": "={{ $json.buttons[5].text }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.buttons[5].callback_data }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "={{ $json.buttons[6].text }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.buttons[6].callback_data }}"
+                    }
+                  },
+                  {
+                    "text": "={{ $json.buttons[7].text }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.buttons[7].callback_data }}"
+                    }
+                  },
+                  {
+                    "text": "={{ $json.buttons[8].text }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.buttons[8].callback_data }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "={{ $json.buttons[9].text }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.buttons[9].callback_data }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "5fa5072b-cc3f-539f-a898-6493bd37bee6",
+      "name": "Send message (10)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        880,
+        800
+      ],
+      "credentials": {
+        "telegramApi": {
+          "name": "telegram_bot"
+        }
+      }
     }
   ],
   "connections": {
@@ -1144,6 +1280,13 @@
         [
           {
             "node": "Send message (9)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send message (10)",
             "type": "main",
             "index": 0
           }
@@ -1298,6 +1441,17 @@
         [
           {
             "node": "Return answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send message (10)": {
+      "main": [
+        [
+          {
+            "node": "Resume address",
             "type": "main",
             "index": 0
           }

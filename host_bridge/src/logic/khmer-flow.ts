@@ -3,10 +3,13 @@
  * bodies of fill-templates / append-sku / check-khmer, and the verdict that decides whether any file is written. Pure; n8n only
  * reshapes data and calls these through POST /logic/...
  */
+import { FIRST_VERSION, isValidVersion, isVersionFolderName, MAX_VERSION, postDir, versionLabel } from "../files/versions.js";
 import { type ContentError, skuFanpages, userBriefTexts } from "./content-flow.js";
 import { DEFAULT_SKU_PATTERN_SOURCE } from "./inputs.js";
 import type { LogicIssue } from "./issue.js";
+import { type PostRun, checkPostTask, postRun } from "./post-start.js";
 import { itemValue } from "./round-context.js";
+import type { TaskRow } from "./tasks.js";
 import { formatPrice } from "./templates.js";
 
 /** khmer_translation only starts on a SKU in this status (content_writing and /retry put it there). */
@@ -14,20 +17,29 @@ export const TRANSLATING_STATUS = "translating";
 /** Status after a passing translation; the video check of P5 (VID-1) moves it to `ready`. */
 export const KHMER_DONE_STATUS = "waiting_video";
 
-const CONTENT_DIR = "03_content";
-/** The approved Vietnamese texts content_writing saved, still holding their placeholders. */
-export const KHMER_SOURCE_FILES = {
-  post_vi: `${CONTENT_DIR}/post_vi.txt`,
-  intro_vi: `${CONTENT_DIR}/quick_reply_1_vi.txt`,
-  offer_vi: `${CONTENT_DIR}/quick_reply_2_vi.txt`,
-} as const;
+/** The approved Vietnamese texts content_writing saved, still holding their placeholders (file names inside a post folder). */
+const KHMER_SOURCE_NAMES = { post_vi: "post_vi.txt", intro_vi: "quick_reply_1_vi.txt", offer_vi: "quick_reply_2_vi.txt" } as const;
+export type KhmerSourceFiles = { [Key in keyof typeof KHMER_SOURCE_NAMES]: string };
+/** Source texts of post `post` (TXT-3): `03_content/` for post 01, `03_content/post_NN/` otherwise. */
+export function khmerSourceFiles(post: number = FIRST_VERSION): KhmerSourceFiles {
+  const dir = postDir(post);
+  return { post_vi: `${dir}/${KHMER_SOURCE_NAMES.post_vi}`, intro_vi: `${dir}/${KHMER_SOURCE_NAMES.intro_vi}`, offer_vi: `${dir}/${KHMER_SOURCE_NAMES.offer_vi}` };
+}
+/** Source texts of post 01 (every SKU before TXT-3). */
+export const KHMER_SOURCE_FILES: KhmerSourceFiles = khmerSourceFiles(FIRST_VERSION);
 /** Final Khmer texts and their file names (spec tree, docs/specs/mini-mvp-detail.md). */
 const KHMER_FILE_NAMES: readonly (readonly [TextKey, string])[] = [
   ["post_km", "post_km.txt"],
   ["intro_km", "quick_reply_1_km.txt"],
   ["offer_km", "quick_reply_2_km.txt"],
 ];
-export const CHECKS_FILE_PATH = `${CONTENT_DIR}/checks.json`;
+const CHECKS_FILE_NAME = "checks.json";
+/** `checks.json` of post `post`; one per post, at the post folder whatever the layout. */
+export function khmerChecksPath(post: number = FIRST_VERSION): string {
+  return `${postDir(post)}/${CHECKS_FILE_NAME}`;
+}
+/** `checks.json` of post 01. */
+export const CHECKS_FILE_PATH = khmerChecksPath(FIRST_VERSION);
 /** Fanpage keys become folder names when a SKU has several fanpages (snake_case, docs/specs/mini-mvp-detail.md naming rule). */
 const FANPAGE_KEY_PATTERN = /^[a-z0-9]+(?:_[a-z0-9]+)*$/;
 const JSON_INDENT = 2;
@@ -49,6 +61,10 @@ export interface KhmerInput {
   brief: Row | null;
   /** Raw text of sop/fanpages.json. */
   fanpages_json_text: string;
+  /** Post to translate (TXT-3): absent or 1 = `03_content/`, NN >= 2 = `03_content/post_NN/`. */
+  post?: unknown;
+  /** Post NN >= 2 (/write, Task 8): the SKU's `tasks` rows; task `write` NN must be running (skus.status is not looked at). */
+  task_rows?: readonly TaskRow[] | null;
 }
 
 /** A fanpage of the SKU; fields of sop/fanpages.json are not used (no policy, amend 2026-11-25). */
@@ -71,7 +87,9 @@ export interface KhmerConfig {
   /** Texts of the brief fields a person wrote: their numbers may stay in the translated post (TXT-1, amend 2026-11-25). */
   user_numbers: string[];
   has_promo: boolean;
-  source_files: typeof KHMER_SOURCE_FILES;
+  source_files: KhmerSourceFiles;
+  /** Post NN >= 02 only (TXT-3): folder, label, task; absent for post 01, whose config is unchanged. */
+  post_run?: PostRun;
 }
 
 export type KhmerInputResult = { ok: true; config: KhmerConfig } | { ok: false; error: ContentError };
@@ -84,15 +102,27 @@ export function checkKhmerInput(input: KhmerInput): KhmerInputResult {
   if (!new RegExp(sku_pattern).test(sku)) {
     return failure("SKU_PATTERN", `SKU "${sku}" không khớp mẫu ${sku_pattern}.`);
   }
+  const post = input.post ?? FIRST_VERSION;
+  if (!isValidVersion(post)) {
+    return failure("POST_INVALID", `[sku=${sku}] Số bài ${JSON.stringify(post)} không hợp lệ.`, `Gửi post là số nguyên ${FIRST_VERSION}..${MAX_VERSION} (bỏ trống là bài 01 trong 03_content).`);
+  }
   const tag = `[sku=${sku}] `;
   const row = input.sku_row;
   if (!row) {
     return failure("SKU_NOT_FOUND", `${tag}Không thấy SKU ${sku} trong bảng skus.`);
   }
-  const status = text(row.status);
-  if (status !== TRANSLATING_STATUS) {
-    // No [sku=...] tag: a call on a SKU in another status must not block a healthy row.
-    return failure("STATUS_NOT_TRANSLATING", `SKU ${sku} đang ở trạng thái ${status || "không rõ"}, chỉ dịch Khmer khi trạng thái là ${TRANSLATING_STATUS}.`);
+  if (post === FIRST_VERSION) {
+    const status = text(row.status);
+    if (status !== TRANSLATING_STATUS) {
+      // No [sku=...] tag: a call on a SKU in another status must not block a healthy row.
+      return failure("STATUS_NOT_TRANSLATING", `SKU ${sku} đang ở trạng thái ${status || "không rõ"}, chỉ dịch Khmer khi trạng thái là ${TRANSLATING_STATUS}.`);
+    }
+  } else {
+    // Post NN >= 02 (/write, Task 8) runs on its task state; skus.status is the default flow's and may be anything.
+    const task = checkPostTask({ sku, post, rows: input.task_rows ?? [] });
+    if (!task.ok) {
+      return task;
+    }
   }
   const chat_id = text(settings.telegram_chat_id);
   if (chat_id === "") {
@@ -107,12 +137,13 @@ export function checkKhmerInput(input: KhmerInput): KhmerInputResult {
     return resolved;
   }
   const keys = [...new Set(resolved.fanpages)];
-  const badKeys = keys.filter((key) => !FANPAGE_KEY_PATTERN.test(key));
+  // A fanpage folder named like a post folder (post_02) would land inside another post (TXT-3).
+  const badKeys = keys.filter((key) => !FANPAGE_KEY_PATTERN.test(key) || isVersionFolderName(key));
   if (badKeys.length > 0) {
     return failure(
       "FANPAGE_KEY_INVALID",
       `${tag}Mã fanpage ${badKeys.join(", ")} không dùng làm tên thư mục được.`,
-      "Đặt mã fanpage trong sop/fanpages.json và product_info.txt bằng chữ thường, số và gạch dưới, ví dụ golden_home.",
+      "Đặt mã fanpage trong sop/fanpages.json và product_info.txt bằng chữ thường, số và gạch dưới, ví dụ golden_home (không đặt dạng post_02 hay set_02).",
     );
   }
 
@@ -140,7 +171,8 @@ export function checkKhmerInput(input: KhmerInput): KhmerInputResult {
       promo_vi,
       user_numbers: userBriefTexts(brief as Record<string, unknown>),
       has_promo: promo_vi !== "",
-      source_files: KHMER_SOURCE_FILES,
+      source_files: khmerSourceFiles(post),
+      ...(post === FIRST_VERSION ? {} : { post_run: postRun(sku, post) }),
     },
   };
 }
@@ -263,6 +295,8 @@ export interface KhmerResultsInput {
   /** Every fanpage of the SKU, in order: a fanpage without a result is never ok. */
   expected_fanpages: readonly string[];
   results: readonly KhmerFanpageResult[];
+  /** Post being translated (TXT-3): absent or 1 = `03_content/`, NN >= 2 = `03_content/post_NN/`. */
+  post?: number;
 }
 
 export interface KhmerResults {
@@ -296,8 +330,9 @@ function fanpageErrors(result: KhmerFanpageResult): KhmerCheckError[] {
   return errors;
 }
 
-function fanpageFiles(fanpage: string, layout: KhmerResults["layout"]): string[] {
-  const dir = layout === "single" ? CONTENT_DIR : `${CONTENT_DIR}/${fanpage}`;
+function fanpageFiles(fanpage: string, layout: KhmerResults["layout"], post: number): string[] {
+  const base = postDir(post);
+  const dir = layout === "single" ? base : `${base}/${fanpage}`;
   return KHMER_FILE_NAMES.map(([, name]) => `${dir}/${name}`);
 }
 
@@ -308,10 +343,13 @@ function finalTexts(result: KhmerFanpageResult): Record<TextKey, string> {
 
 /**
  * The verdict of one translation over every fanpage (KM-1): ok only when every fanpage of the SKU was filled, got its (SKU) and
- * passed check-khmer. One fanpage failing blocks them all and nothing is written. One fanpage: files at 03_content as in the spec
- * tree; several: 03_content/<fanpage>/..., with one checks.json at 03_content either way.
+ * passed check-khmer. One fanpage failing blocks them all and nothing is written. One fanpage: files at the post folder
+ * (03_content for post 01, 03_content/post_NN otherwise) as in the spec tree; several: <post folder>/<fanpage>/..., with one
+ * checks.json at the post folder either way.
  */
 export function buildKhmerResults(input: KhmerResultsInput): KhmerResults {
+  const post = input.post ?? FIRST_VERSION;
+  const checksPath = khmerChecksPath(post);
   const layout: KhmerResults["layout"] = input.expected_fanpages.length > 1 ? "per_fanpage" : "single";
   const byFanpage = new Map(input.results.map((result) => [result.fanpage, result]));
   const pages = input.expected_fanpages.map((fanpage) => {
@@ -330,12 +368,14 @@ export function buildKhmerResults(input: KhmerResultsInput): KhmerResults {
   });
   const ok = pages.length > 0 && pages.every((page) => page.check.ok);
   if (ok) {
-    for (const page of pages) page.check.files = fanpageFiles(page.check.fanpage, layout);
+    for (const page of pages) page.check.files = fanpageFiles(page.check.fanpage, layout, post);
   }
   const checks: KhmerChecks = { sku: input.sku, price: formatPrice(input.price) ?? String(input.price ?? ""), checked_at: input.now, ok, layout, fanpages: pages.map((page) => page.check) };
 
   if (!ok) {
     const tag = `[sku=${input.sku}] `;
+    // Post NN >= 02 (/write) is retried as its own task.
+    const retry = post === FIRST_VERSION ? `/retry ${input.sku}` : `/retry ${input.sku} write ${versionLabel(post)}`;
     const failing = pages.filter((page) => !page.check.ok);
     const detail =
       failing.length === 0
@@ -349,7 +389,7 @@ export function buildKhmerResults(input: KhmerResultsInput): KhmerResults {
       checks,
       files: [],
       message_vi: `${tag}Bản dịch Khmer không qua kiểm tra KM-2, chưa ghi file nào. ${detail}`,
-      action_vi: `Sửa theo lỗi (giá hoặc khuyến mãi trong product_info.txt) rồi gõ /retry ${input.sku} để dịch lại; lỗi do AI dịch thì /retry ${input.sku} là đủ.`,
+      action_vi: `Sửa theo lỗi (giá hoặc khuyến mãi trong product_info.txt) rồi gõ ${retry} để dịch lại; lỗi do AI dịch thì ${retry} là đủ.`,
     };
   }
 
@@ -361,6 +401,6 @@ export function buildKhmerResults(input: KhmerResultsInput): KhmerResults {
       files.push({ path, content: texts[key] });
     });
   }
-  files.push({ path: CHECKS_FILE_PATH, content: `${JSON.stringify(checks, null, JSON_INDENT)}\n` });
+  files.push({ path: checksPath, content: `${JSON.stringify(checks, null, JSON_INDENT)}\n` });
   return { ok: true, layout, checks, files, message_vi: "", action_vi: "" };
 }

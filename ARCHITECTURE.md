@@ -1,5 +1,5 @@
 # System Architecture Map (`ARCHITECTURE.md`)
-> Keep under 120 lines. Filled in by `/boot` (2026-11-18); update before `/ship` whenever module boundaries or contracts change.
+> Keep under 120 lines. Filled in by `/boot` (2026-11-18); update before `/cook` whenever module boundaries or contracts change.
 > Source: `docs/plans/2026-11-18-mini-mvp-roadmap.md` → "Cấu trúc repo". Folders marked *(P0)* do not exist yet; they are created by the P0 tasks.
 
 ## 1. Purpose & stack
@@ -51,7 +51,7 @@ Runtime data (`D:\camflow\inbox`, `sku`, `logs`, `flow`, `backup`) is **outside 
 Call direction: Telegram ⇄ n8n (polling) → `host_bridge` (`http://host.docker.internal:8790`, `X-Bridge-Secret`) → files / Chrome (Flow) / Gemini multi-key relay / Telegram relay / pure logic. n8n calls Meta, Pancake and Google Workspace APIs through its credentials.
 
 ## 5. Branch policy
-- One branch per phase plan, as named in each plan: `chore/p0-foundation`, `feat/p1-flow-module` … `feat/p9-notion` → `/ship` merges into `main`.
+- One branch per phase plan, as named in each plan: `chore/p0-foundation`, `feat/p1-flow-module` … `feat/p9-notion` → `/cook` merges into `main`.
 - Small `/tweak` changes: `chore/<slug>` per change.
 
 ## 6. Invariants

@@ -31,6 +31,8 @@ export interface PreparedJob {
   job: FlowJobInput;
   /** Absolute round folder from `validateJob`. */
   outputDir: string;
+  /** Absolute SKU folder from `validateJob`; manifest paths are relative to it. */
+  skuDir: string;
   /** shotId → validated absolute reference paths. */
   references: Map<string, string[]>;
   /** Shots that fail before Flow (validation), keyed by shotId. */
@@ -66,9 +68,10 @@ export function shotErrorOf(decision: GuardDecision): ShotError {
   return { code: decision.code, message_vi: decision.message_vi, action_vi: decision.action_vi };
 }
 
-export function imageFields(outputDir: string, images: readonly SavedImage[]) {
+/** Manifest fields of saved images; `files` are relative to the SKU folder (`validateJob(...).skuDir`). */
+export function imageFields(skuDir: string, images: readonly SavedImage[]) {
   return {
-    files: images.map((image) => skuRelativePath(outputDir, image.absolutePath)),
+    files: images.map((image) => skuRelativePath(skuDir, image.absolutePath)),
     flowMediaIds: images.map((image) => image.flowMediaId),
     seeds: images.map((image) => image.seed),
   };
@@ -247,7 +250,7 @@ export class ShotRunner extends RunnerStep<ShotRunnerDeps> {
       await this.cleanup(outputDir, shotId, images, manifest);
     }
     const durationMs = clock.now() - startedAt;
-    const fields = imageFields(outputDir, images);
+    const fields = imageFields(prepared.skuDir, images);
     if (decision === null) {
       await manifest.updateShot(shotId, { status: ShotStatus.COMPLETED, ...fields, durationMs });
       events.emit("shot_completed", { jobId: job.jobId, shotId, ...fields, durationMs });

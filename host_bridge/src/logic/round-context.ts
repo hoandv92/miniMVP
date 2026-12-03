@@ -68,7 +68,7 @@ export function briefForAi(brief: Row): Row {
 }
 
 /** Scene ids stored as a JSON array string, an array, or nothing. */
-function idList(raw: unknown): string[] {
+export function idList(raw: unknown): string[] {
   if (Array.isArray(raw)) {
     return raw.map(String).filter(Boolean);
   }
@@ -107,6 +107,29 @@ function recentSceneIds(input: RoundContextInput, category: string): string[] {
   return [...recent];
 }
 
+export type PickableScene = Omit<RoundContext["scenes_for_pick"][number], "categories"> & { categories: string | readonly string[] };
+
+function categoriesOf(raw: unknown): string | readonly string[] {
+  if (Array.isArray(raw)) {
+    return raw.map(String);
+  }
+  return raw === undefined || raw === null ? "[]" : String(raw);
+}
+
+/** `scenes` rows as n8n returns them (JSON text categories, empty counters, extra columns) in the shape the scene pickers take. */
+export function normalizeSceneRows(rows: readonly Row[]): PickableScene[] {
+  return rows
+    .filter((row) => row.scene_id)
+    .map((row) => ({
+      scene_id: String(row.scene_id),
+      categories: categoriesOf(row.categories),
+      uses: count(row.uses),
+      wins: count(row.wins),
+      active: row.active === undefined || row.active === null ? true : Boolean(row.active),
+      last_used_at: row.last_used_at ? String(row.last_used_at) : null,
+    }));
+}
+
 /** Everything the round needs from brief, SKU rows and scenes; errors carry the Vietnamese message the Code node throws. */
 export function buildRoundContext(input: RoundContextInput): RoundContextResult {
   const rawRefs = itemValue(input.brief.reference_files);
@@ -129,16 +152,7 @@ export function buildRoundContext(input: RoundContextInput): RoundContextResult 
   const fragileList = Array.isArray(fragile) ? fragile.filter(Boolean) : fragile ? [String(fragile)] : [];
   const fragile_details_text = fragileList.length > 0 ? fragileList.join(", ") : NO_FRAGILE_DETAILS_VI;
 
-  const scenes_for_pick = input.scenes
-    .filter((row) => row.scene_id)
-    .map((row) => ({
-      scene_id: String(row.scene_id),
-      categories: row.categories ?? "[]",
-      uses: count(row.uses),
-      wins: count(row.wins),
-      active: row.active === undefined || row.active === null ? true : Boolean(row.active),
-      last_used_at: row.last_used_at ? String(row.last_used_at) : null,
-    }));
+  const scenes_for_pick = normalizeSceneRows(input.scenes);
   if (scenes_for_pick.filter((scene) => scene.active).length === 0) {
     return fail("NO_ACTIVE_SCENES", "Bảng scenes trên n8n chưa có bối cảnh nào hoạt động.", "Chạy n8n/scripts/import-scenes.mjs để nhập bối cảnh trước.");
   }

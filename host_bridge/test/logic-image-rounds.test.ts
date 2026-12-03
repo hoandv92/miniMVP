@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { FULL_REDO_FEEDBACK, nextRound, resolveImageSettings, restoreRound } from "../src/logic/image-rounds.js";
+import { DEFAULT_MAX_IMAGE_ROUNDS, FULL_REDO_FEEDBACK, IMAGE_ROUND_REMINDER_FROM, nextRound, resolveImageSettings, restoreRound, roundNote } from "../src/logic/image-rounds.js";
 
 describe("resolveImageSettings", () => {
   it("fills the defaults when the settings are empty", () => {
-    expect(resolveImageSettings({})).toEqual({ ok: true, settings: { images_per_set: 6, max_image_rounds: 3, quick_reply_images: 6, start_round: 1 } });
-    expect(resolveImageSettings({ images_per_set: "", max_image_rounds: null })).toMatchObject({ ok: true, settings: { images_per_set: 6, max_image_rounds: 3 } });
+    expect(resolveImageSettings({})).toEqual({ ok: true, settings: { images_per_set: 6, max_image_rounds: 10, quick_reply_images: 6, start_round: 1 } });
+    expect(resolveImageSettings({ images_per_set: "", max_image_rounds: null })).toMatchObject({ ok: true, settings: { images_per_set: 6, max_image_rounds: 10 } });
   });
 
   it("reads numbers and numeric strings from the settings table", () => {
@@ -83,5 +83,23 @@ describe("restoreRound", () => {
       feedback_text: FULL_REDO_FEEDBACK,
     });
     expect(restoreRound({ start_round: 2, images_per_set: 6, feedback: { raw_text: "  nền rối  " } })).toEqual({ redo_images: null, feedback_text: "nền rối" });
+  });
+});
+
+describe("open review rounds (IMG-4, amend 2026-12-02)", () => {
+  it("the default safety cap is 10 rounds, so feedback at round 3 starts round 4", () => {
+    expect(DEFAULT_MAX_IMAGE_ROUNDS).toBe(10);
+    const settings = resolveImageSettings({});
+    expect(settings.ok && settings.settings.max_image_rounds).toBe(10);
+    expect(nextRound({ round: 3, max_image_rounds: 10, images_per_set: 6, redo: [3, 4], items: [] }).has_more).toBe(true);
+    expect(nextRound({ round: 10, max_image_rounds: 10, images_per_set: 6, redo: [1], items: [] }).has_more).toBe(false);
+  });
+
+  it("reminds from round 3 and says when the round is the last one under the cap", () => {
+    expect(roundNote({ round: 1, max_image_rounds: 10 })).toEqual({ note_vi: null });
+    expect(roundNote({ round: 2, max_image_rounds: 10 })).toEqual({ note_vi: null });
+    expect(roundNote({ round: IMAGE_ROUND_REMINDER_FROM, max_image_rounds: 10 }).note_vi).toMatch(/Đã 3 vòng/);
+    expect(roundNote({ round: 4, max_image_rounds: 10 }).note_vi).toMatch(/Làm lại cả bộ|Lấy prompt/);
+    expect(roundNote({ round: 10, max_image_rounds: 10 }).note_vi).toMatch(/vòng cuối.*max_image_rounds/);
   });
 });

@@ -53,6 +53,17 @@ describe("checkKhmer", () => {
     expect(result.errors[0]?.message_vi).toContain("sản phẩm");
   });
 
+  it("blocks Latin letters glued to Khmer letters inside one word (GF393 post 02, 2026-12-03)", () => {
+    const broken = `⚡ ាបeraសាច់ស្បែកពណ៌ខ្មៅជួយលើកកម្ពស់គ្រប់ឈុតសម្លៀកបំពាក់។${SUFFIX}`;
+    expect(codes(input({ texts: texts({ post_km: broken }) }))).toEqual(["KHMER_LATIN_MIXED"]);
+    expect(textsOf(input({ texts: texts({ post_km: broken }) }), "KHMER_LATIN_MIXED")).toEqual(["post_km"]);
+    expect(codes(input({ texts: texts({ intro_km: "សួស្តីabc #{FULL_NAME}!" }) }))).toEqual(["KHMER_LATIN_MIXED"]);
+  });
+
+  it("still allows a brand word, the SKU and a placeholder next to Khmer with spaces", () => {
+    expect(checkKhmer(input({ texts: texts({ post_km: `កាបូប Samsonite ស្អាត TUCANO។${SUFFIX}`, intro_km: "សួស្តី #{FULL_NAME}! សូមណែនាំ។" }) })).ok).toBe(true);
+  });
+
   it("allows plain Latin brand words", () => {
     expect(checkKhmer(input({ texts: texts({ post_km: `កាបូប Samsonite ស្អាត${SUFFIX}` }) })).ok).toBe(true);
   });

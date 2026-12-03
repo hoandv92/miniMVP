@@ -78,7 +78,7 @@ describe("planSlots next_day (SCH-1)", () => {
   it("treats a dry_run slot as still reserved: taken for others, kept for its own SKU and fanpage", () => {
     const slots: ScheduleSlotRow[] = [{ slot_at: at("00:05:00"), sku: "A001", fanpage: "golden_home", state: "dry_run", used_at: at("00:05:00") }];
     const own = planOk(planSlots({ mode: "next_day", sku: "A001", fanpages: ["golden_home"], now: EVENING, slots, settings: {} }));
-    expect(own.slots).toEqual([{ sku: "A001", fanpage: "golden_home", slot_at: at("00:05:00"), already_reserved: true }]);
+    expect(own.slots).toEqual([{ sku: "A001", fanpage: "golden_home", slot_at: at("00:05:00"), already_reserved: true, run_no: 1, post: 1, video_file: null }]);
     const other = planOk(planSlots({ mode: "next_day", sku: "B002", fanpages: ["koko"], now: EVENING, slots, settings: {} }));
     expect(other.slots.map((slot) => slot.slot_at)).toEqual([at("00:20:00")]);
   });
@@ -88,8 +88,8 @@ describe("planSlots next_day (SCH-1)", () => {
       planSlots({ mode: "next_day", sku: "A001", fanpages: ["golden_home", "homehub"], now: EVENING, slots: [reserved(at("00:05:00"))], settings: {} }),
     );
     expect(result.slots).toEqual([
-      { sku: "A001", fanpage: "golden_home", slot_at: at("00:20:00"), already_reserved: false },
-      { sku: "A001", fanpage: "homehub", slot_at: at("00:35:00"), already_reserved: false },
+      { sku: "A001", fanpage: "golden_home", slot_at: at("00:20:00"), already_reserved: false, run_no: 1, post: 1, video_file: null },
+      { sku: "A001", fanpage: "homehub", slot_at: at("00:35:00"), already_reserved: false, run_no: 1, post: 1, video_file: null },
     ]);
     expect(result.message_vi).toContain("0:20 ngày 27/11");
     expect(result.message_vi).toContain("0:35 ngày 27/11");
@@ -99,8 +99,8 @@ describe("planSlots next_day (SCH-1)", () => {
     const slots = [reserved(at("00:05:00"), "OTHER"), reserved(at("00:20:00"), "A001", "golden_home")];
     const result = planOk(planSlots({ mode: "next_day", sku: "A001", fanpages: ["golden_home", "homehub"], now: EVENING, slots, settings: {} }));
     expect(result.slots).toEqual([
-      { sku: "A001", fanpage: "golden_home", slot_at: at("00:20:00"), already_reserved: true },
-      { sku: "A001", fanpage: "homehub", slot_at: at("00:35:00"), already_reserved: false },
+      { sku: "A001", fanpage: "golden_home", slot_at: at("00:20:00"), already_reserved: true, run_no: 1, post: 1, video_file: null },
+      { sku: "A001", fanpage: "homehub", slot_at: at("00:35:00"), already_reserved: false, run_no: 1, post: 1, video_file: null },
     ]);
   });
 
@@ -189,7 +189,7 @@ describe("dueSlots (SCH-1 catch-up)", () => {
   it("runs a slot exactly at now, on time", () => {
     const result = dueOk(dueSlots({ now: at("00:05:00"), slots: [first], settings: {} }));
     expect(result.due).toEqual([
-      { sku: "A001", fanpage: "golden_home", slot_at: at("00:05:00"), run_at: at("00:05:00"), late_minutes: 0, late: false, warning_vi: null },
+      { sku: "A001", fanpage: "golden_home", slot_at: at("00:05:00"), run_at: at("00:05:00"), late_minutes: 0, late: false, warning_vi: null, run_no: 1, post: 1, video_file: null },
     ]);
     expect(result.next_slot_at).toBeNull();
   });
@@ -258,7 +258,7 @@ describe("dueSlots (SCH-1 catch-up)", () => {
     const dry: ScheduleSlotRow = { ...first, state: "dry_run", used_at: at("00:05:00") };
     const result = dueOk(dueSlots({ now: at("00:40:00"), slots: [dry, second], settings: {}, dry_run: false }));
     expect(result.due).toEqual([
-      { sku: "A001", fanpage: "golden_home", slot_at: at("00:05:00"), run_at: at("00:40:00"), late_minutes: 35, late: true, warning_vi: expect.stringContaining("35 phút") },
+      { sku: "A001", fanpage: "golden_home", slot_at: at("00:05:00"), run_at: at("00:40:00"), late_minutes: 35, late: true, warning_vi: expect.stringContaining("35 phút"), run_no: 1, post: 1, video_file: null },
     ]);
     expect(result.next_slot_at).toBe(at("00:55:00"));
     const onTime = dueOk(dueSlots({ now: at("00:05:30"), slots: [dry], settings: {}, dry_run: false }));

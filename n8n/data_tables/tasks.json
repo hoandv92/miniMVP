@@ -1,0 +1,17 @@
+{
+  "name": "tasks",
+  "columns": [
+    { "name": "task_id", "type": "string" },
+    { "name": "sku", "type": "string" },
+    { "name": "type", "type": "string" },
+    { "name": "run_no", "type": "number" },
+    { "name": "status", "type": "string" },
+    { "name": "step", "type": "string" },
+    { "name": "round", "type": "number" },
+    { "name": "input", "type": "string" },
+    { "name": "last_error", "type": "string" },
+    { "name": "status_before_block", "type": "string" },
+    { "name": "created_at", "type": "date" },
+    { "name": "updated_at", "type": "date" }
+  ]
+}

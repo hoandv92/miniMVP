@@ -12,7 +12,7 @@ Rules:
 - post_vi has several lines: keep EXACTLY the same number of lines in post_km, one Khmer line for each Vietnamese line, with the same line breaks. Keep each emoji at the start of its line, unchanged.
 - End Khmer sentences with the Khmer full stop "។" (never the Chinese/Japanese "。" and never a Latin ".").
 - Keep the friendly seller voice: a Vietnamese "em" speaking to "anh/chị" becomes a polite Khmer seller speaking to a customer (បង is fine).
-- No Vietnamese words may remain.
+- No Vietnamese words may remain, not even polite particles at the end of a sentence ("ạ", "nhé", "nha", "ơi", "à", "ạ!"): turn them into Khmer politeness (បាទ/ចាស, ណា៎, សូម…) or drop them. A particle written right after a placeholder is NOT part of the placeholder: "Em chào #{FULL_NAME} ạ!" becomes "ជម្រាបសួរ #{FULL_NAME}!" (keep #{FULL_NAME}, drop "ạ").
 - If promo_vi is empty, return promo_km as an empty string.
 
 post_vi: {{post_vi}}

@@ -16,8 +16,13 @@ const COMMENT_PREFIX = "#";
 const FANPAGE_SEPARATOR = /[\s,;]+/;
 export const RESTOCK_TRUE: readonly string[] = ["yes", "true", "1"];
 const RESTOCK_FALSE = ["no", "false", "0"];
-/** Money in a promo: currency symbols, currency words/abbreviations, and "20k" style amounts. */
-const MONEY_PATTERN = /[$€£¥៛₫]|(?<![\p{L}\p{N}])(usd|vnd|khr|riel|dollars?|đô|đồng|đ)(?![\p{L}\p{N}])|\d\s*(k|đ)(?![\p{L}\p{N}])/iu;
+/**
+ * Money in a text: currency symbols, unambiguous currency words ("usd", "riel", "đô la"…), and amounts. "đồng", "đô" and "đ"
+ * are also ordinary Vietnamese words ("đồng hành", "thủ đô"), so they count only right after a number ("100 đồng", "5 đô",
+ * "250.000đ"); H0372 round 8, 2026-12-03.
+ */
+const MONEY_PATTERN =
+  /[$€£¥៛₫]|(?<![\p{L}\p{N}])(usd|vnd|khr|riel|dollars?|đô\s*la|đô-la)(?![\p{L}\p{N}])|\d[\d.,]*\s*(k|đ|đô|đồng)(?![\p{L}\p{N}])/iu;
 const FILE_HINT = "Mở product_info.txt của SKU (mỗi dòng một mục dạng key: value), sửa rồi gửi lại.";
 
 /** True when `text` holds a currency symbol, a currency word/abbreviation, or an amount such as "20k" / "20đ". */

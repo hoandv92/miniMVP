@@ -20,7 +20,7 @@
 - **External services:** which adapter, fake used in tests, contract to verify
 
 ## 4. Acceptance criteria
-Each criterion has a code. Tasks and tests reference these codes. `/ship` refuses to merge while any criterion is unchecked.
+Each criterion has a code. Tasks and tests reference these codes. `/cook` refuses to merge while any criterion is unchecked.
 - [ ] `[CODE]-1` ...
 - [ ] `[CODE]-2` ...
 

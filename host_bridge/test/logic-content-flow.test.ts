@@ -456,3 +456,68 @@ describe("userBriefTexts", () => {
     expect(userBriefTexts(null)).toEqual([]);
   });
 });
+
+describe("a new post NN >= 02 (/write, TXT-3, Task 8)", () => {
+  const settings = { telegram_chat_id: "77", gemini_model_text: "gemini-x", max_content_rounds: "3", opening_history_days: "60" };
+  const row = { sku: "GF393", status: "launching", fanpages: '["golden_home"]', content_round: 1 };
+  const running = { task_id: "GF393-write-02", sku: "GF393", type: "write", run_no: 2, status: "running", step: "content", round: 0 };
+  const input = (over: Record<string, unknown> = {}) => ({ sku: "gf393", settings, sku_row: row, brief: BRIEF, fanpages_json_text: FANPAGES_JSON, post: 2, idea: " quà tặng ", task_rows: [running], ...over });
+
+  it("checkContentInput runs post 02 on its running task whatever skus.status, and adds the post run to the config", () => {
+    const result = checkContentInput(input({ start_round: 2 }));
+    expect(result).toMatchObject({
+      ok: true,
+      config: {
+        sku: "GF393",
+        start_round: 2,
+        fanpages: ["golden_home"],
+        post_run: { post: 2, post_no: "02", post_dir: "03_content/post_02", post_label: " · bài 02", approval_stage: "content_post_02", task_id: "GF393-write-02", idea: "quà tặng" },
+      },
+    });
+  });
+
+  it("post 01 (absent or 1) is the default flow: unchanged config, still needs skus.status content", () => {
+    const legacy = { sku: "gf393", settings, sku_row: { ...row, status: "content" }, brief: BRIEF, fanpages_json_text: FANPAGES_JSON };
+    expect(checkContentInput({ ...legacy, post: 1, task_rows: [] })).toEqual(checkContentInput(legacy));
+    const result = checkContentInput(legacy);
+    expect(result.ok && "post_run" in result.config).toBe(false);
+    expect(checkContentInput({ ...legacy, sku_row: row })).toMatchObject({ ok: false, error: { code: "STATUS_NOT_CONTENT" } });
+  });
+
+  it("refuses post NN whose task is not running, untagged; a bad post number is refused", () => {
+    const res = checkContentInput(input({ task_rows: [{ ...running, status: "blocked" }] }));
+    expect(res).toMatchObject({ ok: false, error: { code: "POST_TASK_NOT_RUNNING" } });
+    expect(!res.ok && res.error.message_vi).not.toContain("[sku=");
+    expect(checkContentInput(input({ task_rows: [] }))).toMatchObject({ ok: false, error: { code: "POST_TASK_NOT_RUNNING" } });
+    for (const post of [0, 100, 1.5, "2"]) {
+      expect(checkContentInput(input({ post }))).toMatchObject({ ok: false, error: { code: "POST_INVALID" } });
+    }
+  });
+
+  it("buildDraftsContext reads only the feedback of post NN and puts the idea first as a direction", () => {
+    const base = {
+      sku: "GF393",
+      types: ["feature", "pain_solution", "offer_message"],
+      brief: BRIEF,
+      promo: null,
+      fanpages: ["golden_home"],
+      history: [],
+      days: 60,
+      now: NOW,
+      feedback: [
+        { sku: "GF393", stage: "content", round: 1, text: "bài 01: ngắn hơn", created_at: "2026-11-25T10:00:00Z" },
+        { sku: "GF393", stage: "content_post_02", round: 1, text: "vui hơn", created_at: "2026-12-02T10:00:00Z" },
+        { sku: "GF393", stage: "content_post_03", round: 1, text: "bài 03", created_at: "2026-12-02T10:00:00Z" },
+      ],
+    };
+    const post2 = buildDraftsContext({ ...base, post: 2, idea: "quà tặng mẹ" });
+    expect(post2.feedback_text).toBe("Vòng 1: vui hơn");
+    expect(post2.variables.feedback).toMatch(/^Ý tưởng .*quà tặng mẹ\nVòng 1: vui hơn$/su);
+    const first = buildDraftsContext({ ...base, post: 2, idea: "quà tặng mẹ", feedback: [] });
+    expect(first.variables.feedback).toMatch(/quà tặng mẹ$/u);
+    expect(first.variables.feedback).not.toContain(NO_FEEDBACK_VI);
+    expect(buildDraftsContext({ ...base, post: 2 }).variables.feedback).toBe("Vòng 1: vui hơn");
+    expect(buildDraftsContext(base).feedback_text).toBe("Vòng 1: bài 01: ngắn hơn");
+    expect(buildDraftsContext({ ...base, post: 1, idea: "" })).toEqual(buildDraftsContext(base));
+  });
+});

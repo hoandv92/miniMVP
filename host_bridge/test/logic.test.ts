@@ -38,6 +38,24 @@ describe("parseFeedback", () => {
     expect(parseFeedback("ảnh 2 và 4 bị mờ", 6).redo).toEqual([2, 4]);
   });
 
+  it("accepts the word 'Ảnh' or 'Hình' (and 'và') before the colon: the way Bắp Đại Ca typed the feedback of H0372", () => {
+    const text = "Ảnh 1: Còn logo góc trái phía trên\nẢnh 2: Trang phục ko phù hợp thị trường Cambodia\nẢnh 3: Giống ảnh 2, tư thế ko phù hợp\nẢnh 4: Sai sản phẩm, ko có logo phía trên khoá";
+    const result = parseFeedback(text, 6);
+    expect(result.errors).toEqual([]);
+    expect(result.redo).toEqual([1, 2, 3, 4]);
+    expect(result.items.map((item) => [item.image_no, item.note])).toEqual([
+      [1, "Còn logo góc trái phía trên"],
+      [2, "Trang phục ko phù hợp thị trường Cambodia"],
+      [3, "Giống ảnh 2, tư thế ko phù hợp"],
+      [4, "Sai sản phẩm, ko có logo phía trên khoá"],
+    ]);
+    expect(parseFeedback("hình số 2 và 4: mờ", 6).redo).toEqual([2, 4]);
+    expect(parseFeedback("ảnh 2, 5: lệch", 6).redo).toEqual([2, 5]);
+    expect(parseFeedback("Ảnh2: lệch", 6).redo).toEqual([2]);
+    expect(parseFeedback("ảnh hai: sai", 6).errors[0]?.code).toBe("IMAGE_NO_INVALID");
+    expect(parseFeedback("ảnh 7: sai", 6).errors[0]?.code).toBe("IMAGE_NO_OUT_OF_RANGE");
+  });
+
   it("a plain sentence with no image number applies to every image", () => {
     const result = parseFeedback("nền còn rối mắt", 6);
     expect(result.errors).toEqual([]);

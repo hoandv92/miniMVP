@@ -1,6 +1,6 @@
 # Completion Report Format (v3.2)
 
-Print this block **once**, at the end of a completed command (`/code`, `/fix`, `/tweak`, `/steps`, `/spec`, `/amend`, `/schema`, `/ship`, `/boot`, `/diagnose`, `/check`, `/start`, `/pause`). Do not print it after ordinary chat replies. Keep each line to one sentence. Write it in Vietnamese.
+Print this block **once**, at the end of a completed command (`/code`, `/fix`, `/tweak`, `/steps`, `/spec`, `/amend`, `/schema`, `/cook`, `/boot`, `/diagnose`, `/check`, `/start`, `/pause`). Do not print it after ordinary chat replies. Keep each line to one sentence. Write it in Vietnamese.
 
 ```text
 Đã làm: <what changed, with evidence: task numbers, commit hash, checks passed e.g. "test 42/42 đạt">

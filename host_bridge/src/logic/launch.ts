@@ -6,11 +6,14 @@
  * video id) → `transfer` chunk by chunk over the ranges Meta answers → `finish` with `description` (the post) → wait for `ready`
  * → post id from `/feed`. Tokens never reach host_bridge: n8n keeps them in its credentials and in meta_page_post.
  */
+import { FIRST_VERSION, isValidVersion, isVersionFolderName, MAX_VERSION, postDir, versionLabel } from "../files/versions.js";
 import type { LogicIssue } from "./issue.js";
+import { khmerChecksPath } from "./khmer-flow.js";
 import { DEFAULT_SKU_PATTERN_SOURCE } from "./inputs.js";
 import { normaliseOpening } from "./opening.js";
 import { OutboundAction, type OutboundDecisionResult, type OutboundRecord, type OutboundRow, decideOutbound } from "./outbound.js";
-import { type ScheduleSlotRow, SlotState, dueSlots, scheduleLabel, toScheduleIso } from "./schedule.js";
+import { type ScheduleSlotRow, SlotState, dueSlots, scheduleLabel, slotRunOf, toScheduleIso } from "./schedule.js";
+import { type TaskRow, TaskStatus, TaskType, latestTask, taskId } from "./tasks.js";
 import { VIDEO_CHUNK_MAX_BYTES } from "./video.js";
 
 export { VIDEO_CHUNK_MAX_BYTES };
@@ -53,6 +56,11 @@ export const FEED_WINDOW_MARGIN_MIN = 5;
 export const DRY_RUN_DIR = "04_launch";
 const DRY_RUN_PREFIX = "dry_run_";
 const POST_FILE_NAME = "post_km.txt";
+/** The Vietnamese post of a post folder: its opening line goes to `post_history` (compared by `/logic/check-opening`). */
+const POST_VI_FILE_NAME = "post_vi.txt";
+/** Run 01 is the default flow's post run (P5 slots and keys); `/post` runs are 02 and up (LCH-2). */
+export const DEFAULT_POST_RUN = 1;
+const DRY_RUN_RUN_SUFFIX = "_run_";
 const MS_PER_MINUTE = 60_000;
 const MS_PER_SECOND = 1000;
 const HTTP_OK_MIN = 200;
@@ -108,7 +116,8 @@ const STEP_LABELS: Readonly<Record<MetaStep, string>> = {
 };
 
 type Settings = Readonly<Record<string, unknown>>;
-export type LaunchFailure = { ok: false; sku: string | null; error: LogicIssue };
+/** `task_id`: set for a slot of post run NN >= 02 (Task 10): launch_runner tags its error so error_handler blocks that task, not the SKU. */
+export type LaunchFailure = { ok: false; sku: string | null; task_id?: string; error: LogicIssue };
 
 const text = (value: unknown): string => (value === undefined || value === null ? "" : String(value).trim());
 const fail = (sku: string | null, code: string, message_vi: string, action_vi: string): LaunchFailure => ({ ok: false, sku, error: { code, message_vi, action_vi } });
@@ -148,6 +157,11 @@ export interface LaunchTargetInput {
   settings: Settings;
   slots: readonly LaunchSlotRow[];
   skus: readonly LaunchSkuRow[];
+  /**
+   * `tasks` rows (TSK-1): a slot of post run NN >= 02 runs only while task `post` NN is `running`, whatever `skus.status` is.
+   * Absent (launch_runner before the LCH-2 wiring): every slot follows `skus.status`, as before.
+   */
+  tasks?: readonly TaskRow[] | null;
 }
 
 export interface LaunchTarget {
@@ -164,6 +178,13 @@ export interface LaunchTarget {
   warning_vi: string | null;
   sku_status: string;
   video_file: string;
+  /** Post run of the slot (`outbound_actions` keys `...:NN`) and the post it publishes; P5 slots: 1 and 1. */
+  run_no: number;
+  post: number;
+  /** Task `post` NN of a run >= 02 (its errors block the task, not the SKU); null for run 01 (the default flow). */
+  task_id: string | null;
+  /** `checks.json` of the slot's post (`03_content/checks.json` or `03_content/post_NN/checks.json`): launch-inputs reads it. */
+  checks_path: string;
 }
 
 export type LaunchTargetResult =
@@ -212,10 +233,24 @@ export function launchTarget(input: LaunchTargetInput): LaunchTargetResult {
   }
 
   const statusOf = new Map(input.skus.map((row) => [text(row.sku).toUpperCase(), row]));
-  const launchable = (sku: string) => LAUNCHABLE_STATUSES.includes(text(statusOf.get(sku.toUpperCase())?.status));
+  const runs = new Map<LaunchSlotRow, number>();
+  for (const slot of input.slots) {
+    const run = slotRunOf(slot);
+    if (!run.ok) return { ok: false, sku: text(slot.sku) || null, error: run.error };
+    runs.set(slot, run.run_no);
+  }
+  const tasks = input.tasks;
+  const runOfRow = (slot: LaunchSlotRow) => runs.get(slot) ?? DEFAULT_POST_RUN;
+  const launchable = (slot: LaunchSlotRow) => {
+    const run = runOfRow(slot);
+    if (run !== DEFAULT_POST_RUN && tasks) {
+      return text(latestTask(tasks, slot.sku, TaskType.Post, run)?.status).toLowerCase() === TaskStatus.Running;
+    }
+    return LAUNCHABLE_STATUSES.includes(text(statusOf.get(slot.sku.toUpperCase())?.status));
+  };
   const waiting = (slot: ScheduleSlotRow) => slot.state === SlotState.Reserved || (slot.state === SlotState.DryRun && !dryRun);
   const ran = (slot: ScheduleSlotRow) => slot.state === SlotState.Used || (slot.state === SlotState.DryRun && dryRun);
-  const queue = input.slots.filter((slot) => ran(slot) || (waiting(slot) && launchable(slot.sku)));
+  const queue = input.slots.filter((slot) => ran(slot) || (waiting(slot) && launchable(slot)));
   const due = dueSlots({ now: input.now, slots: queue, settings, dry_run: dryRun });
   if (!due.ok) return { ok: false, sku: null, error: due.error };
   const first = due.due[0];
@@ -223,11 +258,18 @@ export function launchTarget(input: LaunchTargetInput): LaunchTargetResult {
     return { ok: true, run: false, reason: "idle", message_vi: "Chưa có ô giờ nào tới hạn.", next_slot_at: due.next_slot_at };
   }
   const skuRow = statusOf.get(first.sku.toUpperCase()) ?? {};
-  const videoFile = text(skuRow.video_file);
+  // A run NN slot names its own video; a P5 slot (run 01) posts skus.video_file.
+  const videoFile = first.video_file ?? (first.run_no === DEFAULT_POST_RUN ? text(skuRow.video_file) : "");
+  const runTaskId = first.run_no === DEFAULT_POST_RUN ? null : taskId(first.sku.toUpperCase(), TaskType.Post, first.run_no);
   if (videoFile === "") {
+    if (runTaskId !== null) {
+      return { ...fail(first.sku, "LAUNCH_VIDEO_FILE_MISSING", `Ô giờ lượt đăng ${versionLabel(first.run_no)} của SKU ${first.sku} không ghi video.`, `Gõ /post ${first.sku} để chọn lại bài và video.`), task_id: runTaskId };
+    }
     return fail(first.sku, "LAUNCH_VIDEO_FILE_MISSING", `SKU ${first.sku} tới giờ đăng nhưng skus.video_file trống.`, `Gõ /video ${first.sku} để chọn lại video.`);
   }
-  const slotRow = input.slots.find((slot) => waiting(slot) && slot.sku === first.sku && slot.fanpage === first.fanpage && sameInstant(slot.slot_at, first.slot_at));
+  const slotRow = input.slots.find(
+    (slot) => waiting(slot) && slot.sku === first.sku && slot.fanpage === first.fanpage && sameInstant(slot.slot_at, first.slot_at) && runOfRow(slot) === first.run_no,
+  );
   const nextSlot = due.next_slot_at;
   return {
     ok: true,
@@ -248,6 +290,10 @@ export function launchTarget(input: LaunchTargetInput): LaunchTargetResult {
       warning_vi: first.warning_vi,
       sku_status: text(skuRow.status),
       video_file: videoFile,
+      run_no: first.run_no,
+      post: first.post,
+      task_id: runTaskId,
+      checks_path: khmerChecksPath(first.post),
     },
     next_slot_at: nextSlot,
   };
@@ -268,8 +314,10 @@ export interface LaunchInputsInput {
   dry_run: boolean;
   /** Text of `sop/fanpages.json` (`/files/read-sop`), null when it could not be read. */
   fanpages_json_text: string | null;
-  /** Content of `03_content/checks.json` (`/files/read-json`), null when missing. */
+  /** Content of the post's `checks.json` (`/files/read-json`; `03_content/checks.json` for post 01), null when missing. */
   checks: unknown;
+  /** Post to publish (TXT-3, LCH-2): absent or 1 = `03_content/`, NN >= 2 = `03_content/post_NN/`. */
+  post?: number;
   /** Body of `/files/list-videos`, null when it failed. */
   videos: { video?: readonly VideoEntry[]; source?: readonly VideoEntry[] } | null;
   video_file: string;
@@ -280,16 +328,35 @@ export interface LaunchVideo extends VideoEntry {
 }
 
 export type LaunchInputsResult =
-  | { ok: true; page_id: string; ad_account_id: string; page_name: string; post_path: string; video: LaunchVideo; warnings_vi: string[] }
+  | {
+      ok: true;
+      page_id: string;
+      ad_account_id: string;
+      page_name: string;
+      post_path: string;
+      /** `post_vi.txt` of the post (opening line of `post_history`): `03_content/post_vi.txt` or `03_content/post_NN/post_vi.txt`. */
+      post_vi_path: string;
+      video: LaunchVideo;
+      warnings_vi: string[];
+    }
   | LaunchFailure;
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-function postPathOf(checks: unknown, fanpage: string): string | null {
+/** True when `path` is a file of post `post` itself: inside its folder and, for post 01, not inside a `post_NN` folder. */
+function inPost(path: string, post: number): boolean {
+  const dir = `${postDir(post)}/`;
+  if (!path.startsWith(dir)) return false;
+  const first = path.slice(dir.length).split("/")[0] ?? "";
+  return post !== FIRST_VERSION || !isVersionFolderName(first);
+}
+
+/** `post_km.txt` of `fanpage` in post `post` when its `checks.json` passed (the whole post and that fanpage), else null. */
+export function postPathOf(checks: unknown, fanpage: string, post: number): string | null {
   if (!isObject(checks) || checks.ok !== true || !Array.isArray(checks.fanpages)) return null;
   const entry = checks.fanpages.find((page) => isObject(page) && text(page.fanpage).toLowerCase() === fanpage.toLowerCase());
   if (!isObject(entry) || entry.ok !== true || !Array.isArray(entry.files)) return null;
-  const path = entry.files.map(text).find((file) => file.endsWith(`/${POST_FILE_NAME}`));
+  const path = entry.files.map(text).find((file) => file.endsWith(`/${POST_FILE_NAME}`) && inPost(file, post));
   return path ?? null;
 }
 
@@ -297,6 +364,28 @@ const extensionOf = (path: string) => {
   const dot = path.lastIndexOf(".");
   return dot < 0 ? "" : path.slice(dot).toLowerCase();
 };
+
+/** `post_vi.txt` of post `post`. */
+export const postViPath = (post: number = FIRST_VERSION): string => `${postDir(post)}/${POST_VI_FILE_NAME}`;
+
+/**
+ * A video Meta can take: 1 KB..2 GB, `.mp4` for a real run; `.mov` only in a dry run, with a warning (not checked with Meta yet).
+ * Shared by launch-inputs and the `/post` choice check (LCH-2). No check of the MP4 boxes (`moov`) exists yet (P6 plan).
+ */
+export function checkLaunchVideo(sku: string, video: VideoEntry, dryRun: boolean): { ok: true; video: LaunchVideo; warnings_vi: string[] } | LaunchFailure {
+  if (!Number.isInteger(video.bytes) || video.bytes < VIDEO_MIN_BYTES || video.bytes > VIDEO_MAX_BYTES) {
+    return fail(sku, "LAUNCH_VIDEO_SIZE_INVALID", `Video ${video.name} nặng ${video.bytes} byte, ngoài giới hạn của Meta (1 KB đến 2 GB).`, `Dùng video khác rồi gõ /video ${sku}.`);
+  }
+  const fileType = VIDEO_TYPES[extensionOf(video.path)] ?? "";
+  const warnings: string[] = [];
+  if (!REAL_VIDEO_TYPES.includes(fileType)) {
+    if (!dryRun) {
+      return fail(sku, "LAUNCH_VIDEO_TYPE_UNSUPPORTED", `Video ${video.name} không phải .mp4; .mov chưa được kiểm với Meta.`, `Đổi video sang .mp4 rồi gõ /video ${sku}, hoặc Bắp Đại Ca quyết cách xử lý .mov.`);
+    }
+    warnings.push(`Video ${video.name} là .mov: chạy thật sẽ dừng vì .mov chưa được kiểm với Meta.`);
+  }
+  return { ok: true, video: { name: video.name, path: video.path, bytes: video.bytes, file_type: fileType }, warnings_vi: warnings };
+}
 
 /**
  * Inputs of one launch: page id and ad account from `fanpages.json` (never typed in a workflow), the Khmer post that
@@ -315,34 +404,30 @@ export function launchInputs(input: LaunchInputsInput): LaunchInputsResult {
   if (!/^\d+$/.test(pageId)) {
     return fail(sku, "LAUNCH_PAGE_ID_MISSING", `Fanpage ${fanpage} chưa có facebook_page_id trong sop/fanpages.json.`, `Điền facebook_page_id của ${fanpage} vào sop/fanpages.json rồi gõ /retry ${sku}.`);
   }
-  const postPath = postPathOf(input.checks, fanpage);
+  const post = input.post ?? FIRST_VERSION;
+  if (!isValidVersion(post)) {
+    return fail(sku, "POST_INVALID", `Số bài ${JSON.stringify(post)} không hợp lệ.`, `Gửi post là số nguyên ${FIRST_VERSION}..${MAX_VERSION} (bỏ trống là bài 01).`);
+  }
+  const postPath = postPathOf(input.checks, fanpage, post);
   if (postPath === null) {
-    return fail(sku, "LAUNCH_CONTENT_NOT_READY", `Bài tiếng Khmer của ${fanpage} chưa đạt kiểm tra (03_content/checks.json thiếu, không đạt hoặc không có fanpage này).`, `Chạy lại bước dịch Khmer của SKU ${sku} rồi gõ /retry ${sku}.`);
+    return fail(sku, "LAUNCH_CONTENT_NOT_READY", `Bài tiếng Khmer của ${fanpage} chưa đạt kiểm tra (${khmerChecksPath(post)} thiếu, không đạt hoặc không có fanpage này).`, `Chạy lại bước dịch Khmer của SKU ${sku} rồi gõ /retry ${sku}.`);
   }
   const listed = [...(input.videos?.video ?? []), ...(input.videos?.source ?? [])];
   const video = input.videos ? listed.find((entry) => entry.path === input.video_file) : undefined;
   if (!video) {
     return fail(sku, "LAUNCH_VIDEO_NOT_FOUND", `Không thấy video ${input.video_file} trong thư mục SKU ${sku}.`, `Bỏ video vào D:\\camflow\\sku\\${sku}\\video\\ rồi gõ /video ${sku}.`);
   }
-  if (!Number.isInteger(video.bytes) || video.bytes < VIDEO_MIN_BYTES || video.bytes > VIDEO_MAX_BYTES) {
-    return fail(sku, "LAUNCH_VIDEO_SIZE_INVALID", `Video ${video.name} nặng ${video.bytes} byte, ngoài giới hạn của Meta (1 KB đến 2 GB).`, `Dùng video khác rồi gõ /video ${sku}.`);
-  }
-  const fileType = VIDEO_TYPES[extensionOf(video.path)] ?? "";
-  const warnings: string[] = [];
-  if (!REAL_VIDEO_TYPES.includes(fileType)) {
-    if (!input.dry_run) {
-      return fail(sku, "LAUNCH_VIDEO_TYPE_UNSUPPORTED", `Video ${video.name} không phải .mp4; .mov chưa được kiểm với Meta.`, `Đổi video sang .mp4 rồi gõ /video ${sku}, hoặc Bắp Đại Ca quyết cách xử lý .mov.`);
-    }
-    warnings.push(`Video ${video.name} là .mov: chạy thật sẽ dừng vì .mov chưa được kiểm với Meta.`);
-  }
+  const checked = checkLaunchVideo(sku, video, input.dry_run);
+  if (!checked.ok) return checked;
   return {
     ok: true,
     page_id: pageId,
     ad_account_id: isObject(page) ? text(page.ad_account_id) : "",
     page_name: isObject(page) ? text(page.display_name) || fanpage : fanpage,
     post_path: postPath,
-    video: { name: video.name, path: video.path, bytes: video.bytes, file_type: fileType },
-    warnings_vi: warnings,
+    post_vi_path: postViPath(post),
+    video: checked.video,
+    warnings_vi: checked.warnings_vi,
   };
 }
 
@@ -361,6 +446,10 @@ export interface LaunchPlanInput {
   target: { slot_at: string; run_at: string; late: boolean; late_minutes: number; warning_vi?: string | null };
   inputs: { page_id: string; page_name?: string | null; post_path?: string | null; video: LaunchVideo };
   warnings_vi?: readonly string[];
+  /** Post run of the slot (`target.run_no` of launch-target): keys `...:NN`; default 01 (P5 rows without `NN` are run 01). */
+  run_no?: number;
+  /** Post the run publishes (dry-run file only); default 01. */
+  post?: number;
 }
 
 /** One chunked-upload session on the Page: the video object exists from `start`; `finish` publishes it. */
@@ -429,10 +518,12 @@ function rowTimeIso(row: OutboundRow | null): string | null {
   return null;
 }
 
-function dryRunFileName(nowMs: number): string {
+/** `04_launch/dry_run_<YYYYMMDD_HHmmss>.json`; a run NN >= 02 adds `_run_NN` so each run has its own file. */
+function dryRunFileName(nowMs: number, run: number): string {
   const local = toScheduleIso(nowMs);
   const stamp = `${local.slice(0, 10).replace(/-/g, "")}_${local.slice(11, 19).replace(/:/g, "")}`;
-  return `${DRY_RUN_DIR}/${DRY_RUN_PREFIX}${stamp}.json`;
+  const suffix = run === DEFAULT_POST_RUN ? "" : `${DRY_RUN_RUN_SUFFIX}${versionLabel(run)}`;
+  return `${DRY_RUN_DIR}/${DRY_RUN_PREFIX}${stamp}${suffix}.json`;
 }
 
 function dryRunContent(input: LaunchPlanInput, upload: OutboundDecisionResult, post: OutboundDecisionResult, nowMs: number): Record<string, unknown> {
@@ -445,6 +536,8 @@ function dryRunContent(input: LaunchPlanInput, upload: OutboundDecisionResult, p
     created_at: toScheduleIso(nowMs),
     sku: input.sku,
     fanpage: input.fanpage,
+    run_no: input.run_no ?? DEFAULT_POST_RUN,
+    post: input.post ?? FIRST_VERSION,
     page_name: text(input.inputs.page_name) || input.fanpage,
     page_id: pageId,
     slot_at: input.target.slot_at,
@@ -523,7 +616,8 @@ export function planLaunch(input: LaunchPlanInput): LaunchPlanResult {
   if (!post.endsWith(`(${sku})`)) {
     return fail(sku, "LAUNCH_POST_SKU_MISSING", `Bài tiếng Khmer của ${fanpage} không kết thúc bằng (${sku}).`, `Chạy lại bước dịch Khmer của SKU ${sku} rồi gõ /retry ${sku}.`);
   }
-  const decide = (action: OutboundAction) => decideOutbound({ sku, fanpage, action, sku_pattern: input.sku_pattern, rows: input.rows, dry_run: input.dry_run });
+  const run = input.run_no ?? DEFAULT_POST_RUN;
+  const decide = (action: OutboundAction) => decideOutbound({ sku, fanpage, action, run, sku_pattern: input.sku_pattern, rows: input.rows, dry_run: input.dry_run });
   const upload = decide(OutboundAction.VideoUpload);
   if (!upload.ok) return { ok: false, sku, error: upload.error };
   const postDecision = decide(OutboundAction.Post);
@@ -553,7 +647,7 @@ export function planLaunch(input: LaunchPlanInput): LaunchPlanResult {
       post_video_id: null,
       post_started_at: null,
       warnings_vi: warnings,
-      dry_run_file: { path: dryRunFileName(nowMs), content: dryRunContent(input, upload, postDecision, nowMs) },
+      dry_run_file: { path: dryRunFileName(nowMs, run), content: dryRunContent(input, upload, postDecision, nowMs) },
     };
   }
 
@@ -1050,8 +1144,23 @@ export interface LaunchFinishInput {
   page_name?: string | null;
   dry_run: boolean;
   now: string;
-  /** `sku_status`: `skus.status` when the run started (launch-target's `target.sku_status`); a dry run keeps it. */
-  target: { slot_at: string; run_at: string; late: boolean; late_minutes: number; warning_vi?: string | null; sku_status?: string | null };
+  /**
+   * `sku_status`: `skus.status` when the run started (launch-target's `target.sku_status`); a dry run keeps it.
+   * `slots`: `schedule_slots` rows of the SKU read at the start of the run (this slot still `reserved` or `dry_run` in them);
+   * inside `target` (a passthrough object) so that an older host_bridge still accepts the body (TSK-1, Task 5).
+   */
+  target: {
+    slot_at: string;
+    run_at: string;
+    late: boolean;
+    late_minutes: number;
+    warning_vi?: string | null;
+    sku_status?: string | null;
+    slots?: readonly { sku?: string | null; fanpage?: string | null; slot_at?: string | null; state?: string | null; run_no?: number | string | null }[] | null;
+  };
+  /** Post run of the slot (LCH-2): run NN >= 02 never changes `skus.status`; default 01. `post`: only for the notice. */
+  run_no?: number;
+  post?: number;
   post_id: string | null;
   video_id?: string | null;
   /** `created_time` of the post on Meta, any Meta time format. */
@@ -1071,12 +1180,46 @@ export type LaunchFinishResult =
       history_row: { fanpage: string; sku: string; opening_line: string; post_id: string; posted_at: string } | null;
       slot: { state: typeof SlotState.Used | typeof SlotState.DryRun; used_at: string };
       sku_status: string;
+      /** False for a run NN >= 02: `skus.status` belongs to the default flow and is not written (TSK-1). */
+      update_sku: boolean;
+      run_no: number;
+      /** TSK-1 (Task 5): the default flow's post task (`post` 01) is done: a real post and no other slot of the SKU left to post. */
+      post_done: boolean;
       notice_vi: string;
     }
   | LaunchFailure;
 
+/** Slot states still waiting to be posted (a dry run slot is posted for real once dry run is off). */
+const PENDING_SLOT_STATES: readonly string[] = [SlotState.Reserved, SlotState.DryRun];
+
+/**
+ * True when, besides the slot just posted, the SKU has no slot of this run left to post (no slot rows given: not known, false).
+ * `pending`: the slot states still to post; a dry run of run NN counts only `reserved` (its `dry_run` slots are done in dry run).
+ */
+function lastSlotPosted(input: LaunchFinishInput, pending: readonly string[] = PENDING_SLOT_STATES): boolean {
+  const slots = input.target.slots;
+  if (!slots) {
+    return false;
+  }
+  const sku = text(input.sku).toUpperCase();
+  const thisSlotMs = Date.parse(input.target.slot_at);
+  const run = input.run_no ?? DEFAULT_POST_RUN;
+  // Only the slots of this run count (P5 slots without run_no are run 01); an unreadable run is pending (not done).
+  const sameRun = (slot: { run_no?: number | string | null }) => {
+    const read = slotRunOf({ slot_at: "", sku, fanpage: "", state: SlotState.Reserved, run_no: slot.run_no });
+    return !read.ok || read.run_no === run;
+  };
+  return !slots.some(
+    (slot) =>
+      text(slot.sku).toUpperCase() === sku &&
+      pending.includes(text(slot.state)) &&
+      sameRun(slot) &&
+      !(text(slot.fanpage) === input.fanpage && Date.parse(text(slot.slot_at)) === thisSlotMs),
+  );
+}
+
 /** First line with letters of the Vietnamese post (drafts' `opening_line` is its first sentence or line). */
-function openingLine(post: string): string {
+export function openingLine(post: string): string {
   return (
     post
       .split(/\r?\n/)
@@ -1093,19 +1236,38 @@ function openingLine(post: string): string {
 export function launchFinish(input: LaunchFinishInput): LaunchFinishResult {
   const { sku, fanpage } = input;
   const page = text(input.page_name) || fanpage;
-  const slotLabel = scheduleLabel(Date.parse(input.target.slot_at));
+  const run = input.run_no ?? DEFAULT_POST_RUN;
+  const isRun = run !== DEFAULT_POST_RUN;
+  const runLabel = isRun ? `, lượt đăng ${versionLabel(run)} · bài ${versionLabel(input.post ?? FIRST_VERSION)}` : "";
+  const slotLabel = `${scheduleLabel(Date.parse(input.target.slot_at))}${runLabel}`;
   const extra = [input.target.late && input.target.warning_vi ? `⚠️ ${input.target.warning_vi}` : "", ...(input.warnings_vi ?? []).map((w) => `⚠️ ${w}`)].filter(Boolean);
   const slot = { state: SlotState.Used, used_at: input.target.run_at } as const;
   if (input.dry_run) {
     const before = text(input.target.sku_status);
-    const kept = LAUNCHABLE_STATUSES.includes(before) ? before : DRY_RUN_KEPT_STATUS;
+    const kept = isRun || LAUNCHABLE_STATUSES.includes(before) ? before : DRY_RUN_KEPT_STATUS;
+    const reopen = "chạy thử không dùng mất ô giờ. Khi Bắp Đại Ca tắt chạy thử (meta_dry_run = false), ô giờ này mở lại và được đăng thật (đăng bù nếu đã qua giờ).";
+    // Task 10: a /post run (NN >= 02) ends once each of its slots has been dry-run, so it never holds the SKU's post lane
+    // for ever; its dry-run slots are then not posted for real (a slot of run NN runs only while its task runs).
+    const runDone = isRun && lastSlotPosted(input, [SlotState.Reserved]);
+    const runLine = runDone
+      ? `Trạng thái chính của SKU ${sku} không đổi. Lượt đăng ${versionLabel(run)} đã chạy thử hết các ô và kết thúc: khi tắt chạy thử, lượt này không tự đăng thật; muốn đăng thật thì gõ /post ${sku} sau khi tắt chạy thử.`
+      : `Trạng thái chính của SKU ${sku} không đổi: ${reopen}`;
     const lines = [
       `🧪 CHẠY THỬ (meta_dry_run = true), không gửi gì lên Meta: SKU ${sku} · ${page} · ô ${slotLabel}.`,
       `Đã ghi ${text(input.dry_run_path)} với video, Page id và nội dung bài sẽ gửi. Mở file để duyệt trước khi Bắp Đại Ca tắt chạy thử.`,
-      `SKU ${sku} vẫn ở ${kept}: chạy thử không dùng mất ô giờ. Khi Bắp Đại Ca tắt chạy thử (meta_dry_run = false), ô giờ này mở lại và được đăng thật (đăng bù nếu đã qua giờ).`,
+      isRun ? runLine : `SKU ${sku} vẫn ở ${kept}: ${reopen}`,
       ...extra,
     ];
-    return { ok: true, history_row: null, slot: { state: SlotState.DryRun, used_at: input.target.run_at }, sku_status: kept, notice_vi: lines.join("\n") };
+    return {
+      ok: true,
+      history_row: null,
+      slot: { state: SlotState.DryRun, used_at: input.target.run_at },
+      sku_status: kept,
+      update_sku: !isRun,
+      run_no: run,
+      post_done: runDone,
+      notice_vi: lines.join("\n"),
+    };
   }
   const postId = text(input.post_id);
   if (postId === "") {
@@ -1127,6 +1289,8 @@ export function launchFinish(input: LaunchFinishInput): LaunchFinishResult {
     }
     return [`✅ Đã đăng SKU ${sku} lên ${page} (ô ${slotLabel}).`, `Mã bài: ${postId}${text(input.video_id) ? ` · mã video: ${text(input.video_id)}` : ""}.`];
   })();
-  const lines = [...head, `SKU ${sku}: ${LAUNCHED_STATUS}.`, ...extra];
-  return { ok: true, history_row: historyRow, slot, sku_status: LAUNCHED_STATUS, notice_vi: lines.join("\n") };
+  const statusLine = isRun ? `Trạng thái chính của SKU ${sku} không đổi (lượt đăng ${versionLabel(run)} là task riêng).` : `SKU ${sku}: ${LAUNCHED_STATUS}.`;
+  const lines = [...head, statusLine, ...extra];
+  const skuStatus = isRun ? text(input.target.sku_status) : LAUNCHED_STATUS;
+  return { ok: true, history_row: historyRow, slot, sku_status: skuStatus, update_sku: !isRun, run_no: run, post_done: lastSlotPosted(input), notice_vi: lines.join("\n") };
 }

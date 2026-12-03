@@ -1,7 +1,7 @@
 # Roadmap triển khai: cam-flow mini-MVP
 
 - **Spec:** `docs/specs/2026-11-18-mini-mvp.md` (APPROVED), chi tiết ở `docs/specs/mini-mvp-detail.md`
-- **Cách dùng với bộ kit:** mỗi giai đoạn là **một plan, một nhánh**. Plan đã viết sẵn ở `docs/plans/`. Khi bắt đầu một giai đoạn, `/steps` chỉ tạo nhánh, kiểm baseline, rà plan (bổ sung nếu thiếu, không viết lại), rồi đặt `Active Plan File` trong `STATE.md`. Sau đó `/code all`. Xong giai đoạn: `/check`, `/inspect` (tùy chọn), `/ship`.
+- **Cách dùng với bộ kit:** mỗi giai đoạn là **một plan, một nhánh**. Plan đã viết sẵn ở `docs/plans/`. Khi bắt đầu một giai đoạn, `/steps` chỉ tạo nhánh, kiểm baseline, rà plan (bổ sung nếu thiếu, không viết lại), rồi đặt `Active Plan File` trong `STATE.md`. Sau đó `/code all`. Xong giai đoạn: `/check`, `/inspect` (tùy chọn), `/cook`.
 
 ## Cấu trúc repo (Đề xuất, P0 dựng)
 ```text
@@ -43,6 +43,8 @@ Dữ liệu chạy (`D:\camflow\inbox`, `sku`, `logs`, `backup`) nằm **ngoài 
 Spec chi tiết liệt kê 12 workflow chính. Plan thêm 3 workflow phụ (`request_approval`, `approval_watchdog`, `video_watch`) và `notion_sync` tùy chọn.
 
 Sau P8: chạy nghiệm thu `MINI-1` … `MINI-6` theo `docs/runbook/acceptance.md`.
+
+Sau nghiệm thu (ý tưởng, chưa phải giai đoạn đã duyệt): lớp agent / MCP điều phối miniMVP, xem `docs/ideas/2026-12-02-agent-mcp-layer.md`.
 
 ## Quy tắc cho mọi giai đoạn
 - Dịch vụ ngoài: task đầu là **contract check** (tra tài liệu bản hiện hành, ghi vào `docs/contracts/`), chạy `dry_run` trước, gọi thật sau khi Bắp Đại Ca đồng ý.

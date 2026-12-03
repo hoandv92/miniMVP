@@ -45,6 +45,21 @@ export interface ScheduleSlotRow {
   state: SlotState;
   /** `run_at` of the run that used (or dry-ran) the slot: when the run started, not when the post went live; catch-up spacing. */
   used_at?: string | null;
+  /**
+   * Post run `NN` the slot posts (LCH-2), the post (`03_content/` = 01, `post_NN/`) and the video (`video/...`). Blank on P5 rows:
+   * run 01, post 01, the SKU's `skus.video_file`.
+   */
+  run_no?: number | string | null;
+  post?: number | string | null;
+  video_file?: string | null;
+}
+
+/** Run, post and video of a slot row (defaults for rows written before LCH-2). */
+export interface SlotRun {
+  run_no: number;
+  post: number;
+  /** null: the slot does not name a video (run 01 then posts `skus.video_file`). */
+  video_file: string | null;
 }
 
 export type ScheduleSettings = Readonly<Record<string, unknown>>;
@@ -56,14 +71,18 @@ export interface PlanSlotsInput {
   now: string;
   slots: readonly ScheduleSlotRow[];
   settings?: ScheduleSettings;
+  /** Post run the slots belong to (LCH-2); default 01, the default flow (video_watch). */
+  run_no?: number | null;
+  post?: number | null;
+  video_file?: string | null;
 }
 
-export interface PlannedSlot {
+export interface PlannedSlot extends SlotRun {
   sku: string;
   fanpage: string;
   /** Phnom Penh time with `+07:00`. */
   slot_at: string;
-  /** The pair already had a `reserved` row: the caller must not write a new one. */
+  /** The (sku, fanpage, run) already had a `reserved` row: the caller must not write a new one. */
   already_reserved: boolean;
 }
 
@@ -78,7 +97,7 @@ export interface DueSlotsInput {
   dry_run?: boolean;
 }
 
-export interface DueSlot {
+export interface DueSlot extends SlotRun {
   sku: string;
   fanpage: string;
   slot_at: string;
@@ -139,6 +158,40 @@ function parseTime(value: string | null | undefined, field: string): number | Fa
   return ms;
 }
 
+/** First run and post: P5 rows and the default flow. */
+export const FIRST_SLOT_RUN = 1;
+export const MAX_SLOT_RUN = 99;
+
+function slotNumber(value: unknown, field: string): number | Failure {
+  if (isBlank(value)) {
+    return FIRST_SLOT_RUN;
+  }
+  const raw = String(value).trim();
+  const number = typeof value === "number" ? value : INTEGER_TEXT.test(raw) ? Number(raw) : Number.NaN;
+  if (!Number.isInteger(number) || number < FIRST_SLOT_RUN || number > MAX_SLOT_RUN) {
+    return fail(
+      "SCHEDULE_SLOT_RUN_INVALID",
+      `Ô giờ có ${field} "${raw}" không hợp lệ; không đoán để tránh đăng nhầm bài.`,
+      `Sửa cột ${field} của dòng schedule_slots đó thành số nguyên ${FIRST_SLOT_RUN}..${MAX_SLOT_RUN} (bỏ trống là ${FIRST_SLOT_RUN}).`,
+    );
+  }
+  return number;
+}
+
+/** Run, post and video of a slot row: blank = run 01, post 01, no video (P5 rows); anything set but not 1..99 is refused. */
+export function slotRunOf(row: ScheduleSlotRow): ({ ok: true } & SlotRun) | Failure {
+  const run_no = slotNumber(row.run_no, "run_no");
+  if (isFailure(run_no)) {
+    return run_no;
+  }
+  const post = slotNumber(row.post, "post");
+  if (isFailure(post)) {
+    return post;
+  }
+  const video = String(row.video_file ?? "").trim();
+  return { ok: true, run_no, post, video_file: video === "" ? null : video };
+}
+
 const isFailure = (value: unknown): value is Failure => typeof value === "object" && value !== null && (value as Failure).ok === false;
 
 /** Phnom Penh time with the `+07:00` offset, e.g. `2026-11-27T00:05:00+07:00`. */
@@ -183,6 +236,11 @@ export function planSlots(input: PlanSlotsInput): PlanSlotsResult {
   if (fanpages.length === 0) {
     return fail("SCHEDULE_FANPAGES_EMPTY", `SKU ${input.sku} chưa có fanpage nào để xếp giờ đăng.`, "Ghi fanpage cho SKU trong product_info.txt rồi chạy lại.");
   }
+  const planned = slotRunOf({ slot_at: "", sku: input.sku, fanpage: "", state: SlotState.Reserved, run_no: input.run_no, post: input.post, video_file: input.video_file });
+  if (isFailure(planned)) {
+    return planned;
+  }
+  const { ok: _planned, ...run } = planned;
   const taken: number[] = [];
   const reservedByFanpage = new Map<string, number>();
   for (const row of input.slots) {
@@ -193,9 +251,14 @@ export function planSlots(input: PlanSlotsInput): PlanSlotsResult {
     if (isFailure(ms)) {
       return ms;
     }
+    const rowRun = slotRunOf(row);
+    if (isFailure(rowRun)) {
+      return rowRun;
+    }
     taken.push(ms);
+    // A reserved slot holds its (sku, fanpage, run): another run of the SKU on that fanpage gets its own slot (LCH-2).
     const holdsPair = row.state === SlotState.Reserved || row.state === SlotState.DryRun;
-    if (holdsPair && row.sku === input.sku && !reservedByFanpage.has(row.fanpage)) {
+    if (holdsPair && row.sku === input.sku && rowRun.run_no === run.run_no && !reservedByFanpage.has(row.fanpage)) {
       reservedByFanpage.set(row.fanpage, ms);
     }
   }
@@ -205,14 +268,14 @@ export function planSlots(input: PlanSlotsInput): PlanSlotsResult {
   for (const fanpage of fanpages) {
     const existing = reservedByFanpage.get(fanpage);
     if (existing !== undefined) {
-      slots.push({ sku: input.sku, fanpage, slot_at: toScheduleIso(existing), already_reserved: true });
+      slots.push({ sku: input.sku, fanpage, slot_at: toScheduleIso(existing), already_reserved: true, ...run });
       continue;
     }
     while (isTaken(candidate)) {
       candidate += resolved.intervalMs;
     }
     taken.push(candidate);
-    slots.push({ sku: input.sku, fanpage, slot_at: toScheduleIso(candidate), already_reserved: false });
+    slots.push({ sku: input.sku, fanpage, slot_at: toScheduleIso(candidate), already_reserved: false, ...run });
   }
   const parts = slots.map((slot) => `${slot.fanpage} lúc ${scheduleLabel(Date.parse(slot.slot_at))}${slot.already_reserved ? " (ô đã giữ từ trước)" : ""}`);
   return { ok: true, slots, message_vi: `SKU ${input.sku} (${MODE_LABELS[input.mode]}): ${parts.join("; ")}.` };
@@ -236,7 +299,7 @@ export function dueSlots(input: DueSlotsInput): DueSlotsResult {
   }
   const dryRun = input.dry_run ?? true;
   let previousRun: number | null = null;
-  const queue: { row: ScheduleSlotRow; ms: number }[] = [];
+  const queue: { row: ScheduleSlotRow; ms: number; run: SlotRun }[] = [];
   for (const row of input.slots) {
     const ran = row.state === SlotState.Used || (row.state === SlotState.DryRun && dryRun);
     const waiting = row.state === SlotState.Reserved || (row.state === SlotState.DryRun && !dryRun);
@@ -252,13 +315,18 @@ export function dueSlots(input: DueSlotsInput): DueSlotsResult {
       if (isFailure(ms)) {
         return ms;
       }
-      queue.push({ row, ms });
+      const slotRun = slotRunOf(row);
+      if (isFailure(slotRun)) {
+        return slotRun;
+      }
+      const { ok: _ok, ...run } = slotRun;
+      queue.push({ row, ms, run });
     }
   }
   queue.sort((a, b) => a.ms - b.ms || compareText(a.row.sku, b.row.sku) || compareText(a.row.fanpage, b.row.fanpage));
   const nowFloor = floorToMinute(nowMs);
   const due: DueSlot[] = [];
-  for (const { row, ms } of queue) {
+  for (const { row, ms, run } of queue) {
     const runMs = Math.max(ms, nowFloor, previousRun === null ? ms : previousRun + resolved.intervalMs);
     if (runMs > nowMs) {
       return { ok: true, due, next_slot_at: toScheduleIso(runMs) };
@@ -273,6 +341,7 @@ export function dueSlots(input: DueSlotsInput): DueSlotsResult {
       late_minutes: lateMinutes,
       late,
       warning_vi: late ? `Đăng bù SKU ${row.sku} lên ${row.fanpage}: ô ${scheduleLabel(ms)} trễ ${lateMinutes} phút (máy tắt hoặc bận lúc tới giờ).` : null,
+      ...run,
     });
     previousRun = runMs;
   }

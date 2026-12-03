@@ -33,10 +33,30 @@ export interface SendMediaGroupResult {
   message_ids: number[];
 }
 
+/** One inline keyboard button; only callback buttons are relayed (callback_data <= 64 bytes, checked by the route). */
+export interface InlineButton {
+  text: string;
+  callback_data: string;
+}
+
+export interface SendMessageInput {
+  chatId: string;
+  text: string;
+  parseMode?: "HTML";
+  /** Keyboard rows; absent or empty sends a plain message. */
+  buttons?: readonly (readonly InlineButton[])[];
+}
+
+export interface SendMessageResult {
+  message_id: number;
+}
+
 export interface TelegramApi {
   getUpdates(offset: number): Promise<unknown[]>;
   deleteWebhook(): Promise<void>;
   sendMediaGroup(input: SendMediaGroupInput): Promise<SendMediaGroupResult>;
+  /** A text message with an optional inline keyboard of any size (TSK-2): n8n's Telegram node needs one node per button count. */
+  sendMessage(input: SendMessageInput): Promise<SendMessageResult>;
   /** getFile then download (VID-1); refuses a file above `maxBytes` before downloading it. */
   downloadFile(fileId: string, maxBytes: number): Promise<{ data: Uint8Array; file_path: string }>;
 }
@@ -208,6 +228,18 @@ export function createTelegramClient(options: TelegramClientOptions): TelegramAp
       const data = new Uint8Array(await response.arrayBuffer());
       if (data.byteLength > maxBytes) throw tooBig();
       return { data, file_path: info.file_path };
+    },
+    async sendMessage(input) {
+      const payload: Record<string, unknown> = { chat_id: input.chatId, text: input.text };
+      if (input.parseMode) payload.parse_mode = input.parseMode;
+      if (input.buttons && input.buttons.length > 0) {
+        payload.reply_markup = { inline_keyboard: input.buttons.map((row) => row.map((b) => ({ text: b.text, callback_data: b.callback_data }))) };
+      }
+      const result = (await call("sendMessage", payload)) as { message_id?: unknown } | null;
+      if (typeof result?.message_id !== "number") {
+        throw new TelegramError(TelegramErrorCode.BadResponse, "Telegram trả về tin nhắn sai dạng (thiếu message_id).", RETRY_ACTION_VI);
+      }
+      return { message_id: result.message_id };
     },
     async sendMediaGroup(input) {
       const form = new FormData();

@@ -1,3 +1,21 @@
+import { type ApprovalRow, promptKeyboard } from "./approvals.js";
+import { STEP_POST_CHOICE } from "./post-run.js";
+import {
+  DEFAULT_FLOW_RUN,
+  RESERVED_TASK_TYPES,
+  RUN_MAX,
+  RUN_MIN,
+  SKU_STATUS_CANCELLED,
+  TASK_TYPES,
+  TYPE_LABEL_VI,
+  TaskStatus,
+  type TaskRow,
+  TaskType,
+  pickRetryTask,
+  runOf,
+  summarizeTasks,
+} from "./tasks.js";
+
 /**
  * Telegram slash-command routing (LOGIC-1, decision 0008): which path a typed command takes, from the SKU's row.
  * Moved out of the telegram_poller Code node. Pure: the n8n node only gathers the row and sends the reply.
@@ -35,6 +53,8 @@ export interface SkuRow {
   status_before_block?: string | null;
   image_round?: number | string | null;
   content_round?: number | string | null;
+  last_error?: string | null;
+  [column: string]: unknown;
 }
 
 export interface RouteCommandInput {
@@ -46,6 +66,10 @@ export interface RouteCommandInput {
   sku_pattern: string;
   /** The `skus` row of the SKU named in `arg`, or null/absent when there is none. */
   sku_row?: SkuRow | null;
+  /** `/retry`: the `tasks` rows of the SKU (TSK-1, amend 2026-12-02); absent means none. */
+  task_rows?: readonly TaskRow[] | null;
+  /** `/prompt`: the `approvals` rows of the SKU (TSK-2): the prompts repeat the keyboard of the one still waiting. */
+  approval_rows?: readonly ApprovalRow[] | null;
 }
 
 /** Fields the Code node merges into its item; `kind` picks the branch of the `Route kind` switch (retry_translation since P4 Task 11, retry_launch since P5). */
@@ -68,6 +92,11 @@ function routeRetry(arg: string, pattern: RegExp, row: SkuRow | null | undefined
   const round = roundOf(row);
   if (row.status === STATUS_IMAGES && round === 0) {
     return { kind: "retry_images", sku, start_round: FIRST_ROUND };
+  }
+  if (row.status === SKU_STATUS_CANCELLED) {
+    // TSK-2: Bắp Đại Ca cancelled the default flow: closed, not stuck.
+    const text_vi = `Luồng chính của ${sku} đã huỷ (đóng, không kẹt): /retry không chạy lại. Làm tiếp bằng /images ${sku}, /write ${sku} hoặc /post ${sku}.`;
+    return reply("retry_cancelled", { arg: sku, text_vi });
   }
   if (row.status !== STATUS_BLOCKED) {
     return reply("retry_not_blocked", { arg: sku, current_status: row.status || STATUS_UNKNOWN_VI });
@@ -92,6 +121,166 @@ function routeRetry(arg: string, pattern: RegExp, row: SkuRow | null | undefined
   return reply("retry_unsupported", { arg: sku, status_before_block: before || STATUS_UNKNOWN_VI });
 }
 
+/** Which task type a legacy retry runs again (the default flow's steps); `intake` belongs to no task type. */
+const LEGACY_RETRY_TYPE: Record<string, TaskType> = {
+  retry_images: "images",
+  retry_content: "write",
+  retry_translation: "write",
+  retry_launch: "post",
+};
+const RUN_ARG_PATTERN = /^\d{1,2}$/;
+const capitalize = (value: string): string => value.charAt(0).toUpperCase() + value.slice(1);
+const runLabel = (type: TaskType, run: number | null): string => `${TYPE_LABEL_VI[type]} ${String(run ?? 0).padStart(2, "0")}`;
+
+/**
+ * Run 01 is the default flow after /intake (Task 5): a retried run 01 goes on through the legacy retry path of its step (same
+ * workflow, same folders). Image sets NN >= 02 (/images, Task 7) restart through `retry_image_set`, posts NN >= 02 (/write,
+ * Task 8) through `retry_post` / `retry_post_translation`; post runs NN >= 02 (/post, Task 10) through `retry_post_run_ask`
+ * (stopped at the choice) or `retry_post_run` (stopped while posting).
+ */
+function defaultFlowRetry(sku: string, type: TaskType, step: string, startRound: number | null): RouteCommandResult | null {
+  const round = Math.max(FIRST_ROUND, startRound ?? FIRST_ROUND);
+  if (type === TaskType.Images) {
+    return { kind: "retry_images", sku, start_round: round };
+  }
+  if (type === TaskType.Write) {
+    return step === TRANSLATION_STEP ? { kind: "retry_translation", sku } : { kind: "retry_content", sku, start_round: round };
+  }
+  return LAUNCH_STEPS.includes(step) ? { kind: "retry_launch", sku, restore_status: step } : null;
+}
+
+/** The idea stored in an image task's input (`{"set":2,"idea":"..."}`); anything unreadable is no idea. */
+function ideaOf(input: unknown): string {
+  try {
+    const parsed: unknown = JSON.parse(String(input ?? ""));
+    const idea = parsed !== null && typeof parsed === "object" ? (parsed as { idea?: unknown }).idea : undefined;
+    return typeof idea === "string" ? idea : "";
+  } catch {
+    return "";
+  }
+}
+
+/** The one fanpage a post run was asked for (`input.fanpages` "a" of `/post SKU a`); null for several or none (every fanpage). */
+function singleFanpageOf(input: unknown): string | null {
+  try {
+    const parsed: unknown = JSON.parse(String(input ?? ""));
+    const fanpages = parsed !== null && typeof parsed === "object" ? (parsed as { fanpages?: unknown }).fanpages : undefined;
+    const list = typeof fanpages === "string" ? fanpages.split(",").map((item) => item.trim()).filter(Boolean) : [];
+    return list.length === 1 ? (list[0] ?? null) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** What the poller does after a `retry_task`: `track` sets the task to `restore_status`; `next` is the next route item. */
+function retryTaskNext(sku: string, task: TaskRow, restoreStatus: TaskStatus, startRound: number | null): { track: boolean; next: RouteCommandResult } {
+  const type = String(task.type ?? "").toLowerCase() as TaskType;
+  const run = runOf(task);
+  const step = String(task.step ?? "");
+  const taskIdText = String(task.task_id ?? "");
+  const label = runLabel(type, run);
+  const postRun = type === TaskType.Post && run !== null && run > DEFAULT_FLOW_RUN;
+  if (postRun && (step === STEP_POST_CHOICE || step === "")) {
+    // Post run NN >= 02 (/post, LCH-2, Task 10) stopped at the choice (buttons expired, or a failure before its slots were
+    // reserved): post_request asks the post, the video and the mode of the same run again, even behind a busy lane (the run
+    // is only queued once the choice is made). The row stays blocked until post_request writes it `waiting` again, so a
+    // refusal there (no post ready, no video) leaves it blocked rather than running with nobody asking.
+    return { track: false, next: { kind: "retry_post_run_ask", sku, post_run: run, task_id: taskIdText, fanpage: singleFanpageOf(task.input) } };
+  }
+  if (restoreStatus === TaskStatus.Queued) {
+    const text_vi = `${capitalize(label)} của ${sku} xếp hàng sau ${TYPE_LABEL_VI[type]} đang chạy; sẽ chạy lại khi ${TYPE_LABEL_VI[type]} đó xong.`;
+    return { track: true, next: reply("retry_task_queued", { arg: sku, task_id: taskIdText, text_vi }) };
+  }
+  const legacy = run === DEFAULT_FLOW_RUN ? defaultFlowRetry(sku, type, step, startRound) : null;
+  if (legacy) {
+    return { track: true, next: legacy };
+  }
+  if (type === TaskType.Images && run !== null && run > DEFAULT_FLOW_RUN) {
+    // Image set NN >= 02 (/images, IMG-3, Task 7): image_generation starts set NN again at the task's round.
+    return { track: true, next: { kind: "retry_image_set", sku, set: run, task_id: taskIdText, idea: ideaOf(task.input), start_round: Math.max(FIRST_ROUND, startRound ?? FIRST_ROUND) } };
+  }
+  if (type === TaskType.Write && run !== null && run > DEFAULT_FLOW_RUN) {
+    // Post NN >= 02 (/write, TXT-3, Task 8): khmer_translation again when it stopped while translating, otherwise content_writing
+    // writes post NN again from the task's round; the skus row is never touched.
+    if (step === TRANSLATION_STEP) {
+      return { track: true, next: { kind: "retry_post_translation", sku, post: run, task_id: taskIdText } };
+    }
+    return { track: true, next: { kind: "retry_post", sku, post: run, task_id: taskIdText, idea: ideaOf(task.input), start_round: Math.max(FIRST_ROUND, startRound ?? FIRST_ROUND) } };
+  }
+  if (postRun) {
+    // Post run NN >= 02 stopped while posting: back to running is all launch_runner needs (its slots are still reserved and
+    // outbound_actions keys `...:NN` keep a retry from posting twice); the poller only replies.
+    const text_vi = `🔄 ${capitalize(label)} của ${sku} chạy lại từ bước ${step}: launch_runner (mỗi phút) đăng tiếp các ô giờ còn lại của lượt này.`;
+    return { track: true, next: reply("retry_post_run", { arg: sku, task_id: taskIdText, step, text_vi }) };
+  }
+  const text_vi = `${capitalize(label)} của ${sku} kẹt ở bước ${step || STATUS_UNKNOWN_VI}: chưa hỗ trợ /retry tự động cho lượt này (lệnh /images, /write, /post sẽ chạy lại được).`;
+  return { track: false, next: reply("retry_task_unsupported", { arg: sku, task_id: taskIdText, step, text_vi }) };
+}
+
+/**
+ * `/retry SKU [type] [NN]` (TSK-1, amend 2026-12-02): one blocked task → `retry_task`; several → ask which; none → the legacy
+ * retry of the `skus` row, kept only when it retries the asked type.
+ */
+function routeTaskRetry(arg: string, pattern: RegExp, input: RouteCommandInput): RouteCommandResult {
+  const [rawSku = "", rawType, rawRun, ...rest] = arg.split(/\s+/).filter((part) => part !== "");
+  const sku = rawSku.toUpperCase();
+  if (rest.length > 0 || !pattern.test(sku)) {
+    return reply("retry_bad", { arg });
+  }
+  let type: TaskType | null = null;
+  if (rawType !== undefined) {
+    const wanted = rawType.toLowerCase();
+    if (!(TASK_TYPES as readonly string[]).includes(wanted) || RESERVED_TASK_TYPES.includes(wanted)) {
+      return reply("retry_type_bad", { arg: sku, type: rawType, types: [...TASK_TYPES] });
+    }
+    type = wanted as TaskType;
+  }
+  let runNo: number | null = null;
+  if (rawRun !== undefined) {
+    runNo = RUN_ARG_PATTERN.test(rawRun) ? Number(rawRun) : Number.NaN;
+    if (!(runNo >= RUN_MIN && runNo <= RUN_MAX)) {
+      return reply("retry_bad", { arg });
+    }
+  }
+  const rows = input.task_rows ?? [];
+  const pick = pickRetryTask({ sku, type, run_no: runNo, rows });
+  if (pick.kind === "task") {
+    const { task } = pick;
+    return {
+      kind: "retry_task",
+      sku,
+      task_id: String(task.task_id ?? ""),
+      type: String(task.type ?? "").toLowerCase(),
+      run_no: runOf(task),
+      step: String(task.step ?? ""),
+      start_round: pick.start_round,
+      status_before_block: String(task.status_before_block ?? ""),
+      restore_status: pick.restore_status,
+      input: String(task.input ?? ""),
+      ...retryTaskNext(sku, task, pick.restore_status, pick.start_round),
+    };
+  }
+  if (pick.kind === "choose") {
+    const text_vi = [`${sku} có ${pick.choices.length} task đang kẹt. Gõ một trong các lệnh:`, ...pick.choices].join("\n");
+    return reply("retry_choose", { arg: sku, choices: pick.choices, text_vi });
+  }
+  const notBlocked = (): RouteCommandResult => {
+    const sameRun = rows
+      .filter((row) => String(row.sku ?? "").toUpperCase() === sku && String(row.type ?? "").toLowerCase() === type)
+      .filter((row) => runNo === null || runOf(row) === runNo);
+    const latest = sameRun.sort((a, b) => (runOf(a) ?? 0) - (runOf(b) ?? 0)).at(-1);
+    return reply("retry_task_not_blocked", { arg: sku, type, run_no: runNo, current_status: latest ? String(latest.status ?? "") || null : null });
+  };
+  if (runNo !== null) {
+    return notBlocked();
+  }
+  const legacy = routeRetry(sku, pattern, input.sku_row);
+  if (type === null || legacy.kind === "reply" || LEGACY_RETRY_TYPE[legacy.kind] === type) {
+    return legacy;
+  }
+  return notBlocked();
+}
+
 /** Routes one slash command. The pattern comes from settings, so a bad pattern is the caller's configuration error and throws. */
 export function routeCommand(input: RouteCommandInput): RouteCommandResult {
   const pattern = new RegExp(input.sku_pattern);
@@ -110,12 +299,51 @@ export function routeCommand(input: RouteCommandInput): RouteCommandResult {
     return { kind: "flow_cmd", command, flow_url: FLOW_COMMAND_URLS[command] };
   }
   if (command === "retry") {
-    return routeRetry(arg, pattern, input.sku_row);
+    return routeTaskRetry(arg, pattern, input);
+  }
+  if (command === "status") {
+    // `/status SKU`: the task summary (TSK-1, same text as /logic/task-summary); Build reply in telegram_poller adds the name.
+    const sku = arg.toUpperCase();
+    const summary = pattern.test(sku) && input.sku_row ? summarizeTasks({ sku, rows: input.task_rows ?? [], sku_row: input.sku_row }) : null;
+    return { kind: "reply", command, arg, ...(summary ? { text_vi: summary.text_vi } : {}), supported: true, known: true };
   }
   if (command === "video") {
     // `/video SKU` looks for the video again and asks the schedule (VID-1, P5 Task 4); the SKU's state is checked by video_watch.
     const sku = arg.toUpperCase();
     return pattern.test(sku) ? { kind: "video_watch", sku } : reply("video_bad", { arg });
+  }
+  if (command === "images") {
+    // `/images SKU [idea]` makes a new image set on demand (IMG-3, amend 2026-12-02); the idea is checked by /logic/plan-image-set.
+    const match = /^(\S+)(?:\s+([\s\S]*))?$/.exec(arg.trim());
+    const sku = (match?.[1] ?? "").toUpperCase();
+    const idea = (match?.[2] ?? "").replace(/\s+/g, " ").trim();
+    return pattern.test(sku) ? { kind: "images", sku, idea } : reply("images_bad", { arg });
+  }
+  if (command === "write") {
+    // `/write SKU [idea]` writes a new post on demand (TXT-3, Task 8); the SKU and the idea are checked by /logic/post-start.
+    const match = /^(\S+)(?:\s+([\s\S]*))?$/.exec(arg.trim());
+    const sku = (match?.[1] ?? "").toUpperCase();
+    const idea = (match?.[2] ?? "").replace(/\s+/g, " ").trim();
+    return pattern.test(sku) ? { kind: "write", sku, idea } : reply("write_bad", { arg });
+  }
+  if (command === "post") {
+    // `/post SKU [fanpage]` posts again or posts a new post (LCH-2, Task 10); the fanpage is checked by /logic/post-run-start.
+    const [rawSku = "", rawFanpage, ...rest] = arg.split(/\s+/).filter((part) => part !== "");
+    const sku = rawSku.toUpperCase();
+    return pattern.test(sku) && rest.length === 0 ? { kind: "post", sku, fanpage: rawFanpage ? rawFanpage.toLowerCase() : null } : reply("post_bad", { arg });
+  }
+  if (command === "prompt") {
+    // `/prompt SKU [image no]` sends the image prompts of the SKU's latest set (IMG-4, amend 2026-12-02).
+    const [rawSku = "", rawImage, ...rest] = arg.split(/\s+/).filter((part) => part !== "");
+    const sku = rawSku.toUpperCase();
+    const imageNo = rawImage === undefined ? null : Number(rawImage);
+    const imageOk = imageNo === null || (/^\d+$/.test(rawImage ?? "") && imageNo >= 1);
+    if (!pattern.test(sku) || !imageOk || rest.length > 0) {
+      return reply("prompt_bad", { arg });
+    }
+    // TSK-2: the last prompt message repeats the buttons of the set 01 review still waiting, if any.
+    const keyboard = promptKeyboard({ sku, rows: input.approval_rows ?? [] });
+    return { kind: "prompt", sku, image_no: imageNo, ...(keyboard ?? {}) };
   }
   return {
     kind: "reply",

@@ -103,7 +103,10 @@
         }
       },
       "executeOnce": true,
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "parameters": {
@@ -139,7 +142,10 @@
         }
       },
       "executeOnce": true,
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "parameters": {
@@ -175,7 +181,10 @@
         }
       },
       "executeOnce": true,
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "parameters": {
@@ -211,7 +220,10 @@
         }
       },
       "executeOnce": true,
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "parameters": {
@@ -247,7 +259,10 @@
         }
       },
       "executeOnce": true,
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "parameters": {
@@ -257,7 +272,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify((() => { const s = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value])); const input = $('When called').first().json ?? {}; const sku = String(($('When called').first().json ?? {}).sku ?? '').trim().toUpperCase(); const brief = $('Read brief').first().json ?? {}; const fanpages = $('Read fanpages').first().json ?? {}; return { sku: input.sku ?? null, start_round: input.start_round ?? null, settings: s, sku_row: $('Load skus').all().map((i) => i.json).find((r) => r.sku === sku) ?? null, brief: brief.statusCode === 200 && brief.body && typeof brief.body.content === 'object' ? brief.body.content : null, fanpages_json_text: fanpages.statusCode === 200 && typeof fanpages.body?.text === 'string' ? fanpages.body.text : '' }; })()) }}",
+        "jsonBody": "={{ JSON.stringify((() => { const s = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value])); const input = $('When called').first().json ?? {}; const sku = String(($('When called').first().json ?? {}).sku ?? '').trim().toUpperCase(); const brief = $('Read brief').first().json ?? {}; const fanpages = $('Read fanpages').first().json ?? {}; return { sku: input.sku ?? null, start_round: input.start_round ?? null, settings: s, sku_row: $('Load skus').all().map((i) => i.json).find((r) => r.sku === sku) ?? null, brief: brief.statusCode === 200 && brief.body && typeof brief.body.content === 'object' ? brief.body.content : null, fanpages_json_text: fanpages.statusCode === 200 && typeof fanpages.body?.text === 'string' ? fanpages.body.text : '', ...(input.post === undefined || input.post === null ? {} : { post: Number(input.post), idea: String(input.idea ?? ''), task_rows: $('Load tasks').all().map((i) => i.json).filter((r) => r.task_id) }) }; })()) }}",
         "options": {
           "timeout": 30000,
           "response": {
@@ -282,11 +297,14 @@
           "name": "host_bridge_secret"
         }
       },
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "parameters": {
-        "jsCode": "// Input, settings, fanpage and brief rules are decided by host_bridge (POST /logic/check-content-input); this node only unwraps.\nconst input = $('When called').first().json ?? {};\nconst res = $input.first().json ?? {};\nconst rawSku = String(input.sku ?? '').trim().toUpperCase();\nif (res.error || res.statusCode !== 200 || !res.body) {\n  throw new Error('[sku=' + rawSku + '] Lỗi gọi /logic/check-content-input: ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nif (res.body.ok !== true) {\n  // Thrown as is: the message carries [sku=...] only when host_bridge says the row may be blocked.\n  const err = res.body.error ?? {};\n  throw new Error([err.message_vi, err.action_vi].filter(Boolean).join(' '));\n}\nconst cfg = res.body.config;\nconst tag = '[sku=' + cfg.sku + '] ';\nconst sopText = (name) => {\n  const r = $(name).first().json ?? {};\n  if (r.error || r.statusCode !== 200 || typeof r.body?.text !== 'string' || r.body.text.trim() === '') {\n    throw new Error(tag + 'Không đọc được file SOP ở bước ' + name + ': ' + (r.body?.error?.message_vi || r.error?.message || ('HTTP ' + (r.statusCode ?? 'ERR'))));\n  }\n  return r.body.text;\n};\nreturn [{\n  json: {\n    ...cfg,\n    round: cfg.start_round,\n    brief: $('Read brief').first().json.body.content,\n    drafts_prompt: sopText('Read drafts prompt'),\n    writing_rules: sopText('Read writing rules'),\n    quick_reply_prompt: sopText('Read quick reply prompt'),\n  },\n}];\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst withTask = (message) => (TASK_TAG && !message.includes('[task=') ? message.replace(/^(\\[sku=[^\\]]+\\] )/, (tag) => tag + TASK_TAG) : message);\n// Input, settings, fanpage and brief rules are decided by host_bridge (POST /logic/check-content-input); this node only unwraps.\nconst input = $('When called').first().json ?? {};\nconst res = $input.first().json ?? {};\nconst rawSku = String(input.sku ?? '').trim().toUpperCase();\nif (res.error || res.statusCode !== 200 || !res.body) {\n  throw new Error('[sku=' + rawSku + '] ' + TASK_TAG + 'Lỗi gọi /logic/check-content-input: ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nif (res.body.ok !== true) {\n  // Thrown as is: the message carries [sku=...] only when host_bridge says the row may be blocked.\n  const err = res.body.error ?? {};\n  // Post NN: a host_bridge refusal tagged [sku=...] also names the task, so error_handler blocks the task, not the SKU.\n  throw new Error(withTask([err.message_vi, err.action_vi].filter(Boolean).join(' ')));\n}\nconst cfg = res.body.config;\nconst tag = '[sku=' + cfg.sku + '] ' + TASK_TAG + '';\nconst sopText = (name) => {\n  const r = $(name).first().json ?? {};\n  if (r.error || r.statusCode !== 200 || typeof r.body?.text !== 'string' || r.body.text.trim() === '') {\n    throw new Error(tag + 'Không đọc được file SOP ở bước ' + name + ': ' + (r.body?.error?.message_vi || r.error?.message || ('HTTP ' + (r.statusCode ?? 'ERR'))));\n  }\n  return r.body.text;\n};\nreturn [{\n  json: {\n    ...cfg,\n    round: cfg.start_round,\n    brief: $('Read brief').first().json.body.content,\n    drafts_prompt: sopText('Read drafts prompt'),\n    writing_rules: sopText('Read writing rules'),\n    quick_reply_prompt: sopText('Read quick reply prompt'),\n  },\n}];\n"
       },
       "id": "7f5af697-7f9f-5941-9159-ed52550186f9",
       "name": "Validate input and config",
@@ -372,7 +390,7 @@
             {
               "keyName": "stage",
               "condition": "eq",
-              "keyValue": "content"
+              "keyValue": "={{ $('Round loop state').first().json.post_run?.approval_stage ?? 'content' }}"
             }
           ]
         },
@@ -424,7 +442,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify((() => { const st = $('Round loop state').first().json; return { promo: st.promo, restock: st.restock, seed: st.sku + ':' + st.round }; })()) }}",
+        "jsonBody": "={{ JSON.stringify((() => { const st = $('Round loop state').first().json; return { promo: st.promo, restock: st.restock, seed: st.sku + (st.post_run ? ':p' + st.post_run.post_no : '') + ':' + st.round }; })()) }}",
         "options": {
           "timeout": 30000,
           "response": {
@@ -449,7 +467,10 @@
           "name": "host_bridge_secret"
         }
       },
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "parameters": {
@@ -459,7 +480,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify((() => { const st = $('Round loop state').first().json; return { sku: st.sku, types: $json.body?.types ?? [], brief: st.brief, promo: st.promo, fanpages: st.fanpages, history: $('Load post history').all().map((i) => ({ fanpage: i.json.fanpage ?? null, opening_line: i.json.opening_line ?? null, posted_at: i.json.posted_at ?? null })), days: st.opening_history_days, feedback: $('Load feedback').all().map((i) => i.json).filter((r) => r.sku).map((r) => ({ sku: r.sku, stage: r.stage, round: r.round, text: r.text, created_at: r.created_at })) }; })()) }}",
+        "jsonBody": "={{ JSON.stringify((() => { const st = $('Round loop state').first().json; return { sku: st.sku, types: $json.body?.types ?? [], brief: st.brief, promo: st.promo, fanpages: st.fanpages, history: $('Load post history').all().map((i) => ({ fanpage: i.json.fanpage ?? null, opening_line: i.json.opening_line ?? null, posted_at: i.json.posted_at ?? null })), days: st.opening_history_days, feedback: $('Load feedback').all().map((i) => i.json).filter((r) => r.sku).map((r) => ({ sku: r.sku, stage: r.stage, round: r.round, text: r.text, created_at: r.created_at })), ...(st.post_run ? { post: st.post_run.post, idea: st.post_run.idea } : {}) }; })()) }}",
         "options": {
           "timeout": 30000,
           "response": {
@@ -484,11 +505,14 @@
           "name": "host_bridge_secret"
         }
       },
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "parameters": {
-        "jsCode": "const st = $('Round loop state').first().json;\nconst tag = '[sku=' + st.sku + '] ';\nconst unwrap = (res, route) => {\n  if (res.error || res.statusCode !== 200 || !res.body) {\n    throw new Error(tag + 'Lỗi gọi ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n  }\n  return res.body;\n};\n// The 3 types (TXT-2) and every prompt value (brief without money, recent openings, feedback) come from host_bridge.\nconst picked = unwrap($('Pick post types').first().json ?? {}, '/logic/pick-post-types');\nconst context = unwrap($input.first().json ?? {}, '/logic/drafts-context');\nconst v = context.variables;\nconst fill = (tpl, map) => Object.entries(map).reduce((acc, [k, val]) => acc.split(k).join(val), tpl);\nconst prompt = fill(st.drafts_prompt, {\n  '{{brief_json}}': v.brief_json,\n  '{{writing_rules}}': st.writing_rules,\n  '{{post_types}}': v.post_types,\n  '{{promo}}': v.promo,\n  '{{allowed_numbers}}': v.allowed_numbers,\n  '{{recent_openings}}': v.recent_openings,\n  '{{feedback}}': v.feedback,\n});\nconst responseSchema = {\n  type: 'OBJECT',\n  required: ['drafts'],\n  properties: {\n    drafts: {\n      type: 'ARRAY',\n      items: {\n        type: 'OBJECT',\n        required: ['type', 'text_vi', 'opening_line'],\n        properties: { type: { type: 'STRING', enum: picked.types }, text_vi: { type: 'STRING' }, opening_line: { type: 'STRING' } },\n      },\n    },\n  },\n};\nreturn [{\n  json: {\n    sku: st.sku,\n    text_model: st.text_model,\n    round: st.round,\n    types: picked.types,\n    type_labels_vi: context.type_labels_vi,\n    brief_json: v.brief_json,\n    prompt_base: prompt,\n    response_schema: responseSchema,\n    gemini_body: { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json', responseSchema } },\n    started_ms: Date.now(),\n  },\n}];\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst st = $('Round loop state').first().json;\nconst tag = '[sku=' + st.sku + '] ' + TASK_TAG + '';\nconst unwrap = (res, route) => {\n  if (res.error || res.statusCode !== 200 || !res.body) {\n    throw new Error(tag + 'Lỗi gọi ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n  }\n  return res.body;\n};\n// The 3 types (TXT-2) and every prompt value (brief without money, recent openings, feedback) come from host_bridge.\nconst picked = unwrap($('Pick post types').first().json ?? {}, '/logic/pick-post-types');\nconst context = unwrap($input.first().json ?? {}, '/logic/drafts-context');\nconst v = context.variables;\nconst fill = (tpl, map) => Object.entries(map).reduce((acc, [k, val]) => acc.split(k).join(val), tpl);\nconst prompt = fill(st.drafts_prompt, {\n  '{{brief_json}}': v.brief_json,\n  '{{writing_rules}}': st.writing_rules,\n  '{{post_types}}': v.post_types,\n  '{{promo}}': v.promo,\n  '{{allowed_numbers}}': v.allowed_numbers,\n  '{{recent_openings}}': v.recent_openings,\n  '{{feedback}}': v.feedback,\n});\nconst responseSchema = {\n  type: 'OBJECT',\n  required: ['drafts'],\n  properties: {\n    drafts: {\n      type: 'ARRAY',\n      items: {\n        type: 'OBJECT',\n        required: ['type', 'text_vi', 'opening_line'],\n        properties: { type: { type: 'STRING', enum: picked.types }, text_vi: { type: 'STRING' }, opening_line: { type: 'STRING' } },\n      },\n    },\n  },\n};\nreturn [{\n  json: {\n    sku: st.sku,\n    text_model: st.text_model,\n    round: st.round,\n    types: picked.types,\n    type_labels_vi: context.type_labels_vi,\n    brief_json: v.brief_json,\n    prompt_base: prompt,\n    response_schema: responseSchema,\n    gemini_body: { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json', responseSchema } },\n    started_ms: Date.now(),\n  },\n}];\n"
       },
       "id": "562f730d-81aa-5df4-9f85-e2b4afbc69dd",
       "name": "Build drafts Gemini request",
@@ -568,11 +592,14 @@
           "name": "host_bridge_secret"
         }
       },
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "parameters": {
-        "jsCode": "const ctx = $('Build drafts Gemini request').first().json;\n// Reading the Gemini answer (relay errors, thinking parts, JSON or text) is done by host_bridge (POST /logic/parse-ai-reply).\nconst parsed = $input.first().json ?? {};\nif (parsed.error || parsed.statusCode !== 200 || !parsed.body) {\n  throw new Error('[sku=' + ctx.sku + '] Lỗi gọi /logic/parse-ai-reply: ' + (parsed.error?.message || ('HTTP ' + (parsed.statusCode ?? 'ERR'))));\n}\nif (parsed.body.ok !== true) {\n  throw new Error('[sku=' + ctx.sku + '] ' + JSON.stringify(parsed.body.error));\n}\nconst usage = parsed.body.usage;\n// The round lets the draft choice tell this round's model from an earlier round of the same run (inspect 2026-11-26).\nconst roundNow = (() => { try { return $('Round loop state').first().json.round ?? null; } catch { return null; } })();\nconsole.log(JSON.stringify({ sku: ctx.sku, step: 'write_drafts', try: 1, model: ctx.text_model, model_used: usage.model ?? null, key_index: usage.key_index, pool: usage.pool, duration_ms: Date.now() - ctx.started_ms, prompt_tokens: usage.prompt_tokens, candidate_tokens: usage.candidate_tokens, thought_tokens: usage.thought_tokens, total_tokens: usage.total_tokens, finish_reason: parsed.body.finish_reason }));\nreturn [{ json: { sku: ctx.sku, ai_payload: parsed.body.payload, finish_reason: parsed.body.finish_reason, model: usage.model ?? null, round: roundNow } }];\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst ctx = $('Build drafts Gemini request').first().json;\n// Reading the Gemini answer (relay errors, thinking parts, JSON or text) is done by host_bridge (POST /logic/parse-ai-reply).\nconst parsed = $input.first().json ?? {};\nif (parsed.error || parsed.statusCode !== 200 || !parsed.body) {\n  throw new Error('[sku=' + ctx.sku + '] ' + TASK_TAG + 'Lỗi gọi /logic/parse-ai-reply: ' + (parsed.error?.message || ('HTTP ' + (parsed.statusCode ?? 'ERR'))));\n}\nif (parsed.body.ok !== true) {\n  throw new Error('[sku=' + ctx.sku + '] ' + TASK_TAG + '' + JSON.stringify(parsed.body.error));\n}\nconst usage = parsed.body.usage;\n// The round lets the draft choice tell this round's model from an earlier round of the same run (inspect 2026-11-26).\nconst roundNow = (() => { try { return $('Round loop state').first().json.round ?? null; } catch { return null; } })();\nconsole.log(JSON.stringify({ sku: ctx.sku, step: 'write_drafts', try: 1, model: ctx.text_model, model_used: usage.model ?? null, key_index: usage.key_index, pool: usage.pool, duration_ms: Date.now() - ctx.started_ms, prompt_tokens: usage.prompt_tokens, candidate_tokens: usage.candidate_tokens, thought_tokens: usage.thought_tokens, total_tokens: usage.total_tokens, finish_reason: parsed.body.finish_reason }));\nreturn [{ json: { sku: ctx.sku, ai_payload: parsed.body.payload, finish_reason: parsed.body.finish_reason, model: usage.model ?? null, round: roundNow } }];\n"
       },
       "id": "c055c2a4-1865-51c0-acef-f0d88b708d45",
       "name": "Parse Gemini drafts (try 1)",
@@ -617,11 +644,14 @@
         }
       },
       "executeOnce": true,
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "parameters": {
-        "jsCode": "const parsed = $('Parse Gemini drafts (try 1)').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + parsed.sku + '] ';\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n  throw new Error(tag + 'Lỗi gọi /logic/validate-ai cho bài nháp (lần 1): ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconsole.log(JSON.stringify({ sku: parsed.sku, step: 'write_drafts_validate', try: 1, ok: res.body.ok, error_count: (res.body.errors ?? []).length }));\nreturn [{ json: { ok: res.body.ok, errors: res.body.errors ?? [] } }];\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst parsed = $('Parse Gemini drafts (try 1)').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + parsed.sku + '] ' + TASK_TAG + '';\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n  throw new Error(tag + 'Lỗi gọi /logic/validate-ai cho bài nháp (lần 1): ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconsole.log(JSON.stringify({ sku: parsed.sku, step: 'write_drafts_validate', try: 1, ok: res.body.ok, error_count: (res.body.errors ?? []).length }));\nreturn [{ json: { ok: res.body.ok, errors: res.body.errors ?? [] } }];\n"
       },
       "id": "14ea92ee-369a-59e3-ac19-a80897b84153",
       "name": "Check drafts valid (try 1)",
@@ -711,11 +741,14 @@
           "name": "host_bridge_secret"
         }
       },
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "parameters": {
-        "jsCode": "const build = $('Build drafts Gemini request').first().json;\n// The retry prompt (original prompt, intro, reason the last answer was empty, every error) is written by host_bridge (POST /logic/build-retry-prompt).\nconst built = $input.first().json ?? {};\nif (built.error || built.statusCode !== 200 || typeof built.body?.prompt !== 'string') {\n  throw new Error('[sku=' + build.sku + '] Lỗi gọi /logic/build-retry-prompt: ' + (built.error?.message || ('HTTP ' + (built.statusCode ?? 'ERR'))));\n}\nconst geminiBody = {\n  contents: [{ role: 'user', parts: [{ text: built.body.prompt }] }],\n  generationConfig: { responseMimeType: 'application/json', responseSchema: build.response_schema },\n};\nreturn [{ json: { ...build, gemini_body: geminiBody, started_ms: Date.now() } }];\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst build = $('Build drafts Gemini request').first().json;\n// The retry prompt (original prompt, intro, reason the last answer was empty, every error) is written by host_bridge (POST /logic/build-retry-prompt).\nconst built = $input.first().json ?? {};\nif (built.error || built.statusCode !== 200 || typeof built.body?.prompt !== 'string') {\n  throw new Error('[sku=' + build.sku + '] ' + TASK_TAG + 'Lỗi gọi /logic/build-retry-prompt: ' + (built.error?.message || ('HTTP ' + (built.statusCode ?? 'ERR'))));\n}\nconst geminiBody = {\n  contents: [{ role: 'user', parts: [{ text: built.body.prompt }] }],\n  generationConfig: { responseMimeType: 'application/json', responseSchema: build.response_schema },\n};\nreturn [{ json: { ...build, gemini_body: geminiBody, started_ms: Date.now() } }];\n"
       },
       "id": "67ef0d1a-b7f3-5588-814c-647c6bc531aa",
       "name": "Build retry Gemini drafts",
@@ -795,11 +828,14 @@
           "name": "host_bridge_secret"
         }
       },
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "parameters": {
-        "jsCode": "const ctx = $('Build retry Gemini drafts').first().json;\n// Reading the Gemini answer (relay errors, thinking parts, JSON or text) is done by host_bridge (POST /logic/parse-ai-reply).\nconst parsed = $input.first().json ?? {};\nif (parsed.error || parsed.statusCode !== 200 || !parsed.body) {\n  throw new Error('[sku=' + ctx.sku + '] Lỗi gọi /logic/parse-ai-reply: ' + (parsed.error?.message || ('HTTP ' + (parsed.statusCode ?? 'ERR'))));\n}\nif (parsed.body.ok !== true) {\n  throw new Error('[sku=' + ctx.sku + '] ' + JSON.stringify(parsed.body.error));\n}\nconst usage = parsed.body.usage;\n// The round lets the draft choice tell this round's model from an earlier round of the same run (inspect 2026-11-26).\nconst roundNow = (() => { try { return $('Round loop state').first().json.round ?? null; } catch { return null; } })();\nconsole.log(JSON.stringify({ sku: ctx.sku, step: 'write_drafts', try: 2, model: ctx.text_model, model_used: usage.model ?? null, key_index: usage.key_index, pool: usage.pool, duration_ms: Date.now() - ctx.started_ms, prompt_tokens: usage.prompt_tokens, candidate_tokens: usage.candidate_tokens, thought_tokens: usage.thought_tokens, total_tokens: usage.total_tokens, finish_reason: parsed.body.finish_reason }));\nreturn [{ json: { sku: ctx.sku, ai_payload: parsed.body.payload, finish_reason: parsed.body.finish_reason, model: usage.model ?? null, round: roundNow } }];\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst ctx = $('Build retry Gemini drafts').first().json;\n// Reading the Gemini answer (relay errors, thinking parts, JSON or text) is done by host_bridge (POST /logic/parse-ai-reply).\nconst parsed = $input.first().json ?? {};\nif (parsed.error || parsed.statusCode !== 200 || !parsed.body) {\n  throw new Error('[sku=' + ctx.sku + '] ' + TASK_TAG + 'Lỗi gọi /logic/parse-ai-reply: ' + (parsed.error?.message || ('HTTP ' + (parsed.statusCode ?? 'ERR'))));\n}\nif (parsed.body.ok !== true) {\n  throw new Error('[sku=' + ctx.sku + '] ' + TASK_TAG + '' + JSON.stringify(parsed.body.error));\n}\nconst usage = parsed.body.usage;\n// The round lets the draft choice tell this round's model from an earlier round of the same run (inspect 2026-11-26).\nconst roundNow = (() => { try { return $('Round loop state').first().json.round ?? null; } catch { return null; } })();\nconsole.log(JSON.stringify({ sku: ctx.sku, step: 'write_drafts', try: 2, model: ctx.text_model, model_used: usage.model ?? null, key_index: usage.key_index, pool: usage.pool, duration_ms: Date.now() - ctx.started_ms, prompt_tokens: usage.prompt_tokens, candidate_tokens: usage.candidate_tokens, thought_tokens: usage.thought_tokens, total_tokens: usage.total_tokens, finish_reason: parsed.body.finish_reason }));\nreturn [{ json: { sku: ctx.sku, ai_payload: parsed.body.payload, finish_reason: parsed.body.finish_reason, model: usage.model ?? null, round: roundNow } }];\n"
       },
       "id": "fbcf9dbf-88a0-592a-95ca-122512cb060e",
       "name": "Parse Gemini drafts (try 2)",
@@ -844,11 +880,14 @@
         }
       },
       "executeOnce": true,
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "parameters": {
-        "jsCode": "const parsed = $('Parse Gemini drafts (try 2)').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + parsed.sku + '] ';\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n  throw new Error(tag + 'Lỗi gọi /logic/validate-ai cho bài nháp (lần 2): ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconsole.log(JSON.stringify({ sku: parsed.sku, step: 'write_drafts_validate', try: 2, ok: res.body.ok, error_count: (res.body.errors ?? []).length }));\nif (!res.body.ok) {\n  const msg = (res.body.errors ?? []).map((e) => (e.path || 'drafts') + ': ' + e.message_vi).join('; ');\n  throw new Error(tag + 'Bài nháp AI trả về sai định dạng sau 2 lần gọi: ' + msg);\n}\nreturn [{ json: { ai_payload: parsed.ai_payload } }];\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst parsed = $('Parse Gemini drafts (try 2)').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + parsed.sku + '] ' + TASK_TAG + '';\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n  throw new Error(tag + 'Lỗi gọi /logic/validate-ai cho bài nháp (lần 2): ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconsole.log(JSON.stringify({ sku: parsed.sku, step: 'write_drafts_validate', try: 2, ok: res.body.ok, error_count: (res.body.errors ?? []).length }));\nif (!res.body.ok) {\n  const msg = (res.body.errors ?? []).map((e) => (e.path || 'drafts') + ': ' + e.message_vi).join('; ');\n  throw new Error(tag + 'Bài nháp AI trả về sai định dạng sau 2 lần gọi: ' + msg);\n}\nreturn [{ json: { ai_payload: parsed.ai_payload } }];\n"
       },
       "id": "7cba8d98-edd8-50aa-9c83-6766a7df7e11",
       "name": "Require valid drafts",
@@ -893,11 +932,14 @@
         }
       },
       "executeOnce": true,
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "parameters": {
-        "jsCode": "const st = $('Round loop state').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + st.sku + '] ';\n// Post and opening rules (TXT-1) are checked by host_bridge (POST /logic/check-drafts).\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n  throw new Error(tag + 'Lỗi gọi /logic/check-drafts: ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nif ((res.body.schema_errors ?? []).length > 0) {\n  throw new Error(tag + 'Bài nháp sai schema khi kiểm: ' + res.body.schema_errors.map((e) => (e.path || 'drafts') + ': ' + e.message_vi).join('; '));\n}\nconsole.log(JSON.stringify({ sku: st.sku, step: 'check_drafts', round: st.round, ok: res.body.ok, failing: res.body.rewrite.types }));\nreturn [{ json: { ok: res.body.ok, drafts: res.body.drafts, rewrite: res.body.rewrite } }];\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst st = $('Round loop state').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + st.sku + '] ' + TASK_TAG + '';\n// Post and opening rules (TXT-1) are checked by host_bridge (POST /logic/check-drafts).\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n  throw new Error(tag + 'Lỗi gọi /logic/check-drafts: ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nif ((res.body.schema_errors ?? []).length > 0) {\n  throw new Error(tag + 'Bài nháp sai schema khi kiểm: ' + res.body.schema_errors.map((e) => (e.path || 'drafts') + ': ' + e.message_vi).join('; '));\n}\nconsole.log(JSON.stringify({ sku: st.sku, step: 'check_drafts', round: st.round, ok: res.body.ok, failing: res.body.rewrite.types }));\nreturn [{ json: { ok: res.body.ok, drafts: res.body.drafts, rewrite: res.body.rewrite } }];\n"
       },
       "id": "1e4809ba-23c2-5634-83b2-4ce17931401e",
       "name": "Inspect draft checks",
@@ -974,11 +1016,14 @@
           "name": "host_bridge_secret"
         }
       },
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "parameters": {
-        "jsCode": "const build = $('Build drafts Gemini request').first().json;\nconst checks = $('Inspect draft checks').first().json;\nconst built = $input.first().json ?? {};\n// Only the failing drafts are rewritten, once; the prompt is written by host_bridge (POST /logic/build-retry-prompt).\nif (built.error || built.statusCode !== 200 || typeof built.body?.prompt !== 'string') {\n  throw new Error('[sku=' + build.sku + '] Lỗi gọi /logic/build-retry-prompt (viết lại bài trượt): ' + (built.error?.message || ('HTTP ' + (built.statusCode ?? 'ERR'))));\n}\nconst responseSchema = {\n  type: 'OBJECT',\n  required: ['drafts'],\n  properties: {\n    drafts: {\n      type: 'ARRAY',\n      items: {\n        type: 'OBJECT',\n        required: ['type', 'text_vi', 'opening_line'],\n        properties: { type: { type: 'STRING', enum: checks.rewrite.types }, text_vi: { type: 'STRING' }, opening_line: { type: 'STRING' } },\n      },\n    },\n  },\n};\nreturn [{\n  json: {\n    sku: build.sku,\n    text_model: build.text_model,\n    gemini_body: { contents: [{ role: 'user', parts: [{ text: built.body.prompt }] }], generationConfig: { responseMimeType: 'application/json', responseSchema } },\n    started_ms: Date.now(),\n  },\n}];\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst build = $('Build drafts Gemini request').first().json;\nconst checks = $('Inspect draft checks').first().json;\nconst built = $input.first().json ?? {};\n// Only the failing drafts are rewritten, once; the prompt is written by host_bridge (POST /logic/build-retry-prompt).\nif (built.error || built.statusCode !== 200 || typeof built.body?.prompt !== 'string') {\n  throw new Error('[sku=' + build.sku + '] ' + TASK_TAG + 'Lỗi gọi /logic/build-retry-prompt (viết lại bài trượt): ' + (built.error?.message || ('HTTP ' + (built.statusCode ?? 'ERR'))));\n}\nconst responseSchema = {\n  type: 'OBJECT',\n  required: ['drafts'],\n  properties: {\n    drafts: {\n      type: 'ARRAY',\n      items: {\n        type: 'OBJECT',\n        required: ['type', 'text_vi', 'opening_line'],\n        properties: { type: { type: 'STRING', enum: checks.rewrite.types }, text_vi: { type: 'STRING' }, opening_line: { type: 'STRING' } },\n      },\n    },\n  },\n};\nreturn [{\n  json: {\n    sku: build.sku,\n    text_model: build.text_model,\n    gemini_body: { contents: [{ role: 'user', parts: [{ text: built.body.prompt }] }], generationConfig: { responseMimeType: 'application/json', responseSchema } },\n    started_ms: Date.now(),\n  },\n}];\n"
       },
       "id": "86bbaa97-d4e8-5794-9547-f3340495562d",
       "name": "Build rewrite Gemini request",
@@ -1058,11 +1103,14 @@
           "name": "host_bridge_secret"
         }
       },
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "parameters": {
-        "jsCode": "const ctx = $('Build rewrite Gemini request').first().json;\n// Reading the Gemini answer (relay errors, thinking parts, JSON or text) is done by host_bridge (POST /logic/parse-ai-reply).\nconst parsed = $input.first().json ?? {};\nif (parsed.error || parsed.statusCode !== 200 || !parsed.body) {\n  throw new Error('[sku=' + ctx.sku + '] Lỗi gọi /logic/parse-ai-reply: ' + (parsed.error?.message || ('HTTP ' + (parsed.statusCode ?? 'ERR'))));\n}\nif (parsed.body.ok !== true) {\n  throw new Error('[sku=' + ctx.sku + '] ' + JSON.stringify(parsed.body.error));\n}\nconst usage = parsed.body.usage;\n// The round lets the draft choice tell this round's model from an earlier round of the same run (inspect 2026-11-26).\nconst roundNow = (() => { try { return $('Round loop state').first().json.round ?? null; } catch { return null; } })();\nconsole.log(JSON.stringify({ sku: ctx.sku, step: 'rewrite_drafts', try: 1, model: ctx.text_model, model_used: usage.model ?? null, key_index: usage.key_index, pool: usage.pool, duration_ms: Date.now() - ctx.started_ms, prompt_tokens: usage.prompt_tokens, candidate_tokens: usage.candidate_tokens, thought_tokens: usage.thought_tokens, total_tokens: usage.total_tokens, finish_reason: parsed.body.finish_reason }));\nreturn [{ json: { sku: ctx.sku, ai_payload: parsed.body.payload, finish_reason: parsed.body.finish_reason, model: usage.model ?? null, round: roundNow } }];\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst ctx = $('Build rewrite Gemini request').first().json;\n// Reading the Gemini answer (relay errors, thinking parts, JSON or text) is done by host_bridge (POST /logic/parse-ai-reply).\nconst parsed = $input.first().json ?? {};\nif (parsed.error || parsed.statusCode !== 200 || !parsed.body) {\n  throw new Error('[sku=' + ctx.sku + '] ' + TASK_TAG + 'Lỗi gọi /logic/parse-ai-reply: ' + (parsed.error?.message || ('HTTP ' + (parsed.statusCode ?? 'ERR'))));\n}\nif (parsed.body.ok !== true) {\n  throw new Error('[sku=' + ctx.sku + '] ' + TASK_TAG + '' + JSON.stringify(parsed.body.error));\n}\nconst usage = parsed.body.usage;\n// The round lets the draft choice tell this round's model from an earlier round of the same run (inspect 2026-11-26).\nconst roundNow = (() => { try { return $('Round loop state').first().json.round ?? null; } catch { return null; } })();\nconsole.log(JSON.stringify({ sku: ctx.sku, step: 'rewrite_drafts', try: 1, model: ctx.text_model, model_used: usage.model ?? null, key_index: usage.key_index, pool: usage.pool, duration_ms: Date.now() - ctx.started_ms, prompt_tokens: usage.prompt_tokens, candidate_tokens: usage.candidate_tokens, thought_tokens: usage.thought_tokens, total_tokens: usage.total_tokens, finish_reason: parsed.body.finish_reason }));\nreturn [{ json: { sku: ctx.sku, ai_payload: parsed.body.payload, finish_reason: parsed.body.finish_reason, model: usage.model ?? null, round: roundNow } }];\n"
       },
       "id": "ba7010cf-ba55-5aad-8d19-d234c254bc7c",
       "name": "Parse Gemini rewrite",
@@ -1107,11 +1155,14 @@
         }
       },
       "executeOnce": true,
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "parameters": {
-        "jsCode": "const st = $('Round loop state').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + st.sku + '] ';\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n  throw new Error(tag + 'Lỗi gọi /logic/check-drafts (sau khi viết lại): ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconsole.log(JSON.stringify({ sku: st.sku, step: 'check_drafts', round: st.round, rewritten: true, ok: res.body.ok }));\n// A second rewrite (amend 2026-11-26) is only worth it when the merged drafts are valid and some drafts still fail.\nconst canRewrite = res.body.can_rewrite === true; // decided by host_bridge /logic/check-drafts\nif (!res.body.ok && canRewrite) {\n  return [{ json: { ok: false, drafts: res.body.drafts, rewrite: res.body.rewrite } }];\n}\nif (!res.body.ok) {\n  const schema = (res.body.schema_errors ?? []).map((e) => (e.path || 'drafts') + ': ' + e.message_vi);\n  const failing = (res.body.checks ?? []).filter((c) => !c.ok).map((c) => 'Bài ' + (c.index + 1) + ' (' + c.type + '): ' + c.errors.map((e) => e.message_vi).join(' '));\n  throw new Error(tag + 'Bài nháp vòng ' + st.round + ' vẫn không qua kiểm sau khi viết lại (bài viết lại sai schema, không viết lại thêm được). ' + [...schema, ...failing].join(' | ') + ' Gõ /retry ' + st.sku + ' để viết lại vòng này.');\n}\nreturn [{ json: { ok: true, drafts: res.body.drafts } }];\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst st = $('Round loop state').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + st.sku + '] ' + TASK_TAG + '';\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n  throw new Error(tag + 'Lỗi gọi /logic/check-drafts (sau khi viết lại): ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconsole.log(JSON.stringify({ sku: st.sku, step: 'check_drafts', round: st.round, rewritten: true, ok: res.body.ok }));\n// A second rewrite (amend 2026-11-26) is only worth it when the merged drafts are valid and some drafts still fail.\nconst canRewrite = res.body.can_rewrite === true; // decided by host_bridge /logic/check-drafts\nif (!res.body.ok && canRewrite) {\n  return [{ json: { ok: false, drafts: res.body.drafts, rewrite: res.body.rewrite } }];\n}\nif (!res.body.ok) {\n  const schema = (res.body.schema_errors ?? []).map((e) => (e.path || 'drafts') + ': ' + e.message_vi);\n  const failing = (res.body.checks ?? []).filter((c) => !c.ok).map((c) => 'Bài ' + (c.index + 1) + ' (' + c.type + '): ' + c.errors.map((e) => e.message_vi).join(' '));\n  throw new Error(tag + 'Bài nháp vòng ' + st.round + ' vẫn không qua kiểm sau khi viết lại (bài viết lại sai schema, không viết lại thêm được). ' + [...schema, ...failing].join(' | ') + ' Gõ /retry ' + st.sku + ' để viết lại vòng này.');\n}\nreturn [{ json: { ok: true, drafts: res.body.drafts } }];\n"
       },
       "id": "27f0092a-4ef1-5fc9-94fa-39e38b99b7b6",
       "name": "Require drafts pass",
@@ -1124,7 +1175,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const st = $('Round loop state').first().json;\nconst build = $('Build drafts Gemini request').first().json;\nconst drafts = $input.first().json.drafts;\nreturn [{\n  json: {\n    sku: st.sku,\n    round: st.round,\n    drafts,\n    write_body: {\n      sku: st.sku,\n      path: '03_content/round_' + st.round + '/drafts.json',\n      content: { sku: st.sku, round: st.round, types: build.types, drafts, created_at: new Date().toISOString() },\n      sku_pattern: st.sku_pattern,\n    },\n  },\n}];\n"
+        "jsCode": "const st = $('Round loop state').first().json;\nconst build = $('Build drafts Gemini request').first().json;\nconst drafts = $input.first().json.drafts;\nreturn [{\n  json: {\n    sku: st.sku,\n    round: st.round,\n    drafts,\n    write_body: {\n      sku: st.sku,\n      path: (st.post_run?.post_dir ?? '03_content') + '/round_' + st.round + '/drafts.json',\n      content: { sku: st.sku, round: st.round, types: build.types, drafts, created_at: new Date().toISOString() },\n      sku_pattern: st.sku_pattern,\n    },\n  },\n}];\n"
       },
       "id": "b02c3afb-df0f-5188-96bb-d12adf510fbc",
       "name": "Prepare drafts write",
@@ -1173,7 +1224,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const prep = $('Prepare drafts write').first().json;\nconst res = $input.first().json ?? {};\nif (res.error || res.statusCode !== 200) {\n  const errMsg = res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'));\n  throw new Error('[sku=' + prep.sku + '] Không ghi được 03_content/round_' + prep.round + '/drafts.json: ' + errMsg);\n}\nreturn [{ json: { sku: prep.sku, round: prep.round, drafts: prep.drafts } }];\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst prep = $('Prepare drafts write').first().json;\nconst res = $input.first().json ?? {};\nif (res.error || res.statusCode !== 200) {\n  const errMsg = res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'));\n  throw new Error('[sku=' + prep.sku + '] ' + TASK_TAG + 'Không ghi được ' + prep.write_body.path + ': ' + errMsg);\n}\nreturn [{ json: { sku: prep.sku, round: prep.round, drafts: prep.drafts } }];\n"
       },
       "id": "9fd2c887-1bdc-5ee6-826c-f45dc0bf1c6c",
       "name": "Verify drafts written",
@@ -1226,7 +1277,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Drafts 1 and 2 go as plain messages; draft 3 carries the buttons (docs/contracts/telegram.md, TXT-1).\nconst st = $('Round loop state').first().json;\nconst build = $('Build drafts Gemini request').first().json;\nconst drafts = $('Verify drafts written').first().json.drafts;\nconst escape = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nreturn drafts.slice(0, 2).map((d, i) => ({\n  json: {\n    chat_id: st.chat_id,\n    text: escape('📝 SKU ' + st.sku + ' · vòng ' + st.round + '/' + st.max_content_rounds + ' · Bài ' + (i + 1) + ' (' + (build.type_labels_vi[d.type] ?? d.type) + ')\\n\\n' + d.text_vi).slice(0, 4000),\n  },\n}));\n"
+        "jsCode": "// Drafts 1 and 2 go as plain messages; draft 3 carries the buttons (docs/contracts/telegram.md, TXT-1).\nconst st = $('Round loop state').first().json;\nconst build = $('Build drafts Gemini request').first().json;\nconst drafts = $('Verify drafts written').first().json.drafts;\nconst escape = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nreturn drafts.slice(0, 2).map((d, i) => ({\n  json: {\n    chat_id: st.chat_id,\n    text: escape('📝 SKU ' + st.sku + (st.post_run?.post_label ?? '') + ' · vòng ' + st.round + '/' + st.max_content_rounds + ' · Bài ' + (i + 1) + ' (' + (build.type_labels_vi[d.type] ?? d.type) + ')\\n\\n' + d.text_vi).slice(0, 4000),\n  },\n}));\n"
       },
       "id": "0539894f-ecae-5c69-9a05-c5f66c86345b",
       "name": "Build draft messages",
@@ -1262,7 +1313,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// request_approval HTML-escapes the text itself, so pass plain text here.\nconst st = $('Round loop state').first().json;\nconst build = $('Build drafts Gemini request').first().json;\nconst drafts = $('Verify drafts written').first().json.drafts;\nconst last = drafts[2];\n// AI-1 (amend 2026-11-26): say so when a fallback model wrote any of the drafts; a node that did not run is skipped.\nconst modelOf = (name) => {\n  try {\n    const out = $(name).first().json;\n    return out.round === st.round ? (out.model ?? null) : null;\n  } catch {\n    return null;\n  }\n};\nconst used = ['Parse Gemini drafts (try 1)', 'Parse Gemini drafts (try 2)', 'Parse Gemini rewrite', 'Parse Gemini rewrite 2'].map(modelOf).filter(Boolean);\nconst fallbacks = [...new Set(used.filter((model) => model !== build.text_model))];\nconst lines = [\n  '📝 SKU ' + st.sku + ' · vòng ' + st.round + '/' + st.max_content_rounds + ' · Bài 3 (' + (build.type_labels_vi[last.type] ?? last.type) + ')',\n  '',\n  last.text_vi,\n  '',\n  ...(fallbacks.length > 0 ? ['⚠️ Bài viết bằng model dự phòng ' + fallbacks.join(', ') + ' (model chính ' + build.text_model + ' đang quá tải hoặc hết lượt); đọc kỹ trước khi chọn.', ''] : []),\n  'Chọn bài để đăng: bấm Bài 1, Bài 2 hoặc Bài 3 (mã SKU được thêm vào cuối bài sau).',\n  'Muốn AI viết vòng mới: bấm Viết lại rồi gõ góp ý, ví dụ \"mở đầu bằng câu hỏi, nhấn mạnh da mềm\".',\n];\nreturn [{\n  json: {\n    sku: st.sku,\n    stage: 'content',\n    text: lines.join('\\n').slice(0, 3800),\n    buttons: [\n      { label: 'Bài 1', choice: 'd1' },\n      { label: 'Bài 2', choice: 'd2' },\n      { label: 'Bài 3', choice: 'd3' },\n      { label: 'Viết lại', choice: 'fb' },\n    ],\n  },\n}];\n"
+        "jsCode": "// request_approval HTML-escapes the text itself, so pass plain text here.\nconst st = $('Round loop state').first().json;\nconst build = $('Build drafts Gemini request').first().json;\nconst drafts = $('Verify drafts written').first().json.drafts;\nconst last = drafts[2];\n// AI-1 (amend 2026-11-26): say so when a fallback model wrote any of the drafts; a node that did not run is skipped.\nconst modelOf = (name) => {\n  try {\n    const out = $(name).first().json;\n    return out.round === st.round ? (out.model ?? null) : null;\n  } catch {\n    return null;\n  }\n};\nconst used = ['Parse Gemini drafts (try 1)', 'Parse Gemini drafts (try 2)', 'Parse Gemini rewrite', 'Parse Gemini rewrite 2'].map(modelOf).filter(Boolean);\nconst fallbacks = [...new Set(used.filter((model) => model !== build.text_model))];\nconst lines = [\n  '📝 SKU ' + st.sku + (st.post_run?.post_label ?? '') + ' · vòng ' + st.round + '/' + st.max_content_rounds + ' · Bài 3 (' + (build.type_labels_vi[last.type] ?? last.type) + ')',\n  '',\n  last.text_vi,\n  '',\n  ...(fallbacks.length > 0 ? ['⚠️ Bài viết bằng model dự phòng ' + fallbacks.join(', ') + ' (model chính ' + build.text_model + ' đang quá tải hoặc hết lượt); đọc kỹ trước khi chọn.', ''] : []),\n  'Chọn bài để đăng: bấm Bài 1, Bài 2 hoặc Bài 3 (mã SKU được thêm vào cuối bài sau).',\n  'Muốn AI viết vòng mới: bấm Viết lại rồi gõ góp ý, ví dụ \"mở đầu bằng câu hỏi, nhấn mạnh da mềm\".',\n];\nreturn [{\n  json: {\n    sku: st.sku,\n    // Post NN >= 02 has its own stage (content_post_NN): two reviews of one SKU never mix.\n    stage: st.post_run?.approval_stage ?? 'content',\n    text: lines.join('\\n').slice(0, 3800),\n    buttons: [\n      { label: 'Bài 1', choice: 'd1' },\n      { label: 'Bài 2', choice: 'd2' },\n      { label: 'Bài 3', choice: 'd3' },\n      { label: 'Viết lại', choice: 'fb' },\n    ],\n    // TSK-2: request_approval adds Huỷ; telegram_poller closes the task when it is confirmed, this run just stops.\n    cancellable: true,\n  },\n}];\n"
       },
       "id": "8a2cac9e-c04a-5743-9eb8-aa5211348093",
       "name": "Build approval prompt",
@@ -1429,6 +1480,29 @@
               },
               "renamedOutput": true,
               "outputKey": "expired"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.choice }}",
+                    "rightValue": "cancel",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "cancel"
             }
           ]
         },
@@ -1447,7 +1521,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const st = $('Round loop state').first().json;\nconst drafts = $('Verify drafts written').first().json.drafts;\nconst choice = $input.first().json.choice;\n// The button d1/d2/d3 names the draft; the post is saved without (SKU): code appends it after translation (KM-1).\nconst index = Number(String(choice).slice(1)) - 1;\nconst chosen = drafts[index];\nif (!chosen) {\n  throw new Error('[sku=' + st.sku + '] Không thấy bài theo lựa chọn \"' + choice + '\" của vòng ' + st.round + '.');\n}\nreturn [{\n  json: {\n    sku: st.sku,\n    chosen_no: index + 1,\n    chosen,\n    write_body: { sku: st.sku, path: '03_content/post_vi.txt', content: chosen.text_vi, sku_pattern: st.sku_pattern },\n  },\n}];\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst st = $('Round loop state').first().json;\nconst drafts = $('Verify drafts written').first().json.drafts;\nconst choice = $input.first().json.choice;\n// The button d1/d2/d3 names the draft; the post is saved without (SKU): code appends it after translation (KM-1).\nconst index = Number(String(choice).slice(1)) - 1;\nconst chosen = drafts[index];\nif (!chosen) {\n  throw new Error('[sku=' + st.sku + '] ' + TASK_TAG + 'Không thấy bài theo lựa chọn \"' + choice + '\" của vòng ' + st.round + '.');\n}\nreturn [{\n  json: {\n    sku: st.sku,\n    chosen_no: index + 1,\n    chosen,\n    write_body: { sku: st.sku, path: (st.post_run?.post_dir ?? '03_content') + '/post_vi.txt', content: chosen.text_vi, sku_pattern: st.sku_pattern },\n  },\n}];\n"
       },
       "id": "501b64c1-ef43-5d07-ae61-bba3d241b124",
       "name": "Prepare chosen post",
@@ -1496,7 +1570,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const prep = $('Prepare chosen post').first().json;\nconst res = $input.first().json ?? {};\nif (res.error || res.statusCode !== 200) {\n  const errMsg = res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'));\n  throw new Error('[sku=' + prep.sku + '] Không ghi được 03_content/post_vi.txt: ' + errMsg);\n}\nreturn [{ json: prep }];\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst prep = $('Prepare chosen post').first().json;\nconst res = $input.first().json ?? {};\nif (res.error || res.statusCode !== 200) {\n  const errMsg = res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'));\n  throw new Error('[sku=' + prep.sku + '] ' + TASK_TAG + 'Không ghi được ' + prep.write_body.path + ': ' + errMsg);\n}\nreturn [{ json: prep }];\n"
       },
       "id": "b43ec65f-ea36-5a57-9f44-e228ea000580",
       "name": "Verify post written",
@@ -1589,11 +1663,14 @@
           "name": "host_bridge_secret"
         }
       },
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "parameters": {
-        "jsCode": "const ctx = $('Build quick reply Gemini request').first().json;\n// Reading the Gemini answer (relay errors, thinking parts, JSON or text) is done by host_bridge (POST /logic/parse-ai-reply).\nconst parsed = $input.first().json ?? {};\nif (parsed.error || parsed.statusCode !== 200 || !parsed.body) {\n  throw new Error('[sku=' + ctx.sku + '] Lỗi gọi /logic/parse-ai-reply: ' + (parsed.error?.message || ('HTTP ' + (parsed.statusCode ?? 'ERR'))));\n}\nif (parsed.body.ok !== true) {\n  throw new Error('[sku=' + ctx.sku + '] ' + JSON.stringify(parsed.body.error));\n}\nconst usage = parsed.body.usage;\nconsole.log(JSON.stringify({ sku: ctx.sku, step: 'write_quick_reply', try: 1, model: ctx.text_model, key_index: usage.key_index, pool: usage.pool, duration_ms: Date.now() - ctx.started_ms, prompt_tokens: usage.prompt_tokens, candidate_tokens: usage.candidate_tokens, thought_tokens: usage.thought_tokens, total_tokens: usage.total_tokens, finish_reason: parsed.body.finish_reason }));\nreturn [{ json: { sku: ctx.sku, ai_payload: parsed.body.payload, finish_reason: parsed.body.finish_reason } }];\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst ctx = $('Build quick reply Gemini request').first().json;\n// Reading the Gemini answer (relay errors, thinking parts, JSON or text) is done by host_bridge (POST /logic/parse-ai-reply).\nconst parsed = $input.first().json ?? {};\nif (parsed.error || parsed.statusCode !== 200 || !parsed.body) {\n  throw new Error('[sku=' + ctx.sku + '] ' + TASK_TAG + 'Lỗi gọi /logic/parse-ai-reply: ' + (parsed.error?.message || ('HTTP ' + (parsed.statusCode ?? 'ERR'))));\n}\nif (parsed.body.ok !== true) {\n  throw new Error('[sku=' + ctx.sku + '] ' + TASK_TAG + '' + JSON.stringify(parsed.body.error));\n}\nconst usage = parsed.body.usage;\nconsole.log(JSON.stringify({ sku: ctx.sku, step: 'write_quick_reply', try: 1, model: ctx.text_model, key_index: usage.key_index, pool: usage.pool, duration_ms: Date.now() - ctx.started_ms, prompt_tokens: usage.prompt_tokens, candidate_tokens: usage.candidate_tokens, thought_tokens: usage.thought_tokens, total_tokens: usage.total_tokens, finish_reason: parsed.body.finish_reason }));\nreturn [{ json: { sku: ctx.sku, ai_payload: parsed.body.payload, finish_reason: parsed.body.finish_reason } }];\n"
       },
       "id": "04616c12-4460-5377-8874-d01dccf68c1e",
       "name": "Parse Gemini quick reply (try 1)",
@@ -1638,11 +1715,14 @@
         }
       },
       "executeOnce": true,
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "parameters": {
-        "jsCode": "const parsed = $('Parse Gemini quick reply (try 1)').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + parsed.sku + '] ';\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n  throw new Error(tag + 'Lỗi gọi /logic/validate-ai cho mẫu trả lời (lần 1): ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconsole.log(JSON.stringify({ sku: parsed.sku, step: 'write_quick_reply_validate', try: 1, ok: res.body.ok, error_count: (res.body.errors ?? []).length }));\nreturn [{ json: { ok: res.body.ok, errors: res.body.errors ?? [] } }];\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst parsed = $('Parse Gemini quick reply (try 1)').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + parsed.sku + '] ' + TASK_TAG + '';\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n  throw new Error(tag + 'Lỗi gọi /logic/validate-ai cho mẫu trả lời (lần 1): ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconsole.log(JSON.stringify({ sku: parsed.sku, step: 'write_quick_reply_validate', try: 1, ok: res.body.ok, error_count: (res.body.errors ?? []).length }));\nreturn [{ json: { ok: res.body.ok, errors: res.body.errors ?? [] } }];\n"
       },
       "id": "dd579854-437f-5aed-86af-9afb131e68b5",
       "name": "Check quick reply valid (try 1)",
@@ -1732,11 +1812,14 @@
           "name": "host_bridge_secret"
         }
       },
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "parameters": {
-        "jsCode": "const build = $('Build quick reply Gemini request').first().json;\n// The retry prompt (original prompt, intro, reason the last answer was empty, every error) is written by host_bridge (POST /logic/build-retry-prompt).\nconst built = $input.first().json ?? {};\nif (built.error || built.statusCode !== 200 || typeof built.body?.prompt !== 'string') {\n  throw new Error('[sku=' + build.sku + '] Lỗi gọi /logic/build-retry-prompt: ' + (built.error?.message || ('HTTP ' + (built.statusCode ?? 'ERR'))));\n}\nconst geminiBody = {\n  contents: [{ role: 'user', parts: [{ text: built.body.prompt }] }],\n  generationConfig: { responseMimeType: 'application/json', responseSchema: build.response_schema },\n};\nreturn [{ json: { ...build, gemini_body: geminiBody, started_ms: Date.now() } }];\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst build = $('Build quick reply Gemini request').first().json;\n// The retry prompt (original prompt, intro, reason the last answer was empty, every error) is written by host_bridge (POST /logic/build-retry-prompt).\nconst built = $input.first().json ?? {};\nif (built.error || built.statusCode !== 200 || typeof built.body?.prompt !== 'string') {\n  throw new Error('[sku=' + build.sku + '] ' + TASK_TAG + 'Lỗi gọi /logic/build-retry-prompt: ' + (built.error?.message || ('HTTP ' + (built.statusCode ?? 'ERR'))));\n}\nconst geminiBody = {\n  contents: [{ role: 'user', parts: [{ text: built.body.prompt }] }],\n  generationConfig: { responseMimeType: 'application/json', responseSchema: build.response_schema },\n};\nreturn [{ json: { ...build, gemini_body: geminiBody, started_ms: Date.now() } }];\n"
       },
       "id": "f2745330-77ff-50f0-a3f5-7b0a806cfcde",
       "name": "Build retry Gemini quick reply",
@@ -1816,11 +1899,14 @@
           "name": "host_bridge_secret"
         }
       },
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "parameters": {
-        "jsCode": "const ctx = $('Build retry Gemini quick reply').first().json;\n// Reading the Gemini answer (relay errors, thinking parts, JSON or text) is done by host_bridge (POST /logic/parse-ai-reply).\nconst parsed = $input.first().json ?? {};\nif (parsed.error || parsed.statusCode !== 200 || !parsed.body) {\n  throw new Error('[sku=' + ctx.sku + '] Lỗi gọi /logic/parse-ai-reply: ' + (parsed.error?.message || ('HTTP ' + (parsed.statusCode ?? 'ERR'))));\n}\nif (parsed.body.ok !== true) {\n  throw new Error('[sku=' + ctx.sku + '] ' + JSON.stringify(parsed.body.error));\n}\nconst usage = parsed.body.usage;\nconsole.log(JSON.stringify({ sku: ctx.sku, step: 'write_quick_reply', try: 2, model: ctx.text_model, key_index: usage.key_index, pool: usage.pool, duration_ms: Date.now() - ctx.started_ms, prompt_tokens: usage.prompt_tokens, candidate_tokens: usage.candidate_tokens, thought_tokens: usage.thought_tokens, total_tokens: usage.total_tokens, finish_reason: parsed.body.finish_reason }));\nreturn [{ json: { sku: ctx.sku, ai_payload: parsed.body.payload, finish_reason: parsed.body.finish_reason } }];\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst ctx = $('Build retry Gemini quick reply').first().json;\n// Reading the Gemini answer (relay errors, thinking parts, JSON or text) is done by host_bridge (POST /logic/parse-ai-reply).\nconst parsed = $input.first().json ?? {};\nif (parsed.error || parsed.statusCode !== 200 || !parsed.body) {\n  throw new Error('[sku=' + ctx.sku + '] ' + TASK_TAG + 'Lỗi gọi /logic/parse-ai-reply: ' + (parsed.error?.message || ('HTTP ' + (parsed.statusCode ?? 'ERR'))));\n}\nif (parsed.body.ok !== true) {\n  throw new Error('[sku=' + ctx.sku + '] ' + TASK_TAG + '' + JSON.stringify(parsed.body.error));\n}\nconst usage = parsed.body.usage;\nconsole.log(JSON.stringify({ sku: ctx.sku, step: 'write_quick_reply', try: 2, model: ctx.text_model, key_index: usage.key_index, pool: usage.pool, duration_ms: Date.now() - ctx.started_ms, prompt_tokens: usage.prompt_tokens, candidate_tokens: usage.candidate_tokens, thought_tokens: usage.thought_tokens, total_tokens: usage.total_tokens, finish_reason: parsed.body.finish_reason }));\nreturn [{ json: { sku: ctx.sku, ai_payload: parsed.body.payload, finish_reason: parsed.body.finish_reason } }];\n"
       },
       "id": "f736534d-c7dc-5dfe-92a0-34e0e16725d1",
       "name": "Parse Gemini quick reply (try 2)",
@@ -1865,11 +1951,14 @@
         }
       },
       "executeOnce": true,
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "parameters": {
-        "jsCode": "const parsed = $('Parse Gemini quick reply (try 2)').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + parsed.sku + '] ';\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n  throw new Error(tag + 'Lỗi gọi /logic/validate-ai cho mẫu trả lời (lần 2): ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconsole.log(JSON.stringify({ sku: parsed.sku, step: 'write_quick_reply_validate', try: 2, ok: res.body.ok, error_count: (res.body.errors ?? []).length }));\nif (!res.body.ok) {\n  const msg = (res.body.errors ?? []).map((e) => (e.path || 'quick_replies') + ': ' + e.message_vi).join('; ');\n  throw new Error(tag + 'Mẫu trả lời AI trả về sai định dạng sau 2 lần gọi: ' + msg);\n}\nreturn [{ json: { ai_payload: parsed.ai_payload } }];\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst parsed = $('Parse Gemini quick reply (try 2)').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + parsed.sku + '] ' + TASK_TAG + '';\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n  throw new Error(tag + 'Lỗi gọi /logic/validate-ai cho mẫu trả lời (lần 2): ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconsole.log(JSON.stringify({ sku: parsed.sku, step: 'write_quick_reply_validate', try: 2, ok: res.body.ok, error_count: (res.body.errors ?? []).length }));\nif (!res.body.ok) {\n  const msg = (res.body.errors ?? []).map((e) => (e.path || 'quick_replies') + ': ' + e.message_vi).join('; ');\n  throw new Error(tag + 'Mẫu trả lời AI trả về sai định dạng sau 2 lần gọi: ' + msg);\n}\nreturn [{ json: { ai_payload: parsed.ai_payload } }];\n"
       },
       "id": "c893f8fd-283e-590a-933c-3853be53e521",
       "name": "Require valid quick reply",
@@ -1882,7 +1971,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const st = $('Round loop state').first().json;\nconst qr = $input.first().json.ai_payload;\nreturn [{\n  json: {\n    sku: st.sku,\n    intro_body: { sku: st.sku, path: '03_content/quick_reply_1_vi.txt', content: qr.intro_vi, sku_pattern: st.sku_pattern },\n    offer_body: { sku: st.sku, path: '03_content/quick_reply_2_vi.txt', content: qr.offer_vi, sku_pattern: st.sku_pattern },\n  },\n}];\n"
+        "jsCode": "const st = $('Round loop state').first().json;\nconst qr = $input.first().json.ai_payload;\nreturn [{\n  json: {\n    sku: st.sku,\n    intro_body: { sku: st.sku, path: (st.post_run?.post_dir ?? '03_content') + '/quick_reply_1_vi.txt', content: qr.intro_vi, sku_pattern: st.sku_pattern },\n    offer_body: { sku: st.sku, path: (st.post_run?.post_dir ?? '03_content') + '/quick_reply_2_vi.txt', content: qr.offer_vi, sku_pattern: st.sku_pattern },\n  },\n}];\n"
       },
       "id": "2b51d4e4-546a-5acb-b1a3-eda65d50774a",
       "name": "Prepare quick reply writes",
@@ -1967,7 +2056,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const st = $('Round loop state').first().json;\nconst chosen = $('Prepare chosen post').first().json;\nconst build = $('Build drafts Gemini request').first().json;\nconst escape = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst results = [['quick_reply_1_vi.txt', $('Write quick_reply_1_vi.txt').first().json ?? {}], ['quick_reply_2_vi.txt', $input.first().json ?? {}]];\nfor (const [file, res] of results) {\n  if (res.error || res.statusCode !== 200) {\n    const errMsg = res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'));\n    throw new Error('[sku=' + st.sku + '] Không ghi được 03_content/' + file + ': ' + errMsg);\n  }\n}\nconst label = build.type_labels_vi[chosen.chosen.type] ?? chosen.chosen.type;\nconst msg = '✅ SKU ' + st.sku + ': đã chọn Bài ' + chosen.chosen_no + ' (' + label + ') và viết xong 2 tin mẫu trả lời.\\nĐã lưu 03_content/post_vi.txt, quick_reply_1_vi.txt, quick_reply_2_vi.txt. Trạng thái: translating.';\nreturn [{ json: { sku: st.sku, chat_id: st.chat_id, notice_text: escape(msg) } }];\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst st = $('Round loop state').first().json;\nconst chosen = $('Prepare chosen post').first().json;\nconst build = $('Build drafts Gemini request').first().json;\nconst escape = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst results = [['quick_reply_1_vi.txt', $('Write quick_reply_1_vi.txt').first().json ?? {}], ['quick_reply_2_vi.txt', $input.first().json ?? {}]];\nfor (const [file, res] of results) {\n  if (res.error || res.statusCode !== 200) {\n    const errMsg = res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'));\n    throw new Error('[sku=' + st.sku + '] ' + TASK_TAG + 'Không ghi được ' + (st.post_run?.post_dir ?? '03_content') + '/' + file + ': ' + errMsg);\n  }\n}\nconst label = build.type_labels_vi[chosen.chosen.type] ?? chosen.chosen.type;\nconst pr = st.post_run;\n// Post NN (TXT-3): no main status; khmer_translation of post NN follows.\nconst msg = pr\n  ? '✅ SKU ' + st.sku + pr.post_label + ': đã chọn Bài ' + chosen.chosen_no + ' (' + label + ') và viết xong 2 tin mẫu trả lời.\\nĐã lưu ' + pr.post_dir + '/post_vi.txt, quick_reply_1_vi.txt, quick_reply_2_vi.txt. Đang dịch Khmer bài ' + pr.post_no + '.'\n  : '✅ SKU ' + st.sku + ': đã chọn Bài ' + chosen.chosen_no + ' (' + label + ') và viết xong 2 tin mẫu trả lời.\\nĐã lưu 03_content/post_vi.txt, quick_reply_1_vi.txt, quick_reply_2_vi.txt. Trạng thái: translating.';\nreturn [{ json: { sku: st.sku, chat_id: st.chat_id, notice_text: escape(msg), ...(pr ? { post_run: pr } : {}) } }];\n"
       },
       "id": "fd09bc5b-3b60-5a55-9b04-c1975ef43929",
       "name": "Verify quick replies written",
@@ -2055,7 +2144,7 @@
           "mappingMode": "defineBelow",
           "value": {
             "sku": "={{ $('Round loop state').first().json.sku }}",
-            "stage": "content",
+            "stage": "={{ $('Round loop state').first().json.post_run?.approval_stage ?? 'content' }}",
             "round": "={{ $('Round loop state').first().json.round }}",
             "image_no": "={{ 0 }}",
             "text": "={{ $json.answer_text }}",
@@ -2109,11 +2198,14 @@
         }
       },
       "executeOnce": true,
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "parameters": {
-        "jsCode": "const st = $('Round loop state').first().json;\nconst ans = $('Unpack draft choice').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + st.sku + '] ';\n// Whether another round is allowed is decided by host_bridge (POST /logic/next-content-round).\nif (res.error || res.statusCode !== 200 || typeof res.body?.has_more !== 'boolean') {\n  throw new Error(tag + 'Lỗi gọi /logic/next-content-round: ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nreturn [{\n  json: {\n    has_more: res.body.has_more,\n    next_state: { ...st, round: res.body.next_round },\n    exhausted_info: { sku: st.sku, chat_id: st.chat_id, round: st.round, max_content_rounds: st.max_content_rounds, feedback: ans.answer_text },\n  },\n}];\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst st = $('Round loop state').first().json;\nconst ans = $('Unpack draft choice').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + st.sku + '] ' + TASK_TAG + '';\n// Whether another round is allowed is decided by host_bridge (POST /logic/next-content-round).\nif (res.error || res.statusCode !== 200 || typeof res.body?.has_more !== 'boolean') {\n  throw new Error(tag + 'Lỗi gọi /logic/next-content-round: ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nreturn [{\n  json: {\n    has_more: res.body.has_more,\n    next_state: { ...st, round: res.body.next_round },\n    exhausted_info: { sku: st.sku, chat_id: st.chat_id, round: st.round, max_content_rounds: st.max_content_rounds, feedback: ans.answer_text, post_run: st.post_run ?? null },\n  },\n}];\n"
       },
       "id": "cc08611c-08b1-58e3-9a3a-eb59da878de8",
       "name": "Check content rounds left",
@@ -2172,7 +2264,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const info = $input.first().json.exhausted_info;\nconst escape = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst lastError = 'Quá ' + info.max_content_rounds + ' vòng viết bài — chờ /retry';\nconst notice = '⛔ SKU ' + info.sku + ' đã dùng hết ' + info.max_content_rounds + ' vòng viết bài (góp ý cuối đã lưu: \"' + info.feedback + '\").\\n'\n  + 'Gõ /retry ' + info.sku + ' để AI viết thêm một vòng theo mọi góp ý đã lưu, hoặc tăng settings.max_content_rounds trong n8n rồi /retry.';\nreturn [{ json: { sku: info.sku, chat_id: info.chat_id, last_error: lastError, notice_text: escape(notice) } }];\n"
+        "jsCode": "const info = $input.first().json.exhausted_info;\nconst escape = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst lastError = 'Quá ' + info.max_content_rounds + ' vòng viết bài — chờ /retry';\n// Post NN (TXT-3): /retry of its task; post 01 keeps the plain /retry.\nconst pr = info.post_run;\nconst retry = '/retry ' + info.sku + (pr ? ' write ' + pr.post_no : '');\nconst notice = '⛔ SKU ' + info.sku + (pr ? pr.post_label : '') + ' đã dùng hết ' + info.max_content_rounds + ' vòng viết bài (góp ý cuối đã lưu: \"' + info.feedback + '\").\\n'\n  + 'Gõ ' + retry + ' để AI viết thêm một vòng theo mọi góp ý đã lưu, hoặc tăng settings.max_content_rounds trong n8n rồi ' + retry + '.';\nreturn [{ json: { sku: info.sku, chat_id: info.chat_id, last_error: lastError, notice_text: escape(notice) } }];\n"
       },
       "id": "8d5a71cd-2e74-5ff5-b7cc-3692f6974ec8",
       "name": "Build content fallback alert",
@@ -2260,7 +2352,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const st = $('Round loop state').first().json;\nthrow new Error('[sku=' + st.sku + '] Lựa chọn duyệt bài không hợp lệ: \"' + $input.first().json.choice + '\". Gõ /retry ' + st.sku + ' để gửi lại 3 bài.');\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst st = $('Round loop state').first().json;\nthrow new Error('[sku=' + st.sku + '] ' + TASK_TAG + 'Lựa chọn duyệt bài không hợp lệ: \"' + $input.first().json.choice + '\". Gõ /retry ' + st.sku + ' để gửi lại 3 bài.');\n"
       },
       "id": "9b347f5a-cc46-53c2-afe0-7a1c1d3076c1",
       "name": "Reject unknown choice",
@@ -2273,7 +2365,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// khmer_translation starts on its own (status translating) and is not awaited.\nconst done = $('Verify quick replies written').first().json;\nreturn [{ json: { sku: done.sku } }];\n"
+        "jsCode": "// khmer_translation starts on its own (status translating) and is not awaited.\nconst done = $('Verify quick replies written').first().json;\n// Post NN (TXT-3) is translated in its folder, on its task.\nreturn [{ json: { sku: done.sku, ...(done.post_run ? { post: done.post_run.post, task_id: done.post_run.task_id } : {}) } }];\n"
       },
       "id": "9323a255-34f3-54c1-a298-5149eee405ef",
       "name": "Prepare khmer_translation input",
@@ -2370,11 +2462,14 @@
           "name": "host_bridge_secret"
         }
       },
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "parameters": {
-        "jsCode": "const build = $('Build drafts Gemini request').first().json;\nconst checks = $('Require drafts pass').first().json;\nconst built = $input.first().json ?? {};\n// Second rewrite of the drafts that still fail (amend 2026-11-26); the prompt is written by host_bridge (POST /logic/build-retry-prompt).\nif (built.error || built.statusCode !== 200 || typeof built.body?.prompt !== 'string') {\n  throw new Error('[sku=' + build.sku + '] Lỗi gọi /logic/build-retry-prompt (viết lại bài trượt): ' + (built.error?.message || ('HTTP ' + (built.statusCode ?? 'ERR'))));\n}\nconst responseSchema = {\n  type: 'OBJECT',\n  required: ['drafts'],\n  properties: {\n    drafts: {\n      type: 'ARRAY',\n      items: {\n        type: 'OBJECT',\n        required: ['type', 'text_vi', 'opening_line'],\n        properties: { type: { type: 'STRING', enum: checks.rewrite.types }, text_vi: { type: 'STRING' }, opening_line: { type: 'STRING' } },\n      },\n    },\n  },\n};\nreturn [{\n  json: {\n    sku: build.sku,\n    text_model: build.text_model,\n    gemini_body: { contents: [{ role: 'user', parts: [{ text: built.body.prompt }] }], generationConfig: { responseMimeType: 'application/json', responseSchema } },\n    started_ms: Date.now(),\n  },\n}];\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst build = $('Build drafts Gemini request').first().json;\nconst checks = $('Require drafts pass').first().json;\nconst built = $input.first().json ?? {};\n// Second rewrite of the drafts that still fail (amend 2026-11-26); the prompt is written by host_bridge (POST /logic/build-retry-prompt).\nif (built.error || built.statusCode !== 200 || typeof built.body?.prompt !== 'string') {\n  throw new Error('[sku=' + build.sku + '] ' + TASK_TAG + 'Lỗi gọi /logic/build-retry-prompt (viết lại bài trượt): ' + (built.error?.message || ('HTTP ' + (built.statusCode ?? 'ERR'))));\n}\nconst responseSchema = {\n  type: 'OBJECT',\n  required: ['drafts'],\n  properties: {\n    drafts: {\n      type: 'ARRAY',\n      items: {\n        type: 'OBJECT',\n        required: ['type', 'text_vi', 'opening_line'],\n        properties: { type: { type: 'STRING', enum: checks.rewrite.types }, text_vi: { type: 'STRING' }, opening_line: { type: 'STRING' } },\n      },\n    },\n  },\n};\nreturn [{\n  json: {\n    sku: build.sku,\n    text_model: build.text_model,\n    gemini_body: { contents: [{ role: 'user', parts: [{ text: built.body.prompt }] }], generationConfig: { responseMimeType: 'application/json', responseSchema } },\n    started_ms: Date.now(),\n  },\n}];\n"
       },
       "id": "8c4fe86e-23e5-5425-87db-896316d6283e",
       "name": "Build rewrite Gemini request 2",
@@ -2454,11 +2549,14 @@
           "name": "host_bridge_secret"
         }
       },
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "parameters": {
-        "jsCode": "const ctx = $('Build rewrite Gemini request 2').first().json;\n// Reading the Gemini answer (relay errors, thinking parts, JSON or text) is done by host_bridge (POST /logic/parse-ai-reply).\nconst parsed = $input.first().json ?? {};\nif (parsed.error || parsed.statusCode !== 200 || !parsed.body) {\n  throw new Error('[sku=' + ctx.sku + '] Lỗi gọi /logic/parse-ai-reply: ' + (parsed.error?.message || ('HTTP ' + (parsed.statusCode ?? 'ERR'))));\n}\nif (parsed.body.ok !== true) {\n  throw new Error('[sku=' + ctx.sku + '] ' + JSON.stringify(parsed.body.error));\n}\nconst usage = parsed.body.usage;\n// The round lets the draft choice tell this round's model from an earlier round of the same run (inspect 2026-11-26).\nconst roundNow = (() => { try { return $('Round loop state').first().json.round ?? null; } catch { return null; } })();\nconsole.log(JSON.stringify({ sku: ctx.sku, step: 'rewrite_drafts', try: 2, model: ctx.text_model, model_used: usage.model ?? null, key_index: usage.key_index, pool: usage.pool, duration_ms: Date.now() - ctx.started_ms, prompt_tokens: usage.prompt_tokens, candidate_tokens: usage.candidate_tokens, thought_tokens: usage.thought_tokens, total_tokens: usage.total_tokens, finish_reason: parsed.body.finish_reason }));\nreturn [{ json: { sku: ctx.sku, ai_payload: parsed.body.payload, finish_reason: parsed.body.finish_reason, model: usage.model ?? null, round: roundNow } }];\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst ctx = $('Build rewrite Gemini request 2').first().json;\n// Reading the Gemini answer (relay errors, thinking parts, JSON or text) is done by host_bridge (POST /logic/parse-ai-reply).\nconst parsed = $input.first().json ?? {};\nif (parsed.error || parsed.statusCode !== 200 || !parsed.body) {\n  throw new Error('[sku=' + ctx.sku + '] ' + TASK_TAG + 'Lỗi gọi /logic/parse-ai-reply: ' + (parsed.error?.message || ('HTTP ' + (parsed.statusCode ?? 'ERR'))));\n}\nif (parsed.body.ok !== true) {\n  throw new Error('[sku=' + ctx.sku + '] ' + TASK_TAG + '' + JSON.stringify(parsed.body.error));\n}\nconst usage = parsed.body.usage;\n// The round lets the draft choice tell this round's model from an earlier round of the same run (inspect 2026-11-26).\nconst roundNow = (() => { try { return $('Round loop state').first().json.round ?? null; } catch { return null; } })();\nconsole.log(JSON.stringify({ sku: ctx.sku, step: 'rewrite_drafts', try: 2, model: ctx.text_model, model_used: usage.model ?? null, key_index: usage.key_index, pool: usage.pool, duration_ms: Date.now() - ctx.started_ms, prompt_tokens: usage.prompt_tokens, candidate_tokens: usage.candidate_tokens, thought_tokens: usage.thought_tokens, total_tokens: usage.total_tokens, finish_reason: parsed.body.finish_reason }));\nreturn [{ json: { sku: ctx.sku, ai_payload: parsed.body.payload, finish_reason: parsed.body.finish_reason, model: usage.model ?? null, round: roundNow } }];\n"
       },
       "id": "8a1e1f7a-7f77-5688-8106-2d935f19a352",
       "name": "Parse Gemini rewrite 2",
@@ -2503,11 +2601,14 @@
         }
       },
       "executeOnce": true,
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "parameters": {
-        "jsCode": "const st = $('Round loop state').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + st.sku + '] ';\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n  throw new Error(tag + 'Lỗi gọi /logic/check-drafts (sau khi viết lại lần hai): ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconsole.log(JSON.stringify({ sku: st.sku, step: 'check_drafts', round: st.round, rewritten: 2, ok: res.body.ok }));\nif (!res.body.ok) {\n  const schema = (res.body.schema_errors ?? []).map((e) => (e.path || 'drafts') + ': ' + e.message_vi);\n  const failing = (res.body.checks ?? []).filter((c) => !c.ok).map((c) => 'Bài ' + (c.index + 1) + ' (' + c.type + '): ' + c.errors.map((e) => e.message_vi).join(' '));\n  throw new Error(tag + 'Bài nháp vòng ' + st.round + ' vẫn không qua kiểm sau khi viết lại hai lần. ' + [...schema, ...failing].join(' | ') + ' Gõ /retry ' + st.sku + ' để viết lại vòng này.');\n}\nreturn [{ json: { ok: true, drafts: res.body.drafts } }];\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst st = $('Round loop state').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + st.sku + '] ' + TASK_TAG + '';\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n  throw new Error(tag + 'Lỗi gọi /logic/check-drafts (sau khi viết lại lần hai): ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconsole.log(JSON.stringify({ sku: st.sku, step: 'check_drafts', round: st.round, rewritten: 2, ok: res.body.ok }));\nif (!res.body.ok) {\n  const schema = (res.body.schema_errors ?? []).map((e) => (e.path || 'drafts') + ': ' + e.message_vi);\n  const failing = (res.body.checks ?? []).filter((c) => !c.ok).map((c) => 'Bài ' + (c.index + 1) + ' (' + c.type + '): ' + c.errors.map((e) => e.message_vi).join(' '));\n  throw new Error(tag + 'Bài nháp vòng ' + st.round + ' vẫn không qua kiểm sau khi viết lại hai lần. ' + [...schema, ...failing].join(' | ') + ' Gõ /retry ' + st.sku + ' để viết lại vòng này.');\n}\nreturn [{ json: { ok: true, drafts: res.body.drafts } }];\n"
       },
       "id": "b10bc3e0-9085-5153-9784-954daafa3162",
       "name": "Require drafts pass 2",
@@ -2516,6 +2617,307 @@
       "position": [
         8580,
         800
+      ]
+    },
+    {
+      "name": "Track task",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "onError": "continueRegularOutput",
+      "position": [
+        9460,
+        -800
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "OAEi8DOOPCcdSugW"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "4a2e581b-bed9-5f17-a676-6d2272a1def2"
+    },
+    {
+      "id": "b04895af-a7ce-5f9c-803f-b10e2d38ccb9",
+      "name": "Load tasks",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        550,
+        200
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "hvJiJtuO6frMvqkg"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sku",
+              "condition": "eq",
+              "keyValue": "={{ String($('When called').first().json.sku ?? '').trim().toUpperCase() }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "e2d095dc-5030-5851-bdcb-0419f3671072",
+      "name": "Main post? (round)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2310,
+        -140
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "adbb79b6-f6a6-515a-a170-1e616671146f",
+              "leftValue": "={{ !$('Validate input and config').first().json.post_run }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "9346d850-71de-5b1c-ac04-99f611fbb931",
+      "name": "Extra post running",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        -280
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// TSK-1 (Task 8): post NN >= 02 is task write NN; the skus row (status, content_round) is post 01's only.\nconst pr = $('Validate input and config').first().json.post_run;\nconst round = $('Round loop state').first().json.round;\nreturn [{ json: { sku: $('Validate input and config').first().json.sku, changes: [{ type: 'write', run_no: pr.post, status: 'running', step: 'content', round }] } }];\n"
+      }
+    },
+    {
+      "id": "36ed27a7-b9d7-599f-8b36-2abfd6d1f416",
+      "name": "Main post? (review)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        9350,
+        -140
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "eb3fe627-aad8-549f-8398-79a49a00d454",
+              "leftValue": "={{ !$('Validate input and config').first().json.post_run }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "87b3a84b-ee12-54fb-b9f5-fbd1a11aa95c",
+      "name": "Extra post waiting",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        9460,
+        -280
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// TSK-1 (Task 8): post NN >= 02 is task write NN; the skus row (status, content_round) is post 01's only.\nconst pr = $('Validate input and config').first().json.post_run;\nconst round = $('Round loop state').first().json.round;\nreturn [{ json: { sku: $('Validate input and config').first().json.sku, changes: [{ type: 'write', run_no: pr.post, status: 'waiting', step: 'content_review', round }] } }];\n"
+      }
+    },
+    {
+      "id": "360ec4e8-c9c8-5f00-95fe-1d503ae1f0f9",
+      "name": "Main post? (translating)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        15510,
+        -540
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "4fe524ae-f6cd-582a-95e7-ed9364869da7",
+              "leftValue": "={{ !$('Validate input and config').first().json.post_run }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "9a1f5cd7-49fe-503c-acce-5a074f502e25",
+      "name": "Extra post translating",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        15620,
+        -680
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// TSK-1 (Task 8): post NN >= 02 is task write NN; the skus row (status, content_round) is post 01's only.\nconst pr = $('Validate input and config').first().json.post_run;\nconst round = $('Round loop state').first().json.round;\nreturn [{ json: { sku: $('Validate input and config').first().json.sku, changes: [{ type: 'write', run_no: pr.post, status: 'running', step: 'translating', round }] } }];\n"
+      }
+    },
+    {
+      "id": "58fc41e5-fc53-5384-8455-41813d3b028d",
+      "name": "Main post? (max rounds)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        11990,
+        760
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "fb861543-a363-5374-8179-4c940baa9f42",
+              "leftValue": "={{ !$('Validate input and config').first().json.post_run }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "f29bb26b-8809-567b-88cb-82e3ab314c1c",
+      "name": "Extra post blocked",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        12100,
+        620
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// TSK-1 (Task 8): post NN >= 02 is task write NN; the skus row (status, content_round) is post 01's only.\nconst pr = $('Validate input and config').first().json.post_run;\nconst lastError = $('Build content fallback alert').first().json.last_error;\nreturn [{ json: { sku: $('Validate input and config').first().json.sku, changes: [{ type: 'write', run_no: pr.post, status: 'blocked', step: 'content_review', last_error: lastError }] } }];\n"
+      }
+    },
+    {
+      "id": "f47a6dc7-0a8d-5609-8780-07f8277dbb73",
+      "name": "Extra post? (expired)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        11220,
+        1100
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "a64bf2da-9bb5-5536-928d-dffe88aef707",
+              "leftValue": "={{ Boolean($('Validate input and config').first().json.post_run) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "df876279-47f2-5100-821d-11d11e722892",
+      "name": "Extra post expired",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        11440,
+        1100
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// TSK-1 (Task 8): post NN >= 02 is task write NN; the skus row (status, content_round) is post 01's only.\nconst pr = $('Validate input and config').first().json.post_run;\nconst round = $('Round loop state').first().json.round;\nconst lastError = 'Hết hạn duyệt bài ' + pr.post_no + ' vòng ' + round + '.';\nreturn [{ json: { sku: $('Validate input and config').first().json.sku, changes: [{ type: 'write', run_no: pr.post, status: 'blocked', step: 'content_review', round, last_error: lastError }] } }];\n"
+      }
+    },
+    {
+      "parameters": {},
+      "id": "7cf52325-e9f9-56b3-a8f3-3014c2c59b1a",
+      "name": "Stop on cancel",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        11000,
+        1300
       ]
     }
   ],
@@ -2546,7 +2948,7 @@
       "main": [
         [
           {
-            "node": "Read fanpages",
+            "node": "Load tasks",
             "type": "main",
             "index": 0
           }
@@ -2634,7 +3036,7 @@
       "main": [
         [
           {
-            "node": "Mark SKU content round",
+            "node": "Main post? (round)",
             "type": "main",
             "index": 0
           }
@@ -2646,6 +3048,11 @@
         [
           {
             "node": "Load feedback",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Track task",
             "type": "main",
             "index": 0
           }
@@ -3011,7 +3418,7 @@
       "main": [
         [
           {
-            "node": "Mark SKU content_review",
+            "node": "Main post? (review)",
             "type": "main",
             "index": 0
           }
@@ -3023,6 +3430,11 @@
         [
           {
             "node": "Build draft messages",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Track task",
             "type": "main",
             "index": 0
           }
@@ -3117,6 +3529,13 @@
         [
           {
             "node": "Stop on expired",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop on cancel",
             "type": "main",
             "index": 0
           }
@@ -3372,7 +3791,7 @@
       "main": [
         [
           {
-            "node": "Mark SKU translating",
+            "node": "Main post? (translating)",
             "type": "main",
             "index": 0
           }
@@ -3384,6 +3803,11 @@
         [
           {
             "node": "Send content done notice",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Track task",
             "type": "main",
             "index": 0
           }
@@ -3456,7 +3880,7 @@
       "main": [
         [
           {
-            "node": "Block SKU max content rounds",
+            "node": "Main post? (max rounds)",
             "type": "main",
             "index": 0
           }
@@ -3468,6 +3892,11 @@
         [
           {
             "node": "Send content fallback notice",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Track task",
             "type": "main",
             "index": 0
           }
@@ -3585,6 +4014,186 @@
         [
           {
             "node": "Prepare drafts write",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load tasks": {
+      "main": [
+        [
+          {
+            "node": "Read fanpages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Main post? (round)": {
+      "main": [
+        [
+          {
+            "node": "Mark SKU content round",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Extra post running",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Load feedback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extra post running": {
+      "main": [
+        [
+          {
+            "node": "Track task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Main post? (review)": {
+      "main": [
+        [
+          {
+            "node": "Mark SKU content_review",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Extra post waiting",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Build draft messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extra post waiting": {
+      "main": [
+        [
+          {
+            "node": "Track task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Main post? (translating)": {
+      "main": [
+        [
+          {
+            "node": "Mark SKU translating",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Extra post translating",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send content done notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extra post translating": {
+      "main": [
+        [
+          {
+            "node": "Track task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Main post? (max rounds)": {
+      "main": [
+        [
+          {
+            "node": "Block SKU max content rounds",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Extra post blocked",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send content fallback notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extra post blocked": {
+      "main": [
+        [
+          {
+            "node": "Track task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stop on expired": {
+      "main": [
+        [
+          {
+            "node": "Extra post? (expired)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extra post? (expired)": {
+      "main": [
+        [
+          {
+            "node": "Extra post expired",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extra post expired": {
+      "main": [
+        [
+          {
+            "node": "Track task",
             "type": "main",
             "index": 0
           }

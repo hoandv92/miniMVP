@@ -80,7 +80,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Validates orchestrator input, SKU row and settings before running the image loop.\nconst input = $('When called').first().json ?? {};\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst skus = $('Load skus').all().map((i) => i.json).filter((r) => r.sku);\n\nconst rawSku = String(input.sku ?? '').trim().toUpperCase();\nconst skuPatternStr = String(settings.sku_pattern || '^[A-Z][A-Z0-9]{2,15}$');\nconst skuPattern = new RegExp(skuPatternStr);\nif (!skuPattern.test(rawSku)) {\n  throw new Error('SKU \"' + rawSku + '\" không khớp mẫu ' + skuPatternStr + '.');\n}\nconst tag = '[sku=' + rawSku + '] ';\n\nconst skuRow = skus.find((r) => r.sku === rawSku);\nif (!skuRow) {\n  throw new Error(tag + 'Không thấy SKU ' + rawSku + ' trong bảng skus.');\n}\n\nconst chatId = String(settings.telegram_chat_id ?? '').trim();\nif (chatId === '') {\n  throw new Error(tag + 'Thiếu settings.telegram_chat_id trong bảng settings.');\n}\n\n// Limits and defaults of the image settings are decided by host_bridge (POST /logic/image-settings).\nconst resolved = $input.first().json ?? {};\nif (resolved.error || resolved.statusCode !== 200 || !resolved.body) {\n  throw new Error(tag + 'Lỗi gọi /logic/image-settings: ' + (resolved.error?.message || ('HTTP ' + (resolved.statusCode ?? 'ERR'))));\n}\nif (resolved.body.ok !== true) {\n  throw new Error(tag + resolved.body.error.message_vi + ' ' + resolved.body.error.action_vi);\n}\nconst imagesPerSet = resolved.body.settings.images_per_set;\nconst maxImageRounds = resolved.body.settings.max_image_rounds;\nconst quickReplyImages = resolved.body.settings.quick_reply_images;\nconst startRound = resolved.body.settings.start_round;\n\nreturn [{\n  json: {\n    sku: rawSku,\n    sku_pattern: skuPatternStr,\n    chat_id: chatId,\n    images_per_set: imagesPerSet,\n    max_image_rounds: maxImageRounds,\n    quick_reply_images: quickReplyImages,\n    start_round: startRound,\n    sku_row_image_round: Number(skuRow.image_round || 0),\n  },\n}];"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\n// Validates orchestrator input, SKU row and settings before running the image loop.\nconst input = $('When called').first().json ?? {};\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst skus = $('Load skus').all().map((i) => i.json).filter((r) => r.sku);\n\nconst rawSku = String(input.sku ?? '').trim().toUpperCase();\nconst skuPatternStr = String(settings.sku_pattern || '^[A-Z][A-Z0-9]{2,15}$');\nconst skuPattern = new RegExp(skuPatternStr);\nif (!skuPattern.test(rawSku)) {\n  throw new Error('SKU \"' + rawSku + '\" không khớp mẫu ' + skuPatternStr + '.');\n}\nconst tag = '[sku=' + rawSku + '] ' + TASK_TAG + '';\n\nconst skuRow = skus.find((r) => r.sku === rawSku);\nif (!skuRow) {\n  throw new Error(tag + 'Không thấy SKU ' + rawSku + ' trong bảng skus.');\n}\n\nconst chatId = String(settings.telegram_chat_id ?? '').trim();\nif (chatId === '') {\n  throw new Error(tag + 'Thiếu settings.telegram_chat_id trong bảng settings.');\n}\n\n// Limits and defaults of the image settings are decided by host_bridge (POST /logic/image-settings).\nconst resolved = $input.first().json ?? {};\nif (resolved.error || resolved.statusCode !== 200 || !resolved.body) {\n  throw new Error(tag + 'Lỗi gọi /logic/image-settings: ' + (resolved.error?.message || ('HTTP ' + (resolved.statusCode ?? 'ERR'))));\n}\nif (resolved.body.ok !== true) {\n  throw new Error(tag + resolved.body.error.message_vi + ' ' + resolved.body.error.action_vi);\n}\n// Image set (IMG-3): set 01 is the default flow (skus row, 02_images/); set NN >= 02 is task images NN (/images) in 02_images/set_NN/.\nconst paths = $('Resolve set paths').first().json ?? {};\nif (paths.error || paths.statusCode !== 200 || typeof paths.body?.images_dir !== 'string') {\n  const err = paths.body?.error;\n  throw new Error(tag + (err?.message_vi ? JSON.stringify(err) : 'Lỗi gọi /logic/version-paths: ' + (paths.error?.message || ('HTTP ' + (paths.statusCode ?? 'ERR')))));\n}\nconst set = Number(paths.body.set);\nconst setNo = String(set).padStart(2, '0');\nconst taskId = String(input.task_id ?? '').trim();\nif (set > 1 && taskId === '') {\n  throw new Error(tag + 'Thiếu task_id cho bộ ảnh ' + setNo + '.');\n}\nconst imagesPerSet = resolved.body.settings.images_per_set;\nconst maxImageRounds = resolved.body.settings.max_image_rounds;\nconst quickReplyImages = resolved.body.settings.quick_reply_images;\nconst startRound = resolved.body.settings.start_round;\n\nreturn [{\n  json: {\n    sku: rawSku,\n    sku_pattern: skuPatternStr,\n    chat_id: chatId,\n    images_per_set: imagesPerSet,\n    max_image_rounds: maxImageRounds,\n    quick_reply_images: quickReplyImages,\n    start_round: startRound,\n    // Round of an approved set found on disk: skus.image_round for set 01, the task's round (start_round) for set NN.\n    sku_row_image_round: set === 1 ? Number(skuRow.image_round || 0) : startRound,\n    set,\n    set_no: setNo,\n    is_main_set: set === 1,\n    images_dir: paths.body.images_dir,\n    approved_dir: paths.body.approved_dir,\n    task_id: set === 1 ? null : taskId,\n    idea: String(input.idea ?? ''),\n    // Telegram texts name the set so Bắp Đại Ca can tell sets apart; the approvals row of set NN has stage images_set_NN.\n    set_label: set === 1 ? '' : ' · bộ ảnh ' + setNo,\n    approval_stage: set === 1 ? 'images' : 'images_set_' + setNo,\n  },\n}];"
       }
     },
     {
@@ -108,7 +108,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ sku: $json.sku, images_per_set: $json.images_per_set, sku_pattern: $json.sku_pattern }) }}"
+        "jsonBody": "={{ JSON.stringify({ sku: $json.sku, images_per_set: $json.images_per_set, sku_pattern: $json.sku_pattern, ...($json.set > 1 ? { set: $json.set } : {}) }) }}"
       },
       "credentials": {
         "httpHeaderAuth": {
@@ -117,7 +117,10 @@
         }
       },
       "onError": "continueRegularOutput",
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "id": "10000001-0000-4000-8000-000000000006",
@@ -130,7 +133,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const cfg = $('Validate input and settings').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + cfg.sku + '] ';\nif (res.error || res.statusCode !== 200 || typeof res.body?.ready !== 'boolean') {\n  const err = res.body?.error;\n  if (err?.message_vi) {\n    throw new Error(tag + JSON.stringify(err));\n  }\n  throw new Error(tag + 'Lỗi kiểm tra thư mục 02_images/approved/: ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconst approvedNames = Array.isArray(res.body.approved_names) ? res.body.approved_names.map(String) : [];\nreturn [{ json: { ready: res.body.ready, approved_names: approvedNames } }];"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst cfg = $('Validate input and settings').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + cfg.sku + '] ' + TASK_TAG + '';\nif (res.error || res.statusCode !== 200 || typeof res.body?.ready !== 'boolean') {\n  const err = res.body?.error;\n  if (err?.message_vi) {\n    throw new Error(tag + JSON.stringify(err));\n  }\n  throw new Error(tag + 'Lỗi kiểm tra thư mục 02_images/approved/: ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconst approvedNames = Array.isArray(res.body.approved_names) ? res.body.approved_names.map(String) : [];\nreturn [{ json: { ready: res.body.ready, approved_names: approvedNames } }];"
       }
     },
     {
@@ -237,7 +240,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ sku: $('Validate input and settings').first().json.sku, path: '02_images/round_' + ($('Validate input and settings').first().json.start_round - 1) + '/feedback.json', sku_pattern: $('Validate input and settings').first().json.sku_pattern }) }}"
+        "jsonBody": "={{ JSON.stringify({ sku: $('Validate input and settings').first().json.sku, path: $('Validate input and settings').first().json.images_dir + '/round_' + ($('Validate input and settings').first().json.start_round - 1) + '/feedback.json', sku_pattern: $('Validate input and settings').first().json.sku_pattern }) }}"
       },
       "credentials": {
         "httpHeaderAuth": {
@@ -246,7 +249,10 @@
         }
       },
       "onError": "continueRegularOutput",
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "id": "10000001-0000-4000-8000-000000000011",
@@ -273,7 +279,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Restores redo_images and feedback_text from round_{start_round - 1}/feedback.json on /retry.\nconst cfg = $('Validate input and settings').first().json;\n// What to restore from the previous round's feedback.json is decided by host_bridge (POST /logic/restore-round).\nconst restored = $input.first().json ?? {};\nif (restored.error || restored.statusCode !== 200 || !restored.body) {\n  throw new Error('[sku=' + cfg.sku + '] Lỗi gọi /logic/restore-round: ' + (restored.error?.message || ('HTTP ' + (restored.statusCode ?? 'ERR'))));\n}\nconst redoImages = restored.body.redo_images ?? null;\nconst feedbackText = restored.body.feedback_text ?? '';\n\nreturn [{\n  json: {\n    sku: cfg.sku,\n    sku_pattern: cfg.sku_pattern,\n    chat_id: cfg.chat_id,\n    images_per_set: cfg.images_per_set,\n    max_image_rounds: cfg.max_image_rounds,\n    quick_reply_images: cfg.quick_reply_images,\n    round: cfg.start_round,\n    redo_images: redoImages,\n    feedback_text: feedbackText,\n  },\n}];"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\n// Restores redo_images and feedback_text from round_{start_round - 1}/feedback.json on /retry.\nconst cfg = $('Validate input and settings').first().json;\n// What to restore from the previous round's feedback.json is decided by host_bridge (POST /logic/restore-round).\nconst restored = $input.first().json ?? {};\nif (restored.error || restored.statusCode !== 200 || !restored.body) {\n  throw new Error('[sku=' + cfg.sku + '] ' + TASK_TAG + 'Lỗi gọi /logic/restore-round: ' + (restored.error?.message || ('HTTP ' + (restored.statusCode ?? 'ERR'))));\n}\nconst redoImages = restored.body.redo_images ?? null;\nconst feedbackText = restored.body.feedback_text ?? '';\n\nreturn [{\n  json: {\n    sku: cfg.sku,\n    sku_pattern: cfg.sku_pattern,\n    chat_id: cfg.chat_id,\n    images_per_set: cfg.images_per_set,\n    max_image_rounds: cfg.max_image_rounds,\n    quick_reply_images: cfg.quick_reply_images,\n    round: cfg.start_round,\n    redo_images: redoImages,\n    feedback_text: feedbackText,\n  },\n}];"
       }
     },
     {
@@ -341,7 +347,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const st = $('Round loop state').first().json;\nconst escape = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nreturn [{\n  json: {\n    chat_id: st.chat_id,\n    text: escape('🎨 SKU ' + st.sku + ' · đang sinh bộ ảnh vòng ' + st.round + '/' + st.max_image_rounds + '...'),\n  },\n}];"
+        "jsCode": "const st = $('Round loop state').first().json;\nconst escape = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nreturn [{\n  json: {\n    chat_id: st.chat_id,\n    text: escape('🎨 SKU ' + st.sku + $('Validate input and settings').first().json.set_label + ' · đang sinh bộ ảnh vòng ' + st.round + '/' + st.max_image_rounds + '...'),\n  },\n}];"
       }
     },
     {
@@ -379,7 +385,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const st = $('Round loop state').first().json;\nconst payload = { sku: st.sku, round: st.round };\nif (Array.isArray(st.redo_images) && st.redo_images.length > 0) {\n  payload.redo_images = st.redo_images;\n}\nif (st.feedback_text && String(st.feedback_text).trim() !== '') {\n  payload.feedback = String(st.feedback_text).trim();\n}\nreturn [{ json: payload }];"
+        "jsCode": "const st = $('Round loop state').first().json;\nconst payload = { sku: st.sku, round: st.round };\nif (Array.isArray(st.redo_images) && st.redo_images.length > 0) {\n  payload.redo_images = st.redo_images;\n}\nif (st.feedback_text && String(st.feedback_text).trim() !== '') {\n  payload.feedback = String(st.feedback_text).trim();\n}\n// Image set NN >= 02 (IMG-3): image_round writes in the set's folder and plans fresh scenes from the idea.\nconst cfg = $('Validate input and settings').first().json;\nif (cfg.set > 1) {\n  Object.assign(payload, { set: cfg.set, images_dir: cfg.images_dir, task_id: cfg.task_id, idea: cfg.idea });\n}\nreturn [{ json: payload }];"
       }
     },
     {
@@ -413,7 +419,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const st = $('Round loop state').first().json;\nconst rr = $input.first().json ?? {};\nconst tag = '[sku=' + st.sku + '] ';\nif (!Array.isArray(rr.round_files) || rr.round_files.length < 2) {\n  throw new Error(tag + 'image_round vòng ' + st.round + ' trả về thiếu danh sách ảnh round_files.');\n}\nconst sceneLabel = String(rr.scene_description_vi || rr.scene_id || '').trim();\nconst caption = (st.sku + ' · vòng ' + st.round + ' · bối cảnh: ' + sceneLabel).slice(0, 1024);\nreturn [{\n  json: {\n    ...st,\n    round_result: rr,\n    media_group_body: {\n      chat_id: st.chat_id,\n      sku: st.sku,\n      files: rr.round_files,\n      caption,\n      sku_pattern: st.sku_pattern,\n    },\n  },\n}];"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst st = $('Round loop state').first().json;\nconst rr = $input.first().json ?? {};\nconst tag = '[sku=' + st.sku + '] ' + TASK_TAG + '';\nif (!Array.isArray(rr.round_files) || rr.round_files.length < 2) {\n  throw new Error(tag + 'image_round vòng ' + st.round + ' trả về thiếu danh sách ảnh round_files.');\n}\nconst sceneLabel = String(rr.scene_description_vi || rr.scene_id || '').trim();\nconst caption = (st.sku + $('Validate input and settings').first().json.set_label + ' · vòng ' + st.round + ' · bối cảnh: ' + sceneLabel).slice(0, 1024);\nreturn [{\n  json: {\n    ...st,\n    round_result: rr,\n    media_group_body: {\n      chat_id: st.chat_id,\n      sku: st.sku,\n      files: rr.round_files,\n      caption,\n      sku_pattern: st.sku_pattern,\n    },\n  },\n}];"
       }
     },
     {
@@ -502,7 +508,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const v = $('Verify image_round output').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + v.sku + '] ';\nif (res.error || res.statusCode !== 200 || !res.body?.ok) {\n  const err = res.body?.error;\n  if (err && typeof err === 'object') {\n    throw new Error(tag + JSON.stringify(err));\n  }\n  throw new Error(tag + 'Không gửi được album ảnh lên Telegram (HTTP ' + (res.statusCode ?? 'ERR') + '): ' + (res.error?.message || 'lỗi không rõ'));\n}\nreturn [{\n  json: {\n    sku: v.sku,\n    sku_pattern: v.sku_pattern,\n    chat_id: v.chat_id,\n    images_per_set: v.images_per_set,\n    max_image_rounds: v.max_image_rounds,\n    quick_reply_images: v.quick_reply_images,\n    round: v.round,\n    round_result: v.round_result,\n    syntax_warning: '',\n  },\n}];"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst v = $('Verify image_round output').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + v.sku + '] ' + TASK_TAG + '';\nif (res.error || res.statusCode !== 200 || !res.body?.ok) {\n  const err = res.body?.error;\n  if (err && typeof err === 'object') {\n    throw new Error(tag + JSON.stringify(err));\n  }\n  throw new Error(tag + 'Không gửi được album ảnh lên Telegram (HTTP ' + (res.statusCode ?? 'ERR') + '): ' + (res.error?.message || 'lỗi không rõ'));\n}\nreturn [{\n  json: {\n    sku: v.sku,\n    sku_pattern: v.sku_pattern,\n    chat_id: v.chat_id,\n    images_per_set: v.images_per_set,\n    max_image_rounds: v.max_image_rounds,\n    quick_reply_images: v.quick_reply_images,\n    round: v.round,\n    round_result: v.round_result,\n    syntax_warning: '',\n    set_label: $('Validate input and settings').first().json.set_label,\n    approval_stage: $('Validate input and settings').first().json.approval_stage,\n  },\n}];"
       }
     },
     {
@@ -530,7 +536,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// request_approval HTML-escapes text itself, so pass clean plain text here.\nconst ap = $input.first().json;\nconst rr = ap.round_result ?? {};\nconst scoreList = Array.isArray(rr.scores?.images) ? rr.scores.images : [];\nconst lines = [];\n\nif (ap.syntax_warning) {\n  lines.push(String(ap.syntax_warning), '');\n}\n\nlines.push('🖼 SKU ' + ap.sku + ' · Duyệt ảnh vòng ' + ap.round + '/' + ap.max_image_rounds);\nlines.push('Bối cảnh: ' + String(rr.scene_description_vi || rr.scene_id || ''));\nif (rr.story_vi) {\n  lines.push('Câu chuyện: ' + String(rr.story_vi));\n}\nif (Array.isArray(rr.shots_made) && rr.shots_made.length > 0) {\n  lines.push('Ảnh mới sinh vòng này: ' + rr.shots_made.join(', '));\n}\nlines.push('', 'AI chấm (chỉ là gợi ý; \"AI tự tin\" là mức AI chắc về phán quyết của nó, không phải % giống sản phẩm):');\n\nfor (let n = 1; n <= ap.images_per_set; n += 1) {\n  const s = scoreList.find((item) => Number(item.image_no) === n);\n  if (!s) {\n    lines.push('Ảnh ' + n + ': CHƯA CÓ ĐIỂM');\n    continue;\n  }\n  const pct = typeof s.confidence === 'number' ? Math.round(s.confidence * 100) + '%' : '?';\n  const verdict = s.pass ? 'ĐẠT' : 'CẦN XEM';\n  const issues = Array.isArray(s.issues) && s.issues.length > 0 ? ' — ' + s.issues.join('; ') : '';\n  lines.push('Ảnh ' + n + ': ' + verdict + ' · AI tự tin ' + pct + issues);\n}\n\nlines.push('', 'Nếu bấm Góp ý, gõ theo mẫu \"2,4: tay méo; 4: sai màu nắp\" hoặc viết thường, ví dụ \"Ảnh 3, 5, 6 còn người phía sau\" (không ghi số ảnh thì làm lại cả bộ).');\n\nconst text = lines.join('\\n').slice(0, 3800);\nreturn [{\n  json: {\n    sku: ap.sku,\n    stage: 'images',\n    text,\n    buttons: [\n      { label: 'Duyệt', choice: 'ok' },\n      { label: 'Góp ý', choice: 'fb' },\n      { label: 'Làm lại cả bộ', choice: 'redo' },\n    ],\n  },\n}];"
+        "jsCode": "// request_approval HTML-escapes text itself, so pass clean plain text here.\nconst ap = $('Approval loop state').first().json;\n// IMG-4: the reminder / last-round line comes from host_bridge (/logic/round-note).\nconst roundNote = $input.first().json?.body?.note_vi ?? null;\nconst rr = ap.round_result ?? {};\nconst scoreList = Array.isArray(rr.scores?.images) ? rr.scores.images : [];\nconst lines = [];\n\nif (ap.syntax_warning) {\n  lines.push(String(ap.syntax_warning), '');\n}\n\nlines.push('🖼 SKU ' + ap.sku + (ap.set_label ?? '') + ' · Duyệt ảnh vòng ' + ap.round + '/' + ap.max_image_rounds);\nif (roundNote) {\n  lines.push(String(roundNote));\n}\nlines.push('Bối cảnh: ' + String(rr.scene_description_vi || rr.scene_id || ''));\nif (rr.story_vi) {\n  lines.push('Câu chuyện: ' + String(rr.story_vi));\n}\nif (Array.isArray(rr.shots_made) && rr.shots_made.length > 0) {\n  lines.push('Ảnh mới sinh vòng này: ' + rr.shots_made.join(', '));\n}\nlines.push('', 'AI chấm (chỉ là gợi ý; \"AI tự tin\" là mức AI chắc về phán quyết của nó, không phải % giống sản phẩm):');\n\nfor (let n = 1; n <= ap.images_per_set; n += 1) {\n  const s = scoreList.find((item) => Number(item.image_no) === n);\n  if (!s) {\n    lines.push('Ảnh ' + n + ': CHƯA CÓ ĐIỂM');\n    continue;\n  }\n  const pct = typeof s.confidence === 'number' ? Math.round(s.confidence * 100) + '%' : '?';\n  const verdict = s.pass ? 'ĐẠT' : 'CẦN XEM';\n  const issues = Array.isArray(s.issues) && s.issues.length > 0 ? ' — ' + s.issues.join('; ') : '';\n  lines.push('Ảnh ' + n + ': ' + verdict + ' · AI tự tin ' + pct + issues);\n}\n\nlines.push('', 'Nếu bấm Góp ý, gõ theo mẫu \"2,4: tay méo; 4: sai màu nắp\" hoặc \"Ảnh 1: thừa logo\", hoặc viết thường, ví dụ \"Ảnh 3, 5, 6 còn người phía sau\" (không ghi số ảnh thì làm lại cả bộ).');\n\nconst text = lines.join('\\n').slice(0, 3800);\nreturn [{\n  json: {\n    sku: ap.sku,\n    // Set NN >= 02 has its own stage (images_set_NN): the approvals rows of two sets of one SKU never mix.\n    stage: ap.approval_stage || 'images',\n    text,\n    buttons: [\n      { label: 'Duyệt', choice: 'ok' },\n      { label: 'Góp ý', choice: 'fb' },\n      { label: 'Làm lại cả bộ', choice: 'redo' },\n      { label: 'Lấy prompt', choice: 'prompt' },\n    ],\n    // TSK-2: request_approval adds Huỷ; telegram_poller closes the task when it is confirmed, this run just stops.\n    cancellable: true,\n  },\n}];"
       }
     },
     {
@@ -674,6 +680,29 @@
               },
               "renamedOutput": true,
               "outputKey": "expired"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.choice }}",
+                    "rightValue": "cancel",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "cancel"
             }
           ]
         },
@@ -705,7 +734,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ sku: $json.ap.sku, round: $json.ap.round, images_per_set: $json.ap.images_per_set, sku_pattern: $json.ap.sku_pattern }) }}"
+        "jsonBody": "={{ JSON.stringify({ sku: $json.ap.sku, round: $json.ap.round, images_per_set: $json.ap.images_per_set, sku_pattern: $json.ap.sku_pattern, ...($('Validate input and settings').first().json.set > 1 ? { set: $('Validate input and settings').first().json.set } : {}) }) }}"
       },
       "credentials": {
         "httpHeaderAuth": {
@@ -727,7 +756,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const prev = $('Unpack approval answer').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + prev.ap.sku + '] ';\nif (res.error || res.statusCode !== 200 || !Array.isArray(res.body?.approved_names) || res.body.approved_names.length === 0) {\n  const err = res.body?.error;\n  if (err && typeof err === 'object') {\n    throw new Error(tag + JSON.stringify(err));\n  }\n  throw new Error(tag + 'Không chốt được bộ ảnh duyệt vòng ' + prev.ap.round + ': ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconst escape = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nreturn [{\n  json: {\n    sku: prev.ap.sku,\n    sku_pattern: prev.ap.sku_pattern,\n    chat_id: prev.ap.chat_id,\n    quick_reply_images: prev.ap.quick_reply_images,\n    round: prev.ap.round,\n    approved_names: res.body.approved_names,\n    from_check_approved: false,\n    busy_retries: 0,\n    notice_text: escape('⏳ Đã duyệt bộ ảnh vòng ' + prev.ap.round + ' của ' + prev.ap.sku + '. Đang nâng chất lượng 2K trên Flow...'),\n  },\n}];"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst prev = $('Unpack approval answer').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + prev.ap.sku + '] ' + TASK_TAG + '';\nif (res.error || res.statusCode !== 200 || !Array.isArray(res.body?.approved_names) || res.body.approved_names.length === 0) {\n  const err = res.body?.error;\n  if (err && typeof err === 'object') {\n    throw new Error(tag + JSON.stringify(err));\n  }\n  throw new Error(tag + 'Không chốt được bộ ảnh duyệt vòng ' + prev.ap.round + ': ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconst escape = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nreturn [{\n  json: {\n    sku: prev.ap.sku,\n    sku_pattern: prev.ap.sku_pattern,\n    chat_id: prev.ap.chat_id,\n    quick_reply_images: prev.ap.quick_reply_images,\n    round: prev.ap.round,\n    approved_names: res.body.approved_names,\n    from_check_approved: false,\n    busy_retries: 0,\n    set: $('Validate input and settings').first().json.set,\n    notice_text: escape('⏳ Đã duyệt bộ ảnh vòng ' + prev.ap.round + ' của ' + prev.ap.sku + $('Validate input and settings').first().json.set_label + '. Đang nâng chất lượng 2K trên Flow...'),\n  },\n}];"
       }
     },
     {
@@ -802,7 +831,10 @@
         }
       },
       "onError": "continueRegularOutput",
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "id": "10000001-0000-4000-8000-000000000033",
@@ -815,7 +847,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const prev = $('Unpack approval answer').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + prev.ap.sku + '] ';\nif (res.error || res.statusCode !== 200 || !Array.isArray(res.body?.errors)) {\n  const err = res.body?.error;\n  if (err && typeof err === 'object') throw new Error(tag + JSON.stringify(err));\n  throw new Error(tag + 'Lỗi gọi /logic/parse-feedback: ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nif (res.body.errors.length > 0) {\n  const warn = res.body.errors.map((e) => '⚠️ ' + e.message_vi + ' ' + e.action_vi).join('\\n');\n  return [{ json: { syntax_ok: false, next_approval_state: { ...prev.ap, syntax_warning: warn } } }];\n}\nreturn [{\n  json: {\n    syntax_ok: true,\n    ap: prev.ap,\n    raw_text: prev.answer_text,\n    now_iso: prev.now_iso,\n    items: res.body.items ?? [],\n    redo: res.body.redo ?? [],\n  },\n}];"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst prev = $('Unpack approval answer').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + prev.ap.sku + '] ' + TASK_TAG + '';\nif (res.error || res.statusCode !== 200 || !Array.isArray(res.body?.errors)) {\n  const err = res.body?.error;\n  if (err && typeof err === 'object') throw new Error(tag + JSON.stringify(err));\n  throw new Error(tag + 'Lỗi gọi /logic/parse-feedback: ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nif (res.body.errors.length > 0) {\n  const warn = res.body.errors.map((e) => '⚠️ ' + e.message_vi + ' ' + e.action_vi).join('\\n');\n  return [{ json: { syntax_ok: false, next_approval_state: { ...prev.ap, syntax_warning: warn } } }];\n}\nreturn [{\n  json: {\n    syntax_ok: true,\n    ap: prev.ap,\n    raw_text: prev.answer_text,\n    now_iso: prev.now_iso,\n    items: res.body.items ?? [],\n    redo: res.body.redo ?? [],\n  },\n}];"
       }
     },
     {
@@ -876,7 +908,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const data = $input.first().json;\nconst items = Array.isArray(data.items) && data.items.length > 0\n  ? data.items\n  : [{ image_no: 0, note: data.raw_text || 'Góp ý ảnh' }];\nreturn items.map((item) => ({\n  json: {\n    sku: data.ap.sku,\n    stage: 'images',\n    round: data.ap.round,\n    image_no: Number(item.image_no),\n    text: String(item.note),\n    created_at: data.now_iso,\n  },\n}));"
+        "jsCode": "const data = $input.first().json;\nconst items = Array.isArray(data.items) && data.items.length > 0\n  ? data.items\n  : [{ image_no: 0, note: data.raw_text || 'Góp ý ảnh' }];\nreturn items.map((item) => ({\n  json: {\n    sku: data.ap.sku,\n    stage: $('Validate input and settings').first().json.approval_stage,\n    round: data.ap.round,\n    image_no: Number(item.image_no),\n    text: String(item.note),\n    created_at: data.now_iso,\n  },\n}));"
       }
     },
     {
@@ -923,7 +955,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const fb = $('Check feedback syntax').first().json;\nreturn [{\n  json: {\n    write_txt_body: {\n      sku: fb.ap.sku,\n      path: '02_images/round_' + fb.ap.round + '/feedback.txt',\n      content: fb.raw_text,\n      sku_pattern: fb.ap.sku_pattern,\n    },\n  },\n}];"
+        "jsCode": "const fb = $('Check feedback syntax').first().json;\nreturn [{\n  json: {\n    write_txt_body: {\n      sku: fb.ap.sku,\n      path: $('Validate input and settings').first().json.images_dir + '/round_' + fb.ap.round + '/feedback.txt',\n      content: fb.raw_text,\n      sku_pattern: fb.ap.sku_pattern,\n    },\n  },\n}];"
       }
     },
     {
@@ -973,7 +1005,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const fb = $('Check feedback syntax').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + fb.ap.sku + '] ';\nif (res.error || res.statusCode !== 200) {\n  const err = res.body?.error;\n  if (err && typeof err === 'object') throw new Error(tag + JSON.stringify(err));\n  throw new Error(tag + 'Không ghi được feedback.txt vòng ' + fb.ap.round + ': ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nreturn [{\n  json: {\n    write_json_body: {\n      sku: fb.ap.sku,\n      path: '02_images/round_' + fb.ap.round + '/feedback.json',\n      content: {\n        round: fb.ap.round,\n        choice: 'fb',\n        raw_text: fb.raw_text,\n        redo_images: fb.redo,\n        items: fb.items,\n      },\n      sku_pattern: fb.ap.sku_pattern,\n    },\n  },\n}];"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst fb = $('Check feedback syntax').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + fb.ap.sku + '] ' + TASK_TAG + '';\nif (res.error || res.statusCode !== 200) {\n  const err = res.body?.error;\n  if (err && typeof err === 'object') throw new Error(tag + JSON.stringify(err));\n  throw new Error(tag + 'Không ghi được feedback.txt vòng ' + fb.ap.round + ': ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nreturn [{\n  json: {\n    write_json_body: {\n      sku: fb.ap.sku,\n      path: $('Validate input and settings').first().json.images_dir + '/round_' + fb.ap.round + '/feedback.json',\n      content: {\n        round: fb.ap.round,\n        choice: 'fb',\n        raw_text: fb.raw_text,\n        redo_images: fb.redo,\n        items: fb.items,\n      },\n      sku_pattern: fb.ap.sku_pattern,\n    },\n  },\n}];"
       }
     },
     {
@@ -1023,7 +1055,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const fb = $('Check feedback syntax').first().json;\nconst res = $('Write fb feedback.json').first().json ?? {};\nconst nr = $input.first().json ?? {};\nconst tag = '[sku=' + fb.ap.sku + '] ';\nif (res.error || res.statusCode !== 200) {\n  const err = res.body?.error;\n  if (err && typeof err === 'object') throw new Error(tag + JSON.stringify(err));\n  throw new Error(tag + 'Không ghi được feedback.json vòng ' + fb.ap.round + ': ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nif (nr.error || nr.statusCode !== 200 || !nr.body?.next) {\n  throw new Error(tag + 'Lỗi gọi /logic/next-round: ' + (nr.error?.message || ('HTTP ' + (nr.statusCode ?? 'ERR'))));\n}\nconst hasMore = nr.body.has_more;\nreturn [{\n  json: {\n    has_more: hasMore,\n    next_round_state: {\n      sku: fb.ap.sku,\n      sku_pattern: fb.ap.sku_pattern,\n      chat_id: fb.ap.chat_id,\n      images_per_set: fb.ap.images_per_set,\n      max_image_rounds: fb.ap.max_image_rounds,\n      quick_reply_images: fb.ap.quick_reply_images,\n      round: nr.body.next.round,\n      redo_images: nr.body.next.redo_images,\n      feedback_text: nr.body.next.feedback_text,\n    },\n    exhausted_info: {\n      sku: fb.ap.sku,\n      chat_id: fb.ap.chat_id,\n      images_per_set: fb.ap.images_per_set,\n      max_image_rounds: fb.ap.max_image_rounds,\n    },\n  },\n}];"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst fb = $('Check feedback syntax').first().json;\nconst res = $('Write fb feedback.json').first().json ?? {};\nconst nr = $input.first().json ?? {};\nconst tag = '[sku=' + fb.ap.sku + '] ' + TASK_TAG + '';\nif (res.error || res.statusCode !== 200) {\n  const err = res.body?.error;\n  if (err && typeof err === 'object') throw new Error(tag + JSON.stringify(err));\n  throw new Error(tag + 'Không ghi được feedback.json vòng ' + fb.ap.round + ': ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nif (nr.error || nr.statusCode !== 200 || !nr.body?.next) {\n  throw new Error(tag + 'Lỗi gọi /logic/next-round: ' + (nr.error?.message || ('HTTP ' + (nr.statusCode ?? 'ERR'))));\n}\nconst hasMore = nr.body.has_more;\nreturn [{\n  json: {\n    has_more: hasMore,\n    next_round_state: {\n      sku: fb.ap.sku,\n      sku_pattern: fb.ap.sku_pattern,\n      chat_id: fb.ap.chat_id,\n      images_per_set: fb.ap.images_per_set,\n      max_image_rounds: fb.ap.max_image_rounds,\n      quick_reply_images: fb.ap.quick_reply_images,\n      round: nr.body.next.round,\n      redo_images: nr.body.next.redo_images,\n      feedback_text: nr.body.next.feedback_text,\n    },\n    exhausted_info: {\n      sku: fb.ap.sku,\n      chat_id: fb.ap.chat_id,\n      images_per_set: fb.ap.images_per_set,\n      max_image_rounds: fb.ap.max_image_rounds,\n    },\n  },\n}];"
       }
     },
     {
@@ -1094,7 +1126,7 @@
           "mappingMode": "defineBelow",
           "value": {
             "sku": "={{ $json.ap.sku }}",
-            "stage": "images",
+            "stage": "={{ $('Validate input and settings').first().json.approval_stage }}",
             "round": "={{ $json.ap.round }}",
             "image_no": 0,
             "text": "Làm lại cả bộ",
@@ -1117,7 +1149,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const prev = $('Unpack approval answer').first().json;\nconst allNums = Array.from({ length: prev.ap.images_per_set }, (_, idx) => idx + 1);\nreturn [{\n  json: {\n    all_nums: allNums,\n    write_json_body: {\n      sku: prev.ap.sku,\n      path: '02_images/round_' + prev.ap.round + '/feedback.json',\n      content: {\n        round: prev.ap.round,\n        choice: 'redo',\n        raw_text: 'Làm lại cả bộ',\n        redo_images: allNums,\n        items: [],\n      },\n      sku_pattern: prev.ap.sku_pattern,\n    },\n  },\n}];"
+        "jsCode": "const prev = $('Unpack approval answer').first().json;\nconst allNums = Array.from({ length: prev.ap.images_per_set }, (_, idx) => idx + 1);\nreturn [{\n  json: {\n    all_nums: allNums,\n    write_json_body: {\n      sku: prev.ap.sku,\n      path: $('Validate input and settings').first().json.images_dir + '/round_' + prev.ap.round + '/feedback.json',\n      content: {\n        round: prev.ap.round,\n        choice: 'redo',\n        raw_text: 'Làm lại cả bộ',\n        redo_images: allNums,\n        items: [],\n      },\n      sku_pattern: prev.ap.sku_pattern,\n    },\n  },\n}];"
       }
     },
     {
@@ -1167,7 +1199,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const prev = $('Unpack approval answer').first().json;\nconst prep = $('Prepare redo feedback.json').first().json;\nconst res = $('Write redo feedback.json').first().json ?? {};\nconst nr = $input.first().json ?? {};\nconst tag = '[sku=' + prev.ap.sku + '] ';\nif (res.error || res.statusCode !== 200) {\n  const err = res.body?.error;\n  if (err && typeof err === 'object') throw new Error(tag + JSON.stringify(err));\n  throw new Error(tag + 'Không ghi được feedback.json vòng ' + prev.ap.round + ': ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nif (nr.error || nr.statusCode !== 200 || !nr.body?.next) {\n  throw new Error(tag + 'Lỗi gọi /logic/next-round: ' + (nr.error?.message || ('HTTP ' + (nr.statusCode ?? 'ERR'))));\n}\nconst hasMore = nr.body.has_more;\nreturn [{\n  json: {\n    has_more: hasMore,\n    next_round_state: {\n      sku: prev.ap.sku,\n      sku_pattern: prev.ap.sku_pattern,\n      chat_id: prev.ap.chat_id,\n      images_per_set: prev.ap.images_per_set,\n      max_image_rounds: prev.ap.max_image_rounds,\n      quick_reply_images: prev.ap.quick_reply_images,\n      round: nr.body.next.round,\n      redo_images: nr.body.next.redo_images,\n      feedback_text: nr.body.next.feedback_text,\n    },\n    exhausted_info: {\n      sku: prev.ap.sku,\n      chat_id: prev.ap.chat_id,\n      images_per_set: prev.ap.images_per_set,\n      max_image_rounds: prev.ap.max_image_rounds,\n    },\n  },\n}];"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst prev = $('Unpack approval answer').first().json;\nconst prep = $('Prepare redo feedback.json').first().json;\nconst res = $('Write redo feedback.json').first().json ?? {};\nconst nr = $input.first().json ?? {};\nconst tag = '[sku=' + prev.ap.sku + '] ' + TASK_TAG + '';\nif (res.error || res.statusCode !== 200) {\n  const err = res.body?.error;\n  if (err && typeof err === 'object') throw new Error(tag + JSON.stringify(err));\n  throw new Error(tag + 'Không ghi được feedback.json vòng ' + prev.ap.round + ': ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nif (nr.error || nr.statusCode !== 200 || !nr.body?.next) {\n  throw new Error(tag + 'Lỗi gọi /logic/next-round: ' + (nr.error?.message || ('HTTP ' + (nr.statusCode ?? 'ERR'))));\n}\nconst hasMore = nr.body.has_more;\nreturn [{\n  json: {\n    has_more: hasMore,\n    next_round_state: {\n      sku: prev.ap.sku,\n      sku_pattern: prev.ap.sku_pattern,\n      chat_id: prev.ap.chat_id,\n      images_per_set: prev.ap.images_per_set,\n      max_image_rounds: prev.ap.max_image_rounds,\n      quick_reply_images: prev.ap.quick_reply_images,\n      round: nr.body.next.round,\n      redo_images: nr.body.next.redo_images,\n      feedback_text: nr.body.next.feedback_text,\n    },\n    exhausted_info: {\n      sku: prev.ap.sku,\n      chat_id: prev.ap.chat_id,\n      images_per_set: prev.ap.images_per_set,\n      max_image_rounds: prev.ap.max_image_rounds,\n    },\n  },\n}];"
       }
     },
     {
@@ -1239,7 +1271,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const info = $input.first().json.exhausted_info;\nconst escape = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst lastError = 'Quá ' + info.max_image_rounds + ' vòng góp ý ảnh — cần làm tay';\nconst notice = '⛔ SKU ' + info.sku + ' đã quá ' + info.max_image_rounds + ' vòng góp ý ảnh — cần làm tay.\\nHãy bỏ đủ ' + info.images_per_set + ' ảnh hoàn chỉnh vào D:\\\\camflow\\\\sku\\\\' + info.sku + '\\\\02_images\\\\approved\\\\ rồi gõ /retry ' + info.sku;\nreturn [{\n  json: {\n    sku: info.sku,\n    chat_id: info.chat_id,\n    last_error: lastError,\n    notice_text: escape(notice),\n  },\n}];"
+        "jsCode": "const info = $input.first().json.exhausted_info;\nconst escape = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst lastError = 'Đã tới trần an toàn ' + info.max_image_rounds + ' vòng duyệt ảnh (settings.max_image_rounds)';\nconst cfg = $('Validate input and settings').first().json;\n// Set NN >= 02: /retry of its task, and its own approved folder.\nconst retry = '/retry ' + info.sku + (cfg.set > 1 ? ' images ' + cfg.set_no : '');\nconst approvedWin = String(cfg.approved_dir).split('/').join('\\\\');\nconst notice = '⛔ SKU ' + info.sku + cfg.set_label + ' đã tới trần an toàn ' + info.max_image_rounds + ' vòng duyệt ảnh (settings.max_image_rounds).\\nMuốn duyệt tiếp: tăng settings.max_image_rounds rồi ' + retry + '. Hoặc làm tay: bỏ đủ ' + info.images_per_set + ' ảnh hoàn chỉnh vào D:\\\\camflow\\\\sku\\\\' + info.sku + '\\\\' + approvedWin + '\\\\ rồi gõ ' + retry;\nreturn [{\n  json: {\n    sku: info.sku,\n    chat_id: info.chat_id,\n    last_error: lastError,\n    notice_text: escape(notice),\n  },\n}];"
       }
     },
     {
@@ -1344,7 +1376,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ sku: $json.sku, files: $json.approved_names }) }}"
+        "jsonBody": "={{ JSON.stringify({ sku: $json.sku, files: $json.approved_names, ...($('Validate input and settings').first().json.set > 1 ? { set: $('Validate input and settings').first().json.set } : {}) }) }}"
       },
       "credentials": {
         "httpHeaderAuth": {
@@ -1366,7 +1398,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const up = $('Upscale loop state').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + up.sku + '] ';\nconst escape = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n\nif (res.statusCode === 200 && res.body?.ok) {\n  const qrCount = Math.min(up.quick_reply_images, up.approved_names.length);\n  const msg = '✅ Bộ ảnh SKU ' + up.sku + ' đã duyệt và nâng 2K xong (' + up.approved_names.length + ' ảnh trong approved/2k/, dùng ' + qrCount + ' ảnh đầu cho mẫu /' + up.sku + '). Trạng thái: content.';\n  return [{ json: { outcome: 'ok', sku: up.sku, chat_id: up.chat_id, notice_text: escape(msg) } }];\n}\n\nif (res.statusCode === 409 && res.body?.error?.code === 'FLOW_BUSY' && up.busy_retries < 20) {\n  return [{ json: { outcome: 'busy', next_upscale_state: { ...up, busy_retries: up.busy_retries + 1 } } }];\n}\n\nif (up.from_check_approved === true && res.statusCode === 422 && (res.body?.error?.code === 'FLOW_UPSCALE_SOURCE_UNKNOWN' || res.body?.error?.code === 'FLOW_UPSCALE_INVALID')) {\n  const msg = '✅ Đã nhận đủ ' + up.approved_names.length + ' ảnh làm tay trong approved/ của SKU ' + up.sku + '. Trạng thái: content.';\n  return [{ json: { outcome: 'manual_ok', sku: up.sku, chat_id: up.chat_id, notice_text: escape(msg) } }];\n}\n\nconst errBody = res.body?.error ?? {\n  code: 'FLOW_UPSCALE_HTTP_' + (res.statusCode ?? 'ERR'),\n  message_vi: res.error?.message || ('Lỗi gọi POST /flow/upscale (HTTP ' + (res.statusCode ?? 'ERR') + ')'),\n  action_vi: 'Kiểm cửa sổ Chrome Flow và nhật ký host_bridge, rồi gõ /retry ' + up.sku + '.',\n};\nthrow new Error(tag + JSON.stringify(errBody));"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst up = $('Upscale loop state').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + up.sku + '] ' + TASK_TAG + '';\nconst escape = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n\nconst cfg = $('Validate input and settings').first().json;\nconst approvedWin = String(cfg.approved_dir).split('/').join('\\\\');\nif (res.statusCode === 200 && res.body?.ok && cfg.set > 1) {\n  // Set NN >= 02 (IMG-3): for the Pancake template or manual use; the main status does not change.\n  const msg = '✅ Bộ ảnh ' + cfg.set_no + ' của SKU ' + up.sku + ' đã duyệt và nâng 2K xong (' + up.approved_names.length + ' ảnh trong ' + approvedWin + '\\\\2k\\\\), dùng cho mẫu Pancake hoặc lấy dùng tay.';\n  return [{ json: { outcome: 'ok', sku: up.sku, chat_id: up.chat_id, notice_text: escape(msg) } }];\n}\nif (res.statusCode === 200 && res.body?.ok) {\n  const qrCount = Math.min(up.quick_reply_images, up.approved_names.length);\n  const msg = '✅ Bộ ảnh SKU ' + up.sku + ' đã duyệt và nâng 2K xong (' + up.approved_names.length + ' ảnh trong approved/2k/, dùng ' + qrCount + ' ảnh đầu cho mẫu /' + up.sku + '). Trạng thái: content.';\n  return [{ json: { outcome: 'ok', sku: up.sku, chat_id: up.chat_id, notice_text: escape(msg) } }];\n}\n\nif (res.statusCode === 409 && res.body?.error?.code === 'FLOW_BUSY' && up.busy_retries < 20) {\n  return [{ json: { outcome: 'busy', next_upscale_state: { ...up, busy_retries: up.busy_retries + 1 } } }];\n}\n\nif (up.from_check_approved === true && res.statusCode === 422 && (res.body?.error?.code === 'FLOW_UPSCALE_SOURCE_UNKNOWN' || res.body?.error?.code === 'FLOW_UPSCALE_INVALID')) {\n  const msg = cfg.set > 1\n    ? '✅ Đã nhận đủ ' + up.approved_names.length + ' ảnh làm tay trong ' + approvedWin + '\\\\ của SKU ' + up.sku + '.'\n    : '✅ Đã nhận đủ ' + up.approved_names.length + ' ảnh làm tay trong approved/ của SKU ' + up.sku + '. Trạng thái: content.';\n  return [{ json: { outcome: 'manual_ok', sku: up.sku, chat_id: up.chat_id, notice_text: escape(msg) } }];\n}\n\nconst errBody = res.body?.error ?? {\n  code: 'FLOW_UPSCALE_HTTP_' + (res.statusCode ?? 'ERR'),\n  message_vi: res.error?.message || ('Lỗi gọi POST /flow/upscale (HTTP ' + (res.statusCode ?? 'ERR') + ')'),\n  action_vi: 'Kiểm cửa sổ Chrome Flow và nhật ký host_bridge, rồi gõ /retry ' + up.sku + (cfg.set > 1 ? ' images ' + cfg.set_no : '') + '.',\n};\nthrow new Error(tag + JSON.stringify(errBody));"
       }
     },
     {
@@ -1525,7 +1557,10 @@
           "name": "host_bridge_secret"
         }
       },
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "id": "cf301e0e-1e25-5815-b172-5101ac8e8238",
@@ -1560,7 +1595,10 @@
           "name": "host_bridge_secret"
         }
       },
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "id": "bb9b8036-a899-5312-ba1d-c4241d9c4584",
@@ -1595,7 +1633,10 @@
           "name": "host_bridge_secret"
         }
       },
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "id": "62c6bba8-dcdc-5fd2-9b2d-3c8b207c4a1c",
@@ -1630,7 +1671,10 @@
           "name": "host_bridge_secret"
         }
       },
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "parameters": {
@@ -1664,6 +1708,387 @@
         8040,
         -160
       ]
+    },
+    {
+      "id": "d0bf5524-f75a-53bf-b289-34f106f91b70",
+      "name": "Round note",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4530,
+        280
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/round-note",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ round: $json.round, max_image_rounds: $json.max_image_rounds }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
+    },
+    {
+      "name": "Track task",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "onError": "continueRegularOutput",
+      "position": [
+        6200,
+        -720
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "OAEi8DOOPCcdSugW"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "6eeb1dfb-d940-5ca3-a477-4c16eb6e7380"
+    },
+    {
+      "name": "Upscale task change",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5980,
+        -480
+      ],
+      "parameters": {
+        "jsCode": "// TSK-1 (Task 5): Bắp Đại Ca approved the set, so the image task (images 01) runs again (2K upscale) until content starts.\n// The task rules live in host_bridge (/logic/task-track); this node only reshapes.\nconst approved = $input.first().json;\n// Image set NN >= 02 (IMG-3) is run NN of the images task.\nconst run = Number(approved.set) > 1 ? { run_no: Number(approved.set) } : {};\nreturn [{ json: { sku: approved.sku, changes: [{ type: 'images', ...run, status: 'running', step: 'images_review', round: approved.round }] } }];\n"
+      },
+      "id": "b29e7d53-e9c8-5569-94cd-af09aa322dcd"
+    },
+    {
+      "id": "617a8c4c-dd27-5752-903f-eb1173fd8f69",
+      "name": "Resolve set paths",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        340,
+        160
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/version-paths",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify((() => { const input = $('When called').first().json ?? {}; return input.set === undefined || input.set === null || input.set === '' ? {} : { set: Number(input.set) }; })()) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "25c06623-ba63-5fc8-8f1c-8ae4b4fe1953",
+      "name": "Main set? (round)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2330,
+        -20
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "5ff9dd0b-993d-5a56-9b38-a4f041e5a8c0",
+              "leftValue": "={{ $('Validate input and settings').first().json.is_main_set }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "6dbf3bdf-2947-571e-90b7-f2b5ff934865",
+      "name": "Extra set running",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2440,
+        -160
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// TSK-1 (Task 7): image set NN >= 02 is task images NN; the skus row (main status, image_round, scene_ids) is set 01's only.\nconst cfg = $('Validate input and settings').first().json;\nconst round = $('Round loop state').first().json.round;\nreturn [{ json: { sku: cfg.sku, changes: [{ type: 'images', run_no: cfg.set, status: 'running', step: 'images', round }] } }];\n"
+      }
+    },
+    {
+      "id": "f4c6f6a9-4d87-5752-aece-16a865938b83",
+      "name": "Main set? (review)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3650,
+        -20
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "7a24be9e-525c-5e9e-a0d6-6a13d47b420c",
+              "leftValue": "={{ $('Validate input and settings').first().json.is_main_set }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "740d664d-5921-5788-b44b-356f60a12d14",
+      "name": "Extra set waiting",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3760,
+        -160
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// TSK-1 (Task 7): image set NN >= 02 is task images NN; the skus row (main status, image_round, scene_ids) is set 01's only.\nconst cfg = $('Validate input and settings').first().json;\nconst round = $('Verify image_round output').first().json.round;\nreturn [{ json: { sku: cfg.sku, changes: [{ type: 'images', run_no: cfg.set, status: 'waiting', step: 'images_review', round }] } }];\n"
+      }
+    },
+    {
+      "id": "0d358333-1f27-5266-a538-0e68601a668c",
+      "name": "Main set? (max rounds)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        8290,
+        100
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "ac93517b-fe7a-5420-8cf2-bea81ca48865",
+              "leftValue": "={{ $('Validate input and settings').first().json.is_main_set }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "5b5868d4-d8e8-5676-90b9-f267037ef65a",
+      "name": "Extra set blocked",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8400,
+        -40
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// TSK-1 (Task 7): image set NN >= 02 is task images NN; the skus row (main status, image_round, scene_ids) is set 01's only.\nconst cfg = $('Validate input and settings').first().json;\nconst lastError = $('Build manual fallback alert').first().json.last_error;\nreturn [{ json: { sku: cfg.sku, changes: [{ type: 'images', run_no: cfg.set, status: 'blocked', step: 'images_review', last_error: lastError }] } }];\n"
+      }
+    },
+    {
+      "id": "739b0361-3507-5489-8b15-15fdde1c450a",
+      "name": "Main set? (done)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        7270,
+        -300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "efdcb5cc-e722-5ba3-a121-2a14256578a7",
+              "leftValue": "={{ $('Validate input and settings').first().json.is_main_set }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "7d7b0e25-e249-5bd4-9713-f9bd3378c43f",
+      "name": "Extra set done",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7380,
+        -440
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// TSK-1 (Task 7): image set NN >= 02 is task images NN; the skus row (main status, image_round, scene_ids) is set 01's only.\nconst cfg = $('Validate input and settings').first().json;\nreturn [{ json: { sku: cfg.sku, changes: [{ type: 'images', run_no: cfg.set, status: 'done', step: 'images_review' }] } }];\n"
+      }
+    },
+    {
+      "id": "fbbea2f6-c838-5eba-ab18-6f68fd1e4f80",
+      "name": "Send set ready notice",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        7600,
+        0
+      ],
+      "parameters": {
+        "chatId": "={{ $('Evaluate upscale response').first().json.chat_id }}",
+        "text": "={{ $('Evaluate upscale response').first().json.notice_text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "telegram_bot"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "1b862783-1e81-55da-a4e3-b332c332c85c",
+      "name": "Extra set? (expired)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        5760,
+        520
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "aa180347-1afd-521b-8c85-f354f650ee3e",
+              "leftValue": "={{ !$('Validate input and settings').first().json.is_main_set }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a1119165-e89c-5e62-b2e0-0e6d2b33cbf6",
+      "name": "Extra set expired",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5980,
+        520
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// TSK-1 (Task 7): image set NN >= 02 is task images NN; the skus row (main status, image_round, scene_ids) is set 01's only.\nconst cfg = $('Validate input and settings').first().json;\nconst round = $('Unpack approval answer').first().json.ap.round;\nconst lastError = 'Hết hạn duyệt bộ ảnh ' + cfg.set_no + ' vòng ' + round + '.';\nreturn [{ json: { sku: cfg.sku, changes: [{ type: 'images', run_no: cfg.set, status: 'blocked', step: 'images_review', round, last_error: lastError }] } }];\n"
+      }
+    },
+    {
+      "parameters": {},
+      "id": "f66e69a2-a895-5324-882c-5d2ea5ab77d5",
+      "name": "Stop on cancel",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        5540,
+        720
+      ]
     }
   ],
   "connections": {
@@ -1693,7 +2118,7 @@
       "main": [
         [
           {
-            "node": "Resolve image settings",
+            "node": "Resolve set paths",
             "type": "main",
             "index": 0
           }
@@ -1817,7 +2242,7 @@
       "main": [
         [
           {
-            "node": "Mark SKU images",
+            "node": "Main set? (round)",
             "type": "main",
             "index": 0
           }
@@ -1829,6 +2254,11 @@
         [
           {
             "node": "Prepare progress notice",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Track task",
             "type": "main",
             "index": 0
           }
@@ -1883,7 +2313,7 @@
       "main": [
         [
           {
-            "node": "Mark SKU images_review",
+            "node": "Main set? (review)",
             "type": "main",
             "index": 0
           }
@@ -1895,6 +2325,11 @@
         [
           {
             "node": "Send album to Telegram",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Track task",
             "type": "main",
             "index": 0
           }
@@ -1927,7 +2362,7 @@
       "main": [
         [
           {
-            "node": "Build approval prompt",
+            "node": "Round note",
             "type": "main",
             "index": 0
           }
@@ -1996,6 +2431,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Stop on cancel",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -2015,6 +2457,11 @@
         [
           {
             "node": "Send upscale starting notice",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Upscale task change",
             "type": "main",
             "index": 0
           }
@@ -2277,7 +2724,7 @@
       "main": [
         [
           {
-            "node": "Block SKU max rounds",
+            "node": "Main set? (max rounds)",
             "type": "main",
             "index": 0
           }
@@ -2289,6 +2736,11 @@
         [
           {
             "node": "Send manual fallback notice",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Track task",
             "type": "main",
             "index": 0
           }
@@ -2339,7 +2791,7 @@
         ],
         [
           {
-            "node": "Mark SKU content",
+            "node": "Main set? (done)",
             "type": "main",
             "index": 0
           }
@@ -2373,6 +2825,11 @@
         [
           {
             "node": "Send content ready notice",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Track task",
             "type": "main",
             "index": 0
           }
@@ -2439,6 +2896,208 @@
         [
           {
             "node": "Start content writing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Round note": {
+      "main": [
+        [
+          {
+            "node": "Build approval prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upscale task change": {
+      "main": [
+        [
+          {
+            "node": "Track task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve set paths": {
+      "main": [
+        [
+          {
+            "node": "Resolve image settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Main set? (round)": {
+      "main": [
+        [
+          {
+            "node": "Mark SKU images",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Extra set running",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Prepare progress notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extra set running": {
+      "main": [
+        [
+          {
+            "node": "Track task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Main set? (review)": {
+      "main": [
+        [
+          {
+            "node": "Mark SKU images_review",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Extra set waiting",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send album to Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extra set waiting": {
+      "main": [
+        [
+          {
+            "node": "Track task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Main set? (max rounds)": {
+      "main": [
+        [
+          {
+            "node": "Block SKU max rounds",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Extra set blocked",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send manual fallback notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extra set blocked": {
+      "main": [
+        [
+          {
+            "node": "Track task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Main set? (done)": {
+      "main": [
+        [
+          {
+            "node": "Mark SKU content",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Extra set done",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send set ready notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extra set done": {
+      "main": [
+        [
+          {
+            "node": "Track task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stop on expired": {
+      "main": [
+        [
+          {
+            "node": "Extra set? (expired)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extra set? (expired)": {
+      "main": [
+        [
+          {
+            "node": "Extra set expired",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extra set expired": {
+      "main": [
+        [
+          {
+            "node": "Track task",
             "type": "main",
             "index": 0
           }

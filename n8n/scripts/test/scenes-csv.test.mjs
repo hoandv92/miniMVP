@@ -8,7 +8,7 @@ const CSV_PATH = fileURLToPath(new URL("../../../sop/scenes_seed.csv", import.me
 
 test("parseScenesCsv parses sop/scenes_seed.csv with quoted commas and JSON categories", () => {
   const rows = parseScenesCsv(readFileSync(CSV_PATH, "utf8"));
-  assert.equal(rows.length, 30);
+  assert.equal(rows.length, 32); // 30 seeds + travel_spot, home_entry (2026-12-03)
   const first = rows[0];
   assert.equal(first.scene_id, "kitchen_morning");
   assert.equal(first.description_vi, "Bếp gia đình buổi sáng, nắng qua cửa sổ");

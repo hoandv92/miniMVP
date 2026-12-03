@@ -102,6 +102,11 @@ function attachRequestLog(res: ServerResponse, ctx: RequestContext, logger: Requ
   });
 }
 
+/** Idle keep-alive time of a connection: longer than the idle time n8n's HTTP agent keeps a socket for reuse. */
+export const KEEP_ALIVE_TIMEOUT_MS = 65_000;
+/** Node needs headersTimeout above keepAliveTimeout, or a reused socket can be cut while a request is arriving. */
+const HEADERS_TIMEOUT_MARGIN_MS = 1_000;
+
 export function createServer(options: ServerOptions): Server {
   const { secret, dataRoot } = options;
   const logger = options.logger ?? createRequestLogger({ dataRoot, secret });
@@ -137,10 +142,15 @@ export function createServer(options: ServerOptions): Server {
     }
   };
 
-  return createHttpServer((req: IncomingMessage, res: ServerResponse) => {
+  const server = createHttpServer((req: IncomingMessage, res: ServerResponse) => {
     // handle() catches everything it can; this guard only keeps a failing error response from going unhandled.
     handle(req, res).catch(() => res.destroy());
   });
+  // The client (n8n in Docker) must give up an idle socket before the server closes it; otherwise it can reuse a socket the
+  // server already closed and, through host.docker.internal, wait for its whole timeout (H0372 /logic/validate-ai, 2026-12-02).
+  server.keepAliveTimeout = KEEP_ALIVE_TIMEOUT_MS;
+  server.headersTimeout = KEEP_ALIVE_TIMEOUT_MS + HEADERS_TIMEOUT_MARGIN_MS;
+  return server;
 }
 
 function describeError(error: unknown): { message_vi: string; action_vi: string } {

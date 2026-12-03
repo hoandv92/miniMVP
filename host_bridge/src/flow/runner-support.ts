@@ -3,7 +3,7 @@
  * stale image cleanup inside the round folder (flow-trial assumption #33) and SKU-relative paths.
  */
 import * as nodeFs from "node:fs/promises";
-import { dirname, join, relative, sep } from "node:path";
+import { join, relative, sep } from "node:path";
 import type { FlowJobInput, FlowShotInput, JobIssue } from "./job/validate.js";
 import { isSafeJobId } from "./runner-store.js";
 import {
@@ -126,9 +126,9 @@ export function restartBrowserOnProjectSwitchOf(job: FlowJobInput): boolean {
   return job.defaults?.restartBrowserOnProjectSwitch ?? DEFAULT_RESTART_BROWSER_ON_PROJECT_SWITCH;
 }
 
-/** `02_images/round_1/image_S1.png`: relative to the SKU folder (two levels above the round folder), `/` separators. */
-export function skuRelativePath(outputDir: string, absolutePath: string): string {
-  return relative(dirname(dirname(outputDir)), absolutePath).split(sep).join(POSIX_SEPARATOR);
+/** `02_images/round_1/image_S1.png` or `02_images/set_02/round_1/image_S1.png`: relative to the SKU folder, `/` separators. */
+export function skuRelativePath(skuDir: string, absolutePath: string): string {
+  return relative(skuDir, absolutePath).split(sep).join(POSIX_SEPARATOR);
 }
 
 export function isShotImageName(shotId: string, fileName: string): boolean {

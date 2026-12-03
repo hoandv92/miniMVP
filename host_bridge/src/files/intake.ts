@@ -2,9 +2,10 @@ import { cp, mkdir, readdir, readFile, rename, rm, stat } from "node:fs/promises
 import { join, relative, sep } from "node:path";
 import { FilesError, FilesErrorCode } from "./errors.js";
 import { DataArea, resolveSkuPath } from "./paths.js";
+import { CONTENT_DIR, IMAGES_DIR } from "./versions.js";
 
 /** Folders created next to `00_source` when a SKU is taken in (docs/specs/mini-mvp-detail.md section 6). */
-export const SKU_SUBFOLDERS = ["01_analysis", "02_images", "03_content", "04_launch", "05_result", "video"] as const;
+export const SKU_SUBFOLDERS = ["01_analysis", IMAGES_DIR, CONTENT_DIR, "04_launch", "05_result", "video"] as const;
 export const SOURCE_FOLDER = "00_source";
 export const PRODUCT_INFO_FILE = "product_info.txt";
 

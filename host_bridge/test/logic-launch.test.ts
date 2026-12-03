@@ -149,6 +149,7 @@ describe("launchInputs (LCH-1)", () => {
       ad_account_id: "959066086510101",
       page_name: "SteelMan",
       post_path: "03_content/post_km.txt",
+      post_vi_path: "03_content/post_vi.txt",
       video: { name: "clip.mp4", path: "video/clip.mp4", bytes: 5_000_000, file_type: "video/mp4" },
       warnings_vi: [],
     });
@@ -203,10 +204,11 @@ describe("planLaunch (LCH-1, dedupe rules of data_tables.md)", () => {
   it("dry run: writes both steps done with DRY_RUN and the chunked requests a real run would send", () => {
     const out = planOk(planLaunch(planBase));
     expect(out.next).toBe(LaunchStep.Dry);
-    expect(out.keys).toEqual({ video_upload: "GF393:steelman:video_upload", post: "GF393:steelman:post" });
+    // No row yet: the rows are written under the run key (LCH-2, run 01 by default).
+    expect(out.keys).toEqual({ video_upload: "GF393:steelman:video_upload:01", post: "GF393:steelman:post:01" });
     expect(out.records_now.map((r) => [r.idempotency_key, r.state, r.external_id])).toEqual([
-      ["GF393:steelman:video_upload", "done", "DRY_RUN"],
-      ["GF393:steelman:post", "done", "DRY_RUN"],
+      ["GF393:steelman:video_upload:01", "done", "DRY_RUN"],
+      ["GF393:steelman:post:01", "done", "DRY_RUN"],
     ]);
     const file = out.dry_run_file;
     expect(file?.path).toBe("04_launch/dry_run_20261128_000520.json");
@@ -678,6 +680,20 @@ describe("launchFinish (SCH-1, LCH-1)", () => {
     const post = launchFinish({ ...finishBase, dry_run: false, dry_run_path: null, post_id: "6159_111", video_id: "9001" });
     expect(post.ok && post.notice_vi).toMatch(/Mã bài: 6159_111 · mã video: 9001/);
     expect(post.ok && post.notice_vi).not.toMatch(/Reel|P6/);
+  });
+
+  it("post_done: a real post with no other slot of the SKU still reserved or dry run ends the post task (TSK-1, Task 5)", () => {
+    const real = { ...finishBase, dry_run: false, dry_run_path: null, post_id: "6159_111" };
+    const slot = (fanpage: string, state: string, slot_at = target.slot_at) => ({ sku: "GF393", fanpage, slot_at, state });
+    const thisSlot = slot("steelman", "reserved", "2026-11-27T17:05:00.000Z");
+    const withSlots = (base: typeof real | typeof finishBase, slots: ReturnType<typeof slot>[]) => launchFinish({ ...base, target: { ...target, slots } });
+    expect(withSlots(real, [thisSlot])).toMatchObject({ ok: true, post_done: true });
+    expect(withSlots(real, [thisSlot, slot("koko", "used"), slot("golden", "released"), { ...slot("koko", "reserved"), sku: "AB123" }])).toMatchObject({ post_done: true });
+    expect(withSlots(real, [thisSlot, slot("koko", "reserved", "2026-11-28T09:00:00+07:00")])).toMatchObject({ post_done: false });
+    expect(withSlots(real, [thisSlot, slot("koko", "dry_run", "2026-11-28T09:00:00+07:00")])).toMatchObject({ post_done: false });
+    expect(withSlots(real, [slot("steelman", "reserved", "2026-11-29T00:05:00+07:00")])).toMatchObject({ post_done: false });
+    expect(launchFinish(real)).toMatchObject({ ok: true, post_done: false });
+    expect(withSlots(finishBase, [thisSlot])).toMatchObject({ ok: true, post_done: false });
   });
 
   it("a real finish needs the post id", () => {

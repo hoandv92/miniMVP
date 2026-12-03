@@ -1148,3 +1148,13 @@ describe("ProjectMap", () => {
     expect(projects.warnings()).toHaveLength(1);
   });
 });
+
+describe("JobRunner on a versioned image set (IMG-3, amend 2026-12-02)", () => {
+  it("writes set 02 images under 02_images/set_02/round_<n> and lists them relative to the SKU folder", async () => {
+    const outcome = await makeRunner().run(job(["S1"], { set: 2 }));
+    expect(outcome.status).toBe(JobStatus.COMPLETED);
+    expect(shotOf(readManifest(), "S1").files).toEqual(["02_images/set_02/round_1/image_S1.png"]);
+    expect(existsSync(join(root, "sku", SKU, "02_images", "set_02", "round_1", "image_S1.png"))).toBe(true);
+    expect(existsSync(join(outputDir(), "image_S1.png"))).toBe(false);
+  });
+});

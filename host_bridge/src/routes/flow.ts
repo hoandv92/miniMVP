@@ -71,6 +71,8 @@ const jobSchema = z.strictObject({
   jobId: z.string(),
   sku: z.string(),
   round: z.number(),
+  /** Image set (IMG-3): absent or 1 = `02_images/round_<n>`, NN >= 2 = `02_images/set_NN/round_<n>`; the runner checks 1..99 (SET_INVALID). */
+  set: z.number().optional(),
   projectKey: z.string(),
   defaults: z.strictObject({
     aspectRatio: z.string().optional(),
@@ -94,8 +96,8 @@ const jobSchema = z.strictObject({
 
 const cancelSchema = z.strictObject({ jobId: z.string() });
 
-/** Shape only; FlowUpscaler checks names, count, path guard and identity. */
-const upscaleSchema = z.strictObject({ sku: z.string(), files: z.array(z.string()) });
+/** Shape only; FlowUpscaler checks names, count, set (1..99), path guard and identity. */
+const upscaleSchema = z.strictObject({ sku: z.string(), files: z.array(z.string()), set: z.number().optional() });
 
 function fieldPath(path: readonly PropertyKey[]): string {
   return path.length === 0 ? "(gốc)" : path.map(String).join(".");

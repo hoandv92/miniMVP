@@ -9,11 +9,13 @@ import { z } from "zod";
 import { copySkuReferences, readSkuImages, readSkuJson, readSkuText, readSopFile } from "../files/analysis.js";
 import { intakeSku } from "../files/intake.js";
 import { listSkuVideos, openSkuVideo } from "../files/videos.js";
-import { approveRound, checkApprovedImages, prepareRound } from "../files/rounds.js";
+import { approveRound, checkApprovedImages, prepareRound, readImageSetInputs, readRoundScripts } from "../files/rounds.js";
+import { latestPrompts, promptMessages } from "../logic/prompts.js";
 import { writeSkuJson, writeSkuText } from "../files/write.js";
 import { readJsonObject } from "../http/body.js";
 import { ApiError, ErrorCode, HttpStatus, sendJson } from "../http/errors.js";
 import { MAX_PATH_LENGTH, MAX_SKU_LENGTH, skuPatternSchema } from "../http/schemas.js";
+import { FIRST_VERSION, MAX_VERSION } from "../files/versions.js";
 
 export const ROUTE_FILES_INTAKE = "/files/intake";
 export const ROUTE_FILES_WRITE_JSON = "/files/write-json";
@@ -26,6 +28,10 @@ export const ROUTE_FILES_COPY_REFERENCES = "/files/copy-references";
 export const ROUTE_FILES_PREPARE_ROUND = "/files/prepare-round";
 export const ROUTE_FILES_APPROVE_ROUND = "/files/approve-round";
 export const ROUTE_FILES_CHECK_APPROVED = "/files/check-approved";
+/** Telegram messages with the image prompts of a SKU (IMG-4, amend 2026-12-02). */
+export const ROUTE_FILES_IMAGE_PROMPTS = "/files/image-prompts";
+/** `/images SKU` (IMG-3, Task 7): source photo count and every scene used by any image set of the SKU. */
+export const ROUTE_FILES_IMAGE_SET_INPUTS = "/files/image-set-inputs";
 /** Videos of a SKU in video\ and 00_source\ (VID-1, P5 Task 1). */
 export const ROUTE_FILES_LIST_VIDEOS = "/files/list-videos";
 /** Streams a SKU video (whole, from `offset`, or one `length`-byte chunk) for the Meta chunked upload (LCH-1, P5 Task 7). */
@@ -38,12 +44,18 @@ const MAX_INLINE_BYTES_CEILING = 20_000_000;
 const MAX_REFERENCE_FILES = 10;
 
 const skuPattern = skuPatternSchema;
+/** Image set (IMG-3): 1 (default) = `02_images/`, NN >= 2 = `02_images/set_NN/`. */
+const imageSet = z.number().int().min(FIRST_VERSION).max(MAX_VERSION).optional();
 
 const intakeBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), sku_pattern: skuPattern });
 const writeJsonBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), path: z.string().max(MAX_PATH_LENGTH), content: z.unknown(), sku_pattern: skuPattern });
 const writeTextBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), path: z.string().max(MAX_PATH_LENGTH), content: z.string().max(MAX_TEXT_CONTENT), sku_pattern: skuPattern });
 const readSopBody = z.strictObject({ path: z.string().min(1).max(MAX_PATH_LENGTH) });
 const readJsonBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), path: z.string().max(MAX_PATH_LENGTH), sku_pattern: skuPattern });
+/** Image numbers in a set (IMG-1 sets have 6; settings allow up to 20). */
+const MAX_IMAGE_NO = 20;
+const imagePromptsBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), image_no: z.number().int().min(1).max(MAX_IMAGE_NO).nullable().optional(), set: imageSet, sku_pattern: skuPattern });
+const imageSetInputsBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), sku_pattern: skuPattern });
 const listVideosBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), sku_pattern: skuPattern });
 const readVideoBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), path: z.string().max(MAX_PATH_LENGTH), offset: z.number().int().min(0).optional(), length: z.number().optional(), sku_pattern: skuPattern });
 const readImagesBody = z
@@ -66,6 +78,7 @@ const copyReferencesBody = z.strictObject({
 const MAX_ROUND = 20;
 const prepareRoundBody = z.strictObject({
   sku: z.string().max(MAX_SKU_LENGTH),
+  set: imageSet,
   round: z.number().int().min(1).max(MAX_ROUND),
   keep: z.array(z.number().int().min(1).max(MAX_IMAGES_PER_READ)).max(MAX_IMAGES_PER_READ).optional(),
   images_per_set: z.number().int().min(1).max(MAX_IMAGES_PER_READ).optional(),
@@ -73,12 +86,14 @@ const prepareRoundBody = z.strictObject({
 });
 const approveRoundBody = z.strictObject({
   sku: z.string().max(MAX_SKU_LENGTH),
+  set: imageSet,
   round: z.number().int().min(1).max(MAX_ROUND),
   images_per_set: z.number().int().min(1).max(MAX_IMAGES_PER_READ).optional(),
   sku_pattern: skuPattern,
 });
 const checkApprovedBody = z.strictObject({
   sku: z.string().max(MAX_SKU_LENGTH),
+  set: imageSet,
   images_per_set: z.number().int().min(1).max(MAX_IMAGES_PER_READ).optional(),
   sku_pattern: skuPattern,
 });
@@ -210,6 +225,7 @@ export async function handleFilesRoute(req: IncomingMessage, res: ServerResponse
         keep: body.keep,
         imagesPerSet: body.images_per_set,
         skuPattern: body.sku_pattern,
+        set: body.set,
       }),
     );
     return true;
@@ -224,14 +240,28 @@ export async function handleFilesRoute(req: IncomingMessage, res: ServerResponse
         round: body.round,
         imagesPerSet: body.images_per_set,
         skuPattern: body.sku_pattern,
+        set: body.set,
       }),
     );
+    return true;
+  }
+  if (ctx.path === ROUTE_FILES_IMAGE_PROMPTS) {
+    const body = parse(imagePromptsBody, await readJsonObject(req));
+    ctx.sku = body.sku;
+    const scripts = await readRoundScripts(deps.dataRoot, body.sku, { skuPattern: body.sku_pattern, set: body.set });
+    sendJson(res, HttpStatus.Ok, promptMessages({ sku: body.sku, prompts: latestPrompts(scripts), image_no: body.image_no ?? null }));
+    return true;
+  }
+  if (ctx.path === ROUTE_FILES_IMAGE_SET_INPUTS) {
+    const body = parse(imageSetInputsBody, await readJsonObject(req));
+    ctx.sku = body.sku;
+    sendJson(res, HttpStatus.Ok, await readImageSetInputs(deps.dataRoot, body.sku, { skuPattern: body.sku_pattern }));
     return true;
   }
   if (ctx.path === ROUTE_FILES_CHECK_APPROVED) {
     const body = parse(checkApprovedBody, await readJsonObject(req));
     ctx.sku = body.sku;
-    sendJson(res, HttpStatus.Ok, await checkApprovedImages(deps.dataRoot, body.sku, { imagesPerSet: body.images_per_set, skuPattern: body.sku_pattern }));
+    sendJson(res, HttpStatus.Ok, await checkApprovedImages(deps.dataRoot, body.sku, { imagesPerSet: body.images_per_set, skuPattern: body.sku_pattern, set: body.set }));
     return true;
   }
   return false;

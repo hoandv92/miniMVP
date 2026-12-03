@@ -4,7 +4,10 @@
  */
 
 export const DEFAULT_IMAGES_PER_SET = 6;
-export const DEFAULT_MAX_IMAGE_ROUNDS = 3;
+/** Safety cap only (IMG-4, amend 2026-12-02): rounds end when Bắp Đại Ca approves; the cap guards against endless mis-clicks. */
+export const DEFAULT_MAX_IMAGE_ROUNDS = 10;
+/** From this round on, the review message reminds that the set has gone through many rounds. */
+export const IMAGE_ROUND_REMINDER_FROM = 3;
 export const DEFAULT_QUICK_REPLY_IMAGES = 6;
 const MIN_SETTING = 1;
 const MAX_SETTING = 20;
@@ -137,4 +140,24 @@ export function restoreRound(input: RestoreInput): RestoreResult {
     text = fb.raw_text.trim();
   }
   return { redo_images, feedback_text: text };
+}
+
+export interface RoundNoteInput {
+  round: number;
+  max_image_rounds: number;
+}
+
+/** Extra line of the review message (IMG-4): a reminder from round 3, and a warning on the last round under the safety cap. */
+export function roundNote(input: RoundNoteInput): { note_vi: string | null } {
+  if (input.round >= input.max_image_rounds) {
+    return {
+      note_vi: `⚠️ Đây là vòng cuối theo trần an toàn (settings.max_image_rounds = ${input.max_image_rounds}). Muốn thêm vòng thì tăng số này rồi /retry; hoặc bấm "Lấy prompt" để làm tay.`,
+    };
+  }
+  if (input.round >= IMAGE_ROUND_REMINDER_FROM) {
+    return {
+      note_vi: `⏳ Đã ${input.round} vòng. Nếu lỗi cứ lặp lại, cân nhắc "Làm lại cả bộ" (bối cảnh mới) hoặc bấm "Lấy prompt" để làm tay.`,
+    };
+  }
+  return { note_vi: null };
 }

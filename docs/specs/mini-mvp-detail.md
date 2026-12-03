@@ -286,7 +286,7 @@ Mỗi luật có một chỗ thực thi cụ thể. Luật nào chỉ nằm tron
 | PB-2 | "Đăng ngày hôm sau" từ 0:05 giờ Campuchia, cách 15 phút, đúng mốc; "Đăng ngay" lấy ô trống sớm nhất | Node Code tính giờ từ `schedule_slots`; AI không truyền giờ |
 | PB-5 | Mẫu Pancake /SKU: phím tắt đã có thì dừng và báo, không ghi đè; gắn thẻ TEST; mỗi SKU một lần. Mini-MVP không tạo mẫu /fbSKU. *(amend 2026-11-25, bỏ cam kết)* Không còn chính sách fanpage: AI được viết lời kích cầu và lời trấn an chung trong mẫu (không chữ số, không thời hạn cụ thể); bài đăng fanpage không có câu cam kết | Workflow `launch_runner` hỏi Pancake trước khi tạo |
 | PB-6 | Trước mỗi hành động ra ngoài, ghi một dòng có khóa chống trùng. Đứt giữa chừng thì đối chiếu với bên ngoài trước khi thử lại | `outbound_actions`; với camp thì tìm camp theo tên trên Meta trước khi tạo |
-| AD-1 | Camp `SKU \| PAGE \| Mess`; nhóm quảng cáo `SKU \| PAGE \| Mess \| DDMMYY \| SKU_NN` | Node Code đặt tên |
+| AD-1 | Camp `SKU \| PAGE \| Mess`; nhóm và quảng cáo `SKU \| PAGE \| DDMMYY \| <tên file video không đuôi>` (amend 2026-12-03, theo ecom-flow; trước là `... \| Mess \| DDMMYY \| SKU_NN`). Mỗi bài một nhóm, một quảng cáo | Hàm thuần ở `host_bridge/src/logic/` đặt tên (quyết định 0008) |
 | AD-5 | Trần ngân sách cứng; ngân sách lấy từ `settings` | Node Code kiểm trần. Thêm lớp ngoài cùng: giới hạn chi tiêu tài khoản quảng cáo đặt ngay trên Meta |
 | AD-6 | Mã failed không tự tắt camp, xóa mẫu hay gỡ bài; chỉ cảnh báo nếu camp còn chạy | Workflow `verdict` |
 | RP-2 | Báo cáo chỉ thêm dòng, chỉ 6 cột đầu, kiểm dòng tiêu đề trước khi ghi | Workflow `daily_report` |

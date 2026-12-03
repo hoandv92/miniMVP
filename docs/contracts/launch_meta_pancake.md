@@ -22,8 +22,10 @@ Camp chạy ngay khi tạo (AD-4). Không đặt lịch trong trình quản lý 
 | Mục tiêu chiến dịch | Tương tác; đấu giá; ngân sách đặt ở nhóm quảng cáo |
 | Mục tiêu hiệu quả | Tối đa khách hàng tiềm năng qua tin nhắn |
 | Ngân sách | 222.222 ₫ mỗi ngày (theo múi giờ tài khoản quảng cáo) |
-| Đối tượng | Campuchia, tuổi theo brief (mặc định 18–40), giới tính theo brief |
-| Vị trí | Chọn tay: Facebook Feed và ba vị trí Reels; không Instagram |
+| Đối tượng | Campuchia, tuổi theo brief (mặc định 18–40), giới tính theo brief; không mở rộng đối tượng tự động |
+| Vị trí | Chọn tay, chỉ Facebook, chỉ mobile: Feed, Reels, video trong luồng, lớp phủ Reels (enum ecom-flow `feed`, `facebook_reels`, `instream_video`, `facebook_reels_overlay`, bản `v21.0`: Task 1 đối chiếu `v27.0`); không Instagram, không story |
+| Cấu trúc | Một camp mỗi (SKU, fanpage); mỗi bài một nhóm, một quảng cáo; không chia sẻ ngân sách giữa các nhóm; tắt `contextual_multi_ads` (amend ADS-1 2026-12-03) |
+| Giờ chạy | Bài "Đăng ngay" → quảng cáo chạy ngay; "Đăng ngày hôm sau" → `start_time` 23:59 +07:00 của ngày tạo (`/ads`: Bắp Đại Ca chọn) |
 | Giá thầu, phân bổ | Số lượng cao nhất; 7 ngày sau nhấp, 1 ngày sau xem |
 | Tài khoản quảng cáo | Tài khoản mặc định của fanpage (`fanpages.json`) |
 

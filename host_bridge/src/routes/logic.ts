@@ -26,7 +26,7 @@ import { POST_TYPES, pickPostTypes } from "../logic/post-types.js";
 import { appendSku, fillTemplates } from "../logic/templates.js";
 import { checkKhmer } from "../logic/khmer-check.js";
 import { pickVideo } from "../logic/video.js";
-import { scheduleChoice, videoChoiceButtons, videoWatchTargets } from "../logic/video-watch.js";
+import { campScheduleOfChoice, scheduleChoice, videoChoiceButtons, videoWatchTargets } from "../logic/video-watch.js";
 import { ScheduleMode, SlotState, dueSlots, planSlots } from "../logic/schedule.js";
 import { decideOutbound } from "../logic/outbound.js";
 import { FeedPurpose, MetaStep, PostKind, SubStage, launchFinish, launchInputs, launchTarget, metaReply, planLaunch } from "../logic/launch.js";
@@ -74,6 +74,7 @@ export const ROUTE_LOGIC_PICK_VIDEO = "/logic/pick-video";
 export const ROUTE_LOGIC_VIDEO_TARGETS = "/logic/video-targets";
 export const ROUTE_LOGIC_VIDEO_BUTTONS = "/logic/video-buttons";
 export const ROUTE_LOGIC_SCHEDULE_CHOICE = "/logic/schedule-choice";
+export const ROUTE_LOGIC_CAMP_SCHEDULE = "/logic/camp-schedule";
 /** Posting slots: reserve (next day / now) and catch-up (SCH-1, P5 Task 3). */
 export const ROUTE_LOGIC_PLAN_SLOTS = "/logic/plan-slots";
 export const ROUTE_LOGIC_DUE_SLOTS = "/logic/due-slots";
@@ -377,6 +378,7 @@ const scheduleChoiceBody = z.strictObject({
   slots: z.array(slotRow).max(MAX_ROWS),
   settings: z.record(z.string(), z.unknown()).optional(),
 });
+const campScheduleBody = z.strictObject({ choice: z.string().min(1).max(MAX_TEXT_LENGTH) });
 const pickVideoBody = z.strictObject({
   sku: z.string().min(1).max(MAX_SKU_LENGTH),
   video: z.array(videoFile).max(MAX_VIDEO_FILES),
@@ -789,7 +791,7 @@ const postRunCheckBody = z.strictObject({
   post: z.number().int(),
   video_file: z.string().max(MAX_TEXT_LENGTH),
   fanpages: fanpageKeys,
-  mode: z.string().max(MAX_ACTION_LENGTH),
+  mode: z.string().max(MAX_ACTION_LENGTH).nullable().optional(),
   checks: z.unknown(),
   post_vi: z.string().max(MAX_POST_LENGTH).nullable().optional(),
   videos: listedVideos,
@@ -1047,6 +1049,14 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
       throw bodyShapeError(body.error);
     }
     sendJson(res, HttpStatus.Ok, scheduleChoice(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_CAMP_SCHEDULE) {
+    const body = campScheduleBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, campScheduleOfChoice(body.data.choice));
     return true;
   }
   if (ctx.path === ROUTE_LOGIC_PICK_VIDEO) {

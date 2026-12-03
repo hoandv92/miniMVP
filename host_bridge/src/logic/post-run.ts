@@ -37,10 +37,9 @@ const FANPAGE_JOIN = ",";
 const LEADING_NON_TEXT = /^[^\p{L}\p{N}]+/u;
 const FANPAGE_KEY_PATTERN = /^[a-z0-9]+(?:_[a-z0-9]+)*$/;
 const DIGITS = /^\d+$/;
-/** Button choices of the mode question (same as video_watch's schedule question). */
-const ModeChoice = { Now: "now", Next: "next" } as const;
-const MODE_BY_CHOICE: Readonly<Record<string, ScheduleMode>> = { now: ScheduleMode.Now, next: ScheduleMode.NextDay, next_day: ScheduleMode.NextDay };
-const MODE_LABEL_VI: Readonly<Record<ScheduleMode, string>> = { now: "Đăng ngay", next_day: "Đăng ngày hôm sau" };
+/** SCH-2 (amend 2026-12-03): a post run always posts now; the old "next day" answers are refused with a clear message. */
+const NEXT_DAY_CHOICES: readonly string[] = ["next", ScheduleMode.NextDay];
+const POST_NOW_LABEL_VI = "Đăng ngay";
 
 type Failure = { ok: false; error: LogicIssue };
 const issue = (code: string, message_vi: string, action_vi: string): Failure => ({ ok: false, error: { code, message_vi, action_vi } });
@@ -226,12 +225,11 @@ export type PostRunChoicesResult =
       /** The videos offered, in button order (`v1` is the first). */
       videos: VideoEntry[];
       video_buttons: ChoiceButton[];
-      mode_buttons: ChoiceButton[];
       text_vi: string;
     }
   | Failure;
 
-/** Buttons of the three questions: ready posts with a short label, the videos of `video\`, now or next day. */
+/** Buttons of the two questions: ready posts with a short label, the videos of `video\` (SCH-2: the post goes out now). */
 export function postRunChoices(input: PostRunChoicesInput): PostRunChoicesResult {
   const sku = text(input.sku).toUpperCase();
   const posts = input.posts
@@ -253,17 +251,13 @@ export function postRunChoices(input: PostRunChoicesInput): PostRunChoicesResult
   }
   const notReady = posts.filter((entry) => !entry.ready).map((entry) => `(${entry.reason_vi})`);
   const hidden = allReady.length > ready.length ? [`(Chỉ hiện ${POST_BUTTON_MAX} bài mới nhất trong ${allReady.length} bài đăng được.)`] : [];
-  const lines = [`📣 Đăng lại / đăng bài mới · SKU ${sku}`, `Fanpage: ${input.fanpages.join(", ")}`, ...notReady, ...hidden, "Chọn bài, rồi video, rồi giờ đăng."];
+  const lines = [`📣 Đăng lại / đăng bài mới · SKU ${sku}`, `Fanpage: ${input.fanpages.join(", ")}`, ...notReady, ...hidden, "Chọn bài, rồi video. Bài đăng ngay khi chọn xong."];
   return {
     ok: true,
     posts,
     post_buttons: ready.map((entry) => ({ label: entry.label, choice: `${POST_CHOICE_PREFIX}${entry.post}` })),
     videos,
     video_buttons: videoChoiceButtons(videos),
-    mode_buttons: [
-      { label: MODE_LABEL_VI.now, choice: ModeChoice.Now },
-      { label: MODE_LABEL_VI.next_day, choice: ModeChoice.Next },
-    ],
     text_vi: lines.join("\n"),
   };
 }
@@ -277,8 +271,8 @@ export interface CheckPostRunInput {
   post: number;
   video_file: string;
   fanpages: readonly string[];
-  /** `now`, `next` (button) or `next_day`. */
-  mode: string;
+  /** Absent or `now` (SCH-2: a post run always posts now). */
+  mode?: string | null;
   /** Content of the chosen post's `checks.json`, null when missing. */
   checks: unknown;
   /** Text of the chosen post's `post_vi.txt`, null when missing: its opening line is compared with `post_history`. */
@@ -345,10 +339,14 @@ export function checkPostRun(input: CheckPostRunInput): CheckPostRunResult {
     return issue("POST_RUN_INVALID", `Lượt đăng ${JSON.stringify(postRun)} không hợp lệ.`, `Lượt của /post là ${versionLabel(DEFAULT_POST_RUN + 1)}..${MAX_VERSION} (lượt 01 là luồng mặc định); gõ lại /post ${sku}.`);
   }
   const runNo = versionLabel(postRun);
-  const mode = MODE_BY_CHOICE[text(input.mode).toLowerCase()];
-  if (!mode) {
-    return issue("POST_MODE_INVALID", `Chế độ đăng "${text(input.mode)}" không có.`, "Chọn Đăng ngay hoặc Đăng ngày hôm sau.");
+  const modeText = text(input.mode).toLowerCase();
+  if (NEXT_DAY_CHOICES.includes(modeText)) {
+    return issue("POST_NEXT_DAY_REMOVED", "Bài không còn đăng ngày hôm sau: mọi bài đăng ngay, cách nhau vài phút.", `Gõ lại /post ${sku} để chọn lại.`);
   }
+  if (modeText !== "" && modeText !== ScheduleMode.Now) {
+    return issue("POST_MODE_INVALID", `Chế độ đăng "${text(input.mode)}" không có.`, "Bài luôn đăng ngay; không cần chọn chế độ.");
+  }
+  const mode = ScheduleMode.Now;
   const post = input.post;
   if (!isValidVersion(post)) {
     return issue("POST_INVALID", `Số bài ${JSON.stringify(post)} không hợp lệ.`, `Chọn bài ${versionLabel(FIRST_VERSION)}..${MAX_VERSION} trong danh sách nút.`);
@@ -383,7 +381,7 @@ export function checkPostRun(input: CheckPostRunInput): CheckPostRunResult {
   const ahead = postLaneAhead(input.task_rows, sku, postRun);
   const queued = ahead.length > 0;
   const taskInput = { post_run: postRun, post, video: video.path, fanpages: fanpages.join(FANPAGE_JOIN), mode };
-  const where = `${postLabel(post)} · video ${video.name} · ${fanpages.join(", ")} · ${MODE_LABEL_VI[mode]}`;
+  const where = `${postLabel(post)} · video ${video.name} · ${fanpages.join(", ")} · ${POST_NOW_LABEL_VI}`;
   return {
     ok: true,
     sku,

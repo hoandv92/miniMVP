@@ -93,10 +93,8 @@ describe("postRunChoices", () => {
     expect(out.posts.find((p) => p.post === 3)).toMatchObject({ ready: false, reason_vi: expect.stringMatching(/chưa/) });
     expect(out.videos.map((v) => v.path)).toEqual(["video/GF393_04.mp4", "video/GF393_05.mov", "video/tiny.mp4"]);
     expect(out.video_buttons.map((b) => b.choice)).toEqual(["v1", "v2", "v3"]);
-    expect(out.mode_buttons).toEqual([
-      { label: "Đăng ngay", choice: "now" },
-      { label: "Đăng ngày hôm sau", choice: "next" },
-    ]);
+    // SCH-2: a post run always posts now; there is no schedule question any more.
+    expect(out).not.toHaveProperty("mode_buttons");
     expect(out.text_vi).toMatch(/GF393/);
   });
 
@@ -167,9 +165,10 @@ describe("checkPostRun", () => {
     expect(checkPostRun({ ...checkBase, post_vi: null })).toMatchObject({ ok: true, warnings_vi: [expect.stringMatching(/post_vi/)] });
   });
 
-  it("post NN reads its own folder; next day maps to next_day", () => {
-    const out = checkPostRun({ ...checkBase, post: 2, checks: checks02, mode: "next", post_vi: "Quà tặng" });
-    expect(out).toMatchObject({ ok: true, mode: "next_day", post_dir: "03_content/post_02", post_vi_path: "03_content/post_02/post_vi.txt", change: { input: { mode: "next_day" } } });
+  it("post NN reads its own folder and always posts now (SCH-2)", () => {
+    const { mode: _mode, ...noMode } = checkBase;
+    const out = checkPostRun({ ...noMode, post: 2, checks: checks02, post_vi: "Quà tặng" });
+    expect(out).toMatchObject({ ok: true, mode: "now", post_dir: "03_content/post_02", post_vi_path: "03_content/post_02/post_vi.txt", change: { input: { mode: "now" } } });
   });
 
   it("refuses a post that is not translated or whose checks.json did not pass, naming the post", () => {
@@ -193,6 +192,8 @@ describe("checkPostRun", () => {
 
   it("refuses a bad mode, a bad post, a run below 02 and a run already used", () => {
     expect(checkPostRun({ ...checkBase, mode: "later" })).toMatchObject({ ok: false, error: { code: "POST_MODE_INVALID" } });
+    // The old "next day" button (a question sent before SCH-2) is refused with a clear message, not silently posted now.
+    expect(checkPostRun({ ...checkBase, mode: "next" })).toMatchObject({ ok: false, error: { code: "POST_NEXT_DAY_REMOVED" } });
     expect(checkPostRun({ ...checkBase, post: 0 })).toMatchObject({ ok: false, error: { code: "POST_INVALID" } });
     expect(checkPostRun({ ...checkBase, post_run: 1 })).toMatchObject({ ok: false, error: { code: "POST_RUN_INVALID" } });
     expect(checkPostRun({ ...checkBase, post_run: 100 })).toMatchObject({ ok: false, error: { code: "POST_RUN_INVALID" } });

@@ -311,6 +311,8 @@ describe("logic routes", () => {
     ).json()) as { ok: boolean; buttons: unknown[] };
     expect(choice.ok).toBe(true);
     expect(choice.buttons).toHaveLength(2);
+    expect(await (await post("/logic/camp-schedule", { choice: "next" })).json()).toMatchObject({ ok: true, camp_schedule: "tomorrow" });
+    expect((await post("/logic/camp-schedule", {})).status).toBe(400);
     expect((await post("/logic/schedule-choice", { sku: "GF393", fanpages: [], video_name: "a.mp4", now: "x", slots: [] })).status).toBe(400);
   });
 

@@ -27,4 +27,4 @@ A subagent returns: files changed, checks run with exit codes, and anything uncl
 5. **Gate:** `python .hooks/kit.py check` (quick). Red → fix (counts toward Rule 2B).
 6. **Commit:** `git add <files of this task>` then `python .hooks/kit.py commit <N>` (uses the planned message, ticks the task, updates `STATE.md`).
 
-After the last task of the plan, run `python .hooks/kit.py check --full`. Finish with `.agent/REPORT_FORMAT.md`: list the tasks done, copy each task's "How to see", add the "Model đã dùng" line from `python .hooks/kit.py log --summary`; "Tiếp" is `/code` (more tasks), `/inspect` or `/ship`.
+After the last task of the plan, run `python .hooks/kit.py check --full`. Finish with `.agent/REPORT_FORMAT.md`: list the tasks done, copy each task's "How to see", add the "Model đã dùng" line from `python .hooks/kit.py log --summary`; "Tiếp" is `/code` (more tasks), `/inspect` or `/cook`.

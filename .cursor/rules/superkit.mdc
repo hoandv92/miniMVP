@@ -16,8 +16,8 @@ alwaysApply: true
 ## 2. Workflow lanes
 | Situation | Commands |
 | --- | --- |
-| New project | `/boot` → `/spec` → (`/schema`) → `/steps` → `/code all` → `/check` → `/ship` |
-| New feature | `/start` → `/spec` → (`/schema`) → `/steps` → `/code all` → (`/inspect`, `/preview`) → `/ship` → `/pause` |
+| New project | `/boot` → `/spec` → (`/schema`) → `/steps` → `/code all` → `/check` → `/cook` |
+| New feature | `/start` → `/spec` → (`/schema`) → `/steps` → `/code all` → (`/inspect`, `/preview`) → `/cook` → `/pause` |
 | Requirement changed | `/amend` → `/steps` (update) → `/code` |
 | Known bug | `/fix` → `/check` |
 | Unclear failure | `/diagnose` → `/fix` |
@@ -32,7 +32,7 @@ alwaysApply: true
 2. **Pragmatic TDD:** `RED → GREEN → REFACTOR` for business logic, services, APIs, queries and bug fixes. Scaffolding, wiring, DDL and static UI are verified with build / lint / typecheck / schema checks; do not invent artificial tests.
 3. **Verification gate:** the commands in `.hooks/hook_config.json → checks` define "green". Run `python .hooks/kit.py check` (quick) or `python .hooks/kit.py check --full`. Never weaken a check, a test or a constraint to get green; stop and ask instead.
 4. **Database (when the db module is installed):** follow `.claude/rules/database.md`. Schema changes only through migrations created by `python .hooks/kit.py db new <name>`. Application code never creates or alters tables.
-5. **Git:** feature work on `feat/<slug>` (or `fix/<slug>`, `chore/<slug>`); one commit per task via `python .hooks/kit.py commit <N>`; merge into `main` and push only through `/ship` with Bắp Đại Ca's approval.
+5. **Git:** feature work on `feat/<slug>` (or `fix/<slug>`, `chore/<slug>`); one commit per task via `python .hooks/kit.py commit <N>`; merge into `main` and push only through `/cook` with Bắp Đại Ca's approval.
 
 ## 4. Rule 2B (two-strike guard)
 After 2 consecutive failed test/check runs while fixing code, **stop editing**. Report the exact failure in Vietnamese and wait. Only Bắp Đại Ca can lift the lock by typing `/unlock <reason>`. Never try to reset the counter, edit `.hooks/`, or work around the lock through the shell.

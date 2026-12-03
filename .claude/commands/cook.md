@@ -4,7 +4,7 @@ model: sonnet
 effort: low
 disable-model-invocation: true
 ---
-Read and strictly follow `.agent/skills/ship/SKILL.md` and `.agent/REPORT_FORMAT.md`.
+Read and strictly follow `.agent/skills/cook/SKILL.md` and `.agent/REPORT_FORMAT.md`.
 
 User input / arguments:
 $ARGUMENTS

@@ -20,7 +20,7 @@ Mỗi lệnh tự chạy model và effort dưới đây (trường `model`/`effo
 | `/check` | Haiku · low |  |
 | `/inspect` | Opus · high | agent phụ inspector, tùy chọn |
 | `/preview` | Sonnet · medium | agent phụ previewer, tùy chọn |
-| `/ship` | Sonnet · low | chỉ Bắp Đại Ca gõ |
+| `/cook` | Sonnet · low | chỉ Bắp Đại Ca gõ |
 | `/unlock` | Haiku · low | chỉ Bắp Đại Ca gõ |
 
 ## Task trong `/code` theo mức

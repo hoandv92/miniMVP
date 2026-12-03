@@ -117,7 +117,7 @@
       "optional": true,
       "fork_agent": "previewer"
     },
-    "ship": {
+    "cook": {
       "group": "deliver",
       "model": "sonnet",
       "effort": "low",

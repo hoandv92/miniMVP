@@ -1,12 +1,12 @@
 # Session State Tracker (`STATE.md`)
-> On-disk working memory across sessions and machines. Updated by `/start`, `/steps`, `/code`, `/fix`, `/tweak`, `/ship`, `/pause` and by `python .hooks/kit.py commit`.
+> On-disk working memory across sessions and machines. Updated by `/start`, `/steps`, `/code`, `/fix`, `/tweak`, `/cook`, `/pause` and by `python .hooks/kit.py commit`.
 
 - **Updated At:** `2026-12-03 09:02` (`/fix`)
 - **Active Branch:** `feat/independent-tasks` (from `fix/feedback-image-prefix`, which holds the P6 plan and the feedback parser fix, both unmerged)
 - **Current Phase:** `READY_TO_SHIP`
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-12-02: TSK-1, IMG-3, IMG-4, TXT-3, LCH-2)
 - **Active Plan File:** `docs/plans/2026-12-02-independent-tasks-plan.md` (P6 plan on hold)
-- **Task Progress:** `13/13` (Task 11 gate closed 2026-12-03; Task 12 done; `/inspect` 2026-12-03 added Task 13, the TSK-2 cancel gate; then `/ship`)
+- **Task Progress:** `13/13` (Task 11 gate closed 2026-12-03; Task 12 done; `/inspect` 2026-12-03 added Task 13, the TSK-2 cancel gate; then `/cook`)
 - **Last Commit:** `docs(runbook): record the cancel gate (Task 13)`
 
 ## Next Action

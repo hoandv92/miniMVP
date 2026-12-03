@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-03 09:28` (`/bap-pause`)
-- **Active Branch:** `fix/dry-run-post-lane` (from `main`; not merged yet)
+- **Updated At:** `2026-12-03` (`/bap-ship`)
+- **Active Branch:** `main` (work in `D:/Vibe Coding/miniMVP`; no Orca worktree branch)
 - **Current Phase:** `IDLE`
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-12-02; TSK-1, IMG-3, IMG-4, TXT-3, LCH-2, TSK-2 ticked)
 - **Active Plan File:** none (independent-tasks plan 13/13 done; P6 ads plan `docs/plans/2026-11-27-p6-ads-plan.md` on hold)
 - **Task Progress:** `-`
-- **Last Commit:** `b7636e2` (`fix/dry-run-post-lane`)
+- **Last Commit:** `b459d6a` (merge of `fix/dry-run-post-lane`: dry run ends post task 01 once no slot is reserved)
 
 ## Next Action
 - `/bap-start`, then choose: P6 ads (needs Bắp Đại Ca's ad currency, time zone and message template) or the open items below.

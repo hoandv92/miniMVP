@@ -15,7 +15,7 @@ Thời gian lưu ISO 8601 có múi giờ. Giờ đăng tính theo `Asia/Phnom_Pe
 | `category` | string | |
 | `status` | string | Enum bên dưới |
 | `status_before_block` | string | Trạng thái trước khi `blocked`, để `/retry` quay về |
-| `schedule_mode` | string | `now` \| `next_day` \| rỗng |
+| `schedule_mode` | string | Từ P6 (SCH-2, ADS-1): lịch camp của lượt 01 mà `video_watch` ghi, `now` (Camp chạy ngay) \| `tomorrow` (Camp 0:05 ngày mai) \| rỗng. Hàng cũ có thể còn `now` \| `next_day` (lịch bài trước P6, không còn dùng cho bài) |
 | `image_round` | number | Vòng ảnh hiện tại, bắt đầu 1 |
 | `content_round` | number | Vòng viết bài hiện tại |
 | `scene_ids` | string | JSON mảng bối cảnh đã dùng cho SKU |

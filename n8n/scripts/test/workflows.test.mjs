@@ -1750,9 +1750,11 @@ describe("video_watch workflow (P5 Task 4, VID-1, SCH-1)", () => {
     assert.deepEqual(run(videoNode, videoRefs, { choice: "v1" })[0].json, { kind: "use", file });
     assert.match(run(videoNode, videoRefs, { choice: "expired" })[0].json.text, /hết hạn.*\/video GF393/);
     const modeNode = nodeOf(wf, "Unpack schedule choice");
-    assert.deepEqual(run(modeNode, { "Pick target": target }, { choice: "next" })[0].json, { kind: "plan", mode: "next_day" });
-    assert.deepEqual(run(modeNode, { "Pick target": target }, { choice: "now" })[0].json, { kind: "plan", mode: "now" });
-    assert.equal(run(modeNode, { "Pick target": target }, { choice: "expired" })[0].json.kind, "reply");
+    // SCH-2: the post is always planned now; the buttons pick the camp schedule of run 01 (ADS-1).
+    assert.deepEqual(run(modeNode, { "Pick target": target }, { choice: "next" })[0].json, { kind: "plan", mode: "now", camp_schedule: "tomorrow" });
+    assert.deepEqual(run(modeNode, { "Pick target": target }, { choice: "now" })[0].json, { kind: "plan", mode: "now", camp_schedule: "now" });
+    assert.match(run(modeNode, { "Pick target": target }, { choice: "expired" })[0].json.text, /lịch camp.*hết hạn/);
+    assert.equal(nodeOf(wf, "Mark SKU scheduled").parameters.columns.value.schedule_mode, "={{ $('Unpack schedule choice').first().json.camp_schedule }}");
   });
 
   it("the schedule question reads the video from the saved SKU row, never from a node that may not have run", async () => {
@@ -3598,7 +3600,6 @@ describe("post again or post a new post on demand: /post SKU [fanpage] (LCH-2, T
     post_buttons: [{ label: "Bài 01 · Túi đeo chéo", choice: "p1" }, { label: "Bài 02 · Quà tặng", choice: "p2" }],
     videos: [{ name: "GF393_04.mp4", path: "video/GF393_04.mp4", bytes: 5 }, { name: "GF393_05.mp4", path: "video/GF393_05.mp4", bytes: 6 }],
     video_buttons: [{ label: "GF393_04.mp4", choice: "v1" }, { label: "GF393_05.mp4", choice: "v2" }],
-    mode_buttons: [{ label: "Đăng ngay", choice: "now" }, { label: "Đăng ngày hôm sau", choice: "next" }],
     text_vi: "📣 Đăng lại / đăng bài mới · SKU GF393",
   };
   const base = { "Start outcome": start, "Run input": runInput };
@@ -3615,7 +3616,7 @@ describe("post again or post a new post on demand: /post SKU [fanpage] (LCH-2, T
     assert.deepEqual(targets(wf, "Start kind"), [["Escape reply"], ["Open run task"]], "a refusal only replies; the run's waiting row is written before any question");
     for (const [from, to] of [
       ["Open run task", "Split candidates"], ["Split candidates", "Read candidate checks"], ["Read candidate checks", "Read candidate post"], ["Read candidate post", "List videos"],
-      ["List videos", "Choices"], ["Choices", "Choices outcome"], ["Ask post", "Unpack post"], ["Ask video", "Unpack video"], ["Ask mode", "Unpack mode"],
+      ["List videos", "Choices"], ["Choices", "Choices outcome"], ["Ask post", "Unpack post"], ["Ask video", "Unpack video"],
       ["Reload tasks", "Load history"], ["Load history", "Run check"], ["Run check", "Check outcome"], ["Reload slots", "Plan slots"], ["Plan slots", "Slots to reserve"],
       ["Insert slots", "Run task change"], ["Run task change", "Write run task"], ["Write run task", "Build scheduled notice"], ["Build scheduled notice", "Escape reply"], ["Escape reply", "Send reply"],
     ]) {
@@ -3624,13 +3625,14 @@ describe("post again or post a new post on demand: /post SKU [fanpage] (LCH-2, T
     // Every stop writes the task first (task_track), then replies.
     assert.deepEqual(targets(wf, "Choices kind"), [["Close run task", "Escape reply"], ["Ask post"]]);
     assert.deepEqual(targets(wf, "Post kind"), [["Close run task", "Escape reply"], ["Ask video"]]);
-    assert.deepEqual(targets(wf, "Video kind"), [["Close run task", "Escape reply"], ["Ask mode"]]);
-    assert.deepEqual(targets(wf, "Mode kind"), [["Close run task", "Escape reply"], ["Reload tasks"]]);
+    // SCH-2: no time question; the chosen video goes straight to the check.
+    assert.deepEqual(targets(wf, "Video kind"), [["Close run task", "Escape reply"], ["Reload tasks"]]);
+    for (const gone of ["Ask mode", "Unpack mode", "Mode kind"]) assert.equal(wf.nodes.some((n) => n.name === gone), false, gone);
     assert.deepEqual(targets(wf, "Check kind"), [["Close run task", "Escape reply"], ["Escape reply"], ["Reload slots"]]);
     assert.deepEqual(targets(wf, "Need insert"), [["Insert slots"], ["Run task change"]]);
     const approval = (await load("request_approval")).id;
     const track = (await load("task_track")).id;
-    for (const name of ["Ask post", "Ask video", "Ask mode"]) assert.deepEqual(nodeOf(wf, name).parameters.workflowId.value, approval, name);
+    for (const name of ["Ask post", "Ask video"]) assert.deepEqual(nodeOf(wf, name).parameters.workflowId.value, approval, name);
     for (const name of ["Open run task", "Close run task", "Write run task"]) {
       assert.equal(nodeOf(wf, name).parameters.workflowId.value, track, name);
       assert.equal(nodeOf(wf, name).parameters.options.waitForSubWorkflow, true, name);
@@ -3760,7 +3762,7 @@ describe("post again or post a new post on demand: /post SKU [fanpage] (LCH-2, T
     const node = nodeOf(wf, "Choices outcome");
     const ask = runAll(node, refs, [ok(choices)])[0].json;
     assert.deepEqual([ask.kind, ask.stage, ask.buttons], ["ask", "post_run_02", choices.post_buttons]);
-    assert.match(ask.text, /1\/3 · Chọn bài \(lượt đăng 02\)/);
+    assert.match(ask.text, /1\/2 · Chọn bài \(lượt đăng 02\)/);
     const refused = runAll(node, refs, [ok({ ok: false, error: { code: "POST_VIDEO_NONE", message_vi: "SKU GF393 chưa có video.", action_vi: "Bỏ video vào." } })])[0].json;
     assert.deepEqual(refused, { kind: "stop", sku: "GF393", chat_id: "7", text: "SKU GF393 chưa có video.\nBỏ video vào.", changes: [{ type: "post", run_no: 2, status: "cancelled", step: "post_choice", last_error: "SKU GF393 chưa có video." }] });
     assert.throws(() => runAll(node, refs, [{ statusCode: 502 }]), (error) => error.message.startsWith("[sku=GF393] [task=GF393-post-02] Lỗi gọi /logic/post-run-choices"));
@@ -3771,11 +3773,10 @@ describe("post again or post a new post on demand: /post SKU [fanpage] (LCH-2, T
     const refs = { ...base, Choices: ok(choices), "Unpack post": { post: 2, label: "Bài 02 · Quà tặng" } };
     const post = runAll(nodeOf(wf, "Unpack post"), refs, [{ choice: "p2" }])[0].json;
     assert.deepEqual([post.kind, post.post, post.stage, post.buttons], ["next", 2, "post_run_02", choices.video_buttons]);
-    assert.match(post.text, /lượt đăng 02 · Bài 02 · Quà tặng\n2\/3 · Chọn video/);
+    assert.match(post.text, /lượt đăng 02 · Bài 02 · Quà tặng\n2\/2 · Chọn video/);
     const video = runAll(nodeOf(wf, "Unpack video"), refs, [{ choice: "v2" }])[0].json;
-    assert.deepEqual([video.kind, video.video_file, video.buttons], ["next", "video/GF393_05.mp4", choices.mode_buttons]);
-    assert.deepEqual(runAll(nodeOf(wf, "Unpack mode"), refs, [{ choice: "next" }])[0].json, { kind: "next", mode: "next" });
-    for (const name of ["Unpack post", "Unpack video", "Unpack mode"]) {
+    assert.deepEqual(video, { kind: "next", video_file: "video/GF393_05.mp4", video_name: "GF393_05.mp4" });
+    for (const name of ["Unpack post", "Unpack video"]) {
       const expired = runAll(nodeOf(wf, name), refs, [{ choice: "expired" }])[0].json;
       assert.deepEqual([expired.kind, expired.text, expired.changes[0].status, expired.changes[0].step, expired.changes[0].run_no], ["stop", "", "blocked", "post_choice", 2], name);
       const odd = runAll(nodeOf(wf, name), refs, [{ choice: "zz" }])[0].json;
@@ -3789,7 +3790,6 @@ describe("post again or post a new post on demand: /post SKU [fanpage] (LCH-2, T
       ...base,
       "Unpack post": { post: 2 },
       "Unpack video": { video_file: "video/GF393_05.mp4" },
-      "Unpack mode": { mode: "now" },
       "Split candidates": candidates,
       "Read candidate checks": [ok({ content: { ok: 1 } }), ok({ content: { ok: 2 } })],
       "Read candidate post": [ok({ text: "Một" }), ok({ text: "Hai" })],
@@ -3799,7 +3799,7 @@ describe("post again or post a new post on demand: /post SKU [fanpage] (LCH-2, T
     };
     const body = bodyOf(nodeOf(wf, "Run check"), refs);
     assert.deepEqual({ ...body, now: "x" }, {
-      sku: "GF393", post_run: 2, post: 2, video_file: "video/GF393_05.mp4", fanpages: ["steelman"], mode: "now", checks: { ok: 2 }, post_vi: "Hai",
+      sku: "GF393", post_run: 2, post: 2, video_file: "video/GF393_05.mp4", fanpages: ["steelman"], checks: { ok: 2 }, post_vi: "Hai",
       videos: { video: choices.videos }, dry_run: true,
       history: [{ fanpage: "steelman", sku: "X1", opening_line: "Hai", post_id: "1", posted_at: "2026-11-27T03:05:00.000Z" }],
       now: "x", task_rows: [{ task_id: "GF393-post-02", status: "waiting" }], sku_pattern: PATTERN,
@@ -4133,7 +4133,8 @@ describe("Huỷ on every review: ask once, then close the task (TSK-2, piece C)"
     const content = nodeOf(await load("content_writing"), "Build approval prompt").parameters.jsCode;
     assert.match(content, /cancellable: true/);
     const post = await load("post_request");
-    for (const name of ["Choices outcome", "Unpack post", "Unpack video"]) {
+    // SCH-2: the two /post questions (post, video); the video answer no longer asks a time.
+    for (const name of ["Choices outcome", "Unpack post"]) {
       assert.match(nodeOf(post, name).parameters.jsCode, /buttons: [^,]+, cancellable: true/, name);
     }
     // Reviews without Huỷ: the intake confirmation and the video / schedule questions of the default flow.
@@ -4159,8 +4160,8 @@ describe("Huỷ on every review: ask once, then close the task (TSK-2, piece C)"
   it("post_request: cancel at any question ends the run as cancelled without a reply (the confirm message says it)", async () => {
     const wf = await load("post_request");
     const start = { kind: "go", sku: "GF393", post_run: 2, run_no: "02", task_id: "GF393-post-02" };
-    const refs = { "Start outcome": start, "Run input": { chat_id: "7" }, Choices: { body: { post_buttons: [], video_buttons: [], mode_buttons: [], videos: [] } }, "Unpack post": { label: "Bài 01" } };
-    for (const name of ["Unpack post", "Unpack video", "Unpack mode"]) {
+    const refs = { "Start outcome": start, "Run input": { chat_id: "7" }, Choices: { body: { post_buttons: [], video_buttons: [], videos: [] } }, "Unpack post": { label: "Bài 01" } };
+    for (const name of ["Unpack post", "Unpack video"]) {
       const out = one(runAll(nodeOf(wf, name), refs, [{ choice: "cancel" }]));
       assert.deepEqual(out, { kind: "stop", sku: "GF393", chat_id: "7", text: "", changes: [{ type: "post", run_no: 2, status: "cancelled", step: "post_choice", last_error: "Bắp Đại Ca bấm Huỷ lượt đăng 02." }] }, name);
     }

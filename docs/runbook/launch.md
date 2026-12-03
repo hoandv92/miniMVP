@@ -5,7 +5,8 @@ Việc P5 làm: chọn video, xếp giờ, rồi tới giờ ô thì tải video
 ## Luồng
 1. SKU dịch Khmer xong → `waiting_video`. `video_watch` (mỗi 10 phút, hoặc `/video SKU`) tìm video trong `D:\camflow\sku\<SKU>\video\`.
 2. Có đúng một video thì dùng; nhiều video thì hỏi bằng nút `v1`…; chưa có thì chờ (Telegram bot nhận video ≤ 20 MB có chú thích là SKU).
-3. Bot hỏi giờ đăng: **Đăng ngay** (mốc 15 phút kế tiếp) hoặc **Đăng ngày hôm sau** (từ 0:05, mỗi ô cách 15 phút). SKU thành `scheduled`, ô ở `schedule_slots` là `reserved`.
+3. Bài luôn đăng ngay, mỗi bài cách nhau `interval_min` phút (3 phút, SCH-2). Bot chỉ hỏi lịch camp: **Camp chạy ngay** hoặc **Camp 0:05 ngày mai** (ghi vào `skus.schedule_mode`). SKU thành `scheduled`, ô ở `schedule_slots` là `reserved`.
+   - **Bảng `settings` đang chạy:** `create-tables` chỉ thêm khóa còn thiếu, không ghi đè giá trị có sẵn. Muốn đổi `interval_min` từ `15` sang `3`, Bắp Đại Ca sửa tay dòng `interval_min` trong Data Table `settings` trên giao diện n8n.
 4. `launch_runner` chạy mỗi phút. Ô tới hạn thì làm `video_upload` rồi `post` cho từng fanpage, qua `/logic/decide-outbound` (chống trùng). Xong: ô `used`, SKU `launching`, báo Telegram.
 5. Lỗi giữa chừng: SKU `blocked`, gõ `/retry SKU`, SKU quay về `scheduled`/`launching` và `launch_runner` làm tiếp từ bước lỗi.
 

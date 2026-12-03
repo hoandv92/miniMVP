@@ -2,7 +2,7 @@
   { "key": "telegram_chat_id", "value": "" },
   { "key": "telegram_offset", "value": "0" },
   { "key": "start_time", "value": "00:05" },
-  { "key": "interval_min", "value": "15" },
+  { "key": "interval_min", "value": "3" },
   { "key": "timezone", "value": "Asia/Phnom_Penh" },
   { "key": "images_per_set", "value": "6" },
   { "key": "quick_reply_images", "value": "6" },

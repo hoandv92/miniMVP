@@ -790,7 +790,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "const t = $('Pick target').first().json;\nconst ans = $input.first().json ?? {};\nconst mode = { now: 'now', next: 'next_day' }[String(ans.choice ?? '')];\nif (!mode) return [{ json: { kind: 'reply', chat_id: t.chat_id, text: 'Câu hỏi giờ đăng của SKU ' + t.sku + ' đã hết hạn. Gõ /video ' + t.sku + ' để hỏi lại.' } }];\nreturn [{ json: { kind: 'plan', mode } }];\n"
+        "jsCode": "const t = $('Pick target').first().json;\nconst ans = $input.first().json ?? {};\n// SCH-2: the post always goes out now. The buttons only choose the camp schedule of run 01 (ADS-1), kept in skus.schedule_mode.\nconst camp = { now: 'now', next: 'tomorrow' }[String(ans.choice ?? '')];\nif (!camp) return [{ json: { kind: 'reply', chat_id: t.chat_id, text: 'Câu hỏi lịch camp của SKU ' + t.sku + ' đã hết hạn. Gõ /video ' + t.sku + ' để hỏi lại.' } }];\nreturn [{ json: { kind: 'plan', mode: 'now', camp_schedule: camp } }];\n"
       },
       "id": "2b186c7e-7e8b-56a6-be8a-3528ab31c1a5",
       "position": [
@@ -1032,7 +1032,7 @@
           "mappingMode": "defineBelow",
           "value": {
             "status": "scheduled",
-            "schedule_mode": "={{ $('Unpack schedule choice').first().json.mode }}",
+            "schedule_mode": "={{ $('Unpack schedule choice').first().json.camp_schedule }}",
             "last_error": ""
           },
           "matchingColumns": [],
@@ -1051,7 +1051,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "const t = $('Pick target').first().json;\nreturn [{ json: { chat_id: t.chat_id, text: '🗓 SKU ' + t.sku + ': ' + $('Slots to reserve').first().json.message_vi } }];\n"
+        "jsCode": "const t = $('Pick target').first().json;\nconst camp = { now: 'Camp chạy ngay', tomorrow: 'Camp 0:05 ngày mai' }[$('Unpack schedule choice').first().json.camp_schedule] ?? '';\nreturn [{ json: { chat_id: t.chat_id, text: '🗓 SKU ' + t.sku + ': ' + $('Slots to reserve').first().json.message_vi + (camp ? '\\n📣 ' + camp : '') } }];\n"
       },
       "id": "998f667b-f4ae-547e-bd29-23ddbcf1fcae",
       "position": [

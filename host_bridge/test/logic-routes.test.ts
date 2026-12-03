@@ -323,10 +323,12 @@ describe("logic routes", () => {
     expect((await post("/logic/pick-video", { sku: "GF393", video: [{ name: "a" }], source: [] })).status).toBe(400);
   });
 
-  it("plan-slots reserves the next-day slots of a SKU and 400 on a bad body (SCH-1)", async () => {
-    const body = { mode: "next_day", sku: "GF393", fanpages: ["golden_home", "homehub"], now: "2026-11-26T15:00:00Z", slots: [], settings: { start_time: "00:05", interval_min: "15" } };
+  it("plan-slots reserves the next-day camp slots of a SKU and 400 on a bad body (SCH-1, ADS-1)", async () => {
+    const body = { mode: "next_day", kind: "ads", sku: "GF393", fanpages: ["golden_home", "homehub"], now: "2026-11-26T15:00:00Z", slots: [], settings: { start_time: "00:05", interval_min: "15" } };
     const ok = await post("/logic/plan-slots", body);
     expect(ok.status).toBe(200);
+    expect(await (await post("/logic/plan-slots", { ...body, kind: undefined })).json()).toMatchObject({ ok: false, error: { code: "SCHEDULE_POST_NEXT_DAY_REMOVED" } });
+    expect((await post("/logic/plan-slots", { ...body, kind: "story" })).status).toBe(400);
     const res = (await ok.json()) as { ok: boolean; slots: { slot_at: string }[]; message_vi: string };
     expect(res.ok).toBe(true);
     expect(res.slots.map((slot) => slot.slot_at)).toEqual(["2026-11-27T00:05:00+07:00", "2026-11-27T00:20:00+07:00"]);
@@ -338,10 +340,10 @@ describe("logic routes", () => {
 
   it("due-slots answers the slot to post now with catch-up spacing (SCH-1)", async () => {
     const slots = [
-      { slot_at: "2026-11-27T00:05:00+07:00", sku: "A001", fanpage: "golden_home", state: "reserved", id: 1 },
-      { slot_at: "2026-11-27T00:20:00+07:00", sku: "B002", fanpage: "golden_home", state: "reserved", id: 2 },
+      { slot_at: "2026-11-27T00:05:00+07:00", sku: "A001", fanpage: "golden_home", state: "reserved", id: 1, kind: "ads" },
+      { slot_at: "2026-11-27T00:20:00+07:00", sku: "B002", fanpage: "golden_home", state: "reserved", id: 2, kind: "ads" },
     ];
-    const ok = await post("/logic/due-slots", { now: "2026-11-27T01:00:00+07:00", slots, settings: {} });
+    const ok = await post("/logic/due-slots", { now: "2026-11-27T01:00:00+07:00", slots, settings: { interval_min: 15 } });
     expect(ok.status).toBe(200);
     const res = (await ok.json()) as { ok: boolean; due: { sku: string; late: boolean; late_minutes: number }[]; next_slot_at: string };
     expect(res).toMatchObject({ ok: true, due: [{ sku: "A001", late: true, late_minutes: 55 }], next_slot_at: "2026-11-27T01:15:00+07:00" });
@@ -350,7 +352,7 @@ describe("logic routes", () => {
     expect(await (await post("/logic/due-slots", { now: "2026-11-27T01:00:00+07:00", slots: dry })).json()).toMatchObject({ ok: true, due: [] });
     expect(await (await post("/logic/due-slots", { now: "2026-11-27T01:00:00+07:00", slots: dry, dry_run: "false" })).json()).toMatchObject({ ok: true, due: [{ sku: "A001", late: true }] });
     expect((await post("/logic/due-slots", { now: "2026-11-27T01:00:00+07:00", slots: dry, dry_run: "maybe" })).status).toBe(400);
-    const plan = await post("/logic/plan-slots", { mode: "next_day", sku: "A001", fanpages: ["golden_home"], now: "2026-11-26T22:00:00+07:00", slots: dry });
+    const plan = await post("/logic/plan-slots", { mode: "next_day", kind: "ads", sku: "A001", fanpages: ["golden_home"], now: "2026-11-26T22:00:00+07:00", slots: dry });
     expect(await plan.json()).toMatchObject({ ok: true, slots: [{ already_reserved: true }] });
   });
 
@@ -675,7 +677,7 @@ describe("logic routes", () => {
     expect((await post("/logic/launch-target", { ...body, execution_id: undefined })).status).toBe(400);
     expect((await post("/logic/launch-target", { ...body, extra: 1 })).status).toBe(400);
     const real = { ...body, now: "2026-11-28T09:00:10+07:00", settings: { telegram_chat_id: "77", meta_dry_run: "false" }, slots: [{ ...body.slots[0], state: "dry_run", used_at: "2026-11-28T00:05:00+07:00" }] };
-    expect(await (await post("/logic/launch-target", real)).json()).toMatchObject({ ok: true, run: true, dry_run: false, target: { slot_id: 11, slot_state: "dry_run", late: true } });
+    expect(await (await post("/logic/launch-target", real)).json()).toMatchObject({ ok: true, run: true, dry_run: false, target: { slot_id: 11, slot_state: "dry_run", late: false } });
   });
 
   it("launch-inputs, launch-plan, meta-reply and launch-finish answer 200 and refuse bad bodies (LCH-1)", async () => {

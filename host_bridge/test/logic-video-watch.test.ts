@@ -57,7 +57,8 @@ describe("scheduleChoice (SCH-2, ADS-1)", () => {
     expect(result.text_vi).toContain("steelman");
     expect(result.text_vi).toContain("clip.mp4");
     expect(result.text_vi).toContain("$11");
-    expect(result.text_vi).toContain("10:15");
+    // Default interval 3 minutes (SCH-2): the next mark after 10:07 is 10:09.
+    expect(result.text_vi).toContain("10:09");
     expect(result.text_vi).toContain("Bài đăng ngay");
     expect(result.text_vi).not.toContain("Đăng ngày hôm sau");
     expect(result.text_vi).toContain("lịch camp");

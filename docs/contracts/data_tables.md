@@ -105,7 +105,8 @@ Luật nằm ở `POST /logic/decide-outbound` (`host_bridge/src/logic/outbound.
 ## schedule_slots — ô giờ đăng
 | Cột | Kiểu | Ghi chú |
 | --- | --- | --- |
-| `slot_at` | date | Giờ Campuchia, đúng mốc 15 phút |
+| `slot_at` | date | Giờ Campuchia, đúng mốc `interval_min` (3 phút từ 2026-12-03; trước 15) |
+| `kind` | string | `post` (trống = `post`, mọi hàng trước P6) hoặc `ads` (ô camp, ADS-1). Ô `post` luôn xếp `now` và không bao giờ có cảnh báo trễ (SCH-2); ô `ads` mới có lịch 0:05 ngày mai và cảnh báo trễ. Giá trị khác → `SCHEDULE_SLOT_KIND_INVALID` (P6 Task 1; cột thêm vào bảng ở Task 6) |
 | `sku`, `fanpage` | string | |
 | `state` | string | `reserved` → `used` \| `released`; chạy thử: `reserved` → `dry_run` (→ `used` khi tắt chạy thử rồi đăng thật) |
 | `used_at` | date | `run_at` của lượt `launch_runner` đã dùng ô (ghi khi `state` thành `used` hoặc `dry_run`): là lúc lượt **bắt đầu**, không phải lúc bài lên trên Meta (bài lên sau vài phút tải và xử lý video). `/logic/due-slots` đo khoảng cách `interval_min` (15 phút) của đăng bù từ cột này, làm tròn xuống phút (P5 Task 3) |
@@ -144,7 +145,7 @@ Hai cột `key`, `value`, đều kiểu string (workflow tự đổi sang số h
 | `telegram_chat_id` | (Bắp Đại Ca nhập) | Chỉ nhận lệnh từ chat này |
 | `telegram_offset` | `0` | `telegram_poller` cập nhật |
 | `start_time` | `00:05` | |
-| `interval_min` | `15` | |
+| `interval_min` | `3` | Khoảng cách tối thiểu giữa hai lượt, dùng cho cả hàng chờ bài và hàng chờ camp (SCH-2, amend 2026-12-03; trước `15`). Bảng đang chạy đổi giá trị ở Task 3 |
 | `timezone` | `Asia/Phnom_Penh` | |
 | `images_per_set` | `6` | |
 | `quick_reply_images` | `6` | 5–6 ảnh đầu cho mẫu `/SKU` |

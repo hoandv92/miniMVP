@@ -27,7 +27,7 @@ import { appendSku, fillTemplates } from "../logic/templates.js";
 import { checkKhmer } from "../logic/khmer-check.js";
 import { pickVideo } from "../logic/video.js";
 import { campScheduleOfChoice, scheduleChoice, videoChoiceButtons, videoWatchTargets } from "../logic/video-watch.js";
-import { ScheduleMode, SlotState, dueSlots, planSlots } from "../logic/schedule.js";
+import { ScheduleMode, SlotKind, SlotState, dueSlots, planSlots } from "../logic/schedule.js";
 import { decideOutbound } from "../logic/outbound.js";
 import { FeedPurpose, MetaStep, PostKind, SubStage, launchFinish, launchInputs, launchTarget, metaReply, planLaunch } from "../logic/launch.js";
 import { buildDraftsContext, checkContentInput, checkDrafts, nextContentRound } from "../logic/content-flow.js";
@@ -407,6 +407,8 @@ const scheduleSlotRows = z
   .max(MAX_ROWS);
 const planSlotsBody = z.strictObject({
   mode: z.enum([ScheduleMode.NextDay, ScheduleMode.Now]),
+  /** SCH-2, ADS-1: `post` (default, always now) or `ads` (camp: now or 0:05 tomorrow). */
+  kind: z.enum([SlotKind.Post, SlotKind.Ads]).nullable().optional(),
   sku: z.string().min(1).max(MAX_SKU_LENGTH),
   fanpages: z.array(z.string().min(1).max(MAX_FANPAGE_KEY_LENGTH)).min(1).max(MAX_FANPAGE_KEYS),
   now: isoDateTime,

@@ -1,22 +1,27 @@
 /**
- * Posting slots (SCH-1, PB-2 of docs/specs/mini-mvp-detail.md; table `schedule_slots` of docs/contracts/data_tables.md).
- * One queue shared by every fanpage: two posts are never closer than `interval_min`. Pure: `now` is always passed in.
+ * Posting and camp slots (SCH-2, ADS-1, PB-2 of docs/specs/mini-mvp-detail.md; table `schedule_slots` of docs/contracts/data_tables.md).
+ * A post slot (`kind` post, the default) always goes out now and is never late (amend 2026-12-03); a camp slot (`kind` ads) may
+ * start at `start_time` of the next calendar day and gets a catch-up warning when late. Two runs are never closer than `interval_min`. Pure: `now` is always passed in.
  * Phnom Penh is UTC+7 all year (no daylight saving), so local time is a fixed offset.
  */
 import type { LogicIssue } from "./issue.js";
 
 export const DEFAULT_START_TIME = "00:05";
-export const DEFAULT_INTERVAL_MIN = 15;
+export const DEFAULT_INTERVAL_MIN = 3;
 export const SCHEDULE_TIMEZONE = "Asia/Phnom_Penh";
 /** Offset written on every time this module returns. */
 export const SCHEDULE_OFFSET = "+07:00";
-/** A post started more than this many minutes after its slot counts as late (warning). */
+/** A camp slot started more than this many minutes after its time counts as late (warning). */
 export const LATE_GRACE_MIN = 2;
 export const MIN_INTERVAL_MIN = 1;
 export const MAX_INTERVAL_MIN = 120;
 
 export const ScheduleMode = { NextDay: "next_day", Now: "now" } as const;
 export type ScheduleMode = (typeof ScheduleMode)[keyof typeof ScheduleMode];
+/** What a slot runs: a post (`kind` blank on rows written before P6) or a camp (ADS-1). */
+export const SlotKind = { Post: "post", Ads: "ads" } as const;
+export type SlotKind = (typeof SlotKind)[keyof typeof SlotKind];
+const SLOT_KINDS: readonly string[] = Object.values(SlotKind);
 /**
  * `dry_run`: launch_runner ran this slot with `meta_dry_run = true`, nothing went to Meta. While dry run stays on the slot is
  * never due again (one dry run per slot, spacing kept from its `used_at`); once dry run is off it is due like `reserved`.
@@ -52,6 +57,8 @@ export interface ScheduleSlotRow {
   run_no?: number | string | null;
   post?: number | string | null;
   video_file?: string | null;
+  /** `post` (blank) or `ads`. */
+  kind?: string | null;
 }
 
 /** Run, post and video of a slot row (defaults for rows written before LCH-2). */
@@ -66,6 +73,8 @@ export type ScheduleSettings = Readonly<Record<string, unknown>>;
 
 export interface PlanSlotsInput {
   mode: ScheduleMode;
+  /** Default `post`: a post is always planned `now` (SCH-2). */
+  kind?: SlotKind | null;
   sku: string;
   fanpages: readonly string[];
   now: string;
@@ -224,6 +233,9 @@ function firstCandidate(mode: ScheduleMode, nowMs: number, resolved: Resolved): 
  * still the reserved slot of its pair (it posts for real once dry run is off).
  */
 export function planSlots(input: PlanSlotsInput): PlanSlotsResult {
+  if ((input.kind ?? SlotKind.Post) === SlotKind.Post && input.mode === ScheduleMode.NextDay) {
+    return fail("SCHEDULE_POST_NEXT_DAY_REMOVED", `Bài của SKU ${input.sku} không còn đăng ngày hôm sau: bài luôn đăng ngay.`, "Chỉ camp mới có lịch 0:05 ngày mai; xếp bài với chế độ now.");
+  }
   const resolved = resolveSettings(input.settings);
   if (isFailure(resolved)) {
     return resolved;
@@ -281,6 +293,15 @@ export function planSlots(input: PlanSlotsInput): PlanSlotsResult {
   return { ok: true, slots, message_vi: `SKU ${input.sku} (${MODE_LABELS[input.mode]}): ${parts.join("; ")}.` };
 }
 
+/** `kind` of a slot row: blank is `post`; anything else than `post`/`ads` is refused, never guessed. */
+export function slotKindOf(row: ScheduleSlotRow): SlotKind | Failure {
+  const raw = isBlank(row.kind) ? SlotKind.Post : String(row.kind).trim().toLowerCase();
+  if (!SLOT_KINDS.includes(raw)) {
+    return fail("SCHEDULE_SLOT_KIND_INVALID", `Ô ${row.sku} · ${row.fanpage} có loại "${String(row.kind)}" không hợp lệ.`, `Sửa cột kind của bảng schedule_slots thành ${SLOT_KINDS.join(" hoặc ")} (để trống là post).`);
+  }
+  return raw as SlotKind;
+}
+
 const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
@@ -299,7 +320,7 @@ export function dueSlots(input: DueSlotsInput): DueSlotsResult {
   }
   const dryRun = input.dry_run ?? true;
   let previousRun: number | null = null;
-  const queue: { row: ScheduleSlotRow; ms: number; run: SlotRun }[] = [];
+  const queue: { row: ScheduleSlotRow; ms: number; run: SlotRun; kind: SlotKind }[] = [];
   for (const row of input.slots) {
     const ran = row.state === SlotState.Used || (row.state === SlotState.DryRun && dryRun);
     const waiting = row.state === SlotState.Reserved || (row.state === SlotState.DryRun && !dryRun);
@@ -320,19 +341,24 @@ export function dueSlots(input: DueSlotsInput): DueSlotsResult {
         return slotRun;
       }
       const { ok: _ok, ...run } = slotRun;
-      queue.push({ row, ms, run });
+      const kind = slotKindOf(row);
+      if (isFailure(kind)) {
+        return kind;
+      }
+      queue.push({ row, ms, run, kind });
     }
   }
   queue.sort((a, b) => a.ms - b.ms || compareText(a.row.sku, b.row.sku) || compareText(a.row.fanpage, b.row.fanpage));
   const nowFloor = floorToMinute(nowMs);
   const due: DueSlot[] = [];
-  for (const { row, ms, run } of queue) {
+  for (const { row, ms, run, kind } of queue) {
     const runMs = Math.max(ms, nowFloor, previousRun === null ? ms : previousRun + resolved.intervalMs);
     if (runMs > nowMs) {
       return { ok: true, due, next_slot_at: toScheduleIso(runMs) };
     }
     const lateMinutes = Math.floor((runMs - ms) / MS_PER_MINUTE);
-    const late = lateMinutes > LATE_GRACE_MIN;
+    // SCH-2: a post goes out as soon as the queue lets it, so a later run is not "late"; only a camp slot warns.
+    const late = kind === SlotKind.Ads && lateMinutes > LATE_GRACE_MIN;
     due.push({
       sku: row.sku,
       fanpage: row.fanpage,

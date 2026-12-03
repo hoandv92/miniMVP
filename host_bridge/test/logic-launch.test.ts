@@ -78,11 +78,10 @@ describe("launchTarget (SCH-1, P5 Task 8)", () => {
     expect(out.target).toMatchObject({ sku: "H013", fanpage: "koko", slot_id: 12, sku_status: "launching" });
   });
 
-  it("keeps catch-up spacing from used slots and passes the late warning", () => {
+  it("keeps catch-up spacing from used slots; a post slot is never late (SCH-2)", () => {
     const used = slot("OLD1", "koko", "2026-11-27T23:50:00+07:00", "used", 9, "2026-11-28T00:00:00+07:00");
     const out = targetOk(launchTarget({ now: "2026-11-28T00:40:10+07:00", execution_id: EXEC, settings: baseSettings, slots: [used, ...slots], skus }));
-    expect(out.target).toMatchObject({ sku: "GF393", run_at: "2026-11-28T00:40:00+07:00", late: true, late_minutes: 35 });
-    expect(out.target.warning_vi).toMatch(/Đăng bù SKU GF393/);
+    expect(out.target).toMatchObject({ sku: "GF393", run_at: "2026-11-28T00:40:00+07:00", late: false, late_minutes: 35, warning_vi: null });
   });
 
   it("a real run no longer needs meta_app_id (chunked upload on the Page); unreadable switches are refused", () => {
@@ -107,13 +106,12 @@ describe("launchTarget (SCH-1, P5 Task 8)", () => {
     expect(next.target).toMatchObject({ sku: "H013", slot_id: 12, slot_state: "reserved" });
   });
 
-  it("real run: a dry_run slot is due again as a reserved one, with the catch-up warning when late", () => {
+  it("real run: a dry_run slot is due again as a reserved one (a post slot has no catch-up warning, SCH-2)", () => {
     const dry = slot("GF393", "steelman", "2026-11-28T00:05:00+07:00", "dry_run", 11, "2026-11-28T00:05:00+07:00");
     const real = { ...baseSettings, meta_dry_run: "false" };
     const out = targetOk(launchTarget({ now: "2026-11-28T09:00:10+07:00", execution_id: EXEC, settings: real, slots: [dry], skus }));
     expect(out.dry_run).toBe(false);
-    expect(out.target).toMatchObject({ sku: "GF393", fanpage: "steelman", slot_id: 11, slot_state: "dry_run", run_at: "2026-11-28T09:00:00+07:00", late: true, sku_status: "scheduled" });
-    expect(out.target.warning_vi).toMatch(/Đăng bù SKU GF393/);
+    expect(out.target).toMatchObject({ sku: "GF393", fanpage: "steelman", slot_id: 11, slot_state: "dry_run", run_at: "2026-11-28T09:00:00+07:00", late: false, warning_vi: null, sku_status: "scheduled" });
     const blocked = launchTarget({ now: "2026-11-28T09:00:10+07:00", execution_id: EXEC, settings: real, slots: [dry], skus: [sku("GF393", "blocked")] });
     expect(blocked).toMatchObject({ ok: true, run: false, reason: "idle" });
   });

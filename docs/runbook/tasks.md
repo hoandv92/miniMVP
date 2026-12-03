@@ -35,6 +35,18 @@ Một SKU có thể chạy nhiều task, mỗi task một lượt `NN`: bộ ả
 - Cả hai lượt dùng cùng `GF393_04.mp4`: `GF393_03.mp4` hỏng (thiếu `moov`), không có video thứ hai dùng được.
 - Chưa thấy chạy thật cảnh "một task `blocked` không chặn task khác" (có test đơn vị); chưa gõ `/status GF393` trong cổng.
 
+## Kết quả cổng Huỷ hẳn (Task 13, TSK-2), 2026-12-03
+`/inspect` thấy TSK-2 có code nhưng chưa có task trong plan và cổng Task 11 chỉ thử Huỷ → Quay lại; Bắp Đại Ca chọn chạy thật một lần.
+
+| Phép kiểm | Cách làm | Kết quả |
+| --- | --- | --- |
+| Huỷ hẳn một task lượt `NN ≥ 02` | `/write GF393` → tin chọn bài 03 → Huỷ → Huỷ hẳn | Đạt: bot báo "Đã huỷ bài 03 … task đóng hẳn"; `GF393-write-03` = `cancelled` (bước `content_review`, lý do ghi rõ); approval `content_post_03` đã trả lời; `post_03/` chỉ có `round_1/drafts.json` (không vòng mới, không dịch Khmer); `content_writing` kết thúc `success` |
+| `/retry` không chạy lại | `/retry GF393 write 03` | Đạt: "Task write 03 của GF393 đang ở trạng thái cancelled, chỉ /retry khi đang blocked." |
+| `/status` không coi là kẹt | `/status GF393` | Đạt: "5 task (4 xong, 1 đã hủy)", "Bài 03: đã hủy" |
+| Luồng chính không bị đụng | Bảng `skus`, các task khác | Đạt: GF393 vẫn `launching`; images-02, write-02, post-02, post-03 giữ nguyên |
+
+**Chưa kiểm ở cổng này:** Huỷ hẳn trên luồng mặc định (lượt 01, `skus.status = cancelled`); có test đơn vị.
+
 ## Lỗi gặp trong cổng và cách đã sửa
 | Lỗi | Nguyên nhân | Sửa |
 | --- | --- | --- |

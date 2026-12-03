@@ -142,7 +142,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **Bối cảnh:** 2026-12-02 H0372 vòng 4 bị chặn vì `/logic/validate-ai` không tới host_bridge (kết nối keep-alive chết qua Docker). Gốc đã sửa ở host_bridge (`fix(server)` 9062c9d, keep-alive 65 s); task này là lớp phòng thứ hai.
 
 
-### [ ] Task 13: TSK-2 gate (cancel for real)
+### [x] Task 13: TSK-2 gate (cancel for real)
 - **Criteria:** `TSK-2`
 - **Tier:** standard
 - **Check:** Verify

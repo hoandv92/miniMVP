@@ -47,7 +47,7 @@ describe("planSlots next_day (SCH-1)", () => {
     for (const sku of ["A001", "B002", "C003"]) {
       const result = planOk(planSlots({ mode: "next_day", kind: "ads", sku, fanpages: ["golden_home"], now: EVENING, slots, settings: S15 }));
       for (const slot of result.slots) {
-        slots.push({ sku: slot.sku, fanpage: slot.fanpage, slot_at: slot.slot_at, state: "reserved" });
+        slots.push({ sku: slot.sku, fanpage: slot.fanpage, slot_at: slot.slot_at, state: "reserved", kind: "ads" });
         times.push(slot.slot_at);
       }
     }
@@ -70,16 +70,16 @@ describe("planSlots next_day (SCH-1)", () => {
 
   it("skips reserved and used slots of any SKU or fanpage and reuses a released one", () => {
     const slots: ScheduleSlotRow[] = [
-      { slot_at: at("00:05:00"), sku: "X1", fanpage: "homehub", state: "used" },
-      { slot_at: "2026-11-26T17:20:00.000Z", sku: "X2", fanpage: "koko", state: "reserved" },
-      { slot_at: at("00:35:00"), sku: "X3", fanpage: "golden_home", state: "released" },
+      { slot_at: at("00:05:00"), sku: "X1", fanpage: "homehub", state: "used", kind: "ads" },
+      { slot_at: "2026-11-26T17:20:00.000Z", sku: "X2", fanpage: "koko", state: "reserved", kind: "ads" },
+      { slot_at: at("00:35:00"), sku: "X3", fanpage: "golden_home", state: "released", kind: "ads" },
     ];
     const result = planOk(planSlots({ mode: "next_day", kind: "ads", sku: "A001", fanpages: ["golden_home"], now: EVENING, slots, settings: S15 }));
     expect(result.slots.map((slot) => slot.slot_at)).toEqual([at("00:35:00")]);
   });
 
   it("treats a dry_run slot as still reserved: taken for others, kept for its own SKU and fanpage", () => {
-    const slots: ScheduleSlotRow[] = [{ slot_at: at("00:05:00"), sku: "A001", fanpage: "golden_home", state: "dry_run", used_at: at("00:05:00") }];
+    const slots: ScheduleSlotRow[] = [{ slot_at: at("00:05:00"), sku: "A001", fanpage: "golden_home", state: "dry_run", used_at: at("00:05:00"), kind: "ads" }];
     const own = planOk(planSlots({ mode: "next_day", kind: "ads", sku: "A001", fanpages: ["golden_home"], now: EVENING, slots, settings: S15 }));
     expect(own.slots).toEqual([{ sku: "A001", fanpage: "golden_home", slot_at: at("00:05:00"), already_reserved: true, run_no: 1, post: 1, video_file: null }]);
     const other = planOk(planSlots({ mode: "next_day", kind: "ads", sku: "B002", fanpages: ["koko"], now: EVENING, slots, settings: S15 }));
@@ -138,9 +138,9 @@ describe("planSlots now (SCH-1)", () => {
     expect(after.slots[0]?.slot_at).toBe(at("10:30:00"));
   });
 
-  it("takes the earliest free marks after the shared queue", () => {
+  it("takes the earliest free marks after the camp queue", () => {
     const slots: ScheduleSlotRow[] = [reserved(at("10:15:00")), { ...reserved(at("10:30:00")), state: "used" }];
-    const result = planOk(planSlots({ mode: "now", sku: "A001", fanpages: ["golden_home", "homehub"], now: at("10:07:00"), slots, settings: S15 }));
+    const result = planOk(planSlots({ mode: "now", kind: "ads", sku: "A001", fanpages: ["golden_home", "homehub"], now: at("10:07:00"), slots, settings: S15 }));
     expect(result.slots.map((slot) => slot.slot_at)).toEqual([at("10:45:00"), at("11:00:00")]);
     expect(result.message_vi).toContain("10:45 ngày 27/11");
   });
@@ -192,7 +192,7 @@ describe("dueSlots (SCH-1 catch-up)", () => {
   it("runs a slot exactly at now, on time", () => {
     const result = dueOk(dueSlots({ now: at("00:05:00"), slots: [first], settings: S15 }));
     expect(result.due).toEqual([
-      { sku: "A001", fanpage: "golden_home", slot_at: at("00:05:00"), run_at: at("00:05:00"), late_minutes: 0, late: false, warning_vi: null, run_no: 1, post: 1, video_file: null },
+      { sku: "A001", fanpage: "golden_home", kind: "ads", slot_at: at("00:05:00"), run_at: at("00:05:00"), late_minutes: 0, late: false, warning_vi: null, run_no: 1, post: 1, video_file: null },
     ]);
     expect(result.next_slot_at).toBeNull();
   });
@@ -261,7 +261,7 @@ describe("dueSlots (SCH-1 catch-up)", () => {
     const dry: ScheduleSlotRow = { ...first, state: "dry_run", used_at: at("00:05:00") };
     const result = dueOk(dueSlots({ now: at("00:40:00"), slots: [dry, second], settings: S15, dry_run: false }));
     expect(result.due).toEqual([
-      { sku: "A001", fanpage: "golden_home", slot_at: at("00:05:00"), run_at: at("00:40:00"), late_minutes: 35, late: true, warning_vi: expect.stringContaining("35 phút"), run_no: 1, post: 1, video_file: null },
+      { sku: "A001", fanpage: "golden_home", kind: "ads", slot_at: at("00:05:00"), run_at: at("00:40:00"), late_minutes: 35, late: true, warning_vi: expect.stringContaining("35 phút"), run_no: 1, post: 1, video_file: null },
     ]);
     expect(result.next_slot_at).toBe(at("00:55:00"));
     const onTime = dueOk(dueSlots({ now: at("00:05:30"), slots: [dry], settings: S15, dry_run: false }));
@@ -302,5 +302,116 @@ describe("post slots (SCH-2, amend 2026-12-03)", () => {
 
   it("refuses an unknown slot kind instead of guessing", () => {
     expect(dueSlots({ now: at("10:20:00"), slots: [{ ...post(at("10:00:00")), kind: "story" }], settings: {} })).toMatchObject({ ok: false, error: { code: "SCHEDULE_SLOT_KIND_INVALID" } });
+  });
+});
+
+describe("camp queue apart from the post queue (ADS-1, P6 Task 6)", () => {
+  const post = (slot_at: string, sku = "P001", fanpage = "golden_home", state: ScheduleSlotRow["state"] = "reserved"): ScheduleSlotRow => ({ slot_at, sku, fanpage, state });
+  const camp = (slot_at: string, sku = "C001", fanpage = "golden_home", state: ScheduleSlotRow["state"] = "reserved"): ScheduleSlotRow => ({ slot_at, sku, fanpage, state, kind: "ads" });
+  const plan = (input: Partial<Parameters<typeof planSlots>[0]>) =>
+    planOk(planSlots({ mode: "now", kind: "ads", sku: "A001", fanpages: ["golden_home"], now: at("10:07:00"), slots: [], settings: {}, ...input }));
+
+  it("camp now takes the earliest free camp slot: post slots neither take nor block it", () => {
+    const result = plan({ fanpages: ["golden_home", "homehub"], slots: [post(at("10:09:00")), post(at("10:12:00"), "P002")] });
+    expect(result.slots.map((slot) => slot.slot_at)).toEqual([at("10:09:00"), at("10:12:00")]);
+  });
+
+  it("a post never waits for a camp slot", () => {
+    const result = plan({ kind: "post", slots: [camp(at("10:09:00")), camp(at("10:12:00"), "C002", "homehub", "used")] });
+    expect(result.slots.map((slot) => slot.slot_at)).toEqual([at("10:09:00")]);
+  });
+
+  it("camp now keeps interval_min (3) from the previous camp slot", () => {
+    const result = plan({ slots: [camp(at("10:08:00"), "C001", "koko", "used"), post(at("10:12:00"))] });
+    expect(result.slots.map((slot) => slot.slot_at)).toEqual([at("10:12:00")]);
+  });
+
+  it.each([
+    ["at 0:30 after midnight", at("00:30:00")],
+    ["exactly at midnight", at("00:00:00")],
+    ["at 0:04, before today's 0:05", at("00:04:00")],
+    ["at 23:59 the evening before", at("23:59:00", "26")],
+  ])("camp 0:05 tomorrow chosen %s starts at 0:05 of the next calendar day", (_label, now) => {
+    const day = now.startsWith("2026-11-26") ? "27" : "28";
+    const result = plan({ mode: "next_day", now, fanpages: ["a", "b", "c"] });
+    expect(result.slots.map((slot) => slot.slot_at)).toEqual([at("00:05:00", day), at("00:08:00", day), at("00:11:00", day)]);
+  });
+
+  it("camp 0:05 tomorrow skips camp slots already reserved, not post slots", () => {
+    const slots = [camp(at("00:05:00", "28")), post(at("00:08:00", "28")), camp(at("00:11:00", "28"), "C002", "koko", "dry_run")];
+    const result = plan({ mode: "next_day", now: at("00:30:00"), slots });
+    expect(result.slots.map((slot) => slot.slot_at)).toEqual([at("00:08:00", "28")]);
+  });
+
+  it("dedupes per (sku, fanpage, kind, run): a camp slot is not the post slot and two camp runs are two slots", () => {
+    const campRun01 = camp(at("10:09:00"), "A001");
+    const asPost = plan({ kind: "post", slots: [campRun01] });
+    expect(asPost.slots[0]).toMatchObject({ already_reserved: false, slot_at: at("10:09:00") });
+    const sameCamp = plan({ slots: [campRun01] });
+    expect(sameCamp.slots[0]).toMatchObject({ already_reserved: true, slot_at: at("10:09:00"), run_no: 1 });
+    const secondCamp = plan({ slots: [campRun01], run_no: 2 });
+    expect(secondCamp.slots[0]).toMatchObject({ already_reserved: false, slot_at: at("10:12:00"), run_no: 2 });
+    const postRun01 = post(at("10:09:00"), "A001");
+    expect(plan({ slots: [postRun01] }).slots[0]).toMatchObject({ already_reserved: false, slot_at: at("10:09:00") });
+  });
+
+  it("refuses a slot row of an unknown kind instead of guessing its queue", () => {
+    expect(planSlots({ mode: "now", sku: "A001", fanpages: ["golden_home"], now: at("10:07:00"), slots: [{ ...post(at("10:09:00")), kind: "story" }], settings: {} })).toMatchObject({
+      ok: false,
+      error: { code: "SCHEDULE_SLOT_KIND_INVALID" },
+    });
+    const released: ScheduleSlotRow = { ...post(at("10:09:00"), "P001", "golden_home", "released"), kind: "story" };
+    expect(plan({ slots: [released] }).slots[0]?.slot_at).toBe(at("10:09:00"));
+  });
+
+  it("runs a due post and a due camp of the same minute, each with its own spacing, post first", () => {
+    const result = dueOk(dueSlots({ now: at("10:00:20"), slots: [camp(at("10:00:00")), post(at("10:00:00"))], settings: {} }));
+    expect(result.due.map((slot) => [slot.kind, slot.sku, slot.run_at, slot.late])).toEqual([
+      ["post", "P001", at("10:00:00"), false],
+      ["ads", "C001", at("10:00:00"), false],
+    ]);
+    expect(result.next_slot_at).toBeNull();
+  });
+
+  it("a recent run of one kind never delays the other kind", () => {
+    const campRan: ScheduleSlotRow = { ...camp(at("09:59:00"), "C009", "golden_home", "used"), used_at: at("09:59:00") };
+    const postRan: ScheduleSlotRow = { ...post(at("09:59:00"), "P009", "golden_home", "used"), used_at: at("09:59:30") };
+    const postNow = dueOk(dueSlots({ now: at("10:00:00"), slots: [campRan, post(at("10:00:00"))], settings: {} }));
+    expect(postNow).toEqual({ ok: true, due: [expect.objectContaining({ kind: "post", sku: "P001", run_at: at("10:00:00") })], next_slot_at: null });
+    const campNow = dueOk(dueSlots({ now: at("10:00:00"), slots: [postRan, camp(at("10:00:00"))], settings: {} }));
+    expect(campNow).toEqual({ ok: true, due: [expect.objectContaining({ kind: "ads", sku: "C001", run_at: at("10:00:00"), late: false })], next_slot_at: null });
+    const both = dueOk(dueSlots({ now: at("10:00:00"), slots: [campRan, postRan, post(at("10:00:00")), camp(at("10:00:00"))], settings: {} }));
+    expect(both).toEqual({ ok: true, due: [], next_slot_at: at("10:02:00") });
+  });
+
+  it("answers one queue when asked for a kind; next_slot_at is the next slot of that queue", () => {
+    const slots = [post(at("10:10:00")), camp(at("10:05:00")), camp(at("10:20:00"), "C002")];
+    expect(dueOk(dueSlots({ now: at("10:00:00"), slots, settings: {} })).next_slot_at).toBe(at("10:05:00"));
+    expect(dueOk(dueSlots({ now: at("10:00:00"), slots, settings: {}, kind: "post" })).next_slot_at).toBe(at("10:10:00"));
+    const camps = dueOk(dueSlots({ now: at("10:05:00"), slots, settings: {}, kind: "ads" }));
+    expect(camps.due.map((slot) => slot.sku)).toEqual(["C001"]);
+    expect(camps.next_slot_at).toBe(at("10:20:00"));
+  });
+
+  it("catches camps up 3 minutes apart after the machine was off, each with a late warning", () => {
+    const slots = [camp(at("00:05:00"), "A001"), camp(at("00:08:00"), "B002"), camp(at("00:11:00"), "C003"), post(at("00:30:00"))];
+    const first = dueOk(dueSlots({ now: at("01:00:10"), slots, settings: {}, kind: "ads" }));
+    expect(first.due).toHaveLength(1);
+    expect(first.due[0]).toMatchObject({ kind: "ads", sku: "A001", run_at: at("01:00:00"), late_minutes: 55, late: true });
+    expect(first.due[0]?.warning_vi).toContain("55 phút");
+    expect(first.next_slot_at).toBe(at("01:03:00"));
+    const firstRan: ScheduleSlotRow = { ...camp(at("00:05:00"), "A001", "golden_home", "used"), used_at: at("01:00:10") };
+    const ran: ScheduleSlotRow[] = [firstRan, ...slots.slice(1), { ...post(at("01:01:00"), "P002", "golden_home", "used"), used_at: at("01:01:00") }];
+    expect(dueOk(dueSlots({ now: at("01:02:59"), slots: ran, settings: {}, kind: "ads" })).due).toEqual([]);
+    const second = dueOk(dueSlots({ now: at("01:03:00"), slots: ran, settings: {}, kind: "ads" }));
+    expect(second.due[0]).toMatchObject({ sku: "B002", run_at: at("01:03:00"), late_minutes: 55, late: true });
+    expect(second.next_slot_at).toBe(at("01:06:00"));
+  });
+
+  it("refuses an unknown kind on a used row too: it would not know which queue to space", () => {
+    expect(dueSlots({ now: at("10:00:00"), slots: [{ ...post(at("09:59:00"), "P001", "golden_home", "used"), kind: "story" }], settings: {} })).toMatchObject({
+      ok: false,
+      error: { code: "SCHEDULE_SLOT_KIND_INVALID" },
+    });
   });
 });

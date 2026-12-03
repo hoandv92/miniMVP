@@ -732,7 +732,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify((() => { const t = $('Pick target').first().json; const brief = $('Read brief').first().json.body?.content ?? {}; const price = brief.sell_price_usd?.value ?? brief.sell_price_usd ?? null; const videoFile = String($('Mark SKU ready').first().json.video_file ?? ''); return { sku: t.sku, name: t.name, fanpages: t.fanpages, video_name: videoFile.split('/').pop(), price, now: new Date().toISOString(), slots: $('Load slots').all().map((i) => i.json).filter((r) => r.slot_at && r.sku).map((r) => ({ slot_at: new Date(r.slot_at).toISOString(), sku: r.sku, fanpage: r.fanpage, state: r.state, used_at: r.used_at ? new Date(r.used_at).toISOString() : null, run_no: r.run_no ?? null, post: r.post ?? null, video_file: r.video_file ?? null })), settings: Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value])) }; })()) }}",
+        "jsonBody": "={{ JSON.stringify((() => { const t = $('Pick target').first().json; const brief = $('Read brief').first().json.body?.content ?? {}; const price = brief.sell_price_usd?.value ?? brief.sell_price_usd ?? null; const videoFile = String($('Mark SKU ready').first().json.video_file ?? ''); return { sku: t.sku, name: t.name, fanpages: t.fanpages, video_name: videoFile.split('/').pop(), price, now: new Date().toISOString(), slots: $('Load slots').all().map((i) => i.json).filter((r) => r.slot_at && r.sku).map((r) => ({ slot_at: new Date(r.slot_at).toISOString(), sku: r.sku, fanpage: r.fanpage, state: r.state, used_at: r.used_at ? new Date(r.used_at).toISOString() : null, run_no: r.run_no ?? null, post: r.post ?? null, video_file: r.video_file ?? null, kind: r.kind ?? null })), settings: Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value])) }; })()) }}",
         "options": {
           "timeout": 30000,
           "response": {
@@ -908,7 +908,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify((() => { const t = $('Pick target').first().json; return { mode: $('Unpack schedule choice').first().json.mode, sku: t.sku, fanpages: t.fanpages, now: new Date().toISOString(), slots: $('Reload slots').all().map((i) => i.json).filter((r) => r.slot_at && r.sku).map((r) => ({ slot_at: new Date(r.slot_at).toISOString(), sku: r.sku, fanpage: r.fanpage, state: r.state, used_at: r.used_at ? new Date(r.used_at).toISOString() : null, run_no: r.run_no ?? null, post: r.post ?? null, video_file: r.video_file ?? null })), settings: Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value])) }; })()) }}",
+        "jsonBody": "={{ JSON.stringify((() => { const t = $('Pick target').first().json; return { mode: $('Unpack schedule choice').first().json.mode, sku: t.sku, fanpages: t.fanpages, now: new Date().toISOString(), slots: $('Reload slots').all().map((i) => i.json).filter((r) => r.slot_at && r.sku).map((r) => ({ slot_at: new Date(r.slot_at).toISOString(), sku: r.sku, fanpage: r.fanpage, state: r.state, used_at: r.used_at ? new Date(r.used_at).toISOString() : null, run_no: r.run_no ?? null, post: r.post ?? null, video_file: r.video_file ?? null, kind: r.kind ?? null })), settings: Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value])) }; })()) }}",
         "options": {
           "timeout": 30000,
           "response": {

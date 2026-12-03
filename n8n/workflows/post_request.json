@@ -1002,7 +1002,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify((() => { const k = $('Check outcome').first().json; return { mode: k.mode, sku: k.sku, fanpages: k.fanpages, now: new Date().toISOString(), slots: $('Reload slots').all().map((i) => i.json).filter((x) => x.slot_at && x.sku).map((x) => ({ slot_at: new Date(x.slot_at).toISOString(), sku: x.sku, fanpage: x.fanpage, state: x.state, used_at: x.used_at ? new Date(x.used_at).toISOString() : null, run_no: x.run_no ?? null, post: x.post ?? null, video_file: x.video_file ?? null })), settings: Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value])), run_no: k.slot.run_no, post: k.slot.post, video_file: k.slot.video_file }; })()) }}"
+        "jsonBody": "={{ JSON.stringify((() => { const k = $('Check outcome').first().json; return { mode: k.mode, sku: k.sku, fanpages: k.fanpages, now: new Date().toISOString(), slots: $('Reload slots').all().map((i) => i.json).filter((x) => x.slot_at && x.sku).map((x) => ({ slot_at: new Date(x.slot_at).toISOString(), sku: x.sku, fanpage: x.fanpage, state: x.state, used_at: x.used_at ? new Date(x.used_at).toISOString() : null, run_no: x.run_no ?? null, post: x.post ?? null, video_file: x.video_file ?? null, kind: x.kind ?? null })), settings: Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value])), run_no: k.slot.run_no, post: k.slot.post, video_file: k.slot.video_file }; })()) }}"
       },
       "credentials": {
         "httpHeaderAuth": {

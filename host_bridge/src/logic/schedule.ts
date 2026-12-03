@@ -1,7 +1,9 @@
 /**
  * Posting and camp slots (SCH-2, ADS-1, PB-2 of docs/specs/mini-mvp-detail.md; table `schedule_slots` of docs/contracts/data_tables.md).
  * A post slot (`kind` post, the default) always goes out now and is never late (amend 2026-12-03); a camp slot (`kind` ads) may
- * start at `start_time` of the next calendar day and gets a catch-up warning when late. Two runs are never closer than `interval_min`. Pure: `now` is always passed in.
+ * start at `start_time` of the next calendar day and gets a catch-up warning when late. Posts and camps are two queues (P6
+ * Task 6): spacing, the earliest free slot and the reserved slot of a pair only look at slots of the same kind; within a queue
+ * two runs are never closer than `interval_min`. Pure: `now` is always passed in.
  * Phnom Penh is UTC+7 all year (no daylight saving), so local time is a fixed offset.
  */
 import type { LogicIssue } from "./issue.js";
@@ -91,7 +93,7 @@ export interface PlannedSlot extends SlotRun {
   fanpage: string;
   /** Phnom Penh time with `+07:00`. */
   slot_at: string;
-  /** The (sku, fanpage, run) already had a `reserved` row: the caller must not write a new one. */
+  /** The (sku, fanpage, kind, run) already had a `reserved` row: the caller must not write a new one. */
   already_reserved: boolean;
 }
 
@@ -104,13 +106,16 @@ export interface DueSlotsInput {
   settings?: ScheduleSettings;
   /** `settings.meta_dry_run` of the caller; absent means true (the switch's default), so `dry_run` slots stay done. */
   dry_run?: boolean;
+  /** Only this queue (launchTarget asks for `post`); absent = both queues, each with its own spacing. */
+  kind?: SlotKind | null;
 }
 
 export interface DueSlot extends SlotRun {
   sku: string;
   fanpage: string;
+  kind: SlotKind;
   slot_at: string;
-  /** When the post may start; never closer than `interval_min` to the previous post. */
+  /** When the run may start; never closer than `interval_min` to the previous run of the same kind. */
   run_at: string;
   late_minutes: number;
   late: boolean;
@@ -228,12 +233,14 @@ function firstCandidate(mode: ScheduleMode, nowMs: number, resolved: Resolved): 
 }
 
 /**
- * Reserve one slot per (sku, fanpage). A candidate is taken when a `reserved`/`dry_run`/`used` row of any SKU or fanpage is
- * less than `interval_min` away (on one grid this is "same instant"); `released` rows free their slot. A `dry_run` row is
- * still the reserved slot of its pair (it posts for real once dry run is off).
+ * Reserve one slot per (sku, fanpage) in the queue of `kind`. A candidate is taken when a `reserved`/`dry_run`/`used` row of
+ * the same kind (any SKU or fanpage) is less than `interval_min` away (on one grid this is "same instant"); rows of the other
+ * kind never take or block it; `released` rows free their slot. A `dry_run` row is still the reserved slot of its pair (it
+ * runs for real once dry run is off). Every non-released row is checked (time, run, kind) whatever its queue.
  */
 export function planSlots(input: PlanSlotsInput): PlanSlotsResult {
-  if ((input.kind ?? SlotKind.Post) === SlotKind.Post && input.mode === ScheduleMode.NextDay) {
+  const kind = input.kind ?? SlotKind.Post;
+  if (kind === SlotKind.Post && input.mode === ScheduleMode.NextDay) {
     return fail("SCHEDULE_POST_NEXT_DAY_REMOVED", `Bài của SKU ${input.sku} không còn đăng ngày hôm sau: bài luôn đăng ngay.`, "Chỉ camp mới có lịch 0:05 ngày mai; xếp bài với chế độ now.");
   }
   const resolved = resolveSettings(input.settings);
@@ -267,8 +274,15 @@ export function planSlots(input: PlanSlotsInput): PlanSlotsResult {
     if (isFailure(rowRun)) {
       return rowRun;
     }
+    const rowKind = slotKindOf(row);
+    if (isFailure(rowKind)) {
+      return rowKind;
+    }
+    if (rowKind !== kind) {
+      continue;
+    }
     taken.push(ms);
-    // A reserved slot holds its (sku, fanpage, run): another run of the SKU on that fanpage gets its own slot (LCH-2).
+    // A reserved slot holds its (sku, fanpage, kind, run): another run of the SKU on that fanpage gets its own slot (LCH-2).
     const holdsPair = row.state === SlotState.Reserved || row.state === SlotState.DryRun;
     if (holdsPair && row.sku === input.sku && rowRun.run_no === run.run_no && !reservedByFanpage.has(row.fanpage)) {
       reservedByFanpage.set(row.fanpage, ms);
@@ -304,10 +318,48 @@ export function slotKindOf(row: ScheduleSlotRow): SlotKind | Failure {
 
 const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
+interface Waiting {
+  row: ScheduleSlotRow;
+  ms: number;
+  run: SlotRun;
+}
+
+/** One queue: its due slots (at most one per call in practice) and the time its next slot may run. */
+function runQueue(kind: SlotKind, queue: Waiting[], previous: number | null, nowMs: number, intervalMs: number): { due: DueSlot[]; nextMs: number | null } {
+  queue.sort((a, b) => a.ms - b.ms || compareText(a.row.sku, b.row.sku) || compareText(a.row.fanpage, b.row.fanpage));
+  const nowFloor = floorToMinute(nowMs);
+  const due: DueSlot[] = [];
+  let previousRun = previous;
+  for (const { row, ms, run } of queue) {
+    const runMs = Math.max(ms, nowFloor, previousRun === null ? ms : previousRun + intervalMs);
+    if (runMs > nowMs) {
+      return { due, nextMs: runMs };
+    }
+    const lateMinutes = Math.floor((runMs - ms) / MS_PER_MINUTE);
+    // SCH-2: a post goes out as soon as the queue lets it, so a later run is not "late"; only a camp slot warns.
+    const late = kind === SlotKind.Ads && lateMinutes > LATE_GRACE_MIN;
+    due.push({
+      sku: row.sku,
+      fanpage: row.fanpage,
+      kind,
+      slot_at: toScheduleIso(ms),
+      run_at: toScheduleIso(runMs),
+      late_minutes: lateMinutes,
+      late,
+      warning_vi: late ? `Đăng bù SKU ${row.sku} lên ${row.fanpage}: ô ${scheduleLabel(ms)} trễ ${lateMinutes} phút (máy tắt hoặc bận lúc tới giờ).` : null,
+      ...run,
+    });
+    previousRun = runMs;
+  }
+  return { due, nextMs: null };
+}
+
 /**
- * The `reserved` slots launch_runner may post now. Catch-up keeps `interval_min` from the latest run (`used_at`, floored to
- * the minute so the seconds of a tick do not drift the queue; `slot_at` when a used row has no `used_at`). `dry_run` slots
- * count as runs while `dry_run` is on (never due again) and as `reserved` once the caller says `dry_run: false`.
+ * The `reserved` slots launch_runner may run now, per queue (`kind`): post and camp keep their own spacing and never delay
+ * each other. Catch-up keeps `interval_min` from the latest run of the same kind (`used_at`, floored to the minute so the
+ * seconds of a tick do not drift the queue; `slot_at` when a used row has no `used_at`). `dry_run` slots count as runs while
+ * `dry_run` is on (never due again) and as `reserved` once the caller says `dry_run: false`. Without `kind` both queues
+ * answer: `due` ordered by `run_at` then post before camp, `next_slot_at` the earliest next slot of either queue.
  */
 export function dueSlots(input: DueSlotsInput): DueSlotsResult {
   const resolved = resolveSettings(input.settings);
@@ -319,57 +371,49 @@ export function dueSlots(input: DueSlotsInput): DueSlotsResult {
     return nowMs;
   }
   const dryRun = input.dry_run ?? true;
-  let previousRun: number | null = null;
-  const queue: { row: ScheduleSlotRow; ms: number; run: SlotRun; kind: SlotKind }[] = [];
+  const previousRun = new Map<SlotKind, number>();
+  const queues = new Map<SlotKind, Waiting[]>(Object.values(SlotKind).map((kind) => [kind, []]));
   for (const row of input.slots) {
     const ran = row.state === SlotState.Used || (row.state === SlotState.DryRun && dryRun);
     const waiting = row.state === SlotState.Reserved || (row.state === SlotState.DryRun && !dryRun);
+    if (!ran && !waiting) {
+      continue;
+    }
+    const kind = slotKindOf(row);
+    if (isFailure(kind)) {
+      return kind;
+    }
     if (ran) {
       const usedMs = parseTime(isBlank(row.used_at) ? row.slot_at : row.used_at, isBlank(row.used_at) ? "slot_at" : "used_at");
       if (isFailure(usedMs)) {
         return usedMs;
       }
       const anchor = floorToMinute(usedMs);
-      previousRun = previousRun === null ? anchor : Math.max(previousRun, anchor);
-    } else if (waiting) {
-      const ms = parseTime(row.slot_at, "slot_at");
-      if (isFailure(ms)) {
-        return ms;
-      }
-      const slotRun = slotRunOf(row);
-      if (isFailure(slotRun)) {
-        return slotRun;
-      }
-      const { ok: _ok, ...run } = slotRun;
-      const kind = slotKindOf(row);
-      if (isFailure(kind)) {
-        return kind;
-      }
-      queue.push({ row, ms, run, kind });
+      previousRun.set(kind, Math.max(previousRun.get(kind) ?? anchor, anchor));
+      continue;
     }
+    const ms = parseTime(row.slot_at, "slot_at");
+    if (isFailure(ms)) {
+      return ms;
+    }
+    const slotRun = slotRunOf(row);
+    if (isFailure(slotRun)) {
+      return slotRun;
+    }
+    const { ok: _ok, ...run } = slotRun;
+    queues.get(kind)?.push({ row, ms, run });
   }
-  queue.sort((a, b) => a.ms - b.ms || compareText(a.row.sku, b.row.sku) || compareText(a.row.fanpage, b.row.fanpage));
-  const nowFloor = floorToMinute(nowMs);
+  const kinds = isBlank(input.kind) ? Object.values(SlotKind) : [input.kind as SlotKind];
   const due: DueSlot[] = [];
-  for (const { row, ms, run, kind } of queue) {
-    const runMs = Math.max(ms, nowFloor, previousRun === null ? ms : previousRun + resolved.intervalMs);
-    if (runMs > nowMs) {
-      return { ok: true, due, next_slot_at: toScheduleIso(runMs) };
+  let nextMs: number | null = null;
+  for (const kind of kinds) {
+    const answer = runQueue(kind, queues.get(kind) ?? [], previousRun.get(kind) ?? null, nowMs, resolved.intervalMs);
+    due.push(...answer.due);
+    if (answer.nextMs !== null) {
+      nextMs = nextMs === null ? answer.nextMs : Math.min(nextMs, answer.nextMs);
     }
-    const lateMinutes = Math.floor((runMs - ms) / MS_PER_MINUTE);
-    // SCH-2: a post goes out as soon as the queue lets it, so a later run is not "late"; only a camp slot warns.
-    const late = kind === SlotKind.Ads && lateMinutes > LATE_GRACE_MIN;
-    due.push({
-      sku: row.sku,
-      fanpage: row.fanpage,
-      slot_at: toScheduleIso(ms),
-      run_at: toScheduleIso(runMs),
-      late_minutes: lateMinutes,
-      late,
-      warning_vi: late ? `Đăng bù SKU ${row.sku} lên ${row.fanpage}: ô ${scheduleLabel(ms)} trễ ${lateMinutes} phút (máy tắt hoặc bận lúc tới giờ).` : null,
-      ...run,
-    });
-    previousRun = runMs;
   }
-  return { ok: true, due, next_slot_at: null };
+  // Stable: post (listed first in SlotKind) before camp when both run in the same minute.
+  due.sort((a, b) => Date.parse(a.run_at) - Date.parse(b.run_at));
+  return { ok: true, due, next_slot_at: nextMs === null ? null : toScheduleIso(nextMs) };
 }

@@ -21,7 +21,8 @@ describe("slotRunOf", () => {
 });
 
 describe("planSlots with a post run (LCH-2)", () => {
-  const run01: ScheduleSlotRow = { slot_at: at("00:05:00"), sku: "GF393", fanpage: "steelman", state: "reserved" };
+  /** A camp slot (ADS-1): the 0:05 next-day queue is the camp queue (SCH-2). */
+  const run01: ScheduleSlotRow = { slot_at: at("00:05:00"), sku: "GF393", fanpage: "steelman", state: "reserved", kind: "ads" };
 
   it("a new run on a fanpage gets its own slot even while run 01 still holds one there; the shared queue keeps 15 minutes", () => {
     const result = planSlots({ mode: "next_day", kind: "ads", sku: "GF393", fanpages: ["steelman"], now: EVENING, slots: [run01], settings: { interval_min: 15 }, run_no: 2, post: 1, video_file: "video/new.mp4" });
@@ -29,8 +30,8 @@ describe("planSlots with a post run (LCH-2)", () => {
   });
 
   it("the same run keeps its reserved slot (a retry never reserves twice)", () => {
-    const run02: ScheduleSlotRow = { slot_at: at("00:20:00"), sku: "GF393", fanpage: "steelman", state: "reserved", run_no: 2, post: 1, video_file: "video/new.mp4" };
-    const result = planSlots({ mode: "now", sku: "GF393", fanpages: ["steelman"], now: EVENING, slots: [run01, run02], settings: { interval_min: 15 }, run_no: 2, post: 1, video_file: "video/new.mp4" });
+    const run02: ScheduleSlotRow = { ...run01, slot_at: at("00:20:00"), run_no: 2, post: 1, video_file: "video/new.mp4" };
+    const result = planSlots({ mode: "now", kind: "ads", sku: "GF393", fanpages: ["steelman"], now: EVENING, slots: [run01, run02], settings: { interval_min: 15 }, run_no: 2, post: 1, video_file: "video/new.mp4" });
     expect(result).toMatchObject({ ok: true, slots: [{ slot_at: at("00:20:00"), already_reserved: true, run_no: 2 }] });
   });
 

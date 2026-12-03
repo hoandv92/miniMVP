@@ -2138,7 +2138,8 @@ describe("launch_runner workflow (P5 Task 8, SCH-1, LCH-1; chunked upload, decis
     assert.equal(finishBody.target.sku_status, "scheduled");
     // TSK-1 (Task 5): the SKU's slots, also inside target, tell host_bridge whether this post was the last one (post_done).
     // Task 10: each slot also carries its post run (blank = run 01), so post_done counts only the slots of the same run.
-    assert.deepEqual(finishBody.target.slots, [{ sku: "GF393", fanpage: "steelman", slot_at: "2026-11-27T17:05:00.000Z", state: "reserved", run_no: null }]);
+    // P6 Task 6: and its kind (blank = post), so a camp slot never keeps the post task open.
+    assert.deepEqual(finishBody.target.slots, [{ sku: "GF393", fanpage: "steelman", slot_at: "2026-11-27T17:05:00.000Z", state: "reserved", run_no: null, kind: null }]);
     assert.equal("slots" in finishBody, false);
     assert.equal("sku_status" in finishBody, false);
     assert.equal(finishBody.dry_run, true);
@@ -3821,7 +3822,7 @@ describe("post again or post a new post on demand: /post SKU [fanpage] (LCH-2, T
     const planBody = bodyOf(nodeOf(wf, "Plan slots"), { "Check outcome": plan, "Reload slots": slotRows, "Load settings": [{ key: "interval_min", value: "15" }] });
     assert.deepEqual({ ...planBody, now: "x" }, {
       mode: "now", sku: "GF393", fanpages: ["steelman"], now: "x",
-      slots: [{ slot_at: "2026-11-27T03:00:00.000Z", sku: "GF393", fanpage: "steelman", state: "used", used_at: "2026-11-27T04:36:00.000Z", run_no: null, post: null, video_file: null }],
+      slots: [{ slot_at: "2026-11-27T03:00:00.000Z", sku: "GF393", fanpage: "steelman", state: "used", used_at: "2026-11-27T04:36:00.000Z", run_no: null, post: null, video_file: null, kind: null }],
       settings: { interval_min: "15" }, run_no: 2, post: 2, video_file: "video/GF393_05.mp4",
     });
     const reserve = nodeOf(wf, "Slots to reserve");
@@ -3851,7 +3852,7 @@ describe("post again or post a new post on demand: /post SKU [fanpage] (LCH-2, T
     assert.deepEqual(targets(wf, "Load tasks"), [["Launch target"]]);
     const slotRow = { id: 5, slot_at: "2026-12-03T10:15:00.000Z", sku: "GF393", fanpage: "steelman", state: "reserved", used_at: null, run_no: 2, post: 2, video_file: "video/GF393_05.mp4" };
     const target = bodyOf(nodeOf(wf, "Launch target"), { "Load settings": [{ key: "meta_dry_run", value: "true" }], "Load slots": [slotRow, {}], "Load skus": [{ sku: "GF393", status: "launching", video_file: "v" }], "Load tasks": [{ task_id: "GF393-post-02", status: "running" }, {}] });
-    assert.deepEqual(target.slots, [{ id: 5, slot_at: "2026-12-03T10:15:00.000Z", sku: "GF393", fanpage: "steelman", state: "reserved", used_at: null, run_no: 2, post: 2, video_file: "video/GF393_05.mp4" }]);
+    assert.deepEqual(target.slots, [{ id: 5, slot_at: "2026-12-03T10:15:00.000Z", sku: "GF393", fanpage: "steelman", state: "reserved", used_at: null, run_no: 2, post: 2, video_file: "video/GF393_05.mp4", kind: null }]);
     assert.deepEqual(target.tasks, [{ task_id: "GF393-post-02", status: "running" }]);
 
     const pickNode = nodeOf(wf, "Pick launch");
@@ -3892,6 +3893,30 @@ describe("post again or post a new post on demand: /post SKU [fanpage] (LCH-2, T
       assert.match(nodeOf(wf, name).parameters.jsonBody, /run_no: r\.run_no \?\? null, post: r\.post \?\? null, video_file: r\.video_file \?\? null/, name);
     }
     assert.ok(!nodeOf(wf, "Plan slots").parameters.jsonBody.includes("run_no: t."), "video_watch reserves run 01 (no run in the body)");
+  });
+
+  it("every schedule_slots reader sends the slot kind, so a camp slot never counts in the post queue (ADS-1, P6 Task 6)", async () => {
+    const readers = [["video_watch", "Plan slots", "Reload slots"], ["video_watch", "Schedule choice", "Load slots"], ["post_request", "Plan slots", "Reload slots"], ["launch_runner", "Launch target", "Load slots"]];
+    const row = { id: 3, slot_at: "2026-12-04T00:05:00.000Z", sku: "GF393", fanpage: "steelman", state: "reserved", used_at: null, run_no: 1, post: 1, video_file: null, kind: "ads" };
+    const refs = {
+      "Pick target": { sku: "GF393", name: "Túi", fanpages: ["steelman"] },
+      "Unpack schedule choice": { mode: "now" },
+      "Read brief": { body: { content: {} } },
+      "Mark SKU ready": { video_file: "video/a.mp4" },
+      "Check outcome": { mode: "now", sku: "GF393", fanpages: ["steelman"], slot: { run_no: 2, post: 2, video_file: "video/b.mp4" } },
+      "Load settings": [],
+      "Load skus": [],
+      "Load tasks": [],
+    };
+    for (const [name, node, source] of readers) {
+      const wf = await load(name);
+      const body = bodyOf(nodeOf(wf, node), { ...refs, [source]: [row, { ...row, id: 4, kind: undefined }] });
+      assert.deepEqual(body.slots.map((slot) => slot.kind), ["ads", null], `${name} / ${node}`);
+    }
+    const runner = await load("launch_runner");
+    const pick = { sku: "GF393", fanpage: "steelman", slot_at: "2026-12-04T00:05:00+07:00", run_at: "2026-12-04T00:05:00+07:00", late: false, late_minutes: 0, dry_run: true };
+    const finish = bodyOf(nodeOf(runner, "Finish plan"), { "Pick launch": pick, "Check inputs": { page_name: "SteelMan" }, "Check texts": { post_vi: "x" }, "Load history": [], "Load slots": [row] }, { dry_run_path: "04_launch/x.json" });
+    assert.deepEqual(finish.target.slots.map((slot) => slot.kind), ["ads"], "launch-finish must not count a camp slot as a post still to go");
   });
 
   it("task_track tells Bắp Đại Ca when a queued post run starts; launch_runner posts its slots from then on", async () => {

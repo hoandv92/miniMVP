@@ -361,12 +361,17 @@ const videoTargetsBody = z.strictObject({
   open_approvals: z.array(approvalRow).max(MAX_ROWS),
 });
 const videoButtonsBody = z.strictObject({ files: z.array(z.object({ name: z.string().min(1).max(MAX_TEXT_LENGTH) })).max(MAX_VIDEO_FILES) });
+/** `schedule_slots.kind` as n8n returns it: `post`, `ads` or blank; any other text is refused by slotKindOf (message_vi). */
+const MAX_SLOT_KIND_LENGTH = 16;
+const slotKindText = z.string().max(MAX_SLOT_KIND_LENGTH).nullable().optional();
 const slotRow = z.object({
   slot_at: z.string().max(100),
   sku: z.string().max(MAX_SKU_LENGTH),
   fanpage: z.string().max(MAX_TEXT_LENGTH),
   state: z.enum([SlotState.Reserved, SlotState.Used, SlotState.Released, SlotState.DryRun]),
   used_at: z.string().max(100).nullable().optional(),
+  /** ADS-1: the post time of schedule-choice only looks at post slots. */
+  kind: slotKindText,
 });
 const scheduleChoiceBody = z.strictObject({
   sku: z.string().min(1).max(MAX_SKU_LENGTH),
@@ -401,14 +406,17 @@ const scheduleSlotRows = z
         run_no: slotNumber,
         post: slotNumber,
         video_file: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
+        /** ADS-1: `post` (blank) or `ads`; host_bridge refuses any other text with SCHEDULE_SLOT_KIND_INVALID (slotKindOf). */
+        kind: slotKindText,
       })
       .passthrough(),
   )
   .max(MAX_ROWS);
+const slotKind = z.enum([SlotKind.Post, SlotKind.Ads]);
 const planSlotsBody = z.strictObject({
   mode: z.enum([ScheduleMode.NextDay, ScheduleMode.Now]),
   /** SCH-2, ADS-1: `post` (default, always now) or `ads` (camp: now or 0:05 tomorrow). */
-  kind: z.enum([SlotKind.Post, SlotKind.Ads]).nullable().optional(),
+  kind: slotKind.nullable().optional(),
   sku: z.string().min(1).max(MAX_SKU_LENGTH),
   fanpages: z.array(z.string().min(1).max(MAX_FANPAGE_KEY_LENGTH)).min(1).max(MAX_FANPAGE_KEYS),
   now: isoDateTime,
@@ -425,8 +433,8 @@ const MAX_TIME_LENGTH = 64;
 const BOOLEAN_TEXT = { true: "true", false: "false" } as const;
 /** `settings.meta_dry_run` may arrive as text; anything but a boolean or "true"/"false" is a bad body (no default). */
 const dryRunFlag = z.union([z.boolean(), z.enum([BOOLEAN_TEXT.true, BOOLEAN_TEXT.false]).transform((value) => value === BOOLEAN_TEXT.true)]);
-/** `dry_run` absent = true: `dry_run` slots stay done (the default of `meta_dry_run`). */
-const dueSlotsBody = z.strictObject({ now: isoDateTime, slots: scheduleSlotRows, settings: settingsRecord.optional(), dry_run: dryRunFlag.optional() });
+/** `dry_run` absent = true: `dry_run` slots stay done (the default of `meta_dry_run`). `kind` absent = both queues (ADS-1). */
+const dueSlotsBody = z.strictObject({ now: isoDateTime, slots: scheduleSlotRows, settings: settingsRecord.optional(), dry_run: dryRunFlag.optional(), kind: slotKind.nullable().optional() });
 /** `outbound_actions` rows as n8n returns them: other columns (id, payload_summary, ...) pass through. */
 const outboundRow = z
   .object({

@@ -12,7 +12,7 @@ import { khmerChecksPath } from "./khmer-flow.js";
 import { DEFAULT_SKU_PATTERN_SOURCE } from "./inputs.js";
 import { normaliseOpening } from "./opening.js";
 import { OutboundAction, type OutboundDecisionResult, type OutboundRecord, type OutboundRow, decideOutbound } from "./outbound.js";
-import { type ScheduleSlotRow, SlotState, dueSlots, scheduleLabel, slotRunOf, toScheduleIso } from "./schedule.js";
+import { type ScheduleSlotRow, SlotKind, SlotState, dueSlots, scheduleLabel, slotKindOf, slotRunOf, toScheduleIso } from "./schedule.js";
 import { type TaskRow, TaskStatus, TaskType, latestTask, taskId } from "./tasks.js";
 import { VIDEO_CHUNK_MAX_BYTES } from "./video.js";
 
@@ -213,6 +213,8 @@ function lockHeld(value: unknown, executionId: string, nowMs: number): boolean {
  * `scheduled`/`launching` queue (a blocked SKU keeps its slot until `/retry` but does not hold the others back); `used`
  * slots of every SKU keep the catch-up spacing of `/logic/due-slots`. `meta_dry_run` blank means true. A `dry_run` slot is
  * a run already done while dry run is on (spacing only, never picked again) and a reserved slot once it is off.
+ * Only the post queue (`kind` post or blank) for now: camp slots (`kind` ads) are never picked and do not space posts; P6
+ * Task 12 makes launch_runner run them. A row of an unknown kind is refused (SCHEDULE_SLOT_KIND_INVALID), never guessed.
  */
 export function launchTarget(input: LaunchTargetInput): LaunchTargetResult {
   const settings = input.settings;
@@ -251,7 +253,7 @@ export function launchTarget(input: LaunchTargetInput): LaunchTargetResult {
   const waiting = (slot: ScheduleSlotRow) => slot.state === SlotState.Reserved || (slot.state === SlotState.DryRun && !dryRun);
   const ran = (slot: ScheduleSlotRow) => slot.state === SlotState.Used || (slot.state === SlotState.DryRun && dryRun);
   const queue = input.slots.filter((slot) => ran(slot) || (waiting(slot) && launchable(slot)));
-  const due = dueSlots({ now: input.now, slots: queue, settings, dry_run: dryRun });
+  const due = dueSlots({ now: input.now, slots: queue, settings, dry_run: dryRun, kind: SlotKind.Post });
   if (!due.ok) return { ok: false, sku: null, error: due.error };
   const first = due.due[0];
   if (!first) {
@@ -268,7 +270,13 @@ export function launchTarget(input: LaunchTargetInput): LaunchTargetResult {
     return fail(first.sku, "LAUNCH_VIDEO_FILE_MISSING", `SKU ${first.sku} tới giờ đăng nhưng skus.video_file trống.`, `Gõ /video ${first.sku} để chọn lại video.`);
   }
   const slotRow = input.slots.find(
-    (slot) => waiting(slot) && slot.sku === first.sku && slot.fanpage === first.fanpage && sameInstant(slot.slot_at, first.slot_at) && runOfRow(slot) === first.run_no,
+    (slot) =>
+      waiting(slot) &&
+      slotKindOf(slot) === SlotKind.Post &&
+      slot.sku === first.sku &&
+      slot.fanpage === first.fanpage &&
+      sameInstant(slot.slot_at, first.slot_at) &&
+      runOfRow(slot) === first.run_no,
   );
   const nextSlot = due.next_slot_at;
   return {
@@ -1156,7 +1164,7 @@ export interface LaunchFinishInput {
     late_minutes: number;
     warning_vi?: string | null;
     sku_status?: string | null;
-    slots?: readonly { sku?: string | null; fanpage?: string | null; slot_at?: string | null; state?: string | null; run_no?: number | string | null }[] | null;
+    slots?: readonly { sku?: string | null; fanpage?: string | null; slot_at?: string | null; state?: string | null; run_no?: number | string | null; kind?: string | null }[] | null;
   };
   /** Post run of the slot (LCH-2): run NN >= 02 never changes `skus.status`; default 01. `post`: only for the notice. */
   run_no?: number;
@@ -1209,9 +1217,12 @@ function lastSlotPosted(input: LaunchFinishInput, pending: readonly string[] = P
     const read = slotRunOf({ slot_at: "", sku, fanpage: "", state: SlotState.Reserved, run_no: slot.run_no });
     return !read.ok || read.run_no === run;
   };
+  // Camp slots (ADS-1) are another queue: only post slots (blank kind too) keep the post task open; an unreadable kind does.
+  const isCamp = (slot: { kind?: string | null }) => slotKindOf({ slot_at: "", sku, fanpage: "", state: SlotState.Reserved, kind: slot.kind }) === SlotKind.Ads;
   return !slots.some(
     (slot) =>
       text(slot.sku).toUpperCase() === sku &&
+      !isCamp(slot) &&
       pending.includes(text(slot.state)) &&
       sameRun(slot) &&
       !(text(slot.fanpage) === input.fanpage && Date.parse(text(slot.slot_at)) === thisSlotMs),

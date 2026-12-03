@@ -311,6 +311,11 @@ describe("logic routes", () => {
     ).json()) as { ok: boolean; buttons: unknown[] };
     expect(choice.ok).toBe(true);
     expect(choice.buttons).toHaveLength(2);
+    const campRow = { slot_at: "2026-11-26T10:09:00+07:00", sku: "H013", fanpage: "koko", state: "reserved", kind: "ads" };
+    const besideCamp = (await (
+      await post("/logic/schedule-choice", { sku: "GF393", fanpages: ["steelman"], video_name: "a.mp4", price: 11, now: "2026-11-26T10:07:00+07:00", slots: [campRow] })
+    ).json()) as { text_vi: string };
+    expect(besideCamp.text_vi).toContain("Bài đăng ngay: 10:09 ngày 26/11 (steelman)");
     expect(await (await post("/logic/camp-schedule", { choice: "next" })).json()).toMatchObject({ ok: true, camp_schedule: "tomorrow" });
     expect((await post("/logic/camp-schedule", {})).status).toBe(400);
     expect((await post("/logic/schedule-choice", { sku: "GF393", fanpages: [], video_name: "a.mp4", now: "x", slots: [] })).status).toBe(400);
@@ -354,6 +359,23 @@ describe("logic routes", () => {
     expect((await post("/logic/due-slots", { now: "2026-11-27T01:00:00+07:00", slots: dry, dry_run: "maybe" })).status).toBe(400);
     const plan = await post("/logic/plan-slots", { mode: "next_day", kind: "ads", sku: "A001", fanpages: ["golden_home"], now: "2026-11-26T22:00:00+07:00", slots: dry });
     expect(await plan.json()).toMatchObject({ ok: true, slots: [{ already_reserved: true }] });
+  });
+
+  it("due-slots and plan-slots keep the camp queue apart from the post queue (ADS-1, P6 Task 6)", async () => {
+    const now = "2026-11-27T10:00:00+07:00";
+    const slots = [
+      { slot_at: now, sku: "A001", fanpage: "golden_home", state: "reserved", id: 1, kind: "ads" },
+      { slot_at: now, sku: "B002", fanpage: "golden_home", state: "reserved", id: 2, kind: "" },
+    ];
+    const both = await post("/logic/due-slots", { now, slots });
+    expect(await both.json()).toMatchObject({ ok: true, due: [{ kind: "post", sku: "B002" }, { kind: "ads", sku: "A001" }], next_slot_at: null });
+    const camps = await post("/logic/due-slots", { now, slots, kind: "ads" });
+    expect(await camps.json()).toEqual({ ok: true, due: [expect.objectContaining({ kind: "ads", sku: "A001" })], next_slot_at: null });
+    expect((await post("/logic/due-slots", { now, slots, kind: "story" })).status).toBe(400);
+    expect((await post("/logic/due-slots", { now, slots: [{ ...slots[0], kind: 3 }] })).status).toBe(400);
+    expect(await (await post("/logic/due-slots", { now, slots: [{ ...slots[0], kind: "story" }] })).json()).toMatchObject({ ok: false, error: { code: "SCHEDULE_SLOT_KIND_INVALID" } });
+    const plan = await post("/logic/plan-slots", { mode: "now", kind: "ads", sku: "C003", fanpages: ["golden_home"], now: "2026-11-27T09:59:00+07:00", slots: [slots[1]] });
+    expect(await plan.json()).toMatchObject({ ok: true, slots: [{ slot_at: now, already_reserved: false }] });
   });
 
   it("decide-outbound answers create, skip and lookup by the dedupe rules (LCH-1)", async () => {

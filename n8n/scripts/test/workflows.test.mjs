@@ -3636,6 +3636,27 @@ describe("post again or post a new post on demand: /post SKU [fanpage] (LCH-2, T
     assert.deepEqual(continued.sort(), ["post_request/Open run task", "post_request/Write run task"]);
   });
 
+  it("no expression mixes a variable index with ?. (n8n 3.2.2 rewrites a[k]?.b and a[k].b?.c to a.k; GF393 /post 2026-12-03)", async () => {
+    const { readdirSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const names = readdirSync(fileURLToPath(new URL("../../workflows/", import.meta.url))).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5));
+    const broken = /\[[A-Za-z_$][\w$]*\][\w$.[\]]*\?\.|\?\.[\w$.]*\[[A-Za-z_$][\w$]*\]/;
+    const strings = (value, out = []) => {
+      if (typeof value === "string") out.push(value);
+      else if (value && typeof value === "object") for (const item of Object.values(value)) strings(item, out);
+      return out;
+    };
+    const found = [];
+    for (const name of names) {
+      for (const node of (await load(name)).nodes.filter((n) => n.type !== "n8n-nodes-base.code")) {
+        for (const text of strings(node.parameters).filter((s) => s.startsWith("="))) {
+          if (broken.test(text)) found.push(`${name}/${node.name}: ${text.match(broken)[0]}`);
+        }
+      }
+    }
+    assert.deepEqual(found, []);
+  });
+
   it("post_request: Run input and Run start send the SKU, the fanpage, the tasks rows and, for a /retry, the run", async () => {
     const wf = await load("post_request");
     const settings = [{ key: "telegram_chat_id", value: " 7 " }, { key: "sku_pattern", value: PATTERN }, { key: "meta_dry_run", value: "true" }, { key: "opening_history_days", value: "60" }];

@@ -33,6 +33,7 @@ import { ScheduleMode, SlotKind, SlotState, dueSlots, planSlots } from "../logic
 import { decideOutbound } from "../logic/outbound.js";
 import { FeedPurpose, MetaStep, PostKind, SubStage, launchFinish, launchInputs, launchTarget, metaReply, planLaunch } from "../logic/launch.js";
 import { campAfterPost, campFinish, campPostRef } from "../logic/camp.js";
+import { adsChoices, adsStart } from "../logic/ads-run.js";
 import { buildDraftsContext, checkContentInput, checkDrafts, nextContentRound } from "../logic/content-flow.js";
 import { buildKhmerResults, checkKhmerInput, khmerFanpageInputs } from "../logic/khmer-flow.js";
 import { planApprovalCancel } from "../logic/approvals.js";
@@ -103,6 +104,8 @@ export const ROUTE_LOGIC_LAUNCH_FINISH = "/logic/launch-finish";
 /** ADS-1 (P6 Task 12): the camp of run 01 after its post, the post of a camp slot, the camp slot after meta_ads. */
 export const ROUTE_LOGIC_CAMP_AFTER_POST = "/logic/camp-after-post";
 export const ROUTE_LOGIC_CAMP_POST_REF = "/logic/camp-post-ref";
+export const ROUTE_LOGIC_ADS_CHOICES = "/logic/ads-choices";
+export const ROUTE_LOGIC_ADS_START = "/logic/ads-start";
 export const ROUTE_LOGIC_CAMP_FINISH = "/logic/camp-finish";
 export const ROUTE_LOGIC_CHECK_OPENING = "/logic/check-opening";
 export const ROUTE_LOGIC_PICK_POST_TYPES = "/logic/pick-post-types";
@@ -712,6 +715,37 @@ const campPostRefBody = z.strictObject({
   history: z
     .array(z.object({ sku: z.string().max(MAX_SKU_LENGTH).nullable().optional(), fanpage: z.string().max(MAX_FANPAGE_KEY_LENGTH).nullable().optional(), post_id: z.string().max(MAX_ACTION_LENGTH).nullable().optional() }).passthrough())
     .max(MAX_ROWS),
+  sku_pattern: skuPatternSource.nullable().optional(),
+});
+/** One posted post offered by /ads (ADS-2): label, fanpage, ids and times are short texts. */
+const MAX_ADS_LABEL_LENGTH = 200;
+const adsPostRow = z.strictObject({
+  choice: z.string().min(1).max(MAX_ACTION_LENGTH),
+  fanpage: z.string().min(1).max(MAX_FANPAGE_KEY_LENGTH),
+  post_id: z.string().max(MAX_ACTION_LENGTH),
+  video_file: z.string().min(1).max(MAX_ADS_LABEL_LENGTH),
+  posted_at: z.string().max(MAX_ACTION_LENGTH),
+  dry_run: z.boolean(),
+  label: z.string().min(1).max(MAX_ADS_LABEL_LENGTH),
+});
+const adsChoicesBody = z.strictObject({
+  sku: z.string().min(1).max(MAX_SKU_LENGTH),
+  history: z
+    .array(z.object({ sku: z.string().max(MAX_SKU_LENGTH).nullable().optional(), fanpage: z.string().max(MAX_FANPAGE_KEY_LENGTH).nullable().optional(), post_id: z.string().max(MAX_ACTION_LENGTH).nullable().optional(), posted_at: z.string().max(MAX_ACTION_LENGTH).nullable().optional() }).passthrough())
+    .max(MAX_ROWS),
+  slots: scheduleSlotRows,
+  sku_video_file: z.string().max(MAX_ADS_LABEL_LENGTH).nullable().optional(),
+  dry_run: dryRunFlag,
+  sku_pattern: skuPatternSource.nullable().optional(),
+});
+const adsStartBody = z.strictObject({
+  sku: z.string().min(1).max(MAX_SKU_LENGTH),
+  posts: z.array(adsPostRow).max(MAX_ROWS),
+  choice: z.string().max(MAX_ACTION_LENGTH),
+  camp_choice: z.string().max(MAX_ACTION_LENGTH),
+  tasks: taskRows,
+  now: isoDateTime,
+  dry_run: dryRunFlag,
   sku_pattern: skuPatternSource.nullable().optional(),
 });
 const campFinishBody = z.strictObject({
@@ -1368,6 +1402,22 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
       throw bodyShapeError(body.error);
     }
     sendJson(res, HttpStatus.Ok, campPostRef(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_ADS_CHOICES) {
+    const body = adsChoicesBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, adsChoices(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_ADS_START) {
+    const body = adsStartBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, adsStart(body.data));
     return true;
   }
   if (ctx.path === ROUTE_LOGIC_CAMP_FINISH) {

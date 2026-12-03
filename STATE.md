@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-03 16:59` (`/bap-ship`)
+- **Updated At:** `2026-12-03 18:18` (`/bap-ship`)
 - **Active Branch:** `feat/p6-ads` (reset to `main` 3b338d7; old P6 planning commits were already in `main`)
 - **Current Phase:** `READY_TO_BUILD`
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-12-03: ADS-1 amended, ADS-2 added; TSK-1, IMG-3, IMG-4, TXT-3, LCH-2, TSK-2 ticked)
 - **Active Plan File:** `docs/plans/2026-11-27-p6-ads-plan.md` (P6, 17 tasks; Task 1–3 change the live post schedule)
-- **Task Progress:** `12/17`
-- **Last Commit:** `feat(n8n): run camp slots and queue the camp of run 01 (Task 12)` (merge of `chore/amend-ads-1`: SCH-2, ADS-1, ADS-2, P6 plan rewritten)
+- **Task Progress:** `13/17`
+- **Last Commit:** `feat(logic): list posted posts and start an ads run (Task 13)` (merge of `chore/amend-ads-1`: SCH-2, ADS-1, ADS-2, P6 plan rewritten)
 
 ## Next Action
 - `/bap-code all` (or `/bap-code` for Task 1).

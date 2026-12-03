@@ -823,6 +823,22 @@ describe("logic routes", () => {
     expect(await (await post("/logic/ad-plan", plan)).json()).toMatchObject({ ok: true, creative: { object_story_id: "1001_DRY_RUN" } });
   });
 
+  it("ads-choices and ads-start answer 200 and refuse bad bodies (ADS-2, P6 Task 13)", async () => {
+    const choices = {
+      sku: "GF393",
+      history: [{ sku: "GF393", fanpage: "steelman", post_id: "1001_500", posted_at: "2026-12-01T00:06:00+07:00", opening_line: "a" }],
+      slots: [{ slot_at: "2026-12-01T00:05:00+07:00", sku: "GF393", fanpage: "steelman", state: "used", used_at: "2026-12-01T00:05:00+07:00" }],
+      sku_video_file: "video/GF393_01.mp4",
+      dry_run: "false",
+    };
+    const listed = await (await post("/logic/ads-choices", choices)).json();
+    expect(listed).toMatchObject({ ok: true, post_buttons: [{ choice: "a1" }] });
+    expect((await post("/logic/ads-choices", { ...choices, dry_run: "maybe" })).status).toBe(400);
+    const start = { sku: "GF393", posts: listed.posts, choice: "a1", camp_choice: "next", tasks: [], now: "2026-12-03T15:00:00+07:00", dry_run: false };
+    expect(await (await post("/logic/ads-start", start)).json()).toMatchObject({ ok: true, plan_mode: "next_day", task: { task_id: "GF393-ads-01" } });
+    expect((await post("/logic/ads-start", { ...start, now: "later" })).status).toBe(400);
+  });
+
   it("launch-inputs, launch-plan, meta-reply and launch-finish answer 200 and refuse bad bodies (LCH-1)", async () => {
     const fanpages = JSON.stringify({ steelman: { display_name: "SteelMan", facebook_page_id: "61594042516099", ad_account_id: "1" } });
     const checks = { ok: true, layout: "single", fanpages: [{ fanpage: "steelman", ok: true, files: ["03_content/post_km.txt"] }] };

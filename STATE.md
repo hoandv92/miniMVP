@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/start`, `/steps`, `/code`, `/fix`, `/tweak`, `/cook`, `/pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-03 09:02` (`/fix`)
-- **Active Branch:** `feat/independent-tasks` (from `fix/feedback-image-prefix`, which holds the P6 plan and the feedback parser fix, both unmerged)
-- **Current Phase:** `READY_TO_SHIP`
+- **Updated At:** `2026-12-03 09:40` (`/cook`)
+- **Active Branch:** `main` (feat/independent-tasks merged 2026-12-03)
+- **Current Phase:** `IDLE`
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-12-02: TSK-1, IMG-3, IMG-4, TXT-3, LCH-2)
-- **Active Plan File:** `docs/plans/2026-12-02-independent-tasks-plan.md` (P6 plan on hold)
-- **Task Progress:** `13/13` (Task 11 gate closed 2026-12-03; Task 12 done; `/inspect` 2026-12-03 added Task 13, the TSK-2 cancel gate; then `/cook`)
-- **Last Commit:** `docs(runbook): record the cancel gate (Task 13)`
+- **Active Plan File:** none (independent-tasks plan done 13/13; P6 plan `docs/plans/2026-11-27-p6-ads-plan.md` on hold)
+- **Task Progress:** `-`
+- **Last Commit:** `chore(release): merge feat/independent-tasks`
 
 ## Next Action
 - P5 is built and has run for real once: GF393 was posted on SteelMan as a Reel on 2026-11-27 (`https://www.facebook.com/reel/2202886183639873`, `post_history.post_id` = the video id). `/inspect` of P5 done; its fixes are committed (ed6db95). Gate deviation accepted by Bắp Đại Ca: only 1 SKU was posted for real; the 3-SKU "next day" run (0:05, 0:20, 0:35) and the network-cut `lookup` test are NOT done: do them at the start of P6 (see `docs/runbook/launch.md`). P5 shipped to main 2026-11-27 (a566ba5, pushed). P6 planned (`docs/plans/2026-11-27-p6-ads-plan.md`, 9 tasks; the deferred P5 gate is folded into Tasks 8–9). Next: `/code all` (Task 1 needs the ad accounts' VND/+07:00 facts, now recorded; still needs the ad accounts' currency/timezone and the message template text from Bắp Đại Ca).

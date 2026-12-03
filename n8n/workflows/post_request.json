@@ -156,7 +156,10 @@
         }
       },
       "onError": "continueRegularOutput",
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "id": "f9408b54-60d6-5bd7-a2fb-80e2bc757f64",
@@ -192,7 +195,10 @@
         }
       },
       "onError": "continueRegularOutput",
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "id": "d9fde92a-8305-5431-8356-386b5b412976",
@@ -342,7 +348,10 @@
           "name": "host_bridge_secret"
         }
       },
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "id": "d861f915-632e-53c6-a27c-903dc6497a6b",
@@ -377,7 +386,10 @@
           "name": "host_bridge_secret"
         }
       },
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "id": "265e2042-bce9-5225-972c-3cd2c664718b",
@@ -413,7 +425,10 @@
         }
       },
       "onError": "continueRegularOutput",
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "id": "cc056f49-b479-53d7-a18f-cfd3b1f37984",
@@ -449,7 +464,10 @@
         }
       },
       "onError": "continueRegularOutput",
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "id": "f9e8f1ab-236a-5b26-9e9c-692f249a0372",
@@ -924,7 +942,10 @@
         }
       },
       "onError": "continueRegularOutput",
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "id": "dfcb9c7c-90cf-5a4c-a49a-aea64eadf9d2",
@@ -1090,7 +1111,10 @@
         }
       },
       "onError": "continueRegularOutput",
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "id": "b21a4654-8282-5217-ab13-966c0f10bd0d",

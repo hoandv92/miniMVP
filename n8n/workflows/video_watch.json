@@ -162,7 +162,10 @@
       "position": [
         1100,
         200
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Pick target",
@@ -311,7 +314,10 @@
       "position": [
         1760,
         400
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Pick video",
@@ -346,7 +352,10 @@
       "position": [
         1980,
         400
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Video decision",
@@ -483,7 +492,10 @@
       "position": [
         2640,
         600
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Build video question",
@@ -670,7 +682,10 @@
       "position": [
         2860,
         800
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Load slots",
@@ -732,7 +747,10 @@
       "position": [
         3300,
         800
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Build schedule question",
@@ -905,7 +923,10 @@
       "position": [
         4620,
         1000
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Slots to reserve",

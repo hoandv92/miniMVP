@@ -395,7 +395,10 @@
       "position": [
         1540,
         -200
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Chunk ok?",

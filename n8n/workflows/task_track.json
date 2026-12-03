@@ -108,7 +108,10 @@
             }
           }
         }
-      }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "id": "3864064d-2e1a-5857-af8e-df3943c73b44",

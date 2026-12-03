@@ -19,7 +19,28 @@ export const ErrorCode = Object.freeze({
   CodeInvalid: "CODE_SYNTAX_INVALID",
   SecretLikeString: "SECRET_LIKE_STRING",
   EmbeddedCredential: "EMBEDDED_CREDENTIAL",
+  RetryMissing: "RETRY_MISSING",
+  RetryUnsafe: "RETRY_UNSAFE",
 });
+
+const HTTP_REQUEST_NODE = "n8n-nodes-base.httpRequest";
+/** Retry flags of a host_bridge call that is safe to repeat (Task 12: a dropped Docker connection must not block a task). */
+export const HOST_BRIDGE_RETRY = Object.freeze({ retryOnFail: true, maxTries: 3, waitBetweenTries: 1500 });
+const HOST_BRIDGE_ROUTE = /:8790(\/[A-Za-z0-9/_-]*)/;
+/** Routes safe to call twice: pure logic and file reads. Flow, Telegram, Gemini, file writes and Meta are never retried here. */
+const RETRY_SAFE_ROUTE = /^\/(logic\/[a-z0-9-]+|files\/(read-[a-z0-9-]+|list-[a-z0-9-]+|image-prompts|check-approved))$/;
+
+/** The host_bridge route of an HTTP Request URL ("/logic/validate-ai"), or null when the URL is not host_bridge. */
+export function hostBridgeRoute(url) {
+  const match = HOST_BRIDGE_ROUTE.exec(String(url ?? ""));
+  return match ? match[1] : null;
+}
+
+/** True when an HTTP Request to `url` may be sent again after a dropped connection. */
+export function isRetrySafeUrl(url) {
+  const route = hostBridgeRoute(url);
+  return route !== null && RETRY_SAFE_ROUTE.test(route);
+}
 
 /** Token shapes that must never be stored in a workflow file. */
 const SECRET_PATTERNS = [
@@ -94,6 +115,29 @@ export function validateWorkflowText(text, fileName) {
       errors.push(
         issue(ErrorCode.ForbiddenNode, `${fileName}: node "${node.name}" là Execute Command, bị cấm trong dự án.`, "Chuyển việc đó sang host_bridge (logic/* hoặc files/*) rồi xóa node."),
       );
+    }
+    if (node?.type === HTTP_REQUEST_NODE) {
+      const url = node.parameters?.url;
+      const retried = node.retryOnFail === true;
+      if (isRetrySafeUrl(url)) {
+        if (!retried || node.maxTries !== HOST_BRIDGE_RETRY.maxTries || node.waitBetweenTries !== HOST_BRIDGE_RETRY.waitBetweenTries) {
+          errors.push(
+            issue(
+              ErrorCode.RetryMissing,
+              `${fileName}: node "${node.name}" gọi ${hostBridgeRoute(url)} (an toàn khi gọi lại) nhưng chưa bật thử lại ${HOST_BRIDGE_RETRY.maxTries} lần, cách ${HOST_BRIDGE_RETRY.waitBetweenTries} ms.`,
+              "Đặt retryOnFail = true, maxTries = 3, waitBetweenTries = 1500 cho node.",
+            ),
+          );
+        }
+      } else if (retried) {
+        errors.push(
+          issue(
+            ErrorCode.RetryUnsafe,
+            `${fileName}: node "${node.name}" bật thử lại cho một lệnh có tác động (Flow, Telegram, Gemini, ghi file hoặc Meta).`,
+            "Tắt retryOnFail của node: gọi lại có thể làm việc đó hai lần.",
+          ),
+        );
+      }
     }
     if (node?.type === "n8n-nodes-base.code" && typeof node?.parameters?.jsCode === "string") {
       try {

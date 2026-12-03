@@ -51,6 +51,36 @@ describe("validateWorkflowText", () => {
     assert.ok(codes(workflow(), "other_name.json").includes("FILE_NAME_MISMATCH"));
   });
 
+  // Task 12: a host_bridge call that is safe to repeat retries a dropped connection; a call with side effects never does.
+  const RETRY = { retryOnFail: true, maxTries: 3, waitBetweenTries: 1500 };
+  const withCall = (url, flags = {}) => {
+    const wf = workflow();
+    Object.assign(wf.nodes[1], { parameters: { url } }, flags);
+    return wf;
+  };
+  for (const route of ["/logic/validate-ai", "/files/read-json", "/files/read-sop", "/files/list-videos", "/files/image-prompts", "/files/check-approved"]) {
+    it(`requires the retry flags on safe route ${route}`, () => {
+      const url = `http://host.docker.internal:8790${route}`;
+      assert.ok(codes(withCall(url)).includes("RETRY_MISSING"), route);
+      assert.ok(codes(withCall(url, { retryOnFail: true, maxTries: 5, waitBetweenTries: 1500 })).includes("RETRY_MISSING"), `${route} wrong maxTries`);
+      assert.deepEqual(errorsOf(withCall(url, RETRY)), [], route);
+    });
+  }
+  for (const url of [
+    "http://host.docker.internal:8790/flow/jobs",
+    "http://host.docker.internal:8790/telegram/send-message",
+    "http://host.docker.internal:8790/gemini/generate",
+    "http://host.docker.internal:8790/files/write-json",
+    "http://host.docker.internal:8790/health",
+    "=https://graph.facebook.com/v27.0/{{ $json.page_id }}/videos",
+    "={{ $json.resume_url }}",
+  ]) {
+    it(`refuses the retry flags on ${url}`, () => {
+      assert.deepEqual(errorsOf(withCall(url)), [], url);
+      assert.ok(codes(withCall(url, RETRY)).includes("RETRY_UNSAFE"), url);
+    });
+  }
+
   it("rejects an Execute Command node", () => {
     const wf = workflow();
     wf.nodes.push({ id: "c1", name: "Run", type: "n8n-nodes-base.executeCommand", typeVersion: 1, position: [0, 0], parameters: { command: "dir" } });
@@ -3636,6 +3666,28 @@ describe("post again or post a new post on demand: /post SKU [fanpage] (LCH-2, T
     assert.deepEqual(continued.sort(), ["post_request/Open run task", "post_request/Write run task"]);
   });
 
+  it("safe host_bridge calls retry a dropped connection; Flow, Telegram, Gemini and Meta calls do not (Task 12)", async () => {
+    const retry = (wf, name) => {
+      const node = nodeOf(wf, name);
+      return [node.retryOnFail ?? false, node.maxTries ?? null, node.waitBetweenTries ?? null];
+    };
+    const round = await load("image_round");
+    assert.deepEqual(retry(round, "Validate scores (try 1)"), [true, 3, 1500]);
+    const runner = await load("launch_runner");
+    assert.deepEqual(retry(runner, "Launch target"), [true, 3, 1500]);
+    const poller = await load("telegram_poller");
+    const getUpdates = poller.nodes.find((n) => String(n.parameters.url ?? "").endsWith("/telegram/get-updates"));
+    assert.equal(getUpdates.retryOnFail ?? false, false);
+  });
+
+  it("a finished SKU is spelled 'failed' as in the skus enum, never 'fail' (approval_watchdog, error_handler)", async () => {
+    for (const name of ["approval_watchdog", "error_handler"]) {
+      for (const node of (await load(name)).nodes.filter((n) => n.type === "n8n-nodes-base.code")) {
+        assert.doesNotMatch(node.parameters.jsCode, /'fail'/, `${name}/${node.name}`);
+      }
+    }
+  });
+
   it("no expression mixes a variable index with ?. (n8n 3.2.2 rewrites a[k]?.b and a[k].b?.c to a.k; GF393 /post 2026-12-03)", async () => {
     const { readdirSync } = await import("node:fs");
     const { fileURLToPath } = await import("node:url");
@@ -4226,7 +4278,7 @@ describe("Huỷ on every review: ask once, then close the task (TSK-2, piece C)"
   });
 
   it("a cancelled SKU is closed: approval_watchdog and error_handler never block it", async () => {
-    assert.match(nodeOf(await load("approval_watchdog"), "Plan").parameters.jsCode, /\['blocked', 'win', 'fail', 'cleaned', 'cancelled'\]/);
-    assert.match(nodeOf(await load("error_handler"), "Build alert").parameters.jsCode, /const BLOCKING_SKIP = \['blocked', 'win', 'fail', 'cleaned', 'cancelled'\];/);
+    assert.match(nodeOf(await load("approval_watchdog"), "Plan").parameters.jsCode, /\['blocked', 'win', 'failed', 'cleaned', 'cancelled'\]/);
+    assert.match(nodeOf(await load("error_handler"), "Build alert").parameters.jsCode, /const BLOCKING_SKIP = \['blocked', 'win', 'failed', 'cleaned', 'cancelled'\];/);
   });
 });

@@ -136,7 +136,10 @@
       "position": [
         880,
         200
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Pick launch",
@@ -226,7 +229,10 @@
       "position": [
         1540,
         200
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Read checks",
@@ -262,7 +268,10 @@
       "position": [
         1760,
         200
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "List videos",
@@ -298,7 +307,10 @@
       "position": [
         1980,
         200
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Launch inputs",
@@ -334,7 +346,10 @@
       "position": [
         2200,
         200
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Check inputs",
@@ -416,7 +431,10 @@
       "position": [
         2860,
         200
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Read post vi",
@@ -452,7 +470,10 @@
       "position": [
         3080,
         200
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Check texts",
@@ -600,7 +621,10 @@
       "position": [
         4180,
         200
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Check plan",
@@ -1138,7 +1162,10 @@
       "position": [
         7040,
         500
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Start result",
@@ -1354,7 +1381,10 @@
       "position": [
         9020,
         800
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Chunk result",
@@ -1656,7 +1686,10 @@
       "position": [
         7480,
         1100
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Post result",
@@ -1929,7 +1962,10 @@
       "position": [
         6710,
         1700
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Feed result",
@@ -2264,7 +2300,10 @@
       "position": [
         6380,
         2300
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Status result",
@@ -2507,7 +2546,10 @@
       "position": [
         7480,
         2400
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Found result",
@@ -2717,7 +2759,10 @@
       "position": [
         8360,
         2600
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Video result",
@@ -2859,7 +2904,10 @@
       "position": [
         8800,
         200
-      ]
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Check finish",

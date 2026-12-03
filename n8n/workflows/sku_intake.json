@@ -96,7 +96,10 @@
           "name": "host_bridge_secret"
         }
       },
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "id": "c93d3a16-7823-48c0-a419-959ec4cecc92",
@@ -125,7 +128,10 @@
           "name": "host_bridge_secret"
         }
       },
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "id": "f4617c08-b132-48f7-a771-8ddf46abe140",
@@ -154,7 +160,10 @@
           "name": "host_bridge_secret"
         }
       },
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "id": "794e12a6-97d2-4f7e-853c-d16e262d09b7",
@@ -309,7 +318,10 @@
         }
       },
       "onError": "continueRegularOutput",
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "id": "4e92793c-2fca-4ca2-920b-36253dca5518",
@@ -423,7 +435,10 @@
         }
       },
       "onError": "continueRegularOutput",
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "id": "49e9e699-17a4-4f57-80e8-b56a1da6bf44",
@@ -523,7 +538,10 @@
         }
       },
       "onError": "continueRegularOutput",
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "id": "90b23fad-b15a-4a77-8df2-c5367ae728a4",
@@ -670,7 +688,10 @@
         }
       },
       "onError": "continueRegularOutput",
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "id": "d3906f80-a489-4135-b7db-c2ca4a675ff9",
@@ -734,7 +755,10 @@
         }
       },
       "onError": "continueRegularOutput",
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "id": "151b69cc-8af3-49f2-b5d4-673d53471aef",
@@ -1190,7 +1214,10 @@
         }
       },
       "onError": "continueRegularOutput",
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "id": "d6b119bc-fdc3-41c4-9228-99436ce4cf6c",
@@ -1273,7 +1300,10 @@
         }
       },
       "onError": "continueRegularOutput",
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "id": "e57e34fe-f8f2-4d5b-b616-e0c925b6a536",
@@ -1381,7 +1411,10 @@
         }
       },
       "onError": "continueRegularOutput",
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "id": "1398307f-8007-47c9-baf7-1ead5bcedfe0",
@@ -1464,7 +1497,10 @@
         }
       },
       "onError": "continueRegularOutput",
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "id": "4193d94f-c3a4-41d6-bc11-767d97fc23e3",
@@ -1616,7 +1652,10 @@
           "name": "host_bridge_secret"
         }
       },
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "id": "e7cd5862-be28-515d-9736-83a9cd2759d0",
@@ -1651,7 +1690,10 @@
           "name": "host_bridge_secret"
         }
       },
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "id": "b175caf0-84c8-5722-a28b-ccb9860b5c4f",
@@ -1686,7 +1728,10 @@
           "name": "host_bridge_secret"
         }
       },
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "id": "52814914-c4d5-5e7c-ace0-99875b77b4f5",
@@ -1721,7 +1766,10 @@
           "name": "host_bridge_secret"
         }
       },
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     }
   ],
   "connections": {

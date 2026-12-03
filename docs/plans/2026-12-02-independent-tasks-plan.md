@@ -129,7 +129,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** Telegram, thư mục `set_02`, `post_02`, file `dry_run_*.json`, `/status GF393`.
 - **Planned commit:** `docs(runbook): record the independent tasks gate`
 
-### [ ] Task 12: Retry idempotent host_bridge calls on a dropped connection
+### [x] Task 12: Retry idempotent host_bridge calls on a dropped connection
 - **Criteria:** `TSK-1` (một lần mạng chập chờn không được làm kẹt task)
 - **Tier:** standard
 - **Check:** Verify

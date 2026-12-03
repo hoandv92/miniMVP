@@ -117,7 +117,10 @@
         }
       },
       "onError": "continueRegularOutput",
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "id": "10000001-0000-4000-8000-000000000006",
@@ -246,7 +249,10 @@
         }
       },
       "onError": "continueRegularOutput",
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "id": "10000001-0000-4000-8000-000000000011",
@@ -825,7 +831,10 @@
         }
       },
       "onError": "continueRegularOutput",
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "id": "10000001-0000-4000-8000-000000000033",
@@ -1548,7 +1557,10 @@
           "name": "host_bridge_secret"
         }
       },
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "id": "cf301e0e-1e25-5815-b172-5101ac8e8238",
@@ -1583,7 +1595,10 @@
           "name": "host_bridge_secret"
         }
       },
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "id": "bb9b8036-a899-5312-ba1d-c4241d9c4584",
@@ -1618,7 +1633,10 @@
           "name": "host_bridge_secret"
         }
       },
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "id": "62c6bba8-dcdc-5fd2-9b2d-3c8b207c4a1c",
@@ -1653,7 +1671,10 @@
           "name": "host_bridge_secret"
         }
       },
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "parameters": {
@@ -1721,7 +1742,10 @@
           "name": "host_bridge_secret"
         }
       },
-      "executeOnce": true
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "name": "Track task",
@@ -1791,7 +1815,10 @@
           "name": "host_bridge_secret"
         }
       },
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     },
     {
       "id": "25c06623-ba63-5fc8-8f1c-8ae4b4fe1953",

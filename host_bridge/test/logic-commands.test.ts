@@ -244,9 +244,9 @@ describe("routeCommand: /retry per task (TSK-1, amend 2026-12-02)", () => {
     expect(retry("A0123 images 3", rows)).toMatchObject({ kind: "retry_task", task_id: "A0123-images-03" });
     expect(retry("A0123 images 03", rows)).toMatchObject({ kind: "retry_task", task_id: "A0123-images-03" });
   });
-  it("a bad type, the reserved ads type, a bad run or extra words get a usage reply", () => {
-    expect(retry("A0123 video", [])).toEqual({ kind: "reply", command: "retry_type_bad", arg: "A0123", type: "video", types: ["images", "write", "post"], supported: true, known: true });
-    expect(retry("A0123 ads", [])).toMatchObject({ command: "retry_type_bad", type: "ads" });
+  it("a bad type, a bad run or extra words get a usage reply; ads is a type (P6)", () => {
+    expect(retry("A0123 video", [])).toEqual({ kind: "reply", command: "retry_type_bad", arg: "A0123", type: "video", types: ["images", "write", "post", "ads"], supported: true, known: true });
+    expect(retry("A0123 ads", [taskRow({ task_id: "A0123-ads-02", type: "ads", run_no: 2 })])).toMatchObject({ kind: "retry_task", task_id: "A0123-ads-02", start_round: null });
     expect(retry("A0123 images 0", [])).toMatchObject({ command: "retry_bad", arg: "A0123 images 0" });
     expect(retry("A0123 images x", [])).toMatchObject({ command: "retry_bad" });
     expect(retry("A0123 images 02 more", [])).toMatchObject({ command: "retry_bad" });

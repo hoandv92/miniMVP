@@ -2,7 +2,6 @@ import { type ApprovalRow, promptKeyboard } from "./approvals.js";
 import { STEP_POST_CHOICE } from "./post-run.js";
 import {
   DEFAULT_FLOW_RUN,
-  RESERVED_TASK_TYPES,
   RUN_MAX,
   RUN_MIN,
   SKU_STATUS_CANCELLED,
@@ -230,7 +229,7 @@ function routeTaskRetry(arg: string, pattern: RegExp, input: RouteCommandInput):
   let type: TaskType | null = null;
   if (rawType !== undefined) {
     const wanted = rawType.toLowerCase();
-    if (!(TASK_TYPES as readonly string[]).includes(wanted) || RESERVED_TASK_TYPES.includes(wanted)) {
+    if (!(TASK_TYPES as readonly string[]).includes(wanted)) {
       return reply("retry_type_bad", { arg: sku, type: rawType, types: [...TASK_TYPES] });
     }
     type = wanted as TaskType;

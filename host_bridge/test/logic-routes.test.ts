@@ -760,7 +760,8 @@ describe("logic routes", () => {
     const now = "2026-12-02T10:00:00+07:00";
     const running = { task_id: "GF393-images-01", sku: "GF393", type: "images", run_no: 1, status: "running", id: 7, createdAt: "2026-12-01T00:00:00.000Z" };
     expect(await (await post("/logic/task-next-run", { sku: "gf393", type: "write", rows: [], has_legacy: true })).json()).toEqual({ ok: true, sku: "GF393", type: "write", run_no: 2, task_id: "GF393-write-02" });
-    expect(await (await post("/logic/task-next-run", { sku: "GF393", type: "ads", rows: [] })).json()).toMatchObject({ ok: false, error: { code: "TASK_TYPE_RESERVED" } });
+    expect(await (await post("/logic/task-next-run", { sku: "GF393", type: "seo", rows: [] })).json()).toMatchObject({ ok: false, error: { code: "TASK_TYPE_INVALID" } });
+    expect(await (await post("/logic/task-next-run", { sku: "GF393", type: "ads", rows: [] })).json()).toMatchObject({ ok: true, task_id: "GF393-ads-01" });
     expect((await post("/logic/task-next-run", { sku: "GF393", type: "images" })).status).toBe(400);
 
     const start = await post("/logic/task-start", { sku: "GF393", type: "images", rows: [running], input: { set: 2, idea: "bãi biển" }, now });

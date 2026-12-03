@@ -52,7 +52,7 @@ def main() -> int:
         parts.append("--- [SUPERKIT v3.2 — STATE.md] ---\n" + state_txt)
     if hook_io.lock_active(state, cfg):
         parts.append(f"!!! [LUẬT 2B ĐANG KHÓA — {state.get('consecutive_test_failures')} lần trượt liên tiếp] Không sửa code. "
-                     "Báo lỗi cho Bắp Đại Ca; chỉ Bắp Đại Ca gõ /unlock <lý do> mới mở được.\n"
+                     "Báo lỗi cho Bắp Đại Ca; chỉ Bắp Đại Ca gõ /bap-unlock <lý do> mới mở được.\n"
                      f"Lỗi gần nhất: {str(state.get('last_error_excerpt') or '')[-300:]}")
     text = "\n\n".join(parts)
     if is_agy:

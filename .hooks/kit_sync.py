@@ -77,7 +77,7 @@ def build_outputs():
     impl_rows = []
     for tier, spec in cfg.get("implementers", {}).items():
         impl_rows.append(
-            f"| `{tier}` | {spec.get('agent') or 'phiên đang chạy /code'} | {display.get(spec['model'], spec['model'])} · {spec['effort']} |"
+            f"| `{tier}` | {spec.get('agent') or 'phiên đang chạy /bap-code'} | {display.get(spec['model'], spec['model'])} · {spec['effort']} |"
         )
     outputs[".agent/MODEL_MATRIX.md"] = (
         GENERATED_NOTE.format(src=".agent/kit_config.json")
@@ -86,7 +86,7 @@ def build_outputs():
         "Model chỉ đổi trong lượt đó; lượt sau quay lại model của phiên. Hook thông báo mỗi lần chuyển và ghi vào "
         "`" + cfg.get("announce", {}).get("log_file", ".agent/logs/model.log") + "`.\n\n"
         "| Lệnh | Model · effort | Ghi chú |\n| --- | --- | --- |\n" + "\n".join(rows) + "\n\n"
-        "## Task trong `/code` theo mức\n\n| Mức | Ai làm | Model · effort |\n| --- | --- | --- |\n"
+        "## Task trong `/bap-code` theo mức\n\n| Mức | Ai làm | Model · effort |\n| --- | --- | --- |\n"
         + "\n".join(impl_rows) + "\n\n"
         "Đổi model hay effort: sửa `.agent/kit_config.json` rồi chạy `python scripts/sync_entrypoints.py` "
         "(trong repo bộ kit) hoặc `python .hooks/kit.py sync` (trong dự án).\n"

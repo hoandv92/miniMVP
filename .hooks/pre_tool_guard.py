@@ -259,10 +259,10 @@ def main() -> int:
     if is_write:
         low = rel.lower()
         if locked and low != "state.md" and not low.startswith(LOCK_ALLOWED_WRITES):
-            return decide(is_agy, "deny", "Luật 2B đang khóa (trượt kiểm tra liên tiếp). Dừng sửa code, báo lỗi cho Bắp Đại Ca và chờ /unlock.")
+            return decide(is_agy, "deny", "Luật 2B đang khóa (trượt kiểm tra liên tiếp). Dừng sửa code, báo lỗi cho Bắp Đại Ca và chờ /bap-unlock.")
         kit_class = kit_path_class(rel) if cfg.get("protect_kit_files") else ""
         if kit_class == "runtime":
-            return decide(is_agy, "deny", "Không sửa trạng thái chạy của hook. Chỉ Bắp Đại Ca mở khóa bằng /unlock.")
+            return decide(is_agy, "deny", "Không sửa trạng thái chạy của hook. Chỉ Bắp Đại Ca mở khóa bằng /bap-unlock.")
         if kit_class == "kit":
             return decide(is_agy, "ask", f"Agent muốn sửa file của bộ kit: '{rel}'. Chỉ đồng ý khi Bắp Đại Ca hiểu vì sao cần sửa.")
         if cfg.get("block_hardcoded_secrets") and written and not low.startswith(("docs/",)):
@@ -275,7 +275,7 @@ def main() -> int:
         pending_ask = ""
         for segment in split_segments(cmd):
             if is_reset_attempt(segment):
-                return decide(is_agy, "deny", "Agent không được tự reset hay mở khóa Luật 2B. Chỉ Bắp Đại Ca làm việc này (/unlock hoặc tự chạy lệnh reset).")
+                return decide(is_agy, "deny", "Agent không được tự reset hay mở khóa Luật 2B. Chỉ Bắp Đại Ca làm việc này (/bap-unlock hoặc tự chạy lệnh reset).")
             reason = destructive_reason(segment)
             if reason:
                 return decide(is_agy, "deny", reason)
@@ -290,7 +290,7 @@ def main() -> int:
                         return decide(is_agy, "deny", "Không đọc hay ghi file .env qua dòng lệnh. Chỉ được chép .env.example sang .env.")
             writes = segment_writes(segment)
             if locked and writes:
-                return decide(is_agy, "deny", "Luật 2B đang khóa: không chạy lệnh shell có ghi file. Báo lỗi cho Bắp Đại Ca và chờ /unlock.")
+                return decide(is_agy, "deny", "Luật 2B đang khóa: không chạy lệnh shell có ghi file. Báo lỗi cho Bắp Đại Ca và chờ /bap-unlock.")
             if cfg.get("protect_kit_files") and writes:
                 kit = mentions_kit(segment)
                 if kit == "runtime":

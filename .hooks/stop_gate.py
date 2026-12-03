@@ -65,7 +65,7 @@ def main() -> int:
         return keep_going(is_agy, f"[Cổng cuối lượt — trượt {streak}/{max_fails}] Bộ kiểm nhanh chưa đạt. "
                                   f"Đọc lỗi dưới đây và sửa đúng nguyên nhân:\n{report[-1500:]}")
     return keep_going(is_agy, f"[LUẬT 2B — trượt {streak}/{max_fails} lần liên tiếp] KHÔNG sửa code nữa. "
-                              "Tóm tắt lỗi dưới đây bằng tiếng Việt cho Bắp Đại Ca và chờ Bắp Đại Ca gõ /unlock <lý do>:\n"
+                              "Tóm tắt lỗi dưới đây bằng tiếng Việt cho Bắp Đại Ca và chờ Bắp Đại Ca gõ /bap-unlock <lý do>:\n"
                               f"{report[-1500:]}")
 
 

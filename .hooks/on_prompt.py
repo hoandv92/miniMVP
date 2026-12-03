@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """UserPromptSubmit (v3.2).
 
-1. `/unlock <reason>` typed by Bắp Đại Ca lifts the Rule 2B lock. Only a real user prompt
+1. `/bap-unlock <reason>` typed by Bắp Đại Ca lifts the Rule 2B lock. Only a real user prompt
    reaches this hook, so the agent cannot unlock itself.
-2. A kit command (e.g. `/code all`) announces its model/effort switch from kit_config.json.
+2. A kit command (e.g. `/bap-code all`) announces its model/effort switch from kit_config.json.
 3. The first prompt after a command that switched model announces the return to the session model.
 4. Every prompt carries the persona reminder (address form + honesty) as additionalContext.
 All notices go to `systemMessage` (shown to the user) and to the model log.
@@ -39,7 +39,7 @@ def main() -> int:
     effort_now = hook_io.current_effort(payload) or state.get("last_effort") or ""
 
     # 1. Unlock
-    unlock = re.match(r"^/unlock\b\s*(.*)$", prompt, flags=re.S | re.I)
+    unlock = re.match(r"^/bap-unlock\b\s*(.*)$", prompt, flags=re.S | re.I)
     if unlock:
         if hook_io.lock_active(state, cfg):
             state["unlocked"] = True

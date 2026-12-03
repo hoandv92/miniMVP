@@ -29,7 +29,7 @@ Nhiều trường hợp không cần đổi cấu trúc: một lựa chọn mớ
 - Cột JSON chứa thứ cần lọc, nối hoặc ràng buộc.
 - Chép cùng một giá trị sang hai bảng để đỡ nối. Ngoại lệ duy nhất: bản chụp có chủ đích, ghi rõ trong chú thích cột.
 
-## Quy trình đổi cấu trúc (`/schema`)
+## Quy trình đổi cấu trúc (`/bap-schema`)
 
 1. Đọc `db/SCHEMA_MAP.md` và các migration liên quan.
 2. `python .hooks/kit.py db new <ten_ngan>`. Không tự tạo file migration.

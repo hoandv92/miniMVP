@@ -13,14 +13,14 @@
 
 ## 2. Khởi động dự án (một lần)
 - Bộ kit đã cài (không kèm module database, xem quyết định 0006).
-- `/boot`: dự án mới. Khi kit hỏi stack, chọn theo quyết định 0001–0002: host_bridge Node + TypeScript (vitest), n8n 3.x Docker, **không PostgreSQL**. Đừng dựng thêm khung ứng dụng nào khác. Ghi `ARCHITECTURE.md` theo roadmap mục "Cấu trúc repo". Cổng kiểm cấu hình ở P0 Task 3.
-- Spec đã `APPROVED`: **không chạy `/spec`** cho mini-MVP.
+- `/bap-boot`: dự án mới. Khi kit hỏi stack, chọn theo quyết định 0001–0002: host_bridge Node + TypeScript (vitest), n8n 3.x Docker, **không PostgreSQL**. Đừng dựng thêm khung ứng dụng nào khác. Ghi `ARCHITECTURE.md` theo roadmap mục "Cấu trúc repo". Cổng kiểm cấu hình ở P0 Task 3.
+- Spec đã `APPROVED`: **không chạy `/bap-spec`** cho mini-MVP.
 
 ## 3. Mỗi giai đoạn
-1. `/steps`: plan đã có ở `docs/plans/2026-11-18-pN-…-plan.md`. Chỉ tạo nhánh ghi trong plan, kiểm baseline, rà plan (bổ sung task nếu thiếu, không viết lại), đặt `Active Plan File` và `Task Progress` trong `STATE.md`.
+1. `/bap-plan`: plan đã có ở `docs/plans/2026-11-18-pN-…-plan.md`. Chỉ tạo nhánh ghi trong plan, kiểm baseline, rà plan (bổ sung task nếu thiếu, không viết lại), đặt `Active Plan File` và `Task Progress` trong `STATE.md`.
 2. Kiểm mục "Cần Bắp Đại Ca trước" ở đầu plan; thiếu thì dừng, chỉ rõ mã việc trong `docs/runbook/manual_steps.md`.
-3. `/code all`. Dừng khi: yêu cầu mơ hồ, cần secret, cần Bắp Đại Ca duyệt (dry run → thật, sửa file bảo vệ), Luật 2B, hoặc cổng qua giai đoạn không đạt.
-4. Hết plan: `/check`, có thể `/inspect`, rồi `/cook` (Bắp Đại Ca gõ).
+3. `/bap-code all`. Dừng khi: yêu cầu mơ hồ, cần secret, cần Bắp Đại Ca duyệt (dry run → thật, sửa file bảo vệ), Luật 2B, hoặc cổng qua giai đoạn không đạt.
+4. Hết plan: `/bap-check`, có thể `/bap-review`, rồi `/bap-ship` (Bắp Đại Ca gõ).
 
 ## 4. Cổng qua quan trọng nhất
 P1 Task 8: 20 lượt sinh ảnh với Flow thật, **≥ 95% hoàn thành**. Không đạt thì **dừng toàn dự án**, báo số liệu và nguyên nhân cho Bắp Đại Ca. Không tự chuyển sang cách tạo ảnh khác.

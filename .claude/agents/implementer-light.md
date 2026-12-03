@@ -1,6 +1,6 @@
 ---
 name: implementer-light
-description: Executes one plan task of tier "light" (mechanical work - wiring, renames, copy, simple CRUD following an existing pattern) delegated by /code. Fast and cheap; escalates instead of guessing.
+description: Executes one plan task of tier "light" (mechanical work - wiring, renames, copy, simple CRUD following an existing pattern) delegated by /bap-code. Fast and cheap; escalates instead of guessing.
 model: haiku
 effort: low
 ---

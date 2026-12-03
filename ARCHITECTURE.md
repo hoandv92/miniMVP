@@ -1,5 +1,5 @@
 # System Architecture Map (`ARCHITECTURE.md`)
-> Keep under 120 lines. Filled in by `/boot` (2026-11-18); update before `/cook` whenever module boundaries or contracts change.
+> Keep under 120 lines. Filled in by `/bap-boot` (2026-11-18); update before `/bap-ship` whenever module boundaries or contracts change.
 > Source: `docs/plans/2026-11-18-mini-mvp-roadmap.md` → "Cấu trúc repo". Folders marked *(P0)* do not exist yet; they are created by the P0 tasks.
 
 ## 1. Purpose & stack
@@ -10,7 +10,7 @@
 
 ## 2. How to run
 - **Install:** `npm --prefix host_bridge install` *(P0 Task 1)*
-- **Dev server (used by `/preview`):** `npm --prefix host_bridge run dev` → `http://127.0.0.1:8790/health` *(P0 Task 1)*
+- **Dev server (used by `/bap-preview`):** `npm --prefix host_bridge run dev` → `http://127.0.0.1:8790/health` *(P0 Task 1)*
 - **n8n:** `docker compose --env-file .env --env-file infra/n8n.env -f infra/docker-compose.yml up -d` → `http://localhost:5678` (image `n8nio/n8n:3.2.2`, see `infra/README.md`)
 - **Gate:** `python .hooks/kit.py check` (quick) · `python .hooks/kit.py check --full` — configured in P0 Task 3 (quick = `npm --prefix host_bridge run check`; full adds `node n8n/scripts/validate-workflows.mjs` and `node --test "n8n/scripts/test/*.test.mjs"`, P0 Task 9).
 
@@ -51,8 +51,8 @@ Runtime data (`D:\camflow\inbox`, `sku`, `logs`, `flow`, `backup`) is **outside 
 Call direction: Telegram ⇄ n8n (polling) → `host_bridge` (`http://host.docker.internal:8790`, `X-Bridge-Secret`) → files / Chrome (Flow) / Gemini multi-key relay / Telegram relay / pure logic. n8n calls Meta, Pancake and Google Workspace APIs through its credentials.
 
 ## 5. Branch policy
-- One branch per phase plan, as named in each plan: `chore/p0-foundation`, `feat/p1-flow-module` … `feat/p9-notion` → `/cook` merges into `main`.
-- Small `/tweak` changes: `chore/<slug>` per change.
+- One branch per phase plan, as named in each plan: `chore/p0-foundation`, `feat/p1-flow-module` … `feat/p9-notion` → `/bap-ship` merges into `main`.
+- Small `/bap-tweak` changes: `chore/<slug>` per change.
 
 ## 6. Invariants
 - Every hard rule is a pure, tested function in `host_bridge/src/logic/`; n8n Code nodes only reshape data.

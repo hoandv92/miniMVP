@@ -141,3 +141,14 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **Planned commit:** `fix(n8n): retry idempotent host_bridge calls on a dropped connection`
 - **Bối cảnh:** 2026-12-02 H0372 vòng 4 bị chặn vì `/logic/validate-ai` không tới host_bridge (kết nối keep-alive chết qua Docker). Gốc đã sửa ở host_bridge (`fix(server)` 9062c9d, keep-alive 65 s); task này là lớp phòng thứ hai.
 
+
+### [ ] Task 13: TSK-2 gate (cancel for real)
+- **Criteria:** `TSK-2`
+- **Tier:** standard
+- **Check:** Verify
+- **Files:** `docs/runbook/tasks.md` (thêm kết quả)
+- **Config / constants:** `meta_dry_run = true`.
+- **Red / verification step:** code TSK-2 đã có (5985b0a, 510bd55) nhưng plan chưa có task và cổng Task 11 chỉ thử Huỷ → Quay lại (phát hiện ở `/inspect` 2026-12-03). Chạy thật một lần **Huỷ hẳn** trên một task lượt `NN ≥ 02` không đụng luồng chính: `/write GF393` → ở tin chọn bài bấm Huỷ → Huỷ hẳn. Đạt khi: task `GF393-write-03` là `cancelled`; không sinh vòng mới, không dịch Khmer; `/retry GF393 write 03` trả lời đã đóng; `/status GF393` không coi là kẹt; `skus.status` của GF393 vẫn `launching`; ghi kết quả vào runbook.
+- **Green implementation:** không có code mới.
+- **How to see:** Telegram (tin xác nhận huỷ, `/retry`, `/status`), bảng `tasks`.
+- **Planned commit:** `docs(runbook): record the cancel gate`

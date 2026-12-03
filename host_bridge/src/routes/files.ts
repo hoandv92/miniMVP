@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { copySkuReferences, readSkuImages, readSkuJson, readSkuText, readSopFile } from "../files/analysis.js";
 import { intakeSku } from "../files/intake.js";
-import { listSkuVideos, openSkuVideo } from "../files/videos.js";
+import { checkSkuVideo, listSkuVideos, openSkuVideo } from "../files/videos.js";
 import { approveRound, checkApprovedImages, prepareRound, readImageSetInputs, readRoundScripts } from "../files/rounds.js";
 import { latestPrompts, promptMessages } from "../logic/prompts.js";
 import { writeSkuJson, writeSkuText } from "../files/write.js";
@@ -36,6 +36,8 @@ export const ROUTE_FILES_IMAGE_SET_INPUTS = "/files/image-set-inputs";
 export const ROUTE_FILES_LIST_VIDEOS = "/files/list-videos";
 /** Streams a SKU video (whole, from `offset`, or one `length`-byte chunk) for the Meta chunked upload (LCH-1, P5 Task 7). */
 export const ROUTE_FILES_READ_VIDEO = "/files/read-video";
+/** Checks one video before upload: an .mp4 must hold ftyp and moov (LCH-1, P6 Task 15). Answers 200 with `ok`. */
+export const ROUTE_FILES_CHECK_VIDEO = "/files/check-video";
 
 const DEFAULT_SOP_ROOT = fileURLToPath(new URL("../../../sop", import.meta.url));
 const MAX_TEXT_CONTENT = 500_000;
@@ -57,6 +59,7 @@ const MAX_IMAGE_NO = 20;
 const imagePromptsBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), image_no: z.number().int().min(1).max(MAX_IMAGE_NO).nullable().optional(), set: imageSet, sku_pattern: skuPattern });
 const imageSetInputsBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), sku_pattern: skuPattern });
 const listVideosBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), sku_pattern: skuPattern });
+const checkVideoBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), path: z.string().max(MAX_PATH_LENGTH), sku_pattern: skuPattern });
 const readVideoBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), path: z.string().max(MAX_PATH_LENGTH), offset: z.number().int().min(0).optional(), length: z.number().optional(), sku_pattern: skuPattern });
 const readImagesBody = z
   .strictObject({
@@ -177,6 +180,12 @@ export async function handleFilesRoute(req: IncomingMessage, res: ServerResponse
     const body = parse(listVideosBody, await readJsonObject(req));
     ctx.sku = body.sku;
     sendJson(res, HttpStatus.Ok, await listSkuVideos(deps.dataRoot, body.sku, { skuPattern: body.sku_pattern }));
+    return true;
+  }
+  if (ctx.path === ROUTE_FILES_CHECK_VIDEO) {
+    const body = parse(checkVideoBody, await readJsonObject(req));
+    ctx.sku = body.sku;
+    sendJson(res, HttpStatus.Ok, { sku: body.sku, ...(await checkSkuVideo(deps.dataRoot, body.sku, body.path, { skuPattern: body.sku_pattern })) });
     return true;
   }
   if (ctx.path === ROUTE_FILES_READ_VIDEO) {

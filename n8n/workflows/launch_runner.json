@@ -4225,6 +4225,91 @@
         4400,
         -1400
       ]
+    },
+    {
+      "name": "Check video file",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/check-video",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $('Pick launch').first().json.sku, path: $('Check inputs').first().json.video.path, sku_pattern: $('Pick launch').first().json.sku_pattern }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "id": "57764bcd-2377-5371-9693-2cf0e07db2a1",
+      "position": [
+        5830,
+        380
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
+    },
+    {
+      "name": "Video file check",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const t = $('Pick launch').first().json;\n// LCH-1 (P6 Task 15): a broken .mp4 never reaches Meta. No outbound row of the upload exists yet, so the failure tail only\n// releases the lock and stops with the SKU tag (run NN >= 02: the task tag), like the other launch failures.\nconst fail = (error) => ({ failed: true, message_vi: error?.message_vi || 'Lỗi không rõ.', action_vi: error?.action_vi || '', fail_actions: [] });\nconst res = $input.first().json ?? {};\nif (res.error || res.statusCode !== 200 || !res.body) {\n  return [{ json: fail({ message_vi: 'Lỗi gọi host_bridge /files/check-video: ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '.', action_vi: 'Kiểm host_bridge đang chạy rồi gõ /retry ' + t.sku + '.' }) }];\n}\nconst b = res.body;\nif (b.ok) return [{ json: { failed: false } }];\n// /retry runs the same slot with the same file name: the re-exported video must replace the broken one.\nreturn [{ json: fail({ message_vi: b.message_vi, action_vi: 'Xuất lại video, lưu đè đúng tên ' + b.path + ' trong thư mục SKU.' }) }];\n"
+      },
+      "id": "746c0a85-19aa-505e-abe3-17f46422f2da",
+      "position": [
+        5830,
+        560
+      ]
+    },
+    {
+      "name": "Video file failed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "e8325239-24e7-531b-961a-73e3ec9d86a0",
+              "leftValue": "={{ $json.failed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "6640799e-7c24-5bd7-af3b-ba7dd9888a53",
+      "position": [
+        5830,
+        740
+      ]
     }
   ],
   "connections": {
@@ -4553,7 +4638,7 @@
         ],
         [
           {
-            "node": "Upload needs record?",
+            "node": "Check video file",
             "type": "main",
             "index": 0
           }
@@ -5099,7 +5184,7 @@
         ],
         [
           {
-            "node": "Upload needs record?",
+            "node": "Check video file",
             "type": "main",
             "index": 0
           }
@@ -6052,6 +6137,46 @@
         [
           {
             "node": "Stop camp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check video file": {
+      "main": [
+        [
+          {
+            "node": "Video file check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Video file check": {
+      "main": [
+        [
+          {
+            "node": "Video file failed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Video file failed?": {
+      "main": [
+        [
+          {
+            "node": "Failure info",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Upload needs record?",
             "type": "main",
             "index": 0
           }

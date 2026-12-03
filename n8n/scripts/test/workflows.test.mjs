@@ -58,7 +58,7 @@ describe("validateWorkflowText", () => {
     Object.assign(wf.nodes[1], { parameters: { url } }, flags);
     return wf;
   };
-  for (const route of ["/logic/validate-ai", "/files/read-json", "/files/read-sop", "/files/list-videos", "/files/image-prompts", "/files/check-approved"]) {
+  for (const route of ["/logic/validate-ai", "/files/read-json", "/files/read-sop", "/files/list-videos", "/files/image-prompts", "/files/check-approved", "/files/check-video"]) {
     it(`requires the retry flags on safe route ${route}`, () => {
       const url = `http://host.docker.internal:8790${route}`;
       assert.ok(codes(withCall(url)).includes("RETRY_MISSING"), route);
@@ -2108,7 +2108,8 @@ describe("launch_runner workflow (P5 Task 8, SCH-1, LCH-1; chunked upload, decis
     const wf = await load();
     const keysOf = nodeOf(wf, "Launch step").parameters.rules.values.map((r) => r.outputKey);
     assert.deepEqual(keysOf, ["dry", "upload", "resume", "post", "lookup_post", "check_video"]);
-    assert.deepEqual(targets(wf, "Launch step"), [["Write dry run"], ["Upload needs record?"], ["Resume state"], ["Post state"], ["Lookup request"], ["Video state"]]);
+    // P6 Task 15: the upload goes through the video file check first (Check video file ... Video file failed? → Upload needs record?).
+    assert.deepEqual(targets(wf, "Launch step"), [["Write dry run"], ["Check video file"], ["Resume state"], ["Post state"], ["Lookup request"], ["Video state"]]);
     const into = Object.entries(wf.connections)
       .filter(([, c]) => c.main.flat().some((t) => t.node === "Failure info"))
       .map(([name]) => name);
@@ -2150,7 +2151,7 @@ describe("launch_runner workflow (P5 Task 8, SCH-1, LCH-1; chunked upload, decis
     assert.equal("slots" in finishBody, false);
     assert.equal("sku_status" in finishBody, false);
     assert.equal(finishBody.dry_run, true);
-    assert.deepEqual(targets(wf, "Feed kind"), [["Post found"], ["Upload needs record?"], ["Post state"], ["Failure info"]]);
+    assert.deepEqual(targets(wf, "Feed kind"), [["Post found"], ["Check video file"], ["Post state"], ["Failure info"]]);
     assert.deepEqual(targets(wf, "Wait for Meta"), [["Status request"]]);
     assert.deepEqual(targets(wf, "Video state"), [["Status request"]]);
     assert.deepEqual(nodeOf(wf, "Status kind").parameters.rules.values.map((r) => r.outputKey), ["ready", "wait", "unreadable", "failed"]);
@@ -5485,5 +5486,166 @@ describe("/ads SKU: a posted post and the camp schedule, then task ads NN with i
     assert.deepEqual([out[0].action, out[0].block], ["expire", false]);
     assert.match(out[0].text, /GF393 · \/ads \(chọn bài, lịch camp\)\nChưa mở quảng cáo nào\. Gõ \/ads GF393 để chọn lại\./);
     assert.match(out[1].text, /Nhắc: GF393 · \/ads đang chờ duyệt 5 giờ/);
+  });
+});
+
+describe("a broken video file never gets a slot or an upload (LCH-1, P6 Task 15)", () => {
+  async function load(name) {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    return JSON.parse(readFileSync(fileURLToPath(new URL(`../../workflows/${name}.json`, import.meta.url)), "utf8"));
+  }
+  const nodeOf = (wf, name) => {
+    const found = wf.nodes.find((n) => n.name === name);
+    assert.ok(found, `node ${name} exists`);
+    return found;
+  };
+  const fake = (refs) => (name) => {
+    if (!(name in refs)) throw new Error(`unexpected $('${name}')`);
+    const list = Array.isArray(refs[name]) ? refs[name] : [refs[name]];
+    return { first: () => ({ json: list[0] }), all: () => list.map((json) => ({ json })) };
+  };
+  const run = (node, refs, json) => new Function("$", "$input", node.parameters.jsCode)(fake(refs), { first: () => ({ json }), all: () => [{ json }] });
+  const bodyOf = (node, refs, json = {}) => JSON.parse(new Function("$", "$json", `return (${node.parameters.jsonBody.slice(3, -2)});`)(fake(refs), json));
+  const targets = (wf, name) => (wf.connections[name]?.main ?? []).map((out) => out.map((t) => t.node));
+  const into = (wf, name) => Object.entries(wf.connections).filter(([, c]) => c.main.flat().some((t) => t.node === name)).map(([from]) => from);
+  const reach = (wf, start) => {
+    const seen = new Set();
+    const queue = [...start];
+    while (queue.length > 0) {
+      const name = queue.shift();
+      if (seen.has(name)) continue;
+      seen.add(name);
+      for (const out of targets(wf, name)) queue.push(...out);
+    }
+    return seen;
+  };
+  const ok = (body) => ({ statusCode: 200, body });
+  const CHECK_URL = "http://host.docker.internal:8790/files/check-video";
+  const broken = {
+    sku: "GF393",
+    path: "video/GF393_03.mp4",
+    name: "GF393_03.mp4",
+    ok: false,
+    checked: true,
+    reason: "MOOV_MISSING",
+    message_vi: "File video GF393_03.mp4 hỏng (thiếu moov), không thể đăng.",
+    action_vi: "Xuất lại video rồi bỏ vào thư mục video.",
+  };
+  const good = { sku: "GF393", path: "video/clip.mp4", name: "clip.mp4", ok: true, checked: true };
+
+  it("video_watch: the automatic choice and the button answer both go through the check before Mark SKU ready", async () => {
+    const wf = await load("video_watch");
+    assert.deepEqual(targets(wf, "Video kind"), [["Escape notice"], ["Video buttons"], ["Check video file"]]);
+    assert.deepEqual(targets(wf, "Chosen kind"), [["Escape notice"], ["Check video file"]]);
+    assert.deepEqual(into(wf, "Check video file").sort(), ["Chosen kind", "Video kind"]);
+    assert.deepEqual(targets(wf, "Check video file"), [["Video file check"]]);
+    assert.deepEqual(targets(wf, "Video file check"), [["Video file kind"]]);
+    assert.deepEqual(nodeOf(wf, "Video file kind").parameters.rules.values.map((r) => r.outputKey), ["use", "broken"]);
+    assert.deepEqual(targets(wf, "Video file kind"), [["Mark SKU ready"], ["Save video error"]]);
+    // Mark SKU ready (and so the schedule question and the slots) is reached only through the use output of the check.
+    assert.deepEqual(into(wf, "Mark SKU ready"), ["Video file kind"]);
+    const http = nodeOf(wf, "Check video file");
+    assert.equal(http.parameters.url, CHECK_URL);
+    assert.deepEqual([http.retryOnFail, http.maxTries, http.waitBetweenTries], [true, 3, 1500]);
+    assert.deepEqual(http.parameters.options.response.response, { fullResponse: true, neverError: true });
+    const t = { sku: "GF393", sku_pattern: "^[A-Z][A-Z0-9]{2,15}$" };
+    assert.deepEqual(bodyOf(http, { "Pick target": t }, { kind: "use", file: { name: "a.mp4", path: "00_source/a.mp4", bytes: 9 } }), { sku: "GF393", path: "00_source/a.mp4", sku_pattern: t.sku_pattern });
+  });
+
+  it("video_watch: the broken branch never reaches Mark SKU ready, the slots or the schedule question, and ends in the notice", async () => {
+    const wf = await load("video_watch");
+    const seen = reach(wf, targets(wf, "Video file kind")[1]);
+    for (const name of ["Mark SKU ready", "Track task", "Read brief", "Load slots", "Schedule choice", "Ask schedule", "Reload slots", "Plan slots", "Insert slots", "Mark SKU scheduled"]) {
+      assert.ok(!seen.has(name), `${name} is not reachable from a broken file`);
+    }
+    assert.deepEqual(targets(wf, "Save video error"), [["Broken video notice"]]);
+    assert.deepEqual(targets(wf, "Broken video notice"), [["Escape notice"]]);
+    assert.ok(seen.has("Send notice"));
+    // Only last_error is written, on the row of the SKU in the status it was read in: the status itself never changes.
+    const save = nodeOf(wf, "Save video error");
+    assert.equal(save.parameters.operation, "update");
+    assert.deepEqual(save.parameters.columns.value, { last_error: "={{ $json.last_error }}" });
+    assert.deepEqual(save.parameters.filters.conditions, [
+      { keyName: "sku", condition: "eq", keyValue: "={{ $('Pick target').first().json.sku }}" },
+      { keyName: "status", condition: "eq", keyValue: "={{ $json.status }}" },
+    ]);
+    assert.equal(save.alwaysOutputData, true, "the notice still runs when the row changed meanwhile");
+  });
+
+  it("video_watch Video file check: a good file goes on, a broken one is told once to quiet runs and always to /video or a button", async () => {
+    const wf = await load("video_watch");
+    const node = nodeOf(wf, "Video file check");
+    const target = { sku: "GF393", chat_id: "77", quiet: true };
+    const skus = [{ sku: "GF393", status: "waiting_video", last_error: "" }];
+    const refs = (over = {}) => ({ "Pick target": target, "Load skus": skus, ...over });
+    assert.deepEqual(run(node, refs(), ok(good))[0].json, { kind: "use", file: { name: "clip.mp4", path: "video/clip.mp4" } });
+    const first = run(node, refs(), ok(broken))[0].json;
+    assert.equal(first.kind, "broken");
+    assert.equal(first.notify, true, "a quiet run tells a new broken file");
+    assert.equal(first.status, "waiting_video");
+    assert.equal(first.last_error, `[video_watch] ${broken.message_vi}`);
+    assert.ok(first.text.includes(broken.message_vi) && first.text.includes(broken.action_vi), first.text);
+    assert.match(first.text, /^⚠️ SKU GF393: .*Chưa xếp giờ đăng.*\/video GF393\.$/);
+    const seenRow = [{ ...skus[0], last_error: first.last_error }];
+    assert.equal(run(node, refs({ "Load skus": seenRow }), ok(broken))[0].json.notify, false, "the next quiet run stays silent");
+    assert.equal(run(node, refs({ "Load skus": seenRow, "Pick target": { ...target, quiet: false } }), ok(broken))[0].json.notify, true, "/video always answers");
+    assert.equal(run(node, refs({ "Load skus": seenRow, "Unpack video choice": { kind: "use", file: {} } }), ok(broken))[0].json.notify, true, "a button answer always hears back");
+    assert.equal(run(node, refs({ "Load skus": seenRow }), ok({ ...broken, message_vi: "File video khac.mp4 hỏng (thiếu moov), không thể đăng." }))[0].json.notify, true, "another broken file is new");
+    // host_bridge down: the same tagged error as every host_bridge call of video_watch (error_handler alerts).
+    assert.throws(() => run(node, refs(), { statusCode: 502 }), /\[sku=GF393\] Lỗi gọi \/files\/check-video: HTTP 502/);
+    assert.throws(() => run(node, refs(), { error: { message: "ECONNREFUSED" } }), /\[sku=GF393\] Lỗi gọi \/files\/check-video: ECONNREFUSED/);
+    const notice = nodeOf(wf, "Broken video notice");
+    assert.deepEqual(run(notice, { "Video file check": first }, {})[0].json, { chat_id: "77", text: first.text });
+    assert.deepEqual(run(notice, { "Video file check": { ...first, notify: false } }, {}), []);
+  });
+
+  it("launch_runner: the upload (from the plan or after a lookup miss) is reached only through the video check", async () => {
+    const wf = await load("launch_runner");
+    const steps = targets(wf, "Launch step");
+    assert.deepEqual(steps[1], ["Check video file"], "upload output");
+    assert.deepEqual(targets(wf, "Feed kind")[1], ["Check video file"], "lookup miss: upload first");
+    assert.deepEqual(targets(wf, "Check video file"), [["Video file check"]]);
+    assert.deepEqual(targets(wf, "Video file check"), [["Video file failed?"]]);
+    assert.deepEqual(targets(wf, "Video file failed?"), [["Failure info"], ["Upload needs record?"]]);
+    assert.deepEqual(into(wf, "Upload needs record?"), ["Video file failed?"]);
+    assert.equal(nodeOf(wf, "Video file failed?").parameters.conditions.conditions[0].leftValue, "={{ $json.failed }}");
+    // Cut the pass output: no upload node is then reachable from the trigger.
+    const cut = structuredClone(wf);
+    cut.connections["Video file failed?"].main[1] = [];
+    const seen = reach(cut, ["Every minute"]);
+    // (Send chunk stays reachable through resume: a session that started was checked before its start.)
+    for (const name of ["Upload needs record?", "Save upload record", "Start request", "Start on page", "Upload started", "First chunk"]) assert.ok(!seen.has(name), `${name} needs the check`);
+    // The failure output goes down the usual tail: lock released, stop with the SKU tag.
+    const fail = reach(wf, targets(wf, "Video file failed?")[0]);
+    for (const name of ["Release lock (failed)", "Stop launch"]) assert.ok(fail.has(name), name);
+    for (const name of ["Upload needs record?", "Start request", "Mark slot used"]) assert.ok(!fail.has(name), name);
+    // Camp slots (Task 12) upload nothing and never check a video; the dry run, resume, post and lookup steps do not either.
+    assert.ok(!reach(wf, ["Load camp history"]).has("Check video file"), "camp branch");
+    for (const start of [steps[0], steps[2], steps[3], steps[5]]) assert.ok(!reach(wf, start).has("Check video file"), start.join());
+  });
+
+  it("launch_runner Video file check: a broken file or a host_bridge failure is a failure item with no outbound row to mark", async () => {
+    const wf = await load("launch_runner");
+    const http = nodeOf(wf, "Check video file");
+    assert.equal(http.parameters.url, CHECK_URL);
+    assert.deepEqual([http.retryOnFail, http.maxTries, http.waitBetweenTries, http.onError], [true, 3, 1500, "continueRegularOutput"]);
+    const pick = { sku: "GF393", sku_pattern: "^[A-Z][A-Z0-9]{2,15}$", video_file: "video/clip.mp4" };
+    const checkInputs = { video: { name: "clip.mp4", path: "video/clip.mp4", bytes: 5 } };
+    assert.deepEqual(bodyOf(http, { "Pick launch": pick, "Check inputs": checkInputs }), { sku: "GF393", path: "video/clip.mp4", sku_pattern: pick.sku_pattern });
+    const node = nodeOf(wf, "Video file check");
+    const refs = { "Pick launch": pick };
+    assert.deepEqual(run(node, refs, ok(good))[0].json, { failed: false });
+    assert.deepEqual(run(node, refs, ok({ ...good, path: "video/a.mov", name: "a.mov", checked: false }))[0].json, { failed: false }, ".mov is not checked");
+    const bad = run(node, refs, ok(broken))[0].json;
+    assert.deepEqual(bad, { failed: true, message_vi: broken.message_vi, action_vi: "Xuất lại video, lưu đè đúng tên video/GF393_03.mp4 trong thư mục SKU.", fail_actions: [] });
+    const down = run(node, refs, { statusCode: 502 })[0].json;
+    assert.equal(down.failed, true);
+    assert.match(down.message_vi, /Lỗi gọi host_bridge \/files\/check-video: HTTP 502/);
+    assert.match(down.action_vi, /\/retry GF393/);
+    // Failure info marks nothing (no row of the upload exists yet), then Stop launch throws the tagged message.
+    const info = run(nodeOf(wf, "Failure info"), { "Check plan": { keys: { video_upload: "GF393:steelman:video_upload:01" } } }, bad);
+    assert.deepEqual(info.map((i) => i.json), [{ message_vi: broken.message_vi, action_vi: bad.action_vi, mark: false }]);
+    assert.throws(() => run(nodeOf(wf, "Stop launch"), { "Pick launch": pick, "Failure info": info[0].json }, {}), /^Error: \[sku=GF393\] File video GF393_03\.mp4 hỏng/);
   });
 });

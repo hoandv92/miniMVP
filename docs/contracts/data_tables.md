@@ -22,7 +22,7 @@ Thời gian lưu ISO 8601 có múi giờ. Giờ đăng tính theo `Asia/Phnom_Pe
 | `created_at`, `launched_at`, `verdict_at`, `cleaned_at` | date | `launched_at`: `meta_ads` ghi khi camp thật đầu tiên của SKU xong (bất kỳ fanpage, bất kỳ lượt; 2026-12-03) (cùng lúc `status = live`); đã có thì giữ (P6 Task 11) |
 | `verdict` | string | `win` \| `failed` \| rỗng |
 | `verdict_reason` | string | |
-| `last_error` | string | Thông điệp tiếng Việt, kèm workflow và bước |
+| `last_error` | string | Thông điệp tiếng Việt, kèm workflow và bước. *(P6 Task 15)* `video_watch` ghi `[video_watch] <message_vi>` khi video vừa chọn bị hỏng (SKU giữ trạng thái, thường `waiting_video`) để lượt im lặng không báo lại cùng file; `Mark SKU ready` xoá |
 | `video_file` | string | Video sẽ đăng, đường dẫn tương đối trong thư mục SKU, ví dụ `video/clip.mp4`; `video_watch` ghi khi SKU sang `ready` (VID-1, P5 Task 4) |
 
 **Enum `status`:** `intake`, `analyzing`, `info_review`, `images`, `images_review`, `content`, `content_review`, `translating`, `waiting_video`, `ready`, `scheduled`, `launching`, `live`, `win`, `failed`, `cleaned`, `blocked`, `cancelled`.

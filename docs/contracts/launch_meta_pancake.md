@@ -2,19 +2,25 @@
 
 **Quan trọng:** tài liệu này chỉ nêu *việc gì, theo thứ tự nào, với luật nào*. Tên endpoint, trường và giá trị enum chính xác của Meta Graph / Marketing API và Pancake API **phải tra lại ở tài liệu bản hiện hành** (Meta) hoặc từ lệnh mẫu của Bắp Đại Ca (Pancake). Kết quả tra ghi vào mục "Đã kiểm" cuối file, trong task contract check, trước khi viết workflow gọi thật. Không đoán.
 
-## Thứ tự cho mỗi `(sku, fanpage)` khi tới ô giờ (LCH-1, ADS-1, PCK-1)
-Mỗi bước theo quy tắc chống trùng trong `data_tables.md`. Lỗi ở bước nào thì dừng ở bước đó, SKU `blocked`; `/retry` chạy tiếp từ bước lỗi.
+## Thứ tự cho mỗi `(sku, fanpage)` (LCH-1, SCH-2, ADS-1, PCK-1; amend 2026-12-03)
+Mỗi bước theo quy tắc chống trùng trong `data_tables.md`. Lỗi ở bước nào thì dừng ở bước đó, task của bước đó `blocked`; `/retry` chạy tiếp từ bước lỗi. Có hai hàng chờ riêng, cùng giãn cách `settings.interval_min` (3 phút).
 
+**Ô bài** (`SCH-2`: ô trống sớm nhất, bài luôn đăng ngay):
 1. `video_upload`: tải video lên trang. File lớn có thể phải tải nhiều phần; chờ Meta xử lý xong.
 2. `post`: đăng bài với nội dung `post_km` đã điền và kiểm. Lưu `post_id` vào `post_history` cùng câu mở đầu.
-3. `message_template`: tìm mẫu tin nhắn tên = SKU trên trang; có thì dùng, chưa có thì tạo (lời chào + một nút câu hỏi mang SKU) (AD-3).
-4. `campaign`: tìm camp theo tên `SKU | PAGE | Mess` trong tài khoản quảng cáo mặc định của fanpage; chưa có thì tạo.
-5. `adset`: tên `SKU | PAGE | Mess | DDMMYY | SKU_NN` (`NN` = 01 cho lần đầu, tăng khi `/relaunch`). Ngân sách từ `budget_vnd` hoặc `settings.budget_vnd_default`, **qua `/logic/check-budget` với `budget_vnd_cap`**. Đối tượng và vị trí theo bảng mặc định.
-6. `ad`: dùng chính bài đã đăng, nút Gửi tin nhắn, đích Messenger, mẫu tin nhắn ở bước 3.
-7. `pancake_photos` + `pancake_quick_reply`: chỉ ở lần lên sóng đầu của SKU trên fanpage đó.
-8. Ghi `launch.json` vào `04_launch\`, đổi `schedule_slots.state = used`, SKU `live`, báo Telegram.
+3. `pancake_photos` + `pancake_quick_reply`: chỉ ở lần lên sóng đầu của SKU trên fanpage đó (P7).
+4. Ghi `launch.json` vào `04_launch\`, ô bài `used`, báo Telegram mã bài. Lượt 01: giữ ô camp theo lựa chọn đã bấm (task `ads` 01 của fanpage đó).
 
-Camp chạy ngay khi tạo (AD-4). Không đặt lịch trong trình quản lý quảng cáo.
+**Ô camp** (`ADS-1`: "Camp chạy ngay" = ô camp trống sớm nhất sau khi có mã bài; "Camp 0:05 ngày mai" = từ 0:05 +07:00 của ngày lịch kế tiếp, kể cả khi chọn sau nửa đêm):
+5. Kiểm bài còn trên trang và quảng cáo được; chưa được thì chờ, thử lại đúng bài đó, quá hạn thì `blocked` (không chọn bài khác).
+6. `message_template`: tìm mẫu tin nhắn tên = SKU trên trang; có thì dùng, chưa có thì tạo (lời chào Khmer + một nút câu hỏi mang SKU) (AD-3).
+7. `message_cta`: bài chưa có nút Gửi tin nhắn (`MESSAGE_PAGE`) thì gắn.
+8. `campaign`: tìm camp **đúng tên** `SKU | PAGE | Mess` trong tài khoản quảng cáo mặc định của fanpage; chưa có thì tạo.
+9. `adset`: tên `SKU | PAGE | DDMMYY | <tên file video không đuôi>` (AD-1, amend 2026-12-03). Ngân sách từ `settings.budget_vnd_default`, **qua `/logic/check-budget` với `budget_vnd_cap`**. Đối tượng và vị trí theo bảng mặc định.
+10. `ad`: cùng tên với nhóm, dùng chính bài đã đăng, nút Gửi tin nhắn, đích Messenger, mẫu tin nhắn ở bước 6.
+11. Ô camp `used`, task `ads` `done`, SKU `live` (lượt 01), báo Telegram mã camp, tên nhóm, ngân sách.
+
+Camp, nhóm, quảng cáo bật (ACTIVE) ngay khi tạo ở ô camp. Không đặt lịch (`start_time`) trong trình quản lý quảng cáo: lịch nằm ở hàng chờ camp.
 
 ## Thông số quảng cáo mặc định (spec cam-flow, mục 6.9)
 | Thông số | Giá trị |
@@ -25,7 +31,7 @@ Camp chạy ngay khi tạo (AD-4). Không đặt lịch trong trình quản lý 
 | Đối tượng | Campuchia, tuổi theo brief (mặc định 18–40), giới tính theo brief; không mở rộng đối tượng tự động |
 | Vị trí | Chọn tay, chỉ Facebook, chỉ mobile: Feed, Reels, video trong luồng, lớp phủ Reels (enum ecom-flow `feed`, `facebook_reels`, `instream_video`, `facebook_reels_overlay`, bản `v21.0`: Task 1 đối chiếu `v27.0`); không Instagram, không story |
 | Cấu trúc | Một camp mỗi (SKU, fanpage); mỗi bài một nhóm, một quảng cáo; không chia sẻ ngân sách giữa các nhóm; tắt `contextual_multi_ads` (amend ADS-1 2026-12-03) |
-| Giờ chạy | Bài "Đăng ngay" → quảng cáo chạy ngay; "Đăng ngày hôm sau" → `start_time` 23:59 +07:00 của ngày tạo (`/ads`: Bắp Đại Ca chọn) |
+| Giờ chạy | Bật ngay khi tạo ở ô camp; lịch "chạy ngay" / "0:05 ngày mai" nằm ở hàng chờ camp (amend 2026-12-03, bỏ 23:59) |
 | Giá thầu, phân bổ | Số lượng cao nhất; 7 ngày sau nhấp, 1 ngày sau xem |
 | Tài khoản quảng cáo | Tài khoản mặc định của fanpage (`fanpages.json`) |
 

@@ -26,7 +26,7 @@ import { POST_TYPES, pickPostTypes } from "../logic/post-types.js";
 import { appendSku, fillTemplates } from "../logic/templates.js";
 import { checkKhmer } from "../logic/khmer-check.js";
 import { pickVideo } from "../logic/video.js";
-import { adNames, adPlan, checkBudget } from "../logic/ads.js";
+import { adNames, adPlan, checkBudget, decideAdStep } from "../logic/ads.js";
 import { campScheduleOfChoice, scheduleChoice, videoChoiceButtons, videoWatchTargets } from "../logic/video-watch.js";
 import { ScheduleMode, SlotKind, SlotState, dueSlots, planSlots } from "../logic/schedule.js";
 import { decideOutbound } from "../logic/outbound.js";
@@ -81,6 +81,8 @@ export const ROUTE_LOGIC_AD_NAMES = "/logic/ad-names";
 export const ROUTE_LOGIC_CHECK_BUDGET = "/logic/check-budget";
 /** P6 Task 8: camp, ad set, creative and ad parameters of one post on one fanpage. */
 export const ROUTE_LOGIC_AD_PLAN = "/logic/ad-plan";
+/** P6 Task 9: dedupe + exact-name lookup of the camp steps (message template, camp, ad set, ad). */
+export const ROUTE_LOGIC_AD_STEP = "/logic/ad-step";
 /** Posting slots: reserve (next day / now) and catch-up (SCH-1, P5 Task 3). */
 export const ROUTE_LOGIC_PLAN_SLOTS = "/logic/plan-slots";
 export const ROUTE_LOGIC_DUE_SLOTS = "/logic/due-slots";
@@ -483,6 +485,28 @@ const decideOutboundBody = z.strictObject({
   sku_pattern: skuPatternSource.nullable().optional(),
   rows: z.array(outboundRow).max(MAX_ROWS),
   dry_run: dryRunFlag,
+});
+/** An ad account can hold thousands of camps; the caller sends every item of Meta's list (all pages). */
+const MAX_FOUND_ITEMS = 20_000;
+/** One item of Meta's list (`/campaigns`, `/adsets`, `/ads`, `/welcome_message_flows`); other fields pass through. */
+const foundItem = z
+  .object({
+    id: z.string().min(1).max(MAX_ACTION_LENGTH),
+    name: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
+    effective_status: z.string().max(MAX_ACTION_LENGTH).nullable().optional(),
+  })
+  .passthrough();
+const adStepBody = z.strictObject({
+  sku: z.string().max(MAX_SKU_LENGTH),
+  fanpage: z.string().max(MAX_FANPAGE_KEY_LENGTH),
+  action: z.string().max(MAX_ACTION_LENGTH),
+  /** Run NN of the `ads` task (adset, ad). */
+  run: z.number().int().nullable().optional(),
+  name: adPlanText,
+  rows: z.array(outboundRow).max(MAX_ROWS),
+  dry_run: dryRunFlag,
+  found: z.array(foundItem).max(MAX_FOUND_ITEMS).nullable().optional(),
+  sku_pattern: skuPatternSource.nullable().optional(),
 });
 const MAX_POST_LENGTH = 20_000;
 const MAX_JSON_TEXT_LENGTH = 200_000;
@@ -1119,6 +1143,14 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
       throw bodyShapeError(body.error);
     }
     sendJson(res, HttpStatus.Ok, adPlan(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_AD_STEP) {
+    const body = adStepBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, decideAdStep(body.data));
     return true;
   }
   if (ctx.path === ROUTE_LOGIC_PICK_VIDEO) {

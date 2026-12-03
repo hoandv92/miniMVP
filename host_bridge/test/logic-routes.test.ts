@@ -343,6 +343,21 @@ describe("logic routes", () => {
     expect((await post("/logic/schedule-choice", { sku: "GF393", fanpages: [], video_name: "a.mp4", now: "x", slots: [] })).status).toBe(400);
   });
 
+  it("ad-step looks a camp up by exact name before creating it, never on a dry run; 400 on a bad body (ADS-1, P6 Task 9)", async () => {
+    const step = { sku: "H0382", fanpage: "steelman", action: "campaign", name: "H0382 | STEELMAN | Mess", rows: [], dry_run: false };
+    expect(await (await post("/logic/ad-step", step)).json()).toMatchObject({ ok: true, key: "H0382:steelman:campaign", decision: "lookup", record: null });
+    const found = [{ id: "c1", name: "H0382 | STEELMAN | Mess", effective_status: "ACTIVE", objective: "OUTCOME_ENGAGEMENT" }];
+    expect(await (await post("/logic/ad-step", { ...step, found })).json()).toMatchObject({ decision: "reuse", external_id: "c1", record: { state: "done", external_id: "c1" } });
+    expect(await (await post("/logic/ad-step", { ...step, found: [{ ...found[0], effective_status: "ARCHIVED" }] })).json()).toMatchObject({ ok: false, error: { code: "ADS_CAMPAIGN_ARCHIVED" } });
+    expect(await (await post("/logic/ad-step", { ...step, dry_run: "true" })).json()).toMatchObject({ decision: "dry_run", external_id: "DRY_RUN" });
+    const adset = { ...step, action: "adset", run: 2, name: "H0382 | STEELMAN | 031226 | 01" };
+    expect(await (await post("/logic/ad-step", adset)).json()).toMatchObject({ key: "H0382:steelman:adset:02", decision: "create" });
+    expect((await post("/logic/ad-step", { ...step, extra: 1 })).status).toBe(400);
+    expect((await post("/logic/ad-step", { ...step, dry_run: undefined })).status).toBe(400);
+    expect((await post("/logic/ad-step", { ...step, found: [{ name: "x" }] })).status).toBe(400);
+    expect((await post("/logic/ad-step", { ...step, run: 1.5 })).status).toBe(400);
+  });
+
   it("pick-video answers the video decision of a SKU (VID-1)", async () => {
     const one = { name: "a.mp4", path: "video/a.mp4", bytes: 1 };
     const res = (await (await post("/logic/pick-video", { sku: "GF393", video: [one], source: [] })).json()) as { decision: string; file: unknown };

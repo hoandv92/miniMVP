@@ -4,6 +4,17 @@
  * The budget is whole VND: VND has no minor unit in the Marketing API, so no factor and no minimum (P6 Task 4).
  */
 import type { LogicIssue } from "./issue.js";
+import {
+  DRY_RUN_EXTERNAL_ID,
+  OutboundAction,
+  OutboundDecision,
+  OutboundState,
+  type OutboundDecisionResult,
+  type OutboundRecord,
+  type OutboundRow,
+  decideOutbound,
+  outboundKey,
+} from "./outbound.js";
 import { checkSku } from "./tasks.js";
 
 export const NAME_SEPARATOR = " | ";
@@ -298,4 +309,207 @@ export function adPlan(input: AdPlanInput): AdPlanResult {
     },
     ad: { name: names.ad, status: AD_STATUS },
   };
+}
+
+/*
+ * Name lookup of the camp steps (ADS-1, P6 Task 9; "Đã chốt (Bắp Đại Ca, 2026-12-03)" of launch_meta_pancake.md).
+ * The dedupe rule of `outbound_actions` (decideOutbound) first; then Meta's list, read by the caller, compared by EXACT name here.
+ * Meta cannot filter its lists by name (rows M2, A1), so the caller sends every item it read (all pages followed).
+ */
+export const AdStepDecision = {
+  /** Done before: use `external_id`; `record` (if any) repairs a `started` row that already has the id. */
+  Skip: "skip",
+  /** Dry run: nothing goes to Meta, `record` is `done` with `DRY_RUN`. */
+  DryRun: "dry_run",
+  /** Read Meta's list (every page), then call again with `found`. */
+  Lookup: "lookup",
+  /** Found by exact name: use `external_id`, write `record` (`done` with that id). */
+  Reuse: "reuse",
+  /** Write `record` (`started`) first, call Meta, then write `done` with the id. */
+  Create: "create",
+} as const;
+export type AdStepDecision = (typeof AdStepDecision)[keyof typeof AdStepDecision];
+
+/** Camp steps keyed per ads run `NN` (two /ads of one post the same day give the same name, so ids of other runs are not ours). */
+export const AD_STEP_RUN_ACTIONS: readonly OutboundAction[] = [OutboundAction.Adset, OutboundAction.Ad];
+/** Camp steps shared by every run of the SKU on the fanpage (key without `NN`), always looked up by name before creating. */
+export const AD_STEP_SHARED_ACTIONS: readonly OutboundAction[] = [OutboundAction.MessageTemplate, OutboundAction.Campaign];
+const AD_STEP_ACTIONS: readonly string[] = [...AD_STEP_SHARED_ACTIONS, ...AD_STEP_RUN_ACTIONS];
+/** `effective_status` of a camp that cannot be used again (Q6: such a namesake stops the step, no new camp of that name). */
+export const GONE_STATUSES: readonly string[] = ["ARCHIVED", "DELETED"];
+/** States whose `external_id` marks an object as owned by that row's run (failed rows own nothing). */
+const OWNING_STATES: readonly string[] = [OutboundState.Done, OutboundState.Started];
+
+/** One item of Meta's list: `/campaigns`, `/adsets`, `/ads` (`id`, `name`, `effective_status`) or `/welcome_message_flows` (`id`, `name`). */
+export interface FoundItem {
+  id?: string | null;
+  name?: string | null;
+  effective_status?: string | null;
+  [field: string]: unknown;
+}
+
+export interface DecideAdStepInput {
+  sku: string;
+  fanpage: string;
+  action: string;
+  /** Run `NN` of the `ads` task: required for `adset` / `ad`, refused for `message_template` / `campaign`. */
+  run?: number | null;
+  /** Exact name on Meta (from /logic/ad-names); the template's name is the SKU and may be left out. */
+  name?: string | null;
+  /** Every `outbound_actions` row of the SKU on the fanpage (other runs' ids are excluded from the ad set / ad lookup). */
+  rows: readonly OutboundRow[];
+  dry_run: boolean;
+  /** Meta's list after a `lookup` answer; absent or null before it. Refused on a dry run. */
+  found?: readonly FoundItem[] | null;
+  sku_pattern?: string | null;
+}
+
+export interface AdStepResult {
+  ok: true;
+  action: OutboundAction;
+  key: string;
+  run: number | null;
+  name: string;
+  decision: AdStepDecision;
+  external_id: string | null;
+  /** The `outbound_actions` row to update with `record`; null: insert `record`. */
+  row: OutboundRow | null;
+  record: OutboundRecord | null;
+  dry_run: boolean;
+  message_vi: string;
+}
+
+export type DecideAdStepResult = AdStepResult | Failure;
+
+/** adNames: camp `SKU | PAGE | Mess` (3 parts), ad set and ad `SKU | PAGE | DDMMYY | stem` (4 parts); no part holds `|`. */
+const CAMPAIGN_NAME_PARTS = 3;
+const ADSET_NAME_PARTS = 4;
+
+/** The name this step looks up, or null when it is not a name of that kind for this SKU. */
+function stepName(action: OutboundAction, sku: string, name: string): string | null {
+  if (action === OutboundAction.MessageTemplate) return name === "" || name === sku ? sku : null;
+  const parts = name.split(NAME_SEPARATOR);
+  if (parts[0] !== sku || parts.some((part) => part === "" || part.includes(NAME_PART_FORBIDDEN))) return null;
+  if (action === OutboundAction.Campaign) return parts.length === CAMPAIGN_NAME_PARTS && parts[CAMPAIGN_NAME_PARTS - 1] === CAMPAIGN_SUFFIX ? name : null;
+  return parts.length === ADSET_NAME_PARTS ? name : null;
+}
+
+/** Ids recorded by rows of other keys (other runs): those objects belong to them, not to this run. */
+function idsOfOtherRuns(rows: readonly OutboundRow[], key: string): Set<string> {
+  const ids = new Set<string>();
+  for (const row of rows) {
+    const id = text(row.external_id);
+    if (text(row.idempotency_key) !== key && OWNING_STATES.includes(text(row.state)) && id !== "" && id !== DRY_RUN_EXTERNAL_ID) {
+      ids.add(id);
+    }
+  }
+  return ids;
+}
+
+/** Items named exactly `name`, once per id. */
+function exactMatches(found: readonly FoundItem[], name: string): FoundItem[] {
+  const byId = new Map<string, FoundItem>();
+  for (const item of found) {
+    const id = text(item.id);
+    if (id !== "" && item.name === name && !byId.has(id)) byId.set(id, item);
+  }
+  return [...byId.values()];
+}
+
+const isGone = (item: FoundItem) => GONE_STATUSES.includes(text(item.effective_status).toUpperCase());
+const idList = (items: readonly FoundItem[]) => items.map((item) => text(item.id)).join(", ");
+
+export function decideAdStep(input: DecideAdStepInput): DecideAdStepResult {
+  const actionText = text(input.action);
+  if (!AD_STEP_ACTIONS.includes(actionText)) {
+    return fail("ADS_STEP_ACTION_INVALID", `"${actionText}" không phải bước của camp.`, `Dùng một trong: ${AD_STEP_ACTIONS.join(", ")}.`);
+  }
+  const action = actionText as OutboundAction;
+  const perRun = AD_STEP_RUN_ACTIONS.includes(action);
+  const run = input.run ?? null;
+  if (perRun && run === null) {
+    return fail("ADS_STEP_RUN_MISSING", `Bước ${action} thiếu lượt của task ads.`, "Báo người phụ trách kỹ thuật: workflow phải gửi run (lượt NN của task ads).");
+  }
+  if (!perRun && run !== null) {
+    return fail("ADS_STEP_RUN_UNSUPPORTED", `Bước ${action} dùng chung cho mọi lượt nên không theo lượt.`, `Chỉ gửi run cho ${AD_STEP_RUN_ACTIONS.join(", ")}.`);
+  }
+  const keyed = outboundKey({ sku: input.sku, fanpage: input.fanpage, action, seq: run, sku_pattern: input.sku_pattern });
+  if (!keyed.ok) return keyed;
+  const name = stepName(action, keyed.sku, input.name ?? "");
+  if (name === null) {
+    return fail("ADS_STEP_NAME_INVALID", `Tên "${input.name ?? ""}" không phải tên ${action} của ${keyed.sku}.`, "Báo người phụ trách kỹ thuật: lấy tên từ /logic/ad-names (camp kết thúc bằng | Mess, nhóm và quảng cáo có ngày + video, mẫu = SKU).");
+  }
+  if (input.dry_run && input.found != null) {
+    return fail("ADS_LOOKUP_IN_DRY_RUN", `Chạy thử ${keyed.key} không được tra Meta nhưng lại có kết quả tra.`, "Báo người phụ trách kỹ thuật: khi chạy thử, workflow không gọi node Meta nào.");
+  }
+  const base = decideOutbound({ sku: keyed.sku, fanpage: keyed.fanpage, action, seq: run, sku_pattern: input.sku_pattern, rows: input.rows, dry_run: input.dry_run });
+  if (!base.ok) return base;
+
+  const answer = (decision: AdStepDecision, external_id: string | null, row: OutboundRow | null, record: OutboundRecord | null, message_vi: string): AdStepResult => ({
+    ok: true,
+    action,
+    key: base.key,
+    run,
+    name,
+    decision,
+    external_id,
+    row,
+    record,
+    dry_run: input.dry_run,
+    message_vi,
+  });
+  const record = (state: OutboundState, external_id: string): OutboundRecord => ({ idempotency_key: base.key, sku: keyed.sku, fanpage: keyed.fanpage, action, state, external_id });
+
+  if (base.decision === OutboundDecision.Skip) {
+    return answer(AdStepDecision.Skip, base.external_id, base.row, base.record, base.message_vi);
+  }
+  if (input.dry_run) {
+    // A real `started` row stays as it is (a real run still looks it up); the DRY_RUN row is inserted beside it.
+    const row = base.decision === OutboundDecision.Lookup ? null : base.row;
+    return answer(AdStepDecision.DryRun, DRY_RUN_EXTERNAL_ID, row, record(OutboundState.Done, DRY_RUN_EXTERNAL_ID), `Chạy thử ${base.key} "${name}": không tra, không gửi Meta, ghi done với mã ${DRY_RUN_EXTERNAL_ID}.`);
+  }
+  const mustLookUp = base.decision === OutboundDecision.Lookup || !perRun;
+  if (!mustLookUp) {
+    return answer(AdStepDecision.Create, null, base.row, base.record, base.message_vi);
+  }
+  if (input.found == null) {
+    return answer(AdStepDecision.Lookup, null, base.row, null, `Tra ${action} tên đúng "${name}" trên Meta (đọc hết các trang) trước khi tạo ${base.key}.`);
+  }
+  return pickByName(input.found, base, { action, name, perRun, rows: input.rows }, answer, record);
+}
+
+type Answer = (decision: AdStepDecision, external_id: string | null, row: OutboundRow | null, record: OutboundRecord | null, message_vi: string) => AdStepResult;
+type MakeRecord = (state: OutboundState, external_id: string) => OutboundRecord;
+
+function pickByName(
+  found: readonly FoundItem[],
+  base: OutboundDecisionResult,
+  step: { action: OutboundAction; name: string; perRun: boolean; rows: readonly OutboundRow[] },
+  answer: Answer,
+  record: MakeRecord,
+): DecideAdStepResult {
+  const { action, name } = step;
+  const others = step.perRun ? idsOfOtherRuns(step.rows, base.key) : new Set<string>();
+  const named = exactMatches(found, name).filter((item) => !others.has(text(item.id)));
+  const usable = action === OutboundAction.Campaign ? named.filter((item) => !isGone(item)) : named;
+  if (usable.length > 1) {
+    return fail(
+      "ADS_LOOKUP_NAME_DUPLICATE",
+      `Có ${usable.length} ${action} cùng tên "${name}" trên Meta (mã ${idList(usable)}); không biết dùng cái nào nên dừng.`,
+      "Bắp Đại Ca giữ lại một cái (đổi tên hoặc xoá các cái thừa trong trình quản lý quảng cáo) rồi /retry.",
+    );
+  }
+  if (usable.length === 0 && named.length > 0) {
+    return fail(
+      "ADS_CAMPAIGN_ARCHIVED",
+      `Camp "${name}" chỉ còn bản đã lưu trữ hoặc đã xoá (mã ${idList(named)}); không tạo camp mới cùng tên.`,
+      "Bắp Đại Ca khôi phục camp đó trong trình quản lý quảng cáo (hoặc đổi tên nó) rồi /retry.",
+    );
+  }
+  const [hit] = usable;
+  if (hit) {
+    const id = text(hit.id);
+    return answer(AdStepDecision.Reuse, id, base.row, record(OutboundState.Done, id), `Đã có ${action} "${name}" (mã ${id}): dùng lại, ghi done cho ${base.key}.`);
+  }
+  return answer(AdStepDecision.Create, null, base.row, record(OutboundState.Started, ""), `Chưa có ${action} "${name}": ghi started cho ${base.key}, gọi Meta, rồi ghi done kèm mã trả về.`);
 }

@@ -13,11 +13,11 @@ Mỗi bước theo quy tắc chống trùng trong `data_tables.md`. Lỗi ở b�
 
 **Ô camp** (`ADS-1`: "Camp chạy ngay" = ô camp trống sớm nhất sau khi có mã bài; "Camp 0:05 ngày mai" = từ 0:05 +07:00 của ngày lịch kế tiếp, kể cả khi chọn sau nửa đêm):
 5. Kiểm bài còn trên trang và quảng cáo được; chưa được thì chờ, thử lại đúng bài đó, quá hạn thì `blocked` (không chọn bài khác).
-6. `message_template`: tìm mẫu tin nhắn tên = SKU trên trang; có thì dùng, chưa có thì tạo (lời chào Khmer + một nút câu hỏi mang SKU) (AD-3).
-7. `message_cta`: bài chưa có nút Gửi tin nhắn (`MESSAGE_PAGE`) thì gắn.
+6. `message_template`: tìm mẫu tin nhắn tên = SKU trên trang, trong các mẫu do app PostForMe tạo (cùng app với miniMVP). Có thì dùng luôn, không tạo trùng; chưa có thì tạo: lời chào "Chỉ văn bản" `សួស្តីបង {tên khách}!`, tắt "Mời gọi trên Messenger", một câu hỏi thường gặp = SKU (không trả lời tự động, không đính kèm), tắt "Tin nhắn trao đổi thêm", tên mẫu = SKU (AD-3; Bắp Đại Ca chốt 2026-12-03). Không bao giờ dùng mẫu mang SKU khác.
+7. *(Bỏ, Bắp Đại Ca chốt Q4 2026-12-03)* Không gắn nút vào chính bài: bài đăng đã có nút Gửi tin nhắn; creative của quảng cáo luôn đặt nút `MESSAGE_PAGE`, nên bài thiếu nút thì quảng cáo vẫn có.
 8. `campaign`: tìm camp **đúng tên** `SKU | PAGE | Mess` trong tài khoản quảng cáo mặc định của fanpage; chưa có thì tạo.
 9. `adset`: tên `SKU | PAGE | DDMMYY | <tên file video không đuôi>` (AD-1, amend 2026-12-03). Ngân sách từ `settings.budget_vnd_default`, **qua `/logic/check-budget` với `budget_vnd_cap`**. Đối tượng và vị trí theo bảng mặc định.
-10. `ad`: cùng tên với nhóm, dùng chính bài đã đăng, nút Gửi tin nhắn, đích Messenger, mẫu tin nhắn ở bước 6.
+10. `ad`: cùng tên với nhóm; creative dùng chính bài đã đăng bằng **ID bài** (`<PAGE_ID>_<ID bài>`, không phải mã video: ID bài lấy từ mã video ở Task 11), nút `MESSAGE_PAGE`, đích Messenger, mẫu tin nhắn ở bước 6, tắt "Quảng cáo đa bên" (`contextual_multi_ads` `OPT_OUT`), tắt hết "Điểm cải thiện nội dung Advantage+". Gắn mẫu bằng `template_id` như ecom-flow; Meta từ chối thì task `ads` `blocked`, không tự đổi cách khác.
 11. Ô camp `used`, task `ads` `done`, SKU `live` (lượt 01), báo Telegram mã camp, tên nhóm, ngân sách.
 
 Camp, nhóm, quảng cáo bật (ACTIVE) ngay khi tạo ở ô camp. Không đặt lịch (`start_time`) trong trình quản lý quảng cáo: lịch nằm ở hàng chờ camp.
@@ -26,13 +26,15 @@ Camp, nhóm, quảng cáo bật (ACTIVE) ngay khi tạo ở ô camp. Không đ�
 | Thông số | Giá trị |
 | --- | --- |
 | Mục tiêu chiến dịch | Tương tác; đấu giá; ngân sách đặt ở nhóm quảng cáo |
-| Mục tiêu hiệu quả | Tối đa khách hàng tiềm năng qua tin nhắn (Task 4 P6: tài liệu `v27.0` không cho mục tiêu này với camp Tương tác qua API; đề xuất "Tối đa số cuộc trò chuyện" `CONVERSATIONS`, quyết định 0010, **chờ Bắp Đại Ca duyệt**) |
+| Mục tiêu hiệu quả | Tối đa số cuộc trò chuyện (`CONVERSATIONS`); quyết định 0010, Bắp Đại Ca duyệt 2026-12-03 (trước: "Tối đa khách hàng tiềm năng qua tin nhắn", tài liệu `v27.0` không cho với camp Tương tác qua API) |
 | Ngân sách | 222.222 ₫ mỗi ngày (theo múi giờ tài khoản quảng cáo) |
 | Đối tượng | Campuchia, tuổi theo brief (mặc định 18–40), giới tính theo brief; không mở rộng đối tượng tự động |
 | Vị trí | Chọn tay, chỉ Facebook, chỉ mobile: Feed, Reels, video trong luồng, lớp phủ Reels (enum ecom-flow `feed`, `facebook_reels`, `instream_video`, `facebook_reels_overlay`, bản `v21.0`; Task 4 P6 đã đối chiếu `v27.0` 2026-12-03: khớp, dòng C5 mục "Đã kiểm"); không Instagram, không story |
 | Cấu trúc | Một camp mỗi (SKU, fanpage); mỗi bài một nhóm, một quảng cáo; không chia sẻ ngân sách giữa các nhóm; tắt `contextual_multi_ads` (amend ADS-1 2026-12-03) |
 | Giờ chạy | Bật ngay khi tạo ở ô camp; lịch "chạy ngay" / "0:05 ngày mai" nằm ở hàng chờ camp (amend 2026-12-03, bỏ 23:59) |
-| Giá thầu, phân bổ | Số lượng cao nhất; 7 ngày sau nhấp, 1 ngày sau xem |
+| Giá thầu, phân bổ | Số lượng cao nhất; phân bổ để mặc định của Meta, không gửi `attribution_spec` (Q7, 2026-12-03) |
+| An toàn thương hiệu | `brand_safety_content_filter_levels = ["FACEBOOK_RELAXED"]` như ecom-flow (Q5, 2026-12-03) |
+| Nội dung Advantage+ | Tắt hết điểm cải thiện nội dung, để chữ Khmer, bố cục và nhạc giữ nguyên (2026-12-03) |
 | Tài khoản quảng cáo | Tài khoản mặc định của fanpage (`fanpages.json`) |
 
 ## Chế độ giả (`meta_dry_run`, `pancake_dry_run`)
@@ -108,6 +110,17 @@ Ghi chú về phiên bản: trang changelog Marketing API ghi `v27.0` ra 2026-11
 - **Q5:** ecom-flow gửi `brand_safety_content_filter_levels = ["FACEBOOK_RELAXED"]` (lọc nội dung cho vị trí trong luồng / Reels). Không thấy trong tài liệu đã tra. Giữ (theo ecom-flow) hay để mặc định của Meta?
 - **Q6:** Tìm camp đúng tên `SKU | PAGE | Mess` mà chỉ thấy camp đã lưu trữ (`ARCHIVED`) hoặc đã xoá: tạo camp mới cùng tên, hay dừng và báo?
 - **Q7:** Phân bổ "7 ngày sau nhấp, 1 ngày sau xem" ghi trong bảng thông số mặc định: ecom-flow không gửi, tài liệu không nói hợp lệ với `CONVERSATIONS`. Để mặc định của Meta (xem lại ở cổng thật trong trình quản lý quảng cáo) có được không?
+
+**Đã chốt (Bắp Đại Ca, 2026-12-03):**
+- Q0: đồng ý `CONVERSATIONS` (quyết định 0010 `ACCEPTED`).
+- Q1: mẫu tin nhắn do app **PostForMe** tạo, cùng app với miniMVP, nên danh sách `welcome_message_flows` thấy các mẫu cũ. Có mẫu tên = SKU thì dùng luôn, không tạo trùng. Mẫu như bước 6. Gắn vào quảng cáo dùng bài có sẵn ở mục "Mẫu đã lưu"; qua API dùng `template_id` như ecom-flow, cổng thật (Task 17) kiểm lại trong trình quản lý quảng cáo.
+- Q2: "Dùng bài viết hiện có" nhận **ID bài** (ví dụ dạng `122136280593468083`, cột "ID bài viết"), khác mã video P5 đang lưu. Cách lấy ID bài từ mã video: **chưa kiểm**, làm ở Task 11.
+- Q3: System User đủ quyền.
+- Q4: bỏ bước `message_cta`; nút `MESSAGE_PAGE` luôn đặt ở creative.
+- Q5: giữ `FACEBOOK_RELAXED`.
+- Q6: camp đúng tên mà đã lưu trữ hoặc đã xoá thì **dừng và báo**, không tạo mới.
+- Q7: phân bổ để mặc định của Meta.
+- Thêm: tắt hết "Điểm cải thiện nội dung Advantage+". Mọi tên trong một camp (camp, nhóm, quảng cáo, mẫu) mang cùng một SKU; camp `SKU | PAGE | Mess`, nhóm và quảng cáo `SKU | PAGE | DDMMYY | <tên file video không đuôi>`.
 
 ### Ghép với chống trùng (P5; tải nhiều phần từ 2026-11-27)
 - `video_upload` = phiên tải nhiều phần trên Page. Ghi `started` ngay trước `upload_phase=start`; `start` trả lời là ghi `done` ngay với `external_id` = `<video_id>:<upload_session_id>` (ngắn), trước khi gửi byte nào. Từ `start`, video đã tồn tại trên Page nhưng **chưa đăng**: chỉ `finish` mới đăng.

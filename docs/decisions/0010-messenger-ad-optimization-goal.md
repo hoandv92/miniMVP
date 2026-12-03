@@ -1,6 +1,6 @@
 # 0010 — Mục tiêu tối ưu của nhóm quảng cáo Messenger: `CONVERSATIONS`, không `LEAD_GENERATION`, không tự đổi khi lỗi
 - **Date:** 2026-12-03
-- **Status:** `PROPOSED` — chờ Bắp Đại Ca duyệt (câu hỏi Q0 ở `launch_meta_pancake.md`, mục "Đã kiểm" → "Quảng cáo Messenger (P6 Task 4)"). Task 8 không chốt `optimization_goal` trước khi có lời duyệt.
+- **Status:** `ACCEPTED` — Bắp Đại Ca duyệt 2026-12-03 (câu hỏi Q0 ở `launch_meta_pancake.md`).
 
 ## Context
 ADS-1 chọn camp Tương tác (`OUTCOME_ENGAGEMENT`), đích Messenger; bảng thông số mặc định ghi mục tiêu hiệu quả "Tối đa khách hàng tiềm năng qua tin nhắn". ecom-flow (bản `v21.0`) gửi `optimization_goal = LEAD_GENERATION` và khi Meta từ chối thì **tự đổi ngầm** sang `CONVERSATIONS` (`meta-ads-publisher.skill.ts` dòng 2250–2269, ghi chú "Fallback khi TKQC chưa whitelist LEAD_GENERATION trên OUTCOME_ENGAGEMENT"); plan P6 cấm đổi ngầm và bắt chọn một. Tài liệu `v27.0` (tra 2026-12-03): trang Ad Set ghi Engagement + Messenger → `CONVERSATIONS`, `LINK_CLICKS`; Leads + Messenger → `LEAD_GENERATION`, `QUALITY_LEAD`; bảng ánh xạ ODAX ghi `OUTCOME_ENGAGEMENT` · `MESSENGER` · `CONVERSATIONS` · `page_id`; trang click-to-Messenger ghi `LEAD_GENERATION`/`QUALITY_LEAD` chỉ dành cho "Messenger Ads for Leads" (camp `OUTCOME_LEADS`) và "Beginning with v24.0, the ability to create lead ads that generate leads in Messenger with the API is being deprecated".

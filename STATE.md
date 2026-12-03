@@ -7,7 +7,7 @@
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-12-02; TSK-1, IMG-3, IMG-4, TXT-3, LCH-2, TSK-2 ticked)
 - **Active Plan File:** none (independent-tasks plan 13/13 done; P6 ads plan `docs/plans/2026-11-27-p6-ads-plan.md` on hold)
 - **Task Progress:** `-`
-- **Last Commit:** `4cef383` (`fix/dry-run-post-lane`)
+- **Last Commit:** `b7636e2` (`fix/dry-run-post-lane`)
 
 ## Next Action
 - `/bap-start`, then choose: P6 ads (needs Bắp Đại Ca's ad currency, time zone and message template) or the open items below.

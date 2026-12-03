@@ -219,9 +219,9 @@ def test_rule_2b(root):
     _, _, data = post(root, "PostToolUseFailure", cmd="pytest -q")
     record(get_state(root)["consecutive_test_failures"] == 2 and data.get("decision") == "block",
            "2B: trượt lần 2 thì khóa và báo dừng")
-    _, _, data = run_hook(root, "on_prompt.py", {"hook_event_name": "UserPromptSubmit", "prompt": "/unlock lỗi do thiếu thư viện"})
+    _, _, data = run_hook(root, "on_prompt.py", {"hook_event_name": "UserPromptSubmit", "prompt": "/bap-unlock lỗi do thiếu thư viện"})
     record(get_state(root).get("unlocked") is True and "mở khóa" in data.get("systemMessage", ""),
-           "2B: Bắp Đại Ca gõ /unlock thì mở khóa")
+           "2B: Bắp Đại Ca gõ /bap-unlock thì mở khóa")
     post(root, "PostToolUse", cmd="python .hooks/kit.py check", stdout="KẾT QUẢ: ĐẠT")
     record(get_state(root)["consecutive_test_failures"] == 0 and not get_state(root).get("unlocked"),
            "2B: cổng kiểm đạt thì bộ đếm về 0")
@@ -230,9 +230,9 @@ def test_rule_2b(root):
 def test_models(root):
     set_state(root, session_model="claude-opus-5-5", current_model="claude-opus-5-5", last_effort="high",
               override_active=False, pending_switch=None)
-    _, _, data = run_hook(root, "on_prompt.py", {"hook_event_name": "UserPromptSubmit", "prompt": "/code all"})
+    _, _, data = run_hook(root, "on_prompt.py", {"hook_event_name": "UserPromptSubmit", "prompt": "/bap-code all"})
     msg = data.get("systemMessage", "")
-    record("/code → Sonnet · medium" in msg and "Opus 5.5 · high" in msg, "model: báo chuyển khi gõ /code", msg)
+    record("/bap-code → Sonnet · medium" in msg and "Opus 5.5 · high" in msg, "model: báo chuyển khi gõ /bap-code", msg)
     _, _, data = run_hook(root, "on_model_switch.py", {"hook_event_name": "PostModelSwitch",
                                                        "from_model": "claude-opus-5-5", "to_model": "claude-sonnet-5-5"})
     record("xác nhận" in data.get("systemMessage", ""), "model: PostModelSwitch xác nhận đúng model đã báo", str(data))
@@ -240,7 +240,7 @@ def test_models(root):
     record("[effort] high → medium" in data.get("systemMessage", ""), "model: báo đổi effort", str(data))
     _, _, data = run_hook(root, "on_prompt.py", {"hook_event_name": "UserPromptSubmit", "prompt": "ok làm tiếp"})
     record("Quay lại model của phiên" in data.get("systemMessage", ""), "model: báo quay lại model phiên", str(data))
-    _, _, data = run_hook(root, "on_prompt.py", {"hook_event_name": "UserPromptSubmit", "prompt": "/inspect"})
+    _, _, data = run_hook(root, "on_prompt.py", {"hook_event_name": "UserPromptSubmit", "prompt": "/bap-review"})
     record("agent phụ inspector" in data.get("systemMessage", ""), "model: lệnh chạy agent phụ được ghi rõ", str(data))
     log_path = os.path.join(root, ".agent", "logs", "model.log")
     record(os.path.exists(log_path) and "Sonnet" in open(log_path, encoding="utf-8").read(), "model: có nhật ký model.log")
@@ -356,11 +356,11 @@ def test_model_summary(root):
     res = kit_cmd(root, "log", "--summary")
     record("chưa có nhật ký" in res.stdout, "tóm tắt: báo rõ khi chưa có nhật ký", res.stdout.strip())
 
-    # /code: Opus high -> Sonnet medium, confirmed; two light tasks, one deep task, one effort change
+    # /bap-code: Opus high -> Sonnet medium, confirmed; two light tasks, one deep task, one effort change
     set_state(root, session_model="claude-opus-5-5", current_model="claude-opus-5-5", last_effort="high",
               override_active=False, pending_switch=None)
     run_hook(root, "on_session_start.py", {"hook_event_name": "SessionStart", "model": "claude-opus-5-5"})
-    run_hook(root, "on_prompt.py", {"hook_event_name": "UserPromptSubmit", "prompt": "/code all"})
+    run_hook(root, "on_prompt.py", {"hook_event_name": "UserPromptSubmit", "prompt": "/bap-code all"})
     run_hook(root, "on_model_switch.py", {"hook_event_name": "PostModelSwitch",
                                          "from_model": "claude-opus-5-5", "to_model": "claude-sonnet-5-5"})
     for agent in ("implementer-light", "implementer-light", "implementer-deep"):
@@ -368,31 +368,31 @@ def test_model_summary(root):
     set_state(root, last_effort="medium")
     post(root, "PostToolUse", cmd="ls", effort="high")
     out = kit_cmd(root, "log", "--summary").stdout.strip()
-    record(out.startswith("Model đã dùng: /code chạy Sonnet · medium (Claude Code đã xác nhận đổi)"),
+    record(out.startswith("Model đã dùng: /bap-code chạy Sonnet · medium (Claude Code đã xác nhận đổi)"),
            "tóm tắt: lệnh chính, model, effort, đã xác nhận", out)
     record("implementer-light (Haiku · low) ×2" in out and "implementer-deep (Opus · high) ×1" in out,
            "tóm tắt: đếm đúng agent phụ theo model", out)
     record("effort đổi: medium → high" in out, "tóm tắt: ghi lần đổi effort", out)
 
-    # /fix announced but Claude Code never confirmed the switch: must be flagged, older lines out of scope
+    # /bap-fix announced but Claude Code never confirmed the switch: must be flagged, older lines out of scope
     set_state(root, current_model="claude-haiku-5-5", last_effort="low", override_active=False, pending_switch=None)
-    run_hook(root, "on_prompt.py", {"hook_event_name": "UserPromptSubmit", "prompt": "/fix lỗi đăng nhập"})
+    run_hook(root, "on_prompt.py", {"hook_event_name": "UserPromptSubmit", "prompt": "/bap-fix lỗi đăng nhập"})
     out = kit_cmd(root, "log", "--summary").stdout.strip()
-    record("/fix chạy Sonnet · medium (chưa thấy Claude Code xác nhận" in out, "tóm tắt: cảnh báo khi chưa xác nhận đổi model", out)
+    record("/bap-fix chạy Sonnet · medium (chưa thấy Claude Code xác nhận" in out, "tóm tắt: cảnh báo khi chưa xác nhận đổi model", out)
     record("implementer" not in out and "effort đổi" not in out, "tóm tắt: chỉ tính từ lệnh gần nhất", out)
 
-    # /check while already on Haiku low: no switch
+    # /bap-check while already on Haiku low: no switch
     set_state(root, current_model="claude-haiku-5-5", last_effort="low", override_active=False, pending_switch=None)
-    run_hook(root, "on_prompt.py", {"hook_event_name": "UserPromptSubmit", "prompt": "/check"},
+    run_hook(root, "on_prompt.py", {"hook_event_name": "UserPromptSubmit", "prompt": "/bap-check"},
              env_extra={"CLAUDE_EFFORT": "low"})
     out = kit_cmd(root, "log", "--summary").stdout.strip()
-    record("/check chạy Haiku · low (không đổi model)" in out, "tóm tắt: lệnh không đổi model", out)
+    record("/bap-check chạy Haiku · low (không đổi model)" in out, "tóm tắt: lệnh không đổi model", out)
 
-    # /inspect runs in a forked agent: no "chưa xác nhận" warning for the session model
-    run_hook(root, "on_prompt.py", {"hook_event_name": "UserPromptSubmit", "prompt": "/inspect"})
+    # /bap-review runs in a forked agent: no "chưa xác nhận" warning for the session model
+    run_hook(root, "on_prompt.py", {"hook_event_name": "UserPromptSubmit", "prompt": "/bap-review"})
     run_hook(root, "on_subagent_stop.py", {"hook_event_name": "SubagentStop", "agent_type": "inspector"})
     out = kit_cmd(root, "log", "--summary").stdout.strip()
-    record("/inspect chạy trong agent phụ inspector (Opus · high)" in out and "chưa thấy" not in out,
+    record("/bap-review chạy trong agent phụ inspector (Opus · high)" in out and "chưa thấy" not in out,
            "tóm tắt: lệnh chạy trong agent phụ", out)
 
 
@@ -427,7 +427,7 @@ def test_precompact(root):
 
 def test_persona(root):
     ctx = lambda d: d.get("hookSpecificOutput", {}).get("additionalContext", "")
-    for prompt in ("hãy làm tiếp", "/code all", "/check"):
+    for prompt in ("hãy làm tiếp", "/bap-code all", "/bap-check"):
         _, _, data = run_hook(root, "on_prompt.py", {"hook_event_name": "UserPromptSubmit", "prompt": prompt})
         text = ctx(data)
         record("Bắp Đại Ca" in text and "MeoHuHong" in text and "trung thực" in text,

@@ -150,7 +150,7 @@ def check_file_write(tool_input):
     found = find_ddl(content)
     if found:
         respond("deny", f"File {rel} chứa lệnh đổi cấu trúc database (\"{found}\"). Code ứng dụng không tạo hay sửa "
-                        "bảng; đổi cấu trúc chỉ qua /schema và python .hooks/kit.py db new <ten_ngan>.")
+                        "bảng; đổi cấu trúc chỉ qua /bap-schema và python .hooks/kit.py db new <ten_ngan>.")
 
 
 def split_segments(command):
@@ -206,7 +206,7 @@ def check_bash(tool_input):
         found = find_ddl(segment)
         if found:
             respond("deny", f"Lệnh chứa thao tác đổi cấu trúc database (\"{found}\"). Không đổi cấu trúc qua dòng lệnh; "
-                            "dùng /schema và python .hooks/kit.py db new <ten_ngan>.")
+                            "dùng /bap-schema và python .hooks/kit.py db new <ten_ngan>.")
         if first == "psql" or re.search(r"\bpsql\b", segment):
             reads_only = re.search(r"(?:^|\s)(?:-c|--command|-l|--list|--version|--help)(?:[=\s]|$)", segment)
             if not reads_only or re.search(r"(?:^|\s)(?:-f|--file)(?:[=\s]|$)", segment) or "<" in segment:

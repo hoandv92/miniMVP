@@ -15,12 +15,12 @@
 - **Enums / named constants:** ...
 
 ## 3. Database & interfaces
-- **Schema changes:** `None` (or tables/columns; done through `/schema`)
+- **Schema changes:** `None` (or tables/columns; done through `/bap-schema`)
 - **API / module signatures:** ...
 - **External services:** which adapter, fake used in tests, contract to verify
 
 ## 4. Acceptance criteria
-Each criterion has a code. Tasks and tests reference these codes. `/cook` refuses to merge while any criterion is unchecked.
+Each criterion has a code. Tasks and tests reference these codes. `/bap-ship` refuses to merge while any criterion is unchecked.
 - [ ] `[CODE]-1` ...
 - [ ] `[CODE]-2` ...
 

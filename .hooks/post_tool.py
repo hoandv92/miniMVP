@@ -104,7 +104,7 @@ def main() -> int:
                 changed = True
                 if streak >= max_fails and not state.get("unlocked"):
                     block_reason = (f"[LUẬT 2B — trượt {streak}/{max_fails} lần liên tiếp] Dừng sửa code ngay. "
-                                    "Báo lỗi thật bằng tiếng Việt cho Bắp Đại Ca và chờ Bắp Đại Ca gõ /unlock <lý do>.")
+                                    "Báo lỗi thật bằng tiếng Việt cho Bắp Đại Ca và chờ Bắp Đại Ca gõ /bap-unlock <lý do>.")
                 else:
                     messages.append(f"[2B] Trượt kiểm tra {streak}/{max_fails}.")
 

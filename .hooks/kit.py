@@ -90,7 +90,7 @@ def cmd_check(args):
     cfg = hook_io.load_hook_config(ROOT)
     which = "full" if "--full" in args else "quick"
     if "--allow-empty" in args and not cfg["checks"][which]:
-        print(f"[SuperKit] checks.{which} chưa cấu hình: bỏ qua cổng (chạy /boot để đặt lệnh kiểm).")
+        print(f"[SuperKit] checks.{which} chưa cấu hình: bỏ qua cổng (chạy /bap-boot để đặt lệnh kiểm).")
         return 0
     ok, _ = run_checks(ROOT, cfg, which, quiet="--quiet" in args)
     if ok:

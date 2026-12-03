@@ -5,30 +5,30 @@ Mỗi lệnh tự chạy model và effort dưới đây (trường `model`/`effo
 
 | Lệnh | Model · effort | Ghi chú |
 | --- | --- | --- |
-| `/start` | Haiku · low |  |
-| `/pause` | Haiku · low |  |
-| `/boot` | Opus · high |  |
-| `/spec` | Opus · high |  |
-| `/amend` | Opus · high |  |
-| `/schema` | Opus · high |  |
-| `/decide` | Sonnet · medium | tùy chọn |
-| `/steps` | Opus · medium |  |
-| `/code` | Sonnet · medium |  |
-| `/fix` | Sonnet · medium |  |
-| `/tweak` | Sonnet · low |  |
-| `/diagnose` | Opus · high |  |
-| `/check` | Haiku · low |  |
-| `/inspect` | Opus · high | agent phụ inspector, tùy chọn |
-| `/preview` | Sonnet · medium | agent phụ previewer, tùy chọn |
-| `/cook` | Sonnet · low | chỉ Bắp Đại Ca gõ |
-| `/unlock` | Haiku · low | chỉ Bắp Đại Ca gõ |
+| `/bap-start` | Haiku · low |  |
+| `/bap-pause` | Haiku · low |  |
+| `/bap-boot` | Opus · high |  |
+| `/bap-spec` | Opus · high |  |
+| `/bap-amend` | Opus · high |  |
+| `/bap-schema` | Opus · high |  |
+| `/bap-decide` | Sonnet · medium | tùy chọn |
+| `/bap-plan` | Opus · medium |  |
+| `/bap-code` | Sonnet · medium |  |
+| `/bap-fix` | Sonnet · medium |  |
+| `/bap-tweak` | Sonnet · low |  |
+| `/bap-diagnose` | Opus · high |  |
+| `/bap-check` | Haiku · low |  |
+| `/bap-review` | Opus · high | agent phụ inspector, tùy chọn |
+| `/bap-preview` | Sonnet · medium | agent phụ previewer, tùy chọn |
+| `/bap-ship` | Sonnet · low | chỉ Bắp Đại Ca gõ |
+| `/bap-unlock` | Haiku · low | chỉ Bắp Đại Ca gõ |
 
-## Task trong `/code` theo mức
+## Task trong `/bap-code` theo mức
 
 | Mức | Ai làm | Model · effort |
 | --- | --- | --- |
 | `light` | implementer-light | Haiku · low |
-| `standard` | phiên đang chạy /code | Sonnet · medium |
+| `standard` | phiên đang chạy /bap-code | Sonnet · medium |
 | `deep` | implementer-deep | Opus · high |
 
 Đổi model hay effort: sửa `.agent/kit_config.json` rồi chạy `python scripts/sync_entrypoints.py` (trong repo bộ kit) hoặc `python .hooks/kit.py sync` (trong dự án).

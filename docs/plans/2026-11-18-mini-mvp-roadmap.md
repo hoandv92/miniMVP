@@ -1,7 +1,7 @@
 # Roadmap triển khai: cam-flow mini-MVP
 
 - **Spec:** `docs/specs/2026-11-18-mini-mvp.md` (APPROVED), chi tiết ở `docs/specs/mini-mvp-detail.md`
-- **Cách dùng với bộ kit:** mỗi giai đoạn là **một plan, một nhánh**. Plan đã viết sẵn ở `docs/plans/`. Khi bắt đầu một giai đoạn, `/steps` chỉ tạo nhánh, kiểm baseline, rà plan (bổ sung nếu thiếu, không viết lại), rồi đặt `Active Plan File` trong `STATE.md`. Sau đó `/code all`. Xong giai đoạn: `/check`, `/inspect` (tùy chọn), `/cook`.
+- **Cách dùng với bộ kit:** mỗi giai đoạn là **một plan, một nhánh**. Plan đã viết sẵn ở `docs/plans/`. Khi bắt đầu một giai đoạn, `/bap-plan` chỉ tạo nhánh, kiểm baseline, rà plan (bổ sung nếu thiếu, không viết lại), rồi đặt `Active Plan File` trong `STATE.md`. Sau đó `/bap-code all`. Xong giai đoạn: `/bap-check`, `/bap-review` (tùy chọn), `/bap-ship`.
 
 ## Cấu trúc repo (Đề xuất, P0 dựng)
 ```text

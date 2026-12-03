@@ -51,4 +51,4 @@ Hướng chốt: **agent ở trên điều phối, bot và code cố định ở
 | 4 | Agent chuyên trách (ảnh, bài, quảng cáo, báo cáo) và tự quyết theo ngưỡng đã đo ở mục 5.5 | Cao, cần dữ liệu |
 
 ## 7. Việc cần làm khi bắt đầu
-`/spec` riêng cho lớp agent (tiêu chí có mã), `/decide` chọn cách chạy MCP (stdio trên máy, quyền theo công cụ đọc / ghi), rồi `/steps`.
+`/bap-spec` riêng cho lớp agent (tiêu chí có mã), `/bap-decide` chọn cách chạy MCP (stdio trên máy, quyền theo công cụ đọc / ghi), rồi `/bap-plan`.

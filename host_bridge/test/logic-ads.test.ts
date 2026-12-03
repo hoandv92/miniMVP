@@ -158,6 +158,23 @@ describe("adPlan (ADS-1, P6 Task 8)", () => {
     expect(adPlan({ ...plan, post_id: "abc" })).toMatchObject({ ok: false, error: { code: "ADS_POST_ID_INVALID" } });
   });
 
+  it("plans with the video id only when the post id is not known yet: no story id, the lookup names that video (Q2, Task 11)", () => {
+    const out = ok(adPlan({ ...plan, post_id: "", video_id: " 2202886183639873 " }));
+    expect(out.creative.object_story_id).toBeNull();
+    expect(out.post_lookup).toEqual({ video_id: "2202886183639873" });
+    expect(ok(adPlan({ ...plan, post_id: undefined, video_id: "2202886183639873" })).post_lookup).toEqual({ video_id: "2202886183639873" });
+    expect(ok(adPlan(plan)).post_lookup).toBeNull();
+    // Every check still runs first, so an empty or exceeded cap stops before the lookup (a Meta call).
+    expect(adPlan({ ...plan, post_id: "", video_id: "2202886183639873", settings: { ...plan.settings, budget_vnd_cap: "" } })).toMatchObject({ ok: false, error: { code: "ADS_BUDGET_CAP_MISSING" } });
+    expect(adPlan({ ...plan, post_id: "", video_id: "2202886183639873", settings: { ...plan.settings, budget_vnd_cap: "100000" } })).toMatchObject({ ok: false, error: { code: "ADS_BUDGET_OVER_CAP" } });
+  });
+
+  it("refuses a post id and a video id together, a video id that is not digits, and neither of them", () => {
+    expect(adPlan({ ...plan, video_id: "2202886183639873" })).toMatchObject({ ok: false, error: { code: "ADS_POST_REF_AMBIGUOUS" } });
+    for (const video_id of ["1001_2", "abc", " "]) expect(adPlan({ ...plan, post_id: "", video_id })).toMatchObject({ ok: false, error: { code: "ADS_POST_ID_INVALID" } });
+    expect(adPlan({ ...plan, post_id: null, video_id: null })).toMatchObject({ ok: false, error: { code: "ADS_POST_ID_INVALID" } });
+  });
+
   it("refuses a missing ad account or page id, an age outside 18-65 or reversed, and passes budget and name errors through", () => {
     expect(adPlan({ ...plan, page: { ...plan.page, ad_account_id: "" } })).toMatchObject({ ok: false, error: { code: "ADS_AD_ACCOUNT_MISSING" } });
     expect(adPlan({ ...plan, page: { ...plan.page, facebook_page_id: " " } })).toMatchObject({ ok: false, error: { code: "ADS_PAGE_ID_MISSING" } });

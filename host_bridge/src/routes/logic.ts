@@ -26,7 +26,7 @@ import { POST_TYPES, pickPostTypes } from "../logic/post-types.js";
 import { appendSku, fillTemplates } from "../logic/templates.js";
 import { checkKhmer } from "../logic/khmer-check.js";
 import { pickVideo } from "../logic/video.js";
-import { AdMetaOp, adDryRunFile, adMetaReply } from "../logic/ads-meta.js";
+import { AdMetaOp, adDryRunFile, adMetaReply, adsFinish } from "../logic/ads-meta.js";
 import { type AdPlan, adNames, adPlan, checkBudget, decideAdStep } from "../logic/ads.js";
 import { campScheduleOfChoice, scheduleChoice, videoChoiceButtons, videoWatchTargets } from "../logic/video-watch.js";
 import { ScheduleMode, SlotKind, SlotState, dueSlots, planSlots } from "../logic/schedule.js";
@@ -87,6 +87,7 @@ export const ROUTE_LOGIC_AD_STEP = "/logic/ad-step";
 /** P6 Task 10 (meta_ads): one Meta answer of a camp step (post check, list page, creation), and the dry-run file. */
 export const ROUTE_LOGIC_AD_META_REPLY = "/logic/ad-meta-reply";
 export const ROUTE_LOGIC_AD_DRY_RUN = "/logic/ad-dry-run";
+export const ROUTE_LOGIC_ADS_FINISH = "/logic/ads-finish";
 /** Posting slots: reserve (next day / now) and catch-up (SCH-1, P5 Task 3). */
 export const ROUTE_LOGIC_PLAN_SLOTS = "/logic/plan-slots";
 export const ROUTE_LOGIC_DUE_SLOTS = "/logic/due-slots";
@@ -410,7 +411,9 @@ const adPlanText = z.string().max(MAX_TEXT_LENGTH).nullable().optional();
 const adPlanBody = z.strictObject({
   sku: z.string().max(MAX_SKU_LENGTH),
   page: z.object({ page_code: adPlanText, facebook_page_id: adPlanText, ad_account_id: adPlanText }).passthrough(),
-  post_id: z.string().max(MAX_TEXT_LENGTH),
+  /** The post id, or (Q2, Task 11) the video id whose post id is read on Meta later; never both. */
+  post_id: adPlanText,
+  video_id: adPlanText,
   video_file: z.string().max(MAX_TEXT_LENGTH),
   now: z.string().max(MAX_TEXT_LENGTH),
   brief: z.object({ age_min: budgetValue, age_max: budgetValue, gender: adPlanText }).passthrough().nullable().optional(),
@@ -521,7 +524,10 @@ const adMetaRelay = z
   })
   .passthrough();
 const adMetaReplyBody = z.strictObject({
-  op: z.enum([AdMetaOp.PostCheck, AdMetaOp.List, AdMetaOp.Create]),
+  op: z.enum([AdMetaOp.PostCheck, AdMetaOp.List, AdMetaOp.Create, AdMetaOp.PostId]),
+  /** post_id: the page and the video whose post id is read (Q2, Task 11). */
+  page_id: z.string().max(MAX_ACTION_LENGTH).nullable().optional(),
+  video_id: z.string().max(MAX_ACTION_LENGTH).nullable().optional(),
   action: z.string().max(MAX_ACTION_LENGTH).nullable().optional(),
   attempt: z.number().int().nullable().optional(),
   page: z.number().int().min(0).nullable().optional(),
@@ -546,6 +552,22 @@ const adDryRunBody = z.strictObject({
   now: z.string().max(MAX_TEXT_LENGTH),
   plan: z.record(z.string(), z.unknown()),
   steps: z.array(adDryRunStep).max(MAX_AD_STEPS),
+  sku_pattern: skuPatternSource.nullable().optional(),
+});
+const adId = z.string().max(MAX_EXTERNAL_ID_LENGTH).nullable().optional();
+const adsFinishBody = z.strictObject({
+  sku: z.string().max(MAX_SKU_LENGTH),
+  fanpage: z.string().max(MAX_FANPAGE_KEY_LENGTH),
+  run: z.number().int(),
+  dry_run: dryRunFlag,
+  now: z.string().max(MAX_TEXT_LENGTH),
+  names: z.object({ campaign: adPlanText, adset: adPlanText, ad: adPlanText, message_template: adPlanText }).passthrough(),
+  budget_vnd: z.number(),
+  /** The external id of each camp step (`message_template`, `campaign`, `adset`, `ad`). */
+  ids: z.record(z.string().max(MAX_ACTION_LENGTH), adId),
+  /** The `skus` row as n8n returns it: other columns pass through. */
+  sku_row: z.object({ status: adPlanText, launched_at: adPlanText }).passthrough().nullable().optional(),
+  dry_run_path: adPlanText,
   sku_pattern: skuPatternSource.nullable().optional(),
 });
 const MAX_POST_LENGTH = 20_000;
@@ -1208,6 +1230,14 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
     }
     // The plan is /logic/ad-plan's own answer passed back; adDryRunFile checks the fields it reads.
     sendJson(res, HttpStatus.Ok, adDryRunFile({ ...body.data, plan: body.data.plan as unknown as AdPlan }));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_ADS_FINISH) {
+    const body = adsFinishBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, adsFinish(body.data));
     return true;
   }
   if (ctx.path === ROUTE_LOGIC_PICK_VIDEO) {

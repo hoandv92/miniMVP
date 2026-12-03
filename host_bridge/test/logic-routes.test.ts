@@ -383,6 +383,37 @@ describe("logic routes", () => {
     expect((await post("/logic/ad-dry-run", { ...dry, run: "1" })).status).toBe(400);
   });
 
+  it("ad-plan takes a video id, ad-meta-reply reads its post id, ads-finish closes the ads task; 400 on a bad body (P6 Task 11)", async () => {
+    const plan = {
+      sku: "H0382",
+      page: { page_code: "STEELMAN", facebook_page_id: "1001", ad_account_id: "2002" },
+      video_id: "2202886183639873",
+      video_file: "video/01.mp4",
+      now: "2026-12-03T10:00:00+07:00",
+      settings: { budget_vnd_default: "222222", budget_vnd_cap: "300000", age_min_default: "18", age_max_default: "40" },
+    };
+    expect(await (await post("/logic/ad-plan", plan)).json()).toMatchObject({ ok: true, creative: { object_story_id: null }, post_lookup: { video_id: "2202886183639873" } });
+    expect(await (await post("/logic/ad-plan", { ...plan, post_id: "1001_5" })).json()).toMatchObject({ ok: false, error: { code: "ADS_POST_REF_AMBIGUOUS" } });
+    const read = { op: "post_id", page_id: "1001", video_id: "2202886183639873", stage: "meta", relay: { statusCode: 200, body: { id: "2202886183639873", post_id: "122136280593468083" } } };
+    expect(await (await post("/logic/ad-meta-reply", read)).json()).toMatchObject({ ok: true, op: "post_id", post_id: "1001_122136280593468083" });
+    expect((await post("/logic/ad-meta-reply", { ...read, page_id: 1001 })).status).toBe(400);
+    const finish = {
+      sku: "H0382",
+      fanpage: "steelman",
+      run: 1,
+      dry_run: false,
+      now: "2026-12-03T03:00:00Z",
+      names: { campaign: "H0382 | STEELMAN | Mess", adset: "H0382 | STEELMAN | 031226 | 01" },
+      budget_vnd: 222222,
+      ids: { message_template: "55", campaign: "1", adset: "2", ad: "3" },
+      sku_row: { status: "launching", launched_at: null, id: 7 },
+    };
+    expect(await (await post("/logic/ads-finish", finish)).json()).toMatchObject({ ok: true, update_sku: true, sku_status: "live", task_change: { type: "ads", status: "done" } });
+    expect(await (await post("/logic/ads-finish", { ...finish, dry_run: "true", dry_run_path: "04_launch/x.json" })).json()).toMatchObject({ ok: true, update_sku: false });
+    expect((await post("/logic/ads-finish", { ...finish, extra: 1 })).status).toBe(400);
+    expect((await post("/logic/ads-finish", { ...finish, budget_vnd: "222222" })).status).toBe(400);
+  });
+
   it("pick-video answers the video decision of a SKU (VID-1)", async () => {
     const one = { name: "a.mp4", path: "video/a.mp4", bytes: 1 };
     const res = (await (await post("/logic/pick-video", { sku: "GF393", video: [one], source: [] })).json()) as { decision: string; file: unknown };

@@ -31,7 +31,9 @@ const THOUSANDS = /\B(?=(\d{3})+(?!\d))/g;
 type Failure = { ok: false; error: LogicIssue };
 const fail = (code: string, message_vi: string, action_vi: string): Failure => ({ ok: false, error: { code, message_vi, action_vi } });
 const text = (value: unknown): string => (value === null || value === undefined ? "" : String(value).trim());
-const vnd = (value: number): string => `${String(value).replace(THOUSANDS, ".")} ₫`;
+/** Whole VND with dot thousands, e.g. `222.222 ₫` (notices and messages). */
+export const formatVnd = (value: number): string => `${String(value).replace(THOUSANDS, ".")} ₫`;
+const vnd = formatVnd;
 
 export interface AdNamesInput {
   sku: string;
@@ -185,7 +187,12 @@ export interface AdPlanInput {
   /** The fanpage entry of sop/fanpages.json. */
   page: AdPlanPage;
   /** ID of the posted post (the "ID bài viết" of Ads Manager), or `PAGEID_POSTID`; not the video id. */
-  post_id: string;
+  post_id?: string | null;
+  /**
+   * Q2 (Task 11): the video id when the post id is not known yet (a Reel or video post: post_history keeps the video id).
+   * The plan then has no story id and `post_lookup` names the video; the caller reads its post id and plans again. Never with post_id.
+   */
+  video_id?: string | null;
   video_file: string;
   now: string;
   brief?: { age_min?: unknown; age_max?: unknown; gender?: unknown } | null;
@@ -203,7 +210,14 @@ export interface AdPlan {
   budget_vnd: number;
   campaign: Record<string, unknown>;
   adset: { name: string; targeting: Record<string, unknown> } & Record<string, unknown>;
-  creative: { page_welcome_message: string; degrees_of_freedom_spec: { creative_features_spec: Record<string, { enroll_status: string }> } } & Record<string, unknown>;
+  creative: {
+    /** `<PAGE_ID>_<POST_ID>`; null while only the video id is known (`post_lookup`). */
+    object_story_id: string | null;
+    page_welcome_message: string;
+    degrees_of_freedom_spec: { creative_features_spec: Record<string, { enroll_status: string }> };
+  } & Record<string, unknown>;
+  /** Q2: the post id of this video must be read on Meta before any camp step (real run); the dry-run file records it. */
+  post_lookup: { video_id: string } | null;
   ad: { name: string; status: string };
   /** Body of `POST /<PAGE_ID>/welcome_message_flows` when no template named SKU exists (M2, sop/message_template.md; Task 10). */
   message_template: MessageTemplateBody;
@@ -227,6 +241,26 @@ function storyId(pageId: string, postId: string): string | null {
   if (DIGITS.test(raw)) return `${pageId}${STORY_ID_SEPARATOR}${raw}`;
   const [owner, post, ...rest] = raw.split(STORY_ID_SEPARATOR);
   return rest.length === 0 && owner === pageId && DIGITS.test(post ?? "") ? raw : null;
+}
+
+type PostRef = { ok: true; story: string; video_id: null } | { ok: true; story: null; video_id: string } | Failure;
+
+/** The post of the creative: a post id (story id now), or a video id whose post id is read later (Q2); never both, never a guess. */
+function postRefOf(sku: string, pageId: string, postId: unknown, videoId: unknown): PostRef {
+  const post = text(postId);
+  const video = text(videoId);
+  if (post !== "" && video !== "") {
+    return fail("ADS_POST_REF_AMBIGUOUS", `Task quảng cáo của ${sku} có cả mã bài "${post}" lẫn mã video "${video}"; không biết dùng cái nào.`, "Báo người phụ trách kỹ thuật: bên gọi gửi post_id (ID bài viết) hoặc video_id (mã video trong post_history), không gửi cả hai.");
+  }
+  if (post !== "") {
+    const story = storyId(pageId, post);
+    if (story === null) {
+      return fail("ADS_POST_ID_INVALID", `Mã bài "${post}" của ${sku} không phải ID bài viết của trang ${pageId}.`, "Dùng ID bài viết (cột ID bài viết trong trình quản lý quảng cáo), không dùng mã video.");
+    }
+    return { ok: true, story, video_id: null };
+  }
+  if (DIGITS.test(video)) return { ok: true, story: null, video_id: video };
+  return fail("ADS_POST_ID_INVALID", `Task quảng cáo của ${sku} không có ID bài viết hay mã video dùng được ("${video}").`, "Gửi post_id (ID bài viết) hoặc video_id (chỉ chữ số) của bài đã đăng; hệ thống không đoán bài.");
 }
 
 /** sop/message_template.md: name = SKU, text-only greeting, exactly one question = SKU (no automatic answer, no attachment). */
@@ -265,10 +299,8 @@ export function adPlan(input: AdPlanInput): AdPlanResult {
   if (account === "") {
     return fail("ADS_AD_ACCOUNT_MISSING", `Fanpage ${text(input.page.page_code)} chưa có tài khoản quảng cáo.`, "Ghi ad_account_id (chỉ số, không cần act_) cho fanpage đó trong sop/fanpages.json.");
   }
-  const story = storyId(pageId, input.post_id);
-  if (story === null) {
-    return fail("ADS_POST_ID_INVALID", `Mã bài "${text(input.post_id)}" của ${sku} không phải ID bài viết của trang ${pageId}.`, "Dùng ID bài viết (cột ID bài viết trong trình quản lý quảng cáo), không dùng mã video.");
-  }
+  const postRef = postRefOf(sku, pageId, input.post_id, input.video_id);
+  if (!postRef.ok) return postRef;
   const settings = input.settings ?? {};
   const brief = input.brief ?? {};
   const ageMin = age(brief.age_min, settings.age_min_default);
@@ -321,7 +353,7 @@ export function adPlan(input: AdPlanInput): AdPlanResult {
     },
     creative: {
       name: names.ad,
-      object_story_id: story,
+      object_story_id: postRef.story,
       call_to_action: { type: CTA_TYPE, value: { app_destination: DESTINATION_TYPE } },
       page_welcome_message: welcomeMessage(sku, greeting, text(input.template_id)),
       contextual_multi_ads: { enroll_status: OPT_OUT },
@@ -329,6 +361,7 @@ export function adPlan(input: AdPlanInput): AdPlanResult {
     },
     ad: { name: names.ad, status: AD_STATUS },
     message_template: messageTemplate(sku, greeting),
+    post_lookup: postRef.story === null ? { video_id: postRef.video_id } : null,
   };
 }
 

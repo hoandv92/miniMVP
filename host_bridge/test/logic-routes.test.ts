@@ -318,6 +318,16 @@ describe("logic routes", () => {
     expect(besideCamp.text_vi).toContain("Bài đăng ngay: 10:09 ngày 26/11 (steelman)");
     expect(await (await post("/logic/camp-schedule", { choice: "next" })).json()).toMatchObject({ ok: true, camp_schedule: "tomorrow" });
     expect((await post("/logic/camp-schedule", {})).status).toBe(400);
+  });
+
+  it("ad-names and check-budget answer the AD-1 names and the budget cap; 400 on a bad body (ADS-1)", async () => {
+    const names = { sku: "H0382", page_code: "STEELMAN", now: "2026-12-03T10:00:00+07:00", video_file: "video/01.mp4" };
+    expect(await (await post("/logic/ad-names", names)).json()).toEqual({ ok: true, campaign: "H0382 | STEELMAN | Mess", adset: "H0382 | STEELMAN | 031226 | 01", ad: "H0382 | STEELMAN | 031226 | 01", message_template: "H0382" });
+    expect(await (await post("/logic/ad-names", { ...names, video_file: "" })).json()).toMatchObject({ ok: false, error: { code: "ADS_VIDEO_MISSING" } });
+    expect((await post("/logic/ad-names", { ...names, extra: 1 })).status).toBe(400);
+    expect(await (await post("/logic/check-budget", { budget_vnd: "222222", cap_vnd: 300000 })).json()).toEqual({ ok: true, budget_vnd: 222222, cap_vnd: 300000 });
+    expect(await (await post("/logic/check-budget", { budget_vnd: 222222, cap_vnd: "" })).json()).toMatchObject({ ok: false, error: { code: "ADS_BUDGET_CAP_MISSING" } });
+    expect((await post("/logic/check-budget", { budget_vnd: [1], cap_vnd: 1 })).status).toBe(400);
     expect((await post("/logic/schedule-choice", { sku: "GF393", fanpages: [], video_name: "a.mp4", now: "x", slots: [] })).status).toBe(400);
   });
 

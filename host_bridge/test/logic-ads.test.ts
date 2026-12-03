@@ -125,6 +125,16 @@ describe("adPlan (ADS-1, P6 Task 8)", () => {
     expect("template_id" in JSON.parse(ok(adPlan({ ...plan, template_id: null })).creative.page_welcome_message)).toBe(false);
   });
 
+  it("builds the saved message template named SKU: the Khmer greeting and exactly one question, the SKU (M2, Task 10)", () => {
+    expect(ok(adPlan(plan)).message_template).toEqual({
+      name: "H0382",
+      eligible_platforms: ["messenger"],
+      welcome_message_flow: [{ message: { text: "សួស្តីបងៗ {{user_full_name}}!", quick_replies: [{ content_type: "text", title: "H0382", payload: "H0382" }] } }],
+    });
+    const female = ok(adPlan({ ...plan, brief: { gender: "female" } })).message_template;
+    expect(female.welcome_message_flow[0]?.message.text).toBe("សួស្តីបងស្រី {{user_full_name}}!");
+  });
+
   it("opts out of every video and general Advantage+ creative enhancement", () => {
     const features = ok(adPlan(plan)).creative.degrees_of_freedom_spec.creative_features_spec;
     expect(Object.keys(features).length).toBeGreaterThan(10);

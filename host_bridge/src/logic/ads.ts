@@ -170,6 +170,9 @@ export const GREETING_FEMALE_KM = "សួស្តីបងស្រី {{user_f
 const WELCOME_EDITOR = { type: "VISUAL_EDITOR", version: 2, landing_screen_type: "welcome_message", media_type: "text", surface: "create_SponsoredMessage_ad" } as const;
 const ICE_BREAKERS = "ice_breakers";
 const TEMPLATE_VERSION = 1;
+/** M2: a saved template (welcome message flow) for Messenger only; the one question is a text quick reply. */
+const TEMPLATE_PLATFORMS: readonly string[] = ["messenger"];
+const QUICK_REPLY_TEXT = "text";
 
 export interface AdPlanPage {
   page_code?: string | null;
@@ -202,6 +205,14 @@ export interface AdPlan {
   adset: { name: string; targeting: Record<string, unknown> } & Record<string, unknown>;
   creative: { page_welcome_message: string; degrees_of_freedom_spec: { creative_features_spec: Record<string, { enroll_status: string }> } } & Record<string, unknown>;
   ad: { name: string; status: string };
+  /** Body of `POST /<PAGE_ID>/welcome_message_flows` when no template named SKU exists (M2, sop/message_template.md; Task 10). */
+  message_template: MessageTemplateBody;
+}
+
+export interface MessageTemplateBody {
+  name: string;
+  eligible_platforms: string[];
+  welcome_message_flow: { message: { text: string; quick_replies: { content_type: string; title: string; payload: string }[] } }[];
 }
 
 export type AdPlanResult = AdPlan | Failure;
@@ -216,6 +227,15 @@ function storyId(pageId: string, postId: string): string | null {
   if (DIGITS.test(raw)) return `${pageId}${STORY_ID_SEPARATOR}${raw}`;
   const [owner, post, ...rest] = raw.split(STORY_ID_SEPARATOR);
   return rest.length === 0 && owner === pageId && DIGITS.test(post ?? "") ? raw : null;
+}
+
+/** sop/message_template.md: name = SKU, text-only greeting, exactly one question = SKU (no automatic answer, no attachment). */
+function messageTemplate(sku: string, greeting: string): MessageTemplateBody {
+  return {
+    name: sku,
+    eligible_platforms: [...TEMPLATE_PLATFORMS],
+    welcome_message_flow: [{ message: { text: greeting, quick_replies: [{ content_type: QUICK_REPLY_TEXT, title: sku, payload: sku }] } }],
+  };
 }
 
 function welcomeMessage(sku: string, greeting: string, templateId: string): string {
@@ -308,6 +328,7 @@ export function adPlan(input: AdPlanInput): AdPlanResult {
       degrees_of_freedom_spec: { creative_features_spec: Object.fromEntries(CREATIVE_FEATURES_OFF.map((key) => [key, { enroll_status: OPT_OUT }])) },
     },
     ad: { name: names.ad, status: AD_STATUS },
+    message_template: messageTemplate(sku, greeting),
   };
 }
 

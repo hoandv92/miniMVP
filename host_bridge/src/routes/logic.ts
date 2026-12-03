@@ -26,7 +26,8 @@ import { POST_TYPES, pickPostTypes } from "../logic/post-types.js";
 import { appendSku, fillTemplates } from "../logic/templates.js";
 import { checkKhmer } from "../logic/khmer-check.js";
 import { pickVideo } from "../logic/video.js";
-import { adNames, adPlan, checkBudget, decideAdStep } from "../logic/ads.js";
+import { AdMetaOp, adDryRunFile, adMetaReply } from "../logic/ads-meta.js";
+import { type AdPlan, adNames, adPlan, checkBudget, decideAdStep } from "../logic/ads.js";
 import { campScheduleOfChoice, scheduleChoice, videoChoiceButtons, videoWatchTargets } from "../logic/video-watch.js";
 import { ScheduleMode, SlotKind, SlotState, dueSlots, planSlots } from "../logic/schedule.js";
 import { decideOutbound } from "../logic/outbound.js";
@@ -83,6 +84,9 @@ export const ROUTE_LOGIC_CHECK_BUDGET = "/logic/check-budget";
 export const ROUTE_LOGIC_AD_PLAN = "/logic/ad-plan";
 /** P6 Task 9: dedupe + exact-name lookup of the camp steps (message template, camp, ad set, ad). */
 export const ROUTE_LOGIC_AD_STEP = "/logic/ad-step";
+/** P6 Task 10 (meta_ads): one Meta answer of a camp step (post check, list page, creation), and the dry-run file. */
+export const ROUTE_LOGIC_AD_META_REPLY = "/logic/ad-meta-reply";
+export const ROUTE_LOGIC_AD_DRY_RUN = "/logic/ad-dry-run";
 /** Posting slots: reserve (next day / now) and catch-up (SCH-1, P5 Task 3). */
 export const ROUTE_LOGIC_PLAN_SLOTS = "/logic/plan-slots";
 export const ROUTE_LOGIC_DUE_SLOTS = "/logic/due-slots";
@@ -506,6 +510,42 @@ const adStepBody = z.strictObject({
   rows: z.array(outboundRow).max(MAX_ROWS),
   dry_run: dryRunFlag,
   found: z.array(foundItem).max(MAX_FOUND_ITEMS).nullable().optional(),
+  sku_pattern: skuPatternSource.nullable().optional(),
+});
+/** A Meta answer as meta_ads relays it (`{ stage, relay }`, the meta_page_post shape): the body is read by the rule. */
+const adMetaRelay = z
+  .object({
+    statusCode: z.number().int().nullable().optional(),
+    body: z.record(z.string(), z.unknown()).nullable().optional(),
+    error: z.object({ message: z.string().max(MAX_TEXT_LENGTH).nullable().optional() }).passthrough().nullable().optional(),
+  })
+  .passthrough();
+const adMetaReplyBody = z.strictObject({
+  op: z.enum([AdMetaOp.PostCheck, AdMetaOp.List, AdMetaOp.Create]),
+  action: z.string().max(MAX_ACTION_LENGTH).nullable().optional(),
+  attempt: z.number().int().nullable().optional(),
+  page: z.number().int().min(0).nullable().optional(),
+  found: z.array(foundItem).max(MAX_FOUND_ITEMS).nullable().optional(),
+  stage: z.string().max(MAX_ACTION_LENGTH),
+  relay: adMetaRelay.nullable(),
+});
+const adDryRunStep = z
+  .object({
+    action: z.string().max(MAX_ACTION_LENGTH),
+    key: z.string().max(MAX_KEY_LENGTH),
+    decision: z.string().max(MAX_ACTION_LENGTH),
+    name: z.string().max(MAX_TEXT_LENGTH),
+    external_id: z.string().max(MAX_EXTERNAL_ID_LENGTH).nullable().optional(),
+  })
+  .passthrough();
+const MAX_AD_STEPS = 10;
+const adDryRunBody = z.strictObject({
+  sku: z.string().max(MAX_SKU_LENGTH),
+  fanpage: z.string().max(MAX_FANPAGE_KEY_LENGTH),
+  run: z.number().int(),
+  now: z.string().max(MAX_TEXT_LENGTH),
+  plan: z.record(z.string(), z.unknown()),
+  steps: z.array(adDryRunStep).max(MAX_AD_STEPS),
   sku_pattern: skuPatternSource.nullable().optional(),
 });
 const MAX_POST_LENGTH = 20_000;
@@ -1151,6 +1191,23 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
       throw bodyShapeError(body.error);
     }
     sendJson(res, HttpStatus.Ok, decideAdStep(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_AD_META_REPLY) {
+    const body = adMetaReplyBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, adMetaReply(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_AD_DRY_RUN) {
+    const body = adDryRunBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    // The plan is /logic/ad-plan's own answer passed back; adDryRunFile checks the fields it reads.
+    sendJson(res, HttpStatus.Ok, adDryRunFile({ ...body.data, plan: body.data.plan as unknown as AdPlan }));
     return true;
   }
   if (ctx.path === ROUTE_LOGIC_PICK_VIDEO) {

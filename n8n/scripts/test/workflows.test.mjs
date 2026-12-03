@@ -2459,7 +2459,7 @@ describe("meta_page_post sub-workflow: one chunked-upload call per run; the Page
   it("reads the Page token with the System User credential and sends it only in the Authorization header of its Meta calls", async () => {
     const wf = await load();
     const http = wf.nodes.filter((n) => n.type === "n8n-nodes-base.httpRequest");
-    assert.deepEqual(http.map((n) => n.name).sort(), ["Finish upload", "Get feed", "Get page token", "Get status", "Get video", "Read chunk", "Send chunk", "Start upload"]);
+    assert.deepEqual(http.map((n) => n.name).sort(), ["Create welcome flow", "Finish upload", "Get feed", "Get page token", "Get post", "Get status", "Get video", "Get welcome flows", "Read chunk", "Send chunk", "Start upload"]);
     for (const node of http) assert.equal(node.onError, "continueRegularOutput", `${node.name} never throws (an n8n error could carry the request)`);
     assert.ok(!JSON.stringify(wf.nodes).includes("graph-video"), "graph-video.facebook.com is deprecated and not allowed by the credential");
     const get = nodeOf(wf, "Get page token");
@@ -2501,7 +2501,7 @@ describe("meta_page_post sub-workflow: one chunked-upload call per run; the Page
     assert.equal(read.parameters.options.response.response.responseFormat, "file");
     assert.equal(read.parameters.options.response.response.outputPropertyName, "data");
     assert.equal(read.parameters.jsonBody, `={{ JSON.stringify({ sku: ${C}.sku, path: ${C}.path, offset: ${C}.start_offset, length: ${C}.length, sku_pattern: ${C}.sku_pattern }) }}`);
-    for (const name of ["Get status", "Get feed", "Get video"]) {
+    for (const name of ["Get status", "Get feed", "Get video", "Get post", "Get welcome flows"]) {
       const node = nodeOf(wf, name);
       assert.equal(node.parameters.method, "GET", name);
       assert.equal(node.credentials, undefined, name);
@@ -2512,8 +2512,18 @@ describe("meta_page_post sub-workflow: one chunked-upload call per run; the Page
     assert.equal(nodeOf(wf, "Get feed").parameters.url, `=${GRAPH}{{ ${C}.page_id }}/{{ ${C}.edge }}?{{ ${C}.query }}`);
     assert.equal(nodeOf(wf, "Get video").parameters.url, `=${GRAPH}{{ ${C}.video_id }}`);
     assert.deepEqual(nodeOf(wf, "Get video").parameters.queryParameters.parameters, [{ name: "fields", value: "id,created_time,permalink_url" }]);
+    // meta_ads (P6 Task 10): the post check (M4) and the saved message templates (M2) use the Page token too.
+    assert.equal(nodeOf(wf, "Get post").parameters.url, `=${GRAPH}{{ ${C}.post_id }}`);
+    assert.deepEqual(nodeOf(wf, "Get post").parameters.queryParameters.parameters, [{ name: "fields", value: "id,is_eligible_for_promotion,promotable_id,permalink_url" }]);
+    assert.equal(nodeOf(wf, "Get welcome flows").parameters.url, `=${GRAPH}{{ ${C}.page_id }}/welcome_message_flows?{{ ${C}.query }}`);
+    const create = nodeOf(wf, "Create welcome flow");
+    assert.equal(create.parameters.method, "POST");
+    assert.equal(create.parameters.url, `=${GRAPH}{{ ${C}.page_id }}/welcome_message_flows`);
+    assert.equal(create.credentials, undefined);
+    assert.deepEqual(create.parameters.headerParameters.parameters, AUTH);
+    assert.equal(create.parameters.jsonBody, `={{ JSON.stringify(${C}.template) }}`);
     const readers = wf.nodes.filter((n) => JSON.stringify(n.parameters).includes("$('Get page token')")).map((n) => n.name).sort();
-    assert.deepEqual(readers, ["Finish upload", "Get feed", "Get status", "Get video", "Page post result", "Send chunk", "Start upload"]);
+    assert.deepEqual(readers, ["Create welcome flow", "Finish upload", "Get feed", "Get post", "Get status", "Get video", "Get welcome flows", "Page post result", "Send chunk", "Start upload"]);
   });
 
   it("every path ends in Page post result, the only node whose output goes back to launch_runner", async () => {
@@ -2526,11 +2536,11 @@ describe("meta_page_post sub-workflow: one chunked-upload call per run; the Page
     assert.deepEqual(targets(wf, "Get page token"), [["Check page token"]]);
     assert.deepEqual(targets(wf, "Check page token"), [["Token ok?"]]);
     assert.deepEqual(targets(wf, "Token ok?"), [["Phase"], ["Page post result"]]);
-    assert.deepEqual(nodeOf(wf, "Phase").parameters.rules.values.map((r) => r.outputKey), ["start", "transfer", "finish", "video_status", "feed", "video"]);
-    assert.deepEqual(targets(wf, "Phase"), [["Start upload"], ["Read chunk"], ["Finish upload"], ["Get status"], ["Get feed"], ["Get video"]]);
+    assert.deepEqual(nodeOf(wf, "Phase").parameters.rules.values.map((r) => r.outputKey), ["start", "transfer", "finish", "video_status", "feed", "video", "promotable", "welcome_flows", "welcome_flow_create"]);
+    assert.deepEqual(targets(wf, "Phase"), [["Start upload"], ["Read chunk"], ["Finish upload"], ["Get status"], ["Get feed"], ["Get video"], ["Get post"], ["Get welcome flows"], ["Create welcome flow"]]);
     assert.deepEqual(targets(wf, "Read chunk"), [["Chunk ok?"]]);
     assert.deepEqual(targets(wf, "Chunk ok?"), [["Send chunk"], ["Chunk read failed"]]);
-    for (const name of ["Start upload", "Send chunk", "Finish upload", "Get status", "Get feed", "Get video"]) assert.deepEqual(targets(wf, name), [["Meta reply"]], name);
+    for (const name of ["Start upload", "Send chunk", "Finish upload", "Get status", "Get feed", "Get video", "Get post", "Get welcome flows", "Create welcome flow"]) assert.deepEqual(targets(wf, name), [["Meta reply"]], name);
     assert.deepEqual(targets(wf, "Meta reply"), [["Page post result"]]);
     assert.deepEqual(targets(wf, "Chunk read failed"), [["Page post result"]]);
   });
@@ -2558,6 +2568,15 @@ describe("meta_page_post sub-workflow: one chunked-upload call per run; the Page
     assert.match(bad({ op: "post", page_id: "me/accounts" }).res.error.message, /op, page_id/);
     assert.match(bad({ op: "start", page_id: "615", file_size: 0 }).res.error.message, /file_size/);
     assert.match(bad({ op: "transfer", page_id: "615", upload_session_id: "x", start_offset: 5, end_offset: 5, sku: "", path: "" }).res.error.message, /upload_session_id, start_offset, end_offset, sku, path/);
+    // meta_ads (P6 Task 10): the post of this page only, one page of templates with Meta's cursor, the template body of /logic/ad-plan.
+    assert.deepEqual(run(node, {}, { op: "promotable", page_id: "615", post_id: "615_122136280593468083", access_token: TOKEN }), [{ json: { ok: true, op: "promotable", page_id: "615", post_id: "615_122136280593468083" } }]);
+    for (const post_id of ["122136280593468083", "999_1", "615_1&fields=access_token", ""]) assert.match(bad({ op: "promotable", page_id: "615", post_id }).res.error.message, /post_id/, post_id);
+    assert.deepEqual(run(node, {}, { op: "welcome_flows", page_id: "615" }), [{ json: { ok: true, op: "welcome_flows", page_id: "615", query: "fields=id,name&limit=100" } }]);
+    assert.equal(run(node, {}, { op: "welcome_flows", page_id: "615", after: "QVFIUm9=" })[0].json.query, "fields=id,name&limit=100&after=QVFIUm9%3D");
+    assert.match(bad({ op: "welcome_flows", page_id: "615", after: "x&access_token=y" }).res.error.message, /after/);
+    const template = { name: "H0382", eligible_platforms: ["messenger"], welcome_message_flow: [{ message: { text: "សួស្តីបងៗ {{user_full_name}}!", quick_replies: [{ content_type: "text", title: "H0382", payload: "H0382" }] } }] };
+    assert.deepEqual(run(node, {}, { op: "welcome_flow_create", page_id: "615", template: { ...template, extra: TOKEN } }), [{ json: { ok: true, op: "welcome_flow_create", page_id: "615", template } }]);
+    for (const t of [null, { ...template, name: " " }, { ...template, welcome_message_flow: [] }, { ...template, eligible_platforms: "messenger" }]) assert.match(bad({ op: "welcome_flow_create", page_id: "615", template: t }).res.error.message, /template/);
     const refused = bad({ op: "finish", page_id: "615", upload_session_id: "4417", description: " " });
     assert.equal(refused.ok, false);
     assert.equal(refused.stage, "input");
@@ -2665,6 +2684,20 @@ describe("meta_page_post sub-workflow: one chunked-upload call per run; the Page
     const unread = { stage: "video_read", res: { statusCode: 404, body: null, error: { message: "host_bridge /files/read-video: HTTP 404" } } };
     assert.equal(run(node, {}, unread)[0].json.stage, "video_read");
     assert.equal(run(node, {}, { stage: "post", res: {} })[0].json.stage, "meta");
+    // meta_ads (P6 Task 10): the eligibility of the post, the id of a new template, template names and only the cursor of the next page.
+    const eligible = { stage: "meta", res: { statusCode: 200, body: { id: "615_1", is_eligible_for_promotion: false, promotable_id: "615_1", permalink_url: "https://x/1", from: TOKEN } } };
+    assert.deepEqual(clean(run(node, withToken, eligible))[0].json.relay.body, { id: "615_1", permalink_url: "https://x/1", promotable_id: "615_1", is_eligible_for_promotion: false });
+    assert.deepEqual(run(node, withToken, { stage: "meta", res: { statusCode: 200, body: { flow_id: "555" } } })[0].json.relay.body, { flow_id: "555" });
+    const flows = {
+      stage: "meta",
+      res: { statusCode: 200, body: { data: [{ id: "9", name: `H0382 ${TOKEN}`, welcome_message: {} }], paging: { cursors: { before: "B", after: "QVFI" }, next: `${GRAPH}615/welcome_message_flows?access_token=${TOKEN}&after=QVFI` } } },
+    };
+    const flowBody = clean(run(node, { ...withToken, "Check request": { op: "welcome_flows" } }, flows))[0].json.relay.body;
+    assert.deepEqual(flowBody.paging, { after: "QVFI", has_next: true });
+    assert.equal(flowBody.data[0].name, "H0382 [hidden]");
+    assert.equal(flowBody.data[0].id, "9");
+    const lastFlows = run(node, { ...withToken, "Check request": { op: "welcome_flows" } }, { stage: "meta", res: { statusCode: 200, body: { data: [], paging: { cursors: { after: "Z" } } } } })[0].json.relay.body;
+    assert.deepEqual(lastFlows, { data: [], paging: { after: "Z", has_next: false } });
     const long = run(node, withToken, { stage: "meta", res: { statusCode: 500, body: { error: { code: 2, message: "x".repeat(2000) } } } })[0].json;
     assert.ok(long.relay.body.error.message.length <= 500);
   });
@@ -3094,6 +3127,11 @@ describe("image set NN >= 02 on demand: /images SKU [idea] (IMG-3, TSK-1, Task 7
     const plain = run("[sku=GF393] Lỗi");
     assert.deepEqual([plain.block, plain.task_changes], [true, null]);
     assert.equal(run("[sku=GF393] [task=AB123-images-02] Lỗi").task_changes, null, "a tag of another SKU is ignored");
+    // ADS-1 (P6 Task 10): meta_ads tags every run of its ads task, 01 included; the SKU row is never blocked by it.
+    const ads = run('[sku=GF393] [task=GF393-ads-01] {"code":"ADS_CREATE_REFUSED","message_vi":"Meta từ chối tạo camp"}');
+    assert.equal(ads.block, false);
+    assert.deepEqual(ads.task_changes, [{ type: "ads", run_no: 1, status: "blocked", step: "", last_error: "Meta từ chối tạo camp" }]);
+    assert.match(ads.text, /Gõ \/retry GF393 ads 01 sau khi sửa\.$/);
     assert.deepEqual(targets(wf, "Should block task"), [["Blocked task change"]]);
     assert.deepEqual(targets(wf, "Blocked task change"), [["Track task"]]);
     assert.deepEqual(runAll(nodeOf(wf, "Blocked task change"), {}, [tagged])[0].json, { sku: "GF393", changes: tagged.task_changes });
@@ -3666,7 +3704,7 @@ describe("post again or post a new post on demand: /post SKU [fanpage] (LCH-2, T
         assert.equal(node.alwaysOutputData, true, `${name}/${node.name}`);
       }
     }
-    assert.deepEqual(continued.sort(), ["post_request/Open run task", "post_request/Write run task"]);
+    assert.deepEqual(continued.sort(), ["meta_ads/Track blocked task", "post_request/Open run task", "post_request/Write run task"]);
   });
 
   it("safe host_bridge calls retry a dropped connection; Flow, Telegram, Gemini and Meta calls do not (Task 12)", async () => {
@@ -4306,5 +4344,366 @@ describe("Huỷ on every review: ask once, then close the task (TSK-2, piece C)"
   it("a cancelled SKU is closed: approval_watchdog and error_handler never block it", async () => {
     assert.match(nodeOf(await load("approval_watchdog"), "Plan").parameters.jsCode, /\['blocked', 'win', 'failed', 'cleaned', 'cancelled'\]/);
     assert.match(nodeOf(await load("error_handler"), "Build alert").parameters.jsCode, /const BLOCKING_SKIP = \['blocked', 'win', 'failed', 'cleaned', 'cancelled'\];/);
+  });
+});
+
+describe("meta_ads sub-workflow: post check, message template and camp of one ads task (ADS-1, P6 Task 10)", () => {
+  const GRAPH = "https://graph.facebook.com/v27.0/";
+  const BRIDGE = { httpHeaderAuth: { id: "bTxQuMBtuUO8EsYr", name: "host_bridge_secret" } };
+  const META = { httpHeaderAuth: { id: "nZkXMNY9ybDVniib", name: "meta_system_user" } };
+  // Built at run time, so no token-shaped string sits in the repo.
+  const TOKEN = "EAA" + "FakeSystemToken".repeat(3);
+  async function load(name) {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    return JSON.parse(readFileSync(fileURLToPath(new URL(`../../workflows/${name}.json`, import.meta.url)), "utf8"));
+  }
+  const nodeOf = (wf, name) => {
+    const found = wf.nodes.find((n) => n.name === name);
+    assert.ok(found, `node ${name} exists`);
+    return found;
+  };
+  const fake = (refs) => (name) => {
+    if (!(name in refs)) throw new Error(`unexpected $('${name}')`);
+    const list = Array.isArray(refs[name]) ? refs[name] : [refs[name]];
+    return { first: () => ({ json: list[0] }), all: () => list.map((json) => ({ json })) };
+  };
+  const input = (items) => {
+    const list = Array.isArray(items) ? items : [items];
+    return { first: () => ({ json: list[0] }), all: () => list.map((json) => ({ json })) };
+  };
+  const run = (node, refs, items = {}) => new Function("$", "$input", node.parameters.jsCode)(fake(refs), input(items));
+  const targets = (wf, name) => (wf.connections[name]?.main ?? []).map((out) => out.map((t) => t.node));
+  const urlOf = (node) => String(node.parameters.url ?? "");
+  const isMeta = (node) => node.type === "n8n-nodes-base.httpRequest" && urlOf(node).includes("graph.facebook.com");
+  const ok = (body) => ({ statusCode: 200, body });
+  const ads = { sku: "H0382", fanpage: "steelman", run_no: 1, task_id: "H0382-ads-01", post_id: "122136280593468083", video_file: "video/01.mp4", dry_run: false, chat_id: "7", sku_pattern: "", now: "2026-12-03T03:00:00.000Z", failed: false };
+  const plan = {
+    ok: true,
+    ad_account: "act_2002",
+    page_id: "1001",
+    names: { campaign: "H0382 | SM | Mess", adset: "H0382 | SM | 031226 | 01", ad: "H0382 | SM | 031226 | 01", message_template: "H0382" },
+    budget_vnd: 222222,
+    campaign: { name: "H0382 | SM | Mess", objective: "OUTCOME_ENGAGEMENT", status: "ACTIVE", special_ad_categories: [] },
+    creative: { object_story_id: "1001_122136280593468083" },
+    message_template: { name: "H0382", eligible_platforms: ["messenger"], welcome_message_flow: [{ message: { text: "x", quick_replies: [] } }] },
+  };
+
+  it("is a sub-workflow with an id, reports to error_handler and saves no execution data (System User token in its HTTP errors)", async () => {
+    const wf = await load("meta_ads");
+    assert.equal(wf.name, "meta_ads");
+    assert.match(wf.id, /^[A-Za-z0-9]{16}$/, "the id stays in the file (push.mjs creates the workflow and writes n8n's id back)");
+    const others = ["approval_watchdog", "bridge_health_check", "content_writing", "error_handler", "image_generation", "image_round", "khmer_translation", "launch_runner", "meta_page_post", "post_request", "request_approval", "sku_intake", "task_track", "telegram_poller", "video_watch"];
+    for (const other of others) assert.notEqual((await load(other)).id, wf.id, other);
+    assert.equal(wf.settings.errorWorkflow, (await load("error_handler")).id);
+    assert.equal(wf.settings.executionOrder, "v1");
+    assert.equal(wf.settings.saveDataSuccessExecution, "none");
+    assert.equal(wf.settings.saveDataErrorExecution, "none");
+    assert.equal(wf.settings.saveManualExecutions, false);
+    assert.equal(wf.settings.saveExecutionProgress, false);
+    assert.equal(nodeOf(wf, "When called").type, "n8n-nodes-base.executeWorkflowTrigger");
+    assert.equal(nodeOf(wf, "When called").parameters.inputSource, "passthrough");
+    assert.equal(new Set(wf.nodes.map((n) => n.id)).size, wf.nodes.length, "node ids are unique");
+    assert.equal(new Set(wf.nodes.map((n) => n.name)).size, wf.nodes.length, "node names are unique");
+    for (const [from, c] of Object.entries(wf.connections)) {
+      nodeOf(wf, from);
+      for (const t of c.main.flat()) nodeOf(wf, t.node);
+    }
+    assert.ok(!wf.nodes.some((n) => n.type === "n8n-nodes-base.executeCommand"));
+  });
+
+  it("calls Meta only from the real branch: the Page token stays in meta_page_post, camps go with the System User credential", async () => {
+    const wf = await load("meta_ads");
+    const text = JSON.stringify(wf.nodes);
+    // No node reads or builds a token: no Page token node, no Authorization header, no access_token parameter
+    // (the reply nodes only name access_token in the pattern that hides it).
+    assert.ok(!text.includes("Get page token"), "no Page token in meta_ads");
+    assert.ok(!wf.nodes.some((n) => n.parameters.sendHeaders || n.parameters.headerParameters), "no hand-made header");
+    assert.ok(!wf.nodes.some((n) => /access_token/.test(JSON.stringify(n.parameters.queryParameters ?? {}) + urlOf(n) + String(n.parameters.jsonBody ?? ""))));
+    assert.deepEqual(wf.nodes.filter(isMeta).map((n) => n.name).sort(), ["Create campaign", "List campaigns"]);
+    for (const node of wf.nodes.filter(isMeta)) {
+      assert.deepEqual(node.credentials, META, node.name);
+      assert.equal(node.onError, "continueRegularOutput", node.name);
+      assert.ok(!node.retryOnFail, `${node.name} is never sent twice by n8n`);
+      assert.ok(urlOf(node).startsWith(`=${GRAPH}{{ $json.ad_account }}/campaigns`), node.name);
+    }
+    assert.equal(nodeOf(wf, "List campaigns").parameters.method, "GET");
+    assert.equal(nodeOf(wf, "Create campaign").parameters.method, "POST");
+    assert.equal(nodeOf(wf, "Create campaign").parameters.jsonBody, "={{ JSON.stringify($json.body) }}");
+    const pagePost = (await load("meta_page_post")).id;
+    const taskTrack = (await load("task_track")).id;
+    const subs = wf.nodes.filter((n) => n.type === "n8n-nodes-base.executeWorkflow");
+    assert.deepEqual(subs.filter((n) => n.parameters.workflowId.value === pagePost).map((n) => n.name).sort(), ["Check post on page", "Create template on page", "Templates on page"]);
+    assert.deepEqual(subs.filter((n) => n.parameters.workflowId.value === taskTrack).map((n) => n.name), ["Track blocked task"]);
+    assert.equal(subs.length, 4);
+    for (const node of subs) {
+      assert.equal(node.parameters.options.waitForSubWorkflow, true, node.name);
+      assert.equal(node.onError, "continueRegularOutput", node.name);
+      assert.equal(node.alwaysOutputData, true, node.name);
+    }
+    for (const node of wf.nodes.filter((n) => n.type === "n8n-nodes-base.httpRequest" && urlOf(n).startsWith("http://host.docker.internal:8790/"))) {
+      assert.deepEqual(node.credentials, BRIDGE, node.name);
+      assert.equal(node.onError, "continueRegularOutput", node.name);
+    }
+    // Every rule is a host_bridge route; the settings table is only read (no node turns meta_dry_run or anything else).
+    const routes = wf.nodes.filter((n) => urlOf(n).startsWith("http://host.docker.internal:8790/")).map((n) => urlOf(n).replace("http://host.docker.internal:8790", ""));
+    assert.deepEqual([...new Set(routes)].sort(), ["/files/read-json", "/files/read-sop", "/files/write-json", "/logic/ad-dry-run", "/logic/ad-meta-reply", "/logic/ad-plan", "/logic/ad-step"]);
+    for (const node of wf.nodes.filter((n) => n.type === "n8n-nodes-base.dataTable")) {
+      if (node.parameters.dataTableId.value === "ypqrUvm6vQ2RuXtF") assert.equal(node.parameters.operation, "get", node.name);
+      else assert.equal(node.parameters.dataTableId.value, "eo7xGuILjX3x10oM", `${node.name} writes outbound_actions only`);
+    }
+    const codes = wf.nodes.filter((n) => n.type === "n8n-nodes-base.code").map((n) => n.parameters.jsCode).join("\n");
+    assert.ok(!/LEAD_GENERATION|optimization_goal|objective/.test(codes), "no Code node chooses an objective");
+  });
+
+  it("a dry run reaches no Meta node and no meta_page_post call, and ends in Ads result", async () => {
+    const wf = await load("meta_ads");
+    assert.deepEqual(targets(wf, "Dry run?"), [["Load outbound (dry)"], ["Post check request"]]);
+    assert.equal(nodeOf(wf, "Dry run?").parameters.conditions.conditions[0].leftValue, "={{ $('Ads input').first().json.dry_run === true }}");
+    const seen = new Set();
+    const queue = [...targets(wf, "Dry run?")[0]];
+    while (queue.length > 0) {
+      const name = queue.shift();
+      if (seen.has(name)) continue;
+      seen.add(name);
+      for (const out of targets(wf, name)) queue.push(...out);
+    }
+    assert.ok(seen.has("Write dry run") && seen.has("Ads result") && seen.has("Stop ads"));
+    const pagePost = (await load("meta_page_post")).id;
+    assert.deepEqual([...seen].filter((name) => isMeta(nodeOf(wf, name)) || nodeOf(wf, name).parameters.workflowId?.value === pagePost), []);
+    // v1 order: the dry records branch sits higher than Ads result, so Ads result runs last and is what the caller gets.
+    assert.deepEqual(targets(wf, "Dry write failed?"), [["Failure info"], ["Dry writes", "Ads result"]]);
+    assert.ok(nodeOf(wf, "Dry writes").position[1] < nodeOf(wf, "Ads result").position[1]);
+    assert.deepEqual(targets(wf, "Dry write kind"), [["Insert dry record"], ["Update dry record"]]);
+    assert.deepEqual(targets(wf, "Steps left?"), [["Load outbound"], ["Ads result"]]);
+  });
+
+  it("Ads input takes the task, reads meta_dry_run (anything but false is a dry run) and blocks a task without a post id", async () => {
+    const wf = await load("meta_ads");
+    const node = nodeOf(wf, "Ads input");
+    const settings = [{ key: "meta_dry_run", value: "true" }, { key: "telegram_chat_id", value: "7" }, { key: "sku_pattern", value: "^[A-Z][A-Z0-9]{2,15}$" }];
+    const out = run(node, { "When called": { sku: "h0382", fanpage: "SteelMan", run_no: 2, post_id: " 122136280593468083 ", video_file: "video/01.mp4" }, "Load settings": settings })[0].json;
+    assert.deepEqual({ ...out, now: "t" }, { sku: "H0382", fanpage: "steelman", run_no: 2, task_id: "H0382-ads-02", post_id: "122136280593468083", video_file: "video/01.mp4", dry_run: true, chat_id: "7", sku_pattern: "^[A-Z][A-Z0-9]{2,15}$", now: "t", failed: false });
+    const dryOf = (value) => run(node, { "When called": { sku: "H0382", fanpage: "steelman", run_no: 1, post_id: "1" }, "Load settings": [{ key: "meta_dry_run", value }] })[0].json.dry_run;
+    assert.deepEqual([dryOf("false"), dryOf(" FALSE "), dryOf("true"), dryOf(""), dryOf(undefined), dryOf("no")], [false, false, true, true, true, true]);
+    const noPost = run(node, { "When called": { sku: "H0382", fanpage: "steelman", run_no: 1, video_file: "video/01.mp4" }, "Load settings": [] })[0].json;
+    assert.equal(noPost.failed, true);
+    assert.equal(noPost.step, "input");
+    assert.match(noPost.message_vi, /chưa có ID bài viết/);
+    assert.match(noPost.action_vi, /không đoán và không chọn bài khác/);
+    const noRun = run(node, { "When called": { sku: "H0382", fanpage: "steelman", run_no: 0, post_id: "1" }, "Load settings": [] })[0].json;
+    assert.deepEqual([noRun.failed, noRun.task_id], [true, ""]);
+    assert.match(noRun.message_vi, /run_no/);
+  });
+
+  it("Plan request sends the fanpage entry, the brief values and the settings to /logic/ad-plan; unreadable files stop before Meta", async () => {
+    const wf = await load("meta_ads");
+    const node = nodeOf(wf, "Plan request");
+    const fanpages = JSON.stringify({ steelman: { page_code: "SM", facebook_page_id: "1001", ad_account_id: "2002", pancake_page_id: "x" } });
+    const brief = { age_min: { value: 20, source: "ai" }, age_max: { value: 45, source: "user" }, gender: { value: "female", source: "ai" }, price: { value: 9 } };
+    const settings = [{ key: "budget_vnd_default", value: "222222" }, { key: "budget_vnd_cap", value: "300000" }, { key: "age_min_default", value: "18" }, { key: "age_max_default", value: "40" }, { key: "launch_lock", value: "x" }];
+    const refs = { "Ads input": ads, "Load settings": settings, "Read fanpages": ok({ text: fanpages }), "Read brief": ok({ content: brief }) };
+    assert.deepEqual(run(node, refs)[0].json, {
+      failed: false,
+      body: {
+        sku: "H0382",
+        page: { page_code: "SM", facebook_page_id: "1001", ad_account_id: "2002" },
+        post_id: "122136280593468083",
+        video_file: "video/01.mp4",
+        now: ads.now,
+        brief: { age_min: 20, age_max: 45, gender: "female" },
+        settings: { age_min_default: "18", age_max_default: "40", budget_vnd_default: "222222", budget_vnd_cap: "300000" },
+      },
+    });
+    assert.match(run(node, { ...refs, "Read fanpages": { statusCode: 404 } })[0].json.message_vi, /fanpages\.json/);
+    assert.match(run(node, { ...refs, "Read fanpages": ok({ text: "{" }) })[0].json.message_vi, /fanpages\.json/);
+    assert.match(run(node, { ...refs, "Ads input": { ...ads, fanpage: "koko" } })[0].json.message_vi, /koko không có/);
+    const noBrief = run(node, { ...refs, "Read brief": { statusCode: 404 } })[0].json;
+    assert.deepEqual([noBrief.failed, noBrief.step], [true, "plan"]);
+    assert.match(noBrief.message_vi, /brief\.json/);
+    assert.deepEqual(targets(wf, "Plan request failed?"), [["Failure info"], ["Ad plan"]]);
+    assert.equal(nodeOf(wf, "Ad plan").parameters.jsonBody, "={{ JSON.stringify($json.body) }}");
+  });
+
+  it("Check plan turns a refused plan (budget cap, post id, page) into a failure at step plan", async () => {
+    const wf = await load("meta_ads");
+    const node = nodeOf(wf, "Check plan");
+    assert.deepEqual(run(node, {}, ok(plan))[0].json, { failed: false, plan });
+    const refused = run(node, {}, ok({ ok: false, error: { code: "ADS_BUDGET_CAP_MISSING", message_vi: "Chưa có trần.", action_vi: "Đặt trần." } }))[0].json;
+    assert.deepEqual(refused, { failed: true, step: "plan", message_vi: "Chưa có trần.", action_vi: "Đặt trần." });
+    assert.match(run(node, {}, { statusCode: 502 })[0].json.message_vi, /\/logic\/ad-plan: HTTP 502/);
+  });
+
+  it("dry run: one ad-step call per camp step with dry_run true; any answer but dry_run or skip stops; the file and the rows follow host_bridge", async () => {
+    const wf = await load("meta_ads");
+    const rows = [{ id: 4, idempotency_key: "H0382:steelman:campaign", state: "failed" }, {}];
+    const requests = run(nodeOf(wf, "Dry step requests"), { "Ads input": ads, "Check plan": { plan }, "Load outbound (dry)": rows });
+    assert.deepEqual(requests.map((r) => [r.json.body.action, r.json.body.name, r.json.body.dry_run, r.json.body.rows.length]), [["message_template", "H0382", true, 1], ["campaign", "H0382 | SM | Mess", true, 1]]);
+    assert.ok(!("found" in requests[0].json.body) && !("run" in requests[0].json.body));
+    const answer = (over) => ok({ ok: true, action: "campaign", key: "H0382:steelman:campaign", name: "H0382 | SM | Mess", decision: "dry_run", external_id: "DRY_RUN", row: { id: 4 }, record: { idempotency_key: "H0382:steelman:campaign", state: "done", external_id: "DRY_RUN" }, dry_run: true, ...over });
+    const records = run(nodeOf(wf, "Dry records"), {}, [answer({ action: "message_template", key: "H0382:steelman:message_template", name: "H0382", row: null }), answer({})])[0].json;
+    assert.equal(records.failed, false);
+    assert.deepEqual(records.steps.map((s) => [s.action, s.decision, s.row_id]), [["message_template", "dry_run", null], ["campaign", "dry_run", 4]]);
+    for (const decision of ["create", "lookup", "reuse"]) {
+      const stop = run(nodeOf(wf, "Dry records"), {}, [answer({ decision })])[0].json;
+      assert.equal(stop.failed, true, decision);
+      assert.match(stop.message_vi, /không gửi gì cho Meta/);
+    }
+    assert.equal(run(nodeOf(wf, "Dry records"), {}, [answer({}), { statusCode: 500 }])[0].json.failed, true);
+    const expr = nodeOf(wf, "Dry run file").parameters.jsonBody.replace(/^=\{\{ JSON\.stringify\(/, "").replace(/\) \}\}$/, "");
+    const sent = new Function("$", `return (${expr});`)(fake({ "Ads input": ads, "Dry records": records, "Check plan": { plan } }));
+    assert.deepEqual(Object.keys(sent).sort(), ["fanpage", "now", "plan", "run", "sku", "steps"]);
+    assert.deepEqual(sent.steps[1], { action: "campaign", key: "H0382:steelman:campaign", decision: "dry_run", name: "H0382 | SM | Mess", external_id: "DRY_RUN" });
+    assert.equal(nodeOf(wf, "Write dry run").parameters.url, "http://host.docker.internal:8790/files/write-json");
+    assert.ok(!nodeOf(wf, "Write dry run").retryOnFail);
+    const writes = run(nodeOf(wf, "Dry writes"), { "Dry records": records });
+    assert.deepEqual(writes.map((w) => [w.json.op, w.json.row_id, w.json.state, w.json.external_id]), [["insert", null, "done", "DRY_RUN"], ["update", 4, "done", "DRY_RUN"]]);
+    assert.deepEqual(run(nodeOf(wf, "Dry writes"), { "Dry records": { steps: [{ ...records.steps[0], record: null }] } }), [{ json: { op: "none" } }]);
+    assert.deepEqual(nodeOf(wf, "Update dry record").parameters.filters.conditions, [{ keyName: "id", condition: "eq", keyValue: "={{ $json.row_id }}" }]);
+  });
+
+  it("real run: the same post is checked until host_bridge says go, waits 60 s in memory, or blocks; never another post", async () => {
+    const wf = await load("meta_ads");
+    assert.deepEqual(run(nodeOf(wf, "Post check request"), { "Check plan": { plan } }), [{ json: { op: "promotable", page_id: "1001", post_id: "1001_122136280593468083" } }]);
+    assert.deepEqual(targets(wf, "Post check request"), [["Check post on page"]]);
+    assert.deepEqual(targets(wf, "Check post on page"), [["Post check reply"]]);
+    assert.deepEqual(targets(wf, "Post check reply"), [["Read post check"]]);
+    assert.match(nodeOf(wf, "Read post check").parameters.jsonBody, /op: 'post_check', attempt: \$runIndex \+ 1, stage: \$json\.stage, relay: \$json\.relay/);
+    assert.deepEqual(targets(wf, "Post check kind"), [["Step state"], ["Wait for post"], ["Failure info"]]);
+    assert.deepEqual(targets(wf, "Wait for post"), [["Post check request"]]);
+    assert.equal(nodeOf(wf, "Wait for post").parameters.amount, "={{ $json.wait_seconds }}");
+    const result = nodeOf(wf, "Post check result");
+    assert.equal(run(result, {}, ok({ ok: true, next: "go", attempt: 1 }))[0].json.kind, "go");
+    assert.deepEqual(run(result, {}, ok({ ok: true, next: "wait", attempt: 2, wait_seconds: 60, message_vi: "m" }))[0].json, { failed: false, kind: "wait", wait_seconds: 60, message_vi: "m" });
+    const blocked = run(result, {}, ok({ ok: false, error: { code: "ADS_POST_NOT_PROMOTABLE", message_vi: "Bài chưa quảng cáo được.", action_vi: "Mở bài." } }))[0].json;
+    assert.deepEqual([blocked.kind, blocked.step, blocked.message_vi], ["failed", "check_post", "Bài chưa quảng cáo được."]);
+    const reply = nodeOf(wf, "Post check reply");
+    assert.deepEqual(run(reply, {}, { stage: "meta", relay: { statusCode: 200, body: { id: "1" } } }), [{ json: { stage: "meta", relay: { statusCode: 200, body: { id: "1" } } } }]);
+    assert.deepEqual(run(reply, {}, {})[0].json.relay.error, { message: "meta_page_post không trả kết quả" });
+  });
+
+  it("the step loop: message_template then campaign; host_bridge decides lookup, reuse, create or skip; done ends in Ads result", async () => {
+    const wf = await load("meta_ads");
+    const state = nodeOf(wf, "Step state");
+    assert.deepEqual(run(state, { "Check plan": { plan } }, { kind: "go" })[0].json, { done: false, state: { index: 0, ids: {} }, action: "message_template", name: "H0382", found: null });
+    const second = run(state, { "Check plan": { plan } }, { state: { index: 1, ids: { message_template: "55" } } })[0].json;
+    assert.deepEqual([second.action, second.name], ["campaign", "H0382 | SM | Mess"]);
+    const found = [{ id: "c1", name: "H0382 | SM | Mess", effective_status: "ACTIVE" }];
+    assert.deepEqual(run(state, { "Check plan": { plan } }, { next: "done", found, state: { index: 1, ids: {} } })[0].json.found, found);
+    assert.deepEqual(run(state, { "Check plan": { plan } }, { state: { index: 2, ids: { campaign: "c1" } } })[0].json, { done: true, state: { index: 2, ids: { campaign: "c1" } } });
+
+    const request = run(nodeOf(wf, "Step request"), { "Ads input": ads, "Step state": { action: "campaign", name: "H0382 | SM | Mess", found }, "Load outbound": [{ id: 1, idempotency_key: "k" }, {}] })[0].json;
+    assert.deepEqual(request, { sku: "H0382", fanpage: "steelman", action: "campaign", name: "H0382 | SM | Mess", rows: [{ id: 1, idempotency_key: "k" }], dry_run: false, found });
+
+    const check = nodeOf(wf, "Check step");
+    const step = { action: "campaign", found: null };
+    const answer = (over) => ok({ ok: true, action: "campaign", key: "H0382:steelman:campaign", name: "H0382 | SM | Mess", external_id: null, row: null, record: null, dry_run: false, message_vi: "m", ...over });
+    assert.equal(run(check, { "Step state": step }, answer({ decision: "lookup" }))[0].json.route, "lookup");
+    const reuse = run(check, { "Step state": step }, answer({ decision: "reuse", external_id: "c1", row: { id: 9 }, record: { idempotency_key: "H0382:steelman:campaign", state: "done", external_id: "c1" } }))[0].json;
+    assert.deepEqual([reuse.route, reuse.row_id, reuse.record.state, reuse.record.external_id], ["record", 9, "done", "c1"]);
+    const create = run(check, { "Step state": step }, answer({ decision: "create", record: { idempotency_key: "H0382:steelman:campaign", state: "started", external_id: "" } }))[0].json;
+    assert.deepEqual([create.route, create.row_id, create.record.state], ["create", null, "started"]);
+    assert.equal(run(check, { "Step state": step }, answer({ decision: "skip", external_id: "c1" }))[0].json.route, "next");
+    assert.equal(run(check, { "Step state": step }, answer({ decision: "skip", external_id: "c1", record: { state: "done" } }))[0].json.route, "record");
+    for (const odd of [answer({ decision: "dry_run" }), answer({ decision: "create", dry_run: true }), ok({ ok: false, error: { message_vi: "Hai camp cùng tên.", action_vi: "Giữ một." } }), { statusCode: 500 }]) {
+      const out = run(check, { "Step state": step }, odd)[0].json;
+      assert.deepEqual([out.route, out.failed, out.step], ["failed", true, "campaign"]);
+    }
+    assert.equal(run(check, { "Step state": { action: "campaign", found } }, answer({ decision: "lookup" }))[0].json.route, "failed", "no second lookup once the list was read");
+    assert.deepEqual(targets(wf, "Step kind"), [["Lookup request"], ["Record exists?"], ["Started row exists?"], ["Step done"], ["Failure info"]]);
+    assert.deepEqual(targets(wf, "Record exists?"), [["Update record"], ["Insert record"]]);
+    assert.deepEqual(targets(wf, "Started row exists?"), [["Update started"], ["Insert started"]]);
+    assert.deepEqual(targets(wf, "Insert started"), [["Create request"]]);
+    assert.deepEqual(targets(wf, "Update started"), [["Create request"]]);
+    assert.deepEqual(targets(wf, "Create failed?"), [["Failure info"], ["Mark created"]]);
+    assert.deepEqual(nodeOf(wf, "Mark created").parameters.filters.conditions, [{ keyName: "idempotency_key", condition: "eq", keyValue: "={{ $('Check step').first().json.key }}" }, { keyName: "state", condition: "eq", keyValue: "started" }]);
+    assert.deepEqual(nodeOf(wf, "Mark created").parameters.columns.value, { state: "done", external_id: "={{ $('Create result').first().json.external_id }}", updated_at: "={{ new Date().toISOString() }}" });
+
+    const done = nodeOf(wf, "Step done");
+    const stateRef = { state: { index: 1, ids: { message_template: "55" } } };
+    assert.deepEqual(run(done, { "Check step": { route: "create", action: "campaign" }, "Step state": stateRef, "Create result": { external_id: "c9" } })[0].json, { state: { index: 2, ids: { message_template: "55", campaign: "c9" } } });
+    assert.deepEqual(run(done, { "Check step": { route: "record", action: "campaign", external_id: "c1" }, "Step state": stateRef })[0].json.state.ids.campaign, "c1");
+    assert.deepEqual(targets(wf, "Step done"), [["Step state"]]);
+  });
+
+  it("lookup reads every page: welcome flows through meta_page_post, camps with archived and deleted ones; the paging links never go on", async () => {
+    const wf = await load("meta_ads");
+    const lookup = nodeOf(wf, "Lookup request");
+    const template = run(lookup, { "Step state": { action: "message_template" }, "Check plan": { plan } }, { route: "lookup" })[0].json;
+    assert.deepEqual(template, { action: "message_template", after: null, found_before: [], page_before: 0, op: "welcome_flows", page_id: "1001" });
+    const camp = run(lookup, { "Step state": { action: "campaign" }, "Check plan": { plan } }, { next: "more", after: "QVFI", page: 1, found: [{ id: "c1" }] })[0].json;
+    assert.equal(camp.ad_account, "act_2002");
+    assert.deepEqual([camp.found_before, camp.page_before, camp.after], [[{ id: "c1" }], 1, "QVFI"]);
+    const query = new URLSearchParams(camp.query);
+    assert.equal(query.get("fields"), "id,name,effective_status");
+    assert.equal(query.get("limit"), "100");
+    assert.equal(query.get("after"), "QVFI");
+    const statuses = JSON.parse(query.get("effective_status"));
+    assert.ok(statuses.includes("ARCHIVED") && statuses.includes("DELETED") && statuses.includes("ACTIVE") && statuses.includes("PAUSED"));
+    assert.deepEqual(targets(wf, "Lookup target"), [["Templates on page"], ["List campaigns"]]);
+    assert.equal(nodeOf(wf, "List campaigns").parameters.url, `=${GRAPH}{{ $json.ad_account }}/campaigns?{{ $json.query }}`);
+    assert.deepEqual(targets(wf, "Templates reply"), [["Read lookup"]]);
+    assert.deepEqual(targets(wf, "Campaigns reply"), [["Read lookup"]]);
+    assert.match(nodeOf(wf, "Read lookup").parameters.jsonBody, /op: 'list', action: \$\('Lookup request'\)\.first\(\)\.json\.action, page: \$\('Lookup request'\)\.first\(\)\.json\.page_before, found: \$\('Lookup request'\)\.first\(\)\.json\.found_before/);
+    assert.deepEqual(targets(wf, "Lookup kind"), [["Lookup request"], ["Step state"], ["Failure info"]]);
+    const result = nodeOf(wf, "Lookup result");
+    const more = run(result, { "Step state": { action: "campaign", state: { index: 1, ids: {} } } }, ok({ ok: true, next: "more", after: "Q", page: 1, found: [{ id: "c1" }] }))[0].json;
+    assert.deepEqual(more, { failed: false, next: "more", after: "Q", page: 1, found: [{ id: "c1" }], state: { index: 1, ids: {} } });
+    const failed = run(result, { "Step state": { action: "campaign" } }, ok({ ok: false, error: { message_vi: "Không đọc được." } }))[0].json;
+    assert.deepEqual([failed.next, failed.step], ["failed", "campaign"]);
+
+    const reply = nodeOf(wf, "Campaigns reply");
+    const page = {
+      statusCode: 200,
+      headers: { authorization: `Bearer ${TOKEN}` },
+      body: { data: [{ id: "c1", name: "H0382 | SM | Mess", effective_status: "ARCHIVED", objective: "x" }], paging: { cursors: { before: "B", after: "QVFI" }, next: `${GRAPH}act_2002/campaigns?access_token=${TOKEN}&after=QVFI` } },
+    };
+    assert.deepEqual(run(reply, {}, page)[0].json, { stage: "meta", relay: { statusCode: 200, body: { data: [{ id: "c1", name: "H0382 | SM | Mess", effective_status: "ARCHIVED" }], paging: { after: "QVFI", has_next: true } } } });
+    const broken = run(reply, {}, { error: { message: `connect ETIMEDOUT (Bearer ${TOKEN})`, options: { headers: { Authorization: `Bearer ${TOKEN}` } } } })[0].json;
+    assert.ok(!JSON.stringify(broken).includes(TOKEN));
+    assert.deepEqual(broken.relay, { statusCode: null, body: null, error: { message: "connect ETIMEDOUT (Bearer [hidden])" } });
+    const refused = run(reply, {}, { statusCode: 400, body: { error: { code: 100, error_subcode: 33, type: "OAuthException", message: "Bad", fbtrace_id: "x" } } })[0].json;
+    assert.deepEqual(refused.relay.body, { error: { code: 100, error_subcode: 33, type: "OAuthException", message: "Bad" } });
+    assert.deepEqual(run(nodeOf(wf, "Campaign create reply"), {}, ok({ id: "120200" }))[0].json.relay.body, { id: "120200" });
+  });
+
+  it("create: the body comes from /logic/ad-plan; the template goes through meta_page_post, the camp to /act_<id>/campaigns", async () => {
+    const wf = await load("meta_ads");
+    const create = nodeOf(wf, "Create request");
+    assert.deepEqual(run(create, { "Check step": { action: "message_template" }, "Check plan": { plan } })[0].json, { action: "message_template", op: "welcome_flow_create", page_id: "1001", template: plan.message_template });
+    assert.deepEqual(run(create, { "Check step": { action: "campaign" }, "Check plan": { plan } })[0].json, { action: "campaign", ad_account: "act_2002", body: plan.campaign });
+    assert.deepEqual(targets(wf, "Create target"), [["Create template on page"], ["Create campaign"]]);
+    assert.deepEqual(targets(wf, "Template create reply"), [["Read create"]]);
+    assert.deepEqual(targets(wf, "Campaign create reply"), [["Read create"]]);
+    const result = nodeOf(wf, "Create result");
+    assert.deepEqual(run(result, { "Check step": { action: "campaign" } }, ok({ ok: true, external_id: "c9" }))[0].json, { failed: false, external_id: "c9" });
+    const unclear = run(result, { "Check step": { action: "campaign" } }, ok({ ok: false, error: { code: "ADS_CREATE_UNCLEAR", message_vi: "Không rõ.", action_vi: "/retry tra tên." } }))[0].json;
+    assert.deepEqual(unclear, { failed: true, step: "campaign", message_vi: "Không rõ.", action_vi: "/retry tra tên." });
+  });
+
+  it("any failure blocks task ads NN at its step through task_track, then stops with the tags error_handler reads", async () => {
+    const wf = await load("meta_ads");
+    const into = Object.entries(wf.connections).filter(([, c]) => c.main.flat().some((t) => t.node === "Failure info")).map(([name]) => name).sort();
+    assert.deepEqual(into, ["Create failed?", "Dry failed?", "Dry file failed?", "Dry write failed?", "Input failed?", "Lookup kind", "Plan failed?", "Plan request failed?", "Post check kind", "Step kind"]);
+    const info = run(nodeOf(wf, "Failure info"), { "Ads input": ads }, { failed: true, step: "campaign", message_vi: "Meta từ chối tạo camp.", action_vi: "Sửa rồi /retry." })[0].json;
+    assert.deepEqual(info, { sku: "H0382", run_no: 1, task_id: "H0382-ads-01", step: "campaign", message_vi: "Meta từ chối tạo camp.", action_vi: "Sửa rồi /retry." });
+    assert.deepEqual(targets(wf, "Failure info"), [["Has task?"]]);
+    assert.deepEqual(targets(wf, "Has task?"), [["Blocked task change"], ["Stop ads"]]);
+    assert.deepEqual(targets(wf, "Blocked task change"), [["Track blocked task"]]);
+    assert.deepEqual(targets(wf, "Track blocked task"), [["Stop ads"]]);
+    assert.deepEqual(run(nodeOf(wf, "Blocked task change"), { "Failure info": info })[0].json, { sku: "H0382", changes: [{ type: "ads", run_no: 1, status: "blocked", step: "campaign", last_error: "Meta từ chối tạo camp. Sửa rồi /retry." }] });
+    assert.throws(() => run(nodeOf(wf, "Stop ads"), { "Failure info": info }), (error) => error.message === "[sku=H0382] [task=H0382-ads-01] Meta từ chối tạo camp. Sửa rồi /retry.");
+    assert.throws(() => run(nodeOf(wf, "Stop ads"), { "Failure info": { ...info, task_id: "" } }), (error) => error.message === "Meta từ chối tạo camp. Sửa rồi /retry.", "no tag: the SKU row is never blocked");
+    // error_handler blocks the ads task named by the tag, never the SKU.
+    assert.match(nodeOf(await load("error_handler"), "Build alert").parameters.jsCode, /\(images\|write\|post\|ads\)/);
+  });
+
+  it("Ads result gives the caller the names, the ids of the template and the camp, and the dry-run file", async () => {
+    const wf = await load("meta_ads");
+    const node = nodeOf(wf, "Ads result");
+    const real = run(node, { "Ads input": ads, "Check plan": { plan } }, { done: true, state: { index: 2, ids: { message_template: "55", campaign: "c9" } } })[0].json;
+    assert.deepEqual(real, { ok: true, sku: "H0382", fanpage: "steelman", run_no: 1, task_id: "H0382-ads-01", dry_run: false, names: plan.names, budget_vnd: 222222, ad_account: "act_2002", page_id: "1001", object_story_id: "1001_122136280593468083", ids: { message_template: "55", campaign: "c9" }, dry_run_path: null });
+    const dry = run(node, { "Ads input": { ...ads, dry_run: true }, "Check plan": { plan }, "Dry written": { dry_run_path: "04_launch/dry_run_x_ads_01.json" } }, { failed: false })[0].json;
+    assert.deepEqual([dry.dry_run, dry.ids, dry.dry_run_path], [true, { message_template: "DRY_RUN", campaign: "DRY_RUN" }, "04_launch/dry_run_x_ads_01.json"]);
   });
 });

@@ -358,6 +358,31 @@ describe("logic routes", () => {
     expect((await post("/logic/ad-step", { ...step, run: 1.5 })).status).toBe(400);
   });
 
+  it("ad-meta-reply reads one Meta answer of a camp step and ad-dry-run shapes the dry-run file; 400 on a bad body (P6 Task 10)", async () => {
+    const check = { op: "post_check", attempt: 1, stage: "meta", relay: { statusCode: 200, body: { id: "1001_7", is_eligible_for_promotion: false } } };
+    expect(await (await post("/logic/ad-meta-reply", check)).json()).toMatchObject({ ok: true, next: "wait", attempt: 2, wait_seconds: 60 });
+    const list = { op: "list", action: "campaign", page: 0, found: [], stage: "meta", relay: { statusCode: 200, body: { data: [{ id: "c1", name: "n" }], paging: { after: "Q", has_next: true } } } };
+    expect(await (await post("/logic/ad-meta-reply", list)).json()).toMatchObject({ ok: true, next: "more", after: "Q", found: [{ id: "c1", name: "n", effective_status: null }] });
+    const create = { op: "create", action: "message_template", stage: "meta", relay: { statusCode: 200, body: { flow_id: "55" } } };
+    expect(await (await post("/logic/ad-meta-reply", create)).json()).toEqual({ ok: true, op: "create", external_id: "55" });
+    expect((await post("/logic/ad-meta-reply", { ...create, op: "delete" })).status).toBe(400);
+    expect((await post("/logic/ad-meta-reply", { ...create, extra: 1 })).status).toBe(400);
+    const plan = await (
+      await post("/logic/ad-plan", {
+        sku: "H0382",
+        page: { page_code: "STEELMAN", facebook_page_id: "1001", ad_account_id: "2002" },
+        post_id: "122136280593468083",
+        video_file: "video/01.mp4",
+        now: "2026-12-03T10:00:00+07:00",
+        settings: { budget_vnd_default: "222222", budget_vnd_cap: "300000", age_min_default: "18", age_max_default: "40" },
+      })
+    ).json();
+    const steps = [{ action: "campaign", key: "H0382:steelman:campaign", decision: "dry_run", name: "H0382 | STEELMAN | Mess", external_id: "DRY_RUN" }];
+    const dry = { sku: "H0382", fanpage: "steelman", run: 1, now: "2026-12-03T03:00:00Z", plan, steps };
+    expect(await (await post("/logic/ad-dry-run", dry)).json()).toMatchObject({ ok: true, path: "04_launch/dry_run_20261203_100000_ads_01.json", content: { steps: [{ action: "campaign", request: { url: "https://graph.facebook.com/v27.0/act_2002/campaigns" } }] } });
+    expect((await post("/logic/ad-dry-run", { ...dry, run: "1" })).status).toBe(400);
+  });
+
   it("pick-video answers the video decision of a SKU (VID-1)", async () => {
     const one = { name: "a.mp4", path: "video/a.mp4", bytes: 1 };
     const res = (await (await post("/logic/pick-video", { sku: "GF393", video: [one], source: [] })).json()) as { decision: string; file: unknown };

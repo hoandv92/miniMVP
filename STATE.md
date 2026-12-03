@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-03 12:50` (`/bap-ship`)
+- **Updated At:** `2026-12-03 13:24` (`/bap-ship`)
 - **Active Branch:** `feat/p6-ads` (reset to `main` 3b338d7; old P6 planning commits were already in `main`)
 - **Current Phase:** `READY_TO_BUILD`
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-12-03: ADS-1 amended, ADS-2 added; TSK-1, IMG-3, IMG-4, TXT-3, LCH-2, TSK-2 ticked)
 - **Active Plan File:** `docs/plans/2026-11-27-p6-ads-plan.md` (P6, 17 tasks; Task 1–3 change the live post schedule)
-- **Task Progress:** `9/17`
-- **Last Commit:** `feat(logic): reuse a camp found by its exact name before creating it (Task 9)` (merge of `chore/amend-ads-1`: SCH-2, ADS-1, ADS-2, P6 plan rewritten)
+- **Task Progress:** `10/17`
+- **Last Commit:** `feat(n8n): add meta_ads with the message template and the camp (Task 10)` (merge of `chore/amend-ads-1`: SCH-2, ADS-1, ADS-2, P6 plan rewritten)
 
 ## Next Action
 - `/bap-code all` (or `/bap-code` for Task 1).
@@ -31,4 +31,4 @@
 - Gate: quick = `python .hooks/kit.py check`; full adds `validate-workflows.mjs` and validator tests.
 - Kit commands carry the `bap-` prefix (2026-12-03) so they never clash with built-in commands: `/steps`→`/bap-plan`, `/inspect`→`/bap-review`, `/cook`→`/bap-ship`, the rest `/bap-<old name>`. Restart Claude Code to load them.
 - `D:\camflow` is runtime data, outside the repo; never commit it.
-<!-- PreCompact Checkpoint: 2026-12-03 11:37:33 | Branch: feat/p6-ads | Commit: cd6dc42 -->
+<!-- PreCompact Checkpoint: 2026-12-03 13:16:52 | Branch: feat/p6-ads | Commit: 1dbde1c -->

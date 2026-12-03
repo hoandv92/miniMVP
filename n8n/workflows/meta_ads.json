@@ -1,0 +1,3155 @@
+{
+  "id": "3bM7xnLECCp0So22",
+  "name": "meta_ads",
+  "nodes": [
+    {
+      "id": "8a361c1b-f643-5f81-ae9e-db711b2620d2",
+      "name": "When called",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "0f83eb8c-7e68-5a9f-a16b-cf6cc1565a76",
+      "name": "Load settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ypqrUvm6vQ2RuXtF"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "0f3721e9-4eb2-5433-a079-e6f23847f314",
+      "name": "Ads input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// meta_ads (ADS-1, P6 Task 10): one ads task = one post of one SKU on one fanpage, run NN of task ads.\n// Input { sku, fanpage, run_no, post_id, video_file }. post_id is the \"ID bài viết\" (PAGEID_POSTID or the post number), never\n// the video id P5 stored: finding the post id of a video belongs to Task 11, so it is never guessed here.\n// dry_run comes from settings.meta_dry_run only; anything but \"false\" is a dry run (the safe default), never switched here.\nconst i = $('When called').first().json ?? {};\nconst settings = Object.fromEntries($('Load settings').all().map((r) => [r.json.key, r.json.value]));\nconst text = (value) => (value === undefined || value === null ? '' : String(value).trim());\nconst sku = text(i.sku).toUpperCase();\nconst fanpage = text(i.fanpage).toLowerCase();\nconst runValue = Number(i.run_no ?? i.run);\nconst run_no = Number.isInteger(runValue) && runValue >= 1 && runValue <= 99 ? runValue : null;\nconst task_id = sku !== '' && run_no !== null ? sku + '-ads-' + String(run_no).padStart(2, '0') : '';\nconst base = { sku, fanpage, run_no, task_id, post_id: text(i.post_id), video_file: text(i.video_file), dry_run: text(settings.meta_dry_run).toLowerCase() !== 'false', chat_id: text(settings.telegram_chat_id), sku_pattern: text(settings.sku_pattern), now: new Date().toISOString() };\nconst missing = [['sku', sku], ['fanpage', fanpage], ['run_no', run_no === null ? '' : 'ok']].filter(([, value]) => value === '').map(([key]) => key);\nif (missing.length > 0) return [{ json: { ...base, failed: true, step: 'input', message_vi: 'meta_ads nhận thiếu hoặc sai ' + missing.join(', ') + '.', action_vi: 'Báo người phụ trách kỹ thuật: bên gọi phải gửi sku, fanpage, run_no (1..99) của task ads.' } }];\nif (base.post_id === '') return [{ json: { ...base, failed: true, step: 'input', message_vi: 'Task ads ' + task_id + ' chưa có ID bài viết của bài trên ' + fanpage + ' (không dùng mã video).', action_vi: 'Bắp Đại Ca lấy ID bài viết (cột ID bài viết trong trình quản lý quảng cáo) cho bài này; hệ thống không đoán và không chọn bài khác.' } }];\nreturn [{ json: { ...base, failed: false } }];"
+      }
+    },
+    {
+      "id": "6dc1a268-6f2f-52b4-a421-4e9609e6a766",
+      "name": "Input failed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "b915738e-8c5e-572e-a60c-1b3ebfd0688b",
+              "leftValue": "={{ $json.failed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "636ceade-6c3d-53b3-a7d4-3621e8b0f774",
+      "name": "Read fanpages",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/read-sop",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ path: 'fanpages.json' }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500,
+      "executeOnce": true
+    },
+    {
+      "id": "89e7c5a1-2d24-5004-a599-f838173eeda2",
+      "name": "Read brief",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/read-json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $('Ads input').first().json.sku, path: '01_analysis/brief.json', ...($('Ads input').first().json.sku_pattern ? { sku_pattern: $('Ads input').first().json.sku_pattern } : {}) }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500,
+      "executeOnce": true
+    },
+    {
+      "id": "c3ed8577-a059-55f0-a477-bb46df6916df",
+      "name": "Plan request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        100
+      ],
+      "parameters": {
+        "jsCode": "// Body of /logic/ad-plan: the fanpage entry of sop/fanpages.json, age and gender of the brief, the budget and age settings.\nconst a = $('Ads input').first().json;\nconst settings = Object.fromEntries($('Load settings').all().map((r) => [r.json.key, r.json.value]));\nconst sop = $('Read fanpages').first().json ?? {};\nconst brief = $('Read brief').first().json ?? {};\nconst failed = (message_vi, action_vi) => [{ json: { failed: true, step: 'plan', message_vi, action_vi } }];\nlet pages = null;\ntry {\n  pages = sop.statusCode === 200 ? JSON.parse(String(sop.body?.text ?? '')) : null;\n} catch {\n  pages = null;\n}\nif (!pages || typeof pages !== 'object') return failed('Không đọc được sop/fanpages.json.', 'Kiểm host_bridge và file sop/fanpages.json rồi /retry.');\nconst page = pages[a.fanpage];\nif (!page || typeof page !== 'object') return failed('Fanpage ' + a.fanpage + ' không có trong sop/fanpages.json.', 'Thêm fanpage đó (page_code, facebook_page_id, ad_account_id) vào sop/fanpages.json rồi /retry.');\nif (brief.statusCode !== 200 || !brief.body?.content || typeof brief.body.content !== 'object') return failed('Không đọc được 01_analysis/brief.json của ' + a.sku + ' (tuổi, giới tính của quảng cáo).', 'Kiểm host_bridge và brief của SKU rồi /retry.');\n// brief.json keeps { value, source } per field: only the value goes on.\nconst valueOf = (field) => (field && typeof field === 'object' && 'value' in field ? field.value : field) ?? null;\nconst b = brief.body.content;\nconst body = {\n  sku: a.sku,\n  page: { page_code: page.page_code ?? null, facebook_page_id: page.facebook_page_id ?? null, ad_account_id: page.ad_account_id ?? null },\n  post_id: a.post_id,\n  video_file: a.video_file,\n  now: a.now,\n  brief: { age_min: valueOf(b.age_min), age_max: valueOf(b.age_max), gender: valueOf(b.gender) },\n  settings: { age_min_default: settings.age_min_default ?? null, age_max_default: settings.age_max_default ?? null, budget_vnd_default: settings.budget_vnd_default ?? null, budget_vnd_cap: settings.budget_vnd_cap ?? null },\n};\nif (a.sku_pattern) body.sku_pattern = a.sku_pattern;\nreturn [{ json: { failed: false, body } }];"
+      }
+    },
+    {
+      "id": "3c2fdac8-a0cd-538c-ab7f-ba41aa1e9f04",
+      "name": "Plan request failed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1540,
+        100
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "5f95ab76-5867-5cad-ab3e-31f0d1dee163",
+              "leftValue": "={{ $json.failed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "b90a31c1-c8b8-59b0-a963-21082f58daea",
+      "name": "Ad plan",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        200
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/ad-plan",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500,
+      "executeOnce": true
+    },
+    {
+      "id": "6ed043dd-7e4a-5bb6-aa01-6d2f311e4295",
+      "name": "Check plan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        200
+      ],
+      "parameters": {
+        "jsCode": "// A failed host_bridge call or a refused rule becomes a failure item: the failure tail blocks the ads task, then stops.\nconst fail = (step, error) => ({ failed: true, step, message_vi: error?.message_vi || 'Lỗi không rõ.', action_vi: error?.action_vi || '' });\nconst bridgeFail = (step, res, route) => (res.error || res.statusCode !== 200 || !res.body)\n  ? fail(step, { message_vi: 'Lỗi gọi host_bridge ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '.', action_vi: 'Kiểm host_bridge đang chạy rồi /retry.' })\n  : null;\nconst res = $input.first().json ?? {};\nconst bad = bridgeFail('plan', res, '/logic/ad-plan');\nif (bad) return [{ json: bad }];\n// Every number (budget, age) and every name comes from host_bridge (settings, fanpages.json); a refusal stops before Meta.\nif (!res.body.ok) return [{ json: fail('plan', res.body.error) }];\nreturn [{ json: { failed: false, plan: res.body } }];"
+      }
+    },
+    {
+      "id": "036ed495-732a-5ef5-ab17-2dd9a2c8008e",
+      "name": "Plan failed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2200,
+        200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "2a2f9fa5-73a4-5c58-a908-e59210699194",
+              "leftValue": "={{ $json.failed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "1904bd3b-b063-5926-ae05-b77ed2623710",
+      "name": "Dry run?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2420,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "0b40f848-5bb5-5a68-a9d0-9814eb266edb",
+              "leftValue": "={{ $('Ads input').first().json.dry_run === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "b81a2fff-a636-5f0d-a263-d99e1a7d3c08",
+      "name": "Load outbound (dry)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        2640,
+        -600
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "eo7xGuILjX3x10oM"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sku",
+              "condition": "eq",
+              "keyValue": "={{ $('Ads input').first().json.sku }}"
+            },
+            {
+              "keyName": "fanpage",
+              "condition": "eq",
+              "keyValue": "={{ $('Ads input').first().json.fanpage }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "ee6f6f11-3d8a-5c3f-a049-f10a3f6336c6",
+      "name": "Dry step requests",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        -600
+      ],
+      "parameters": {
+        "jsCode": "// One /logic/ad-step call per camp step, all with dry_run = true (host_bridge never answers lookup or create then).\n// Task 11 adds the ad set and the ad (with run).\nconst a = $('Ads input').first().json;\nconst plan = $('Check plan').first().json.plan;\nconst rows = $('Load outbound (dry)').all().map((r) => r.json).filter((r) => r.idempotency_key);\nconst STEPS = [{ action: 'message_template', name: plan.names.message_template }, { action: 'campaign', name: plan.names.campaign }];\nreturn STEPS.map((step) => ({ json: { body: { sku: a.sku, fanpage: a.fanpage, action: step.action, name: step.name, rows, dry_run: true, ...(a.sku_pattern ? { sku_pattern: a.sku_pattern } : {}) } } }));"
+      }
+    },
+    {
+      "id": "3067357d-240f-5a81-a40e-100808100236",
+      "name": "Dry ad step",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3080,
+        -600
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/ad-step",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "890aee90-9167-569b-abdc-12671cee15a6",
+      "name": "Dry records",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3300,
+        -600
+      ],
+      "parameters": {
+        "jsCode": "// A failed host_bridge call or a refused rule becomes a failure item: the failure tail blocks the ads task, then stops.\nconst fail = (step, error) => ({ failed: true, step, message_vi: error?.message_vi || 'Lỗi không rõ.', action_vi: error?.action_vi || '' });\nconst bridgeFail = (step, res, route) => (res.error || res.statusCode !== 200 || !res.body)\n  ? fail(step, { message_vi: 'Lỗi gọi host_bridge ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '.', action_vi: 'Kiểm host_bridge đang chạy rồi /retry.' })\n  : null;\nconst steps = [];\nfor (const res of $input.all().map((item) => item.json ?? {})) {\n  const bad = bridgeFail('dry_run', res, '/logic/ad-step');\n  if (bad) return [{ json: bad }];\n  const b = res.body;\n  if (!b.ok) return [{ json: fail('dry_run', b.error) }];\n  // A dry run never looks Meta up nor creates: any other answer stops here, nothing is sent.\n  if (b.decision !== 'dry_run' && b.decision !== 'skip') return [{ json: fail(b.action || 'dry_run', { message_vi: 'Chạy thử nhưng host_bridge trả quyết định ' + b.decision + ' cho ' + b.key + '; không gửi gì cho Meta.', action_vi: 'Báo người phụ trách kỹ thuật.' }) }];\n  steps.push({ action: b.action, key: b.key, decision: b.decision, name: b.name, external_id: b.external_id ?? null, row_id: b.row?.id ?? null, record: b.record ?? null });\n}\nreturn [{ json: { failed: false, steps } }];"
+      }
+    },
+    {
+      "id": "9d38c5ff-eefe-502b-aafc-990cfa20b756",
+      "name": "Dry failed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3520,
+        -600
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "e19f375a-dd02-5235-a4c9-c6385e04af15",
+              "leftValue": "={{ $json.failed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "4caf1617-3ae0-5986-a771-e26f26156f8c",
+      "name": "Dry run file",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3740,
+        -500
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/ad-dry-run",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify((() => { const a = $('Ads input').first().json; const steps = $('Dry records').first().json.steps.map((s) => ({ action: s.action, key: s.key, decision: s.decision, name: s.name, external_id: s.external_id })); return { sku: a.sku, fanpage: a.fanpage, run: a.run_no, now: a.now, plan: $('Check plan').first().json.plan, steps, ...(a.sku_pattern ? { sku_pattern: a.sku_pattern } : {}) }; })()) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500,
+      "executeOnce": true
+    },
+    {
+      "id": "3d938567-e608-582b-a0fd-5325bdc1a35b",
+      "name": "Check dry file",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3960,
+        -500
+      ],
+      "parameters": {
+        "jsCode": "// A failed host_bridge call or a refused rule becomes a failure item: the failure tail blocks the ads task, then stops.\nconst fail = (step, error) => ({ failed: true, step, message_vi: error?.message_vi || 'Lỗi không rõ.', action_vi: error?.action_vi || '' });\nconst bridgeFail = (step, res, route) => (res.error || res.statusCode !== 200 || !res.body)\n  ? fail(step, { message_vi: 'Lỗi gọi host_bridge ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '.', action_vi: 'Kiểm host_bridge đang chạy rồi /retry.' })\n  : null;\nconst res = $input.first().json ?? {};\nconst bad = bridgeFail('dry_run', res, '/logic/ad-dry-run');\nif (bad) return [{ json: bad }];\nif (!res.body.ok) return [{ json: fail('dry_run', res.body.error) }];\nreturn [{ json: { failed: false, path: res.body.path, content: res.body.content } }];"
+      }
+    },
+    {
+      "id": "30585788-c0b8-5689-ae02-58bb7d2ab0e3",
+      "name": "Dry file failed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4180,
+        -500
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "2754f7d9-23c9-55af-ac1d-6c2adda31bff",
+              "leftValue": "={{ $json.failed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "05476f8a-628a-5d77-a946-80d80e2414bc",
+      "name": "Write dry run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4400,
+        -400
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/write-json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $('Ads input').first().json.sku, path: $json.path, content: $json.content, ...($('Ads input').first().json.sku_pattern ? { sku_pattern: $('Ads input').first().json.sku_pattern } : {}) }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true
+    },
+    {
+      "id": "433917ca-eb07-52a2-af24-a77efb7edd40",
+      "name": "Dry written",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4620,
+        -400
+      ],
+      "parameters": {
+        "jsCode": "// A failed host_bridge call or a refused rule becomes a failure item: the failure tail blocks the ads task, then stops.\nconst fail = (step, error) => ({ failed: true, step, message_vi: error?.message_vi || 'Lỗi không rõ.', action_vi: error?.action_vi || '' });\nconst bridgeFail = (step, res, route) => (res.error || res.statusCode !== 200 || !res.body)\n  ? fail(step, { message_vi: 'Lỗi gọi host_bridge ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '.', action_vi: 'Kiểm host_bridge đang chạy rồi /retry.' })\n  : null;\nconst path = $('Check dry file').first().json.path;\nconst bad = bridgeFail('dry_run', $input.first().json ?? {}, '/files/write-json (' + path + ')');\nif (bad) return [{ json: bad }];\nreturn [{ json: { failed: false, dry_run_path: path } }];"
+      }
+    },
+    {
+      "id": "afda2c09-3346-50e2-aa9a-58956a346b5f",
+      "name": "Dry write failed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4840,
+        -400
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "c0c9578d-cbf7-5e72-a02e-9d166807778e",
+              "leftValue": "={{ $json.failed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a30ac911-5838-5608-aae6-9697d8c15f65",
+      "name": "Dry writes",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5060,
+        -500
+      ],
+      "parameters": {
+        "jsCode": "// The outbound_actions rows host_bridge decided for the dry run (done + DRY_RUN, or a repair): one item each.\nconst now = new Date().toISOString();\nconst writes = $('Dry records').first().json.steps.filter((s) => s.record).map((s) => ({ json: { op: s.row_id === null || s.row_id === undefined ? 'insert' : 'update', row_id: s.row_id ?? null, ...s.record, payload_summary: 'chạy thử · ' + s.name, created_at: now, updated_at: now } }));\nreturn writes.length > 0 ? writes : [{ json: { op: 'none' } }];"
+      }
+    },
+    {
+      "id": "c01e5f63-1f08-5a52-af47-ed33ba9ce270",
+      "name": "Dry write kind",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        5280,
+        -500
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "213e8977-9437-55d6-a614-5c418ce23981",
+                    "leftValue": "={{ $json.op }}",
+                    "rightValue": "insert",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "insert"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "1837ffe2-4ff6-5fe9-a089-74438ca04727",
+                    "leftValue": "={{ $json.op }}",
+                    "rightValue": "update",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "update"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "7f395d38-0cbe-55d8-a779-db27365f58e7",
+      "name": "Insert dry record",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        5500,
+        -600
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "eo7xGuILjX3x10oM"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "idempotency_key": "={{ $json.idempotency_key }}",
+            "sku": "={{ $json.sku }}",
+            "fanpage": "={{ $json.fanpage }}",
+            "action": "={{ $json.action }}",
+            "state": "={{ $json.state }}",
+            "external_id": "={{ $json.external_id }}",
+            "payload_summary": "={{ $json.payload_summary }}",
+            "created_at": "={{ $json.created_at }}",
+            "updated_at": "={{ $json.updated_at }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "4f9b3e6b-c909-5294-ae4d-e4657934de2e",
+      "name": "Update dry record",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        5500,
+        -400
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "eo7xGuILjX3x10oM"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.row_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "state": "={{ $json.state }}",
+            "external_id": "={{ $json.external_id }}",
+            "payload_summary": "={{ $json.payload_summary }}",
+            "updated_at": "={{ $json.updated_at }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "2b13dc6b-5e0c-503f-ac7f-7c29bcc24564",
+      "name": "Post check request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        400
+      ],
+      "parameters": {
+        "jsCode": "// M4: always the same post, the one of this ads task (plan.creative.object_story_id); never another post.\nconst plan = $('Check plan').first().json.plan;\nreturn [{ json: { op: 'promotable', page_id: String(plan.page_id), post_id: String(plan.creative.object_story_id) } }];"
+      }
+    },
+    {
+      "id": "ad9fec11-740b-5aa1-afe5-6bef4a8ce895",
+      "name": "Check post on page",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        2860,
+        400
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "UJweAeJjyhJTduDf"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "id": "398b5a64-b547-53b0-ab64-5b28161b2bd9",
+      "name": "Post check reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3080,
+        400
+      ],
+      "parameters": {
+        "jsCode": "// meta_page_post answers { stage, relay } with the relay already cut down (no token, no headers).\nconst r = $input.first().json ?? {};\nif (typeof r.stage === 'string' && r.relay && typeof r.relay === 'object') return [{ json: { stage: r.stage, relay: r.relay } }];\n// The sub-workflow broke or gave nothing back: its Meta call may have been made, so it is read as a lost answer.\nconst why = r.error ? String(r.error.message ?? r.error).slice(0, 300) : 'không trả kết quả';\nreturn [{ json: { stage: 'meta', relay: { statusCode: null, body: null, error: { message: 'meta_page_post ' + why } } } }];"
+      }
+    },
+    {
+      "id": "1a7f5c8b-5066-5c7c-a3b9-81ba96fcd009",
+      "name": "Read post check",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3300,
+        400
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/ad-meta-reply",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ op: 'post_check', attempt: $runIndex + 1, stage: $json.stage, relay: $json.relay }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500,
+      "executeOnce": true
+    },
+    {
+      "id": "69ef2087-3fd0-5bdd-acdc-3e2e7f3283f0",
+      "name": "Post check result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3520,
+        400
+      ],
+      "parameters": {
+        "jsCode": "// A failed host_bridge call or a refused rule becomes a failure item: the failure tail blocks the ads task, then stops.\nconst fail = (step, error) => ({ failed: true, step, message_vi: error?.message_vi || 'Lỗi không rõ.', action_vi: error?.action_vi || '' });\nconst bridgeFail = (step, res, route) => (res.error || res.statusCode !== 200 || !res.body)\n  ? fail(step, { message_vi: 'Lỗi gọi host_bridge ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '.', action_vi: 'Kiểm host_bridge đang chạy rồi /retry.' })\n  : null;\nconst res = $input.first().json ?? {};\nconst bad = bridgeFail('check_post', res, '/logic/ad-meta-reply');\nif (bad) return [{ json: { ...bad, kind: 'failed' } }];\nif (!res.body.ok) return [{ json: { ...fail('check_post', res.body.error), kind: 'failed' } }];\n// host_bridge says go, or wait and check the same post again (it counts the attempts and blocks past the limit).\nreturn [{ json: { failed: false, kind: res.body.next === 'go' ? 'go' : 'wait', wait_seconds: res.body.wait_seconds ?? null, message_vi: res.body.message_vi ?? '' } }];"
+      }
+    },
+    {
+      "id": "fedbb832-90e2-56a4-ab10-17b483ed826c",
+      "name": "Post check kind",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        3740,
+        400
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "1a85300a-01c0-569a-a8da-9ef2afc58c57",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "go",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "go"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "ebd0d56e-b365-5c9a-a63d-0851ed7f45ec",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "wait",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "wait"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "2da2655d-0671-5f72-a9a3-961239e2d069",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "failed",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "failed"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "b8729d36-594d-518e-a545-773ab4ccd5ec",
+      "name": "Wait for post",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        3960,
+        600
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": "={{ $json.wait_seconds }}",
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "dcace674-f889-51a6-a258-0b0c563e43a3",
+      "name": "Step state",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4180,
+        300
+      ],
+      "parameters": {
+        "jsCode": "// The camp steps in contract order (launch_meta_pancake.md \"Ô camp\" 6, 8). Task 11 adds 'adset' and 'ad' (per run NN).\n// The state goes around the loop in the items: { index, ids } (ids = the external id of each finished step).\nconst STEPS = ['message_template', 'campaign'];\nconst input = $input.first().json ?? {};\nconst state = input.state && typeof input.state === 'object' ? input.state : { index: 0, ids: {} };\nconst plan = $('Check plan').first().json.plan;\nconst action = STEPS[state.index] ?? null;\nif (action === null) return [{ json: { done: true, state } }];\nconst NAMES = { message_template: plan.names.message_template, campaign: plan.names.campaign };\n// found: Meta's whole list, read by the lookup loop for this step (only after host_bridge answered lookup).\nconst found = input.next === 'done' && Array.isArray(input.found) ? input.found : null;\nreturn [{ json: { done: false, state, action, name: NAMES[action], found } }];"
+      }
+    },
+    {
+      "id": "79f61507-73fc-5193-a150-4d852e9a3182",
+      "name": "Steps left?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4400,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "ba1ee744-6a87-5f5e-a0bb-3980da613159",
+              "leftValue": "={{ $json.done !== true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "9b98595e-0356-54b8-a5bb-ca9f8bc867b0",
+      "name": "Load outbound",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        4620,
+        200
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "eo7xGuILjX3x10oM"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sku",
+              "condition": "eq",
+              "keyValue": "={{ $('Ads input').first().json.sku }}"
+            },
+            {
+              "keyName": "fanpage",
+              "condition": "eq",
+              "keyValue": "={{ $('Ads input').first().json.fanpage }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "4ec449be-acaf-5a15-a72d-3a20176f610e",
+      "name": "Step request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4840,
+        200
+      ],
+      "parameters": {
+        "jsCode": "// Body of /logic/ad-step for the current step (read just before: data tables have no unique constraint).\nconst a = $('Ads input').first().json;\nconst s = $('Step state').first().json;\nconst rows = $('Load outbound').all().map((r) => r.json).filter((r) => r.idempotency_key);\nconst body = { sku: a.sku, fanpage: a.fanpage, action: s.action, name: s.name, rows, dry_run: false };\nif (Array.isArray(s.found)) body.found = s.found;\nif (a.sku_pattern) body.sku_pattern = a.sku_pattern;\nreturn [{ json: body }];"
+      }
+    },
+    {
+      "id": "7a12d4f2-b779-53ed-a573-054907d2ecb8",
+      "name": "Ad step",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5060,
+        200
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/ad-step",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500,
+      "executeOnce": true
+    },
+    {
+      "id": "dcc13623-31c9-51a2-a057-10a87cd365d2",
+      "name": "Check step",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5280,
+        200
+      ],
+      "parameters": {
+        "jsCode": "// A failed host_bridge call or a refused rule becomes a failure item: the failure tail blocks the ads task, then stops.\nconst fail = (step, error) => ({ failed: true, step, message_vi: error?.message_vi || 'Lỗi không rõ.', action_vi: error?.action_vi || '' });\nconst bridgeFail = (step, res, route) => (res.error || res.statusCode !== 200 || !res.body)\n  ? fail(step, { message_vi: 'Lỗi gọi host_bridge ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '.', action_vi: 'Kiểm host_bridge đang chạy rồi /retry.' })\n  : null;\nconst s = $('Step state').first().json;\nconst res = $input.first().json ?? {};\nconst bad = bridgeFail(s.action, res, '/logic/ad-step');\nif (bad) return [{ json: { ...bad, route: 'failed' } }];\nconst b = res.body;\nif (!b.ok) return [{ json: { ...fail(s.action, b.error), route: 'failed' } }];\n// The real branch only follows host_bridge (decideAdStep): skip, reuse, create, or read Meta's list first.\nif (b.dry_run !== false || b.decision === 'dry_run' || (b.decision === 'lookup' && Array.isArray(s.found))) {\n  return [{ json: { ...fail(s.action, { message_vi: 'host_bridge trả quyết định ' + b.decision + ' không hợp với lượt chạy thật này (' + b.key + ').', action_vi: 'Báo người phụ trách kỹ thuật.' }), route: 'failed' } }];\n}\nconst ROUTES = { lookup: 'lookup', create: 'create', reuse: 'record', skip: b.record ? 'record' : 'next' };\nconst route = ROUTES[b.decision];\nif (!route) return [{ json: { ...fail(s.action, { message_vi: 'Quyết định lạ \"' + b.decision + '\" cho ' + b.key + '.', action_vi: 'Báo người phụ trách kỹ thuật.' }), route: 'failed' } }];\nconst now = new Date().toISOString();\nconst record = b.record ? { ...b.record, payload_summary: s.action + ' · ' + b.name, created_at: now, updated_at: now } : null;\nreturn [{ json: { failed: false, route, action: s.action, key: b.key, name: b.name, decision: b.decision, external_id: b.external_id ?? null, row_id: b.row?.id ?? null, record, message_vi: b.message_vi ?? '' } }];"
+      }
+    },
+    {
+      "id": "c75dc909-9809-54bf-a6fb-9cf5a2918e5f",
+      "name": "Step kind",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        5500,
+        200
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "144557a7-b854-548a-a158-441db7d075c2",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "lookup",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "lookup"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "d1a8e539-d389-568b-af12-f134fda9920b",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "record",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "record"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "ac71e4ab-9b2a-5b08-a5cd-bbee98a79a06",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "create",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "create"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "8f108584-7a07-5060-a93d-4cd00fa2b857",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "next",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "next"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "31e0e02f-76ae-5c15-aaee-f7f63de2dc69",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "failed",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "failed"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "3c29a487-3996-5b54-ae86-4dd1e0c8e15c",
+      "name": "Lookup request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5720,
+        -100
+      ],
+      "parameters": {
+        "jsCode": "// One page of Meta's list for this step; after a page with more, the next one (cursor 'after'), until the end.\nconst s = $('Step state').first().json;\nconst plan = $('Check plan').first().json.plan;\nconst prev = $input.first().json ?? {};\nconst more = prev.next === 'more';\nconst after = more ? prev.after : null;\nconst base = { action: s.action, after, found_before: more ? prev.found : [], page_before: more ? prev.page : 0 };\n// M2: the saved templates of the app on the page (Page token, through meta_page_post).\nif (s.action === 'message_template') return [{ json: { ...base, op: 'welcome_flows', page_id: String(plan.page_id), ...(after ? { after } : {}) } }];\n// A1: every camp of the ad account, archived and deleted included (Meta hides them when effective_status is not sent).\nconst STATUSES = ['ACTIVE', 'PAUSED', 'IN_PROCESS', 'WITH_ISSUES', 'ARCHIVED', 'DELETED'];\nconst query = ['fields=id,name,effective_status', 'effective_status=' + encodeURIComponent(JSON.stringify(STATUSES)), 'limit=100'];\nif (after) query.push('after=' + encodeURIComponent(after));\nreturn [{ json: { ...base, ad_account: String(plan.ad_account), query: query.join('&') } }];"
+      }
+    },
+    {
+      "id": "35e89d4c-acdb-5117-a783-7f7010a47b53",
+      "name": "Lookup target",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        5940,
+        -100
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "4d250c42-550b-5011-aaa3-a3276268ffbe",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "message_template",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "message_template"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "ec6192cc-312d-5b69-acb2-d58be7d298ce",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "campaign",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "campaign"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "09b58661-c304-5aef-a815-9f5355d753ac",
+      "name": "Templates on page",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        6160,
+        -200
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "UJweAeJjyhJTduDf"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "id": "91510e55-9e5e-5ff5-aefd-a84d64e7cb2b",
+      "name": "Templates reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6380,
+        -200
+      ],
+      "parameters": {
+        "jsCode": "// meta_page_post answers { stage, relay } with the relay already cut down (no token, no headers).\nconst r = $input.first().json ?? {};\nif (typeof r.stage === 'string' && r.relay && typeof r.relay === 'object') return [{ json: { stage: r.stage, relay: r.relay } }];\n// The sub-workflow broke or gave nothing back: its Meta call may have been made, so it is read as a lost answer.\nconst why = r.error ? String(r.error.message ?? r.error).slice(0, 300) : 'không trả kết quả';\nreturn [{ json: { stage: 'meta', relay: { statusCode: null, body: null, error: { message: 'meta_page_post ' + why } } } }];"
+      }
+    },
+    {
+      "id": "94a31d55-f795-51a8-a2e5-d6717ede8eb1",
+      "name": "List campaigns",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        6160,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://graph.facebook.com/v27.0/{{ $json.ad_account }}/campaigns?{{ $json.query }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "nZkXMNY9ybDVniib",
+          "name": "meta_system_user"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "fa019d73-2273-5a0b-ae51-a2bcb557fa83",
+      "name": "Campaigns reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6380,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// The Marketing API answer cut down to what /logic/ad-meta-reply reads: ids, names, statuses, the next-page cursor, Meta's error.\n// Paging links and n8n error internals (they may carry the System User token) never go on.\nconst res = $input.first().json ?? {};\nconst hide = (value) => String(value ?? '')\n  .replace(/(access_token[\"'=:\\s]+)[^&\\s\"',})]+/gi, '$1[hidden]')\n  .replace(/\\b(OAuth|Bearer)\\s+[A-Za-z0-9._~+/=-]{16,}/g, '$1 [hidden]')\n  .replace(/\\bEAA[A-Za-z0-9_-]{8,}/g, '[hidden]')\n  .slice(0, 500);\nconst idOf = (value) => (typeof value === 'string' || typeof value === 'number' ? hide(value) : null);\nconst num = (value) => (typeof value === 'number' && Number.isFinite(value) ? value : null);\nconst body = res.body && typeof res.body === 'object' ? res.body : {};\nlet kept = null;\nif (body.error && typeof body.error === 'object') {\n  kept = { error: { code: num(body.error.code), error_subcode: num(body.error.error_subcode), type: body.error.type ? hide(body.error.type) : null, message: hide(body.error.message) } };\n} else {\n  const fields = {};\n  if (idOf(body.id)) fields.id = idOf(body.id);\n  if (Array.isArray(body.data)) {\n    fields.data = body.data.filter((item) => item && typeof item === 'object').slice(0, 1000).map((item) => ({ id: idOf(item.id), name: typeof item.name === 'string' ? hide(item.name) : null, effective_status: idOf(item.effective_status) }));\n    const paging = body.paging && typeof body.paging === 'object' ? body.paging : {};\n    const after = idOf(paging.cursors?.after);\n    fields.paging = { after: after === null || after === '' ? null : after, has_next: typeof paging.next === 'string' && paging.next !== '' };\n  }\n  kept = Object.keys(fields).length > 0 ? fields : null;\n}\nconst relay = { statusCode: num(res.statusCode), body: kept };\nif (res.error !== undefined && res.error !== null) relay.error = { message: hide(typeof res.error === 'object' ? res.error.message ?? 'lỗi mạng' : res.error) };\nreturn [{ json: { stage: 'meta', relay } }];"
+      }
+    },
+    {
+      "id": "aa2fd420-a067-53db-a42a-da3b42190acb",
+      "name": "Read lookup",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        6600,
+        -100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/ad-meta-reply",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ op: 'list', action: $('Lookup request').first().json.action, page: $('Lookup request').first().json.page_before, found: $('Lookup request').first().json.found_before, stage: $json.stage, relay: $json.relay }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500,
+      "executeOnce": true
+    },
+    {
+      "id": "db896e69-4957-5030-a6b9-9a36d3650cc8",
+      "name": "Lookup result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6820,
+        -100
+      ],
+      "parameters": {
+        "jsCode": "// A failed host_bridge call or a refused rule becomes a failure item: the failure tail blocks the ads task, then stops.\nconst fail = (step, error) => ({ failed: true, step, message_vi: error?.message_vi || 'Lỗi không rõ.', action_vi: error?.action_vi || '' });\nconst bridgeFail = (step, res, route) => (res.error || res.statusCode !== 200 || !res.body)\n  ? fail(step, { message_vi: 'Lỗi gọi host_bridge ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '.', action_vi: 'Kiểm host_bridge đang chạy rồi /retry.' })\n  : null;\nconst s = $('Step state').first().json;\nconst res = $input.first().json ?? {};\nconst bad = bridgeFail(s.action, res, '/logic/ad-meta-reply');\nif (bad) return [{ json: { ...bad, next: 'failed' } }];\nif (!res.body.ok) return [{ json: { ...fail(s.action, res.body.error), next: 'failed' } }];\n// more: read the next page; done: back to the step with Meta's whole list (host_bridge compares the exact name).\nreturn [{ json: { failed: false, next: res.body.next, after: res.body.after ?? null, page: res.body.page, found: res.body.found, state: s.state } }];"
+      }
+    },
+    {
+      "id": "5ab9fa09-d3cc-549a-af4b-4dc7e9d5522a",
+      "name": "Lookup kind",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        7040,
+        -100
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c2fe2ca4-920d-5a8e-a3fb-50b59979734c",
+                    "leftValue": "={{ $json.next }}",
+                    "rightValue": "more",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "more"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "6cbd4f8e-77b3-57fe-a1c9-c0ce579adc45",
+                    "leftValue": "={{ $json.next }}",
+                    "rightValue": "done",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "done"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c97a0da9-f481-5280-ae73-77121b719617",
+                    "leftValue": "={{ $json.next }}",
+                    "rightValue": "failed",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "failed"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "6992c926-d35a-55b7-a1fb-e8eee483592e",
+      "name": "Record exists?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        5720,
+        200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "af7329c9-ce48-543a-affe-66016740daf0",
+              "leftValue": "={{ $json.row_id !== null && $json.row_id !== undefined }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "242012db-2a07-5875-af9a-aacfad7634ab",
+      "name": "Update record",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        5940,
+        150
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "eo7xGuILjX3x10oM"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Check step').first().json.row_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "state": "={{ $('Check step').first().json.record.state }}",
+            "external_id": "={{ $('Check step').first().json.record.external_id }}",
+            "payload_summary": "={{ $('Check step').first().json.record.payload_summary }}",
+            "updated_at": "={{ $('Check step').first().json.record.updated_at }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "07cb0c0d-91c5-5bc9-aee5-902fb74aef0e",
+      "name": "Insert record",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        5940,
+        300
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "eo7xGuILjX3x10oM"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "idempotency_key": "={{ $('Check step').first().json.record.idempotency_key }}",
+            "sku": "={{ $('Check step').first().json.record.sku }}",
+            "fanpage": "={{ $('Check step').first().json.record.fanpage }}",
+            "action": "={{ $('Check step').first().json.record.action }}",
+            "state": "={{ $('Check step').first().json.record.state }}",
+            "external_id": "={{ $('Check step').first().json.record.external_id }}",
+            "payload_summary": "={{ $('Check step').first().json.record.payload_summary }}",
+            "created_at": "={{ $('Check step').first().json.record.created_at }}",
+            "updated_at": "={{ $('Check step').first().json.record.updated_at }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "8c7b6959-b769-5c3f-a5ff-1f21a86fa293",
+      "name": "Started row exists?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        5720,
+        500
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "82bf3495-2021-5109-a076-fe22af387779",
+              "leftValue": "={{ $json.row_id !== null && $json.row_id !== undefined }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "422ce8a7-3883-5031-a8ad-6b9911f17b07",
+      "name": "Update started",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        5940,
+        450
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "eo7xGuILjX3x10oM"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Check step').first().json.row_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "state": "={{ $('Check step').first().json.record.state }}",
+            "external_id": "={{ $('Check step').first().json.record.external_id }}",
+            "payload_summary": "={{ $('Check step').first().json.record.payload_summary }}",
+            "updated_at": "={{ $('Check step').first().json.record.updated_at }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "da5dd2e0-5cfe-5d37-aff7-c6e0f2af8caf",
+      "name": "Insert started",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        5940,
+        600
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "eo7xGuILjX3x10oM"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "idempotency_key": "={{ $('Check step').first().json.record.idempotency_key }}",
+            "sku": "={{ $('Check step').first().json.record.sku }}",
+            "fanpage": "={{ $('Check step').first().json.record.fanpage }}",
+            "action": "={{ $('Check step').first().json.record.action }}",
+            "state": "={{ $('Check step').first().json.record.state }}",
+            "external_id": "={{ $('Check step').first().json.record.external_id }}",
+            "payload_summary": "={{ $('Check step').first().json.record.payload_summary }}",
+            "created_at": "={{ $('Check step').first().json.record.created_at }}",
+            "updated_at": "={{ $('Check step').first().json.record.updated_at }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "44fe0b29-e049-5d5f-ad7f-f3d2558cbf70",
+      "name": "Create request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6160,
+        500
+      ],
+      "parameters": {
+        "jsCode": "// The body of the creation comes from /logic/ad-plan (sop/message_template.md for the template, C1 for the camp).\nconst c = $('Check step').first().json;\nconst plan = $('Check plan').first().json.plan;\nif (c.action === 'message_template') return [{ json: { action: c.action, op: 'welcome_flow_create', page_id: String(plan.page_id), template: plan.message_template } }];\nreturn [{ json: { action: c.action, ad_account: String(plan.ad_account), body: plan.campaign } }];"
+      }
+    },
+    {
+      "id": "535c7cf0-f6b1-5e95-a340-7ad7e2060f02",
+      "name": "Create target",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        6380,
+        500
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "d3f71a50-30db-5d0b-aab3-ab02cb89adf9",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "message_template",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "message_template"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "14e1b0e0-f0b8-534f-a8fc-b56c47af2466",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "campaign",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "campaign"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "d5e9a408-9e82-5389-a2de-7c3bfea57001",
+      "name": "Create template on page",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        6600,
+        400
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "UJweAeJjyhJTduDf"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "id": "f9c5a29b-96d3-571a-a4a3-f15de6639e06",
+      "name": "Template create reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6820,
+        400
+      ],
+      "parameters": {
+        "jsCode": "// meta_page_post answers { stage, relay } with the relay already cut down (no token, no headers).\nconst r = $input.first().json ?? {};\nif (typeof r.stage === 'string' && r.relay && typeof r.relay === 'object') return [{ json: { stage: r.stage, relay: r.relay } }];\n// The sub-workflow broke or gave nothing back: its Meta call may have been made, so it is read as a lost answer.\nconst why = r.error ? String(r.error.message ?? r.error).slice(0, 300) : 'không trả kết quả';\nreturn [{ json: { stage: 'meta', relay: { statusCode: null, body: null, error: { message: 'meta_page_post ' + why } } } }];"
+      }
+    },
+    {
+      "id": "03fbb945-cc98-5ad0-a9d5-dabb121576d1",
+      "name": "Create campaign",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        6600,
+        600
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v27.0/{{ $json.ad_account }}/campaigns",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "nZkXMNY9ybDVniib",
+          "name": "meta_system_user"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "41954258-1ff6-5150-a5e3-10364ec6dbe5",
+      "name": "Campaign create reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6820,
+        600
+      ],
+      "parameters": {
+        "jsCode": "// The Marketing API answer cut down to what /logic/ad-meta-reply reads: ids, names, statuses, the next-page cursor, Meta's error.\n// Paging links and n8n error internals (they may carry the System User token) never go on.\nconst res = $input.first().json ?? {};\nconst hide = (value) => String(value ?? '')\n  .replace(/(access_token[\"'=:\\s]+)[^&\\s\"',})]+/gi, '$1[hidden]')\n  .replace(/\\b(OAuth|Bearer)\\s+[A-Za-z0-9._~+/=-]{16,}/g, '$1 [hidden]')\n  .replace(/\\bEAA[A-Za-z0-9_-]{8,}/g, '[hidden]')\n  .slice(0, 500);\nconst idOf = (value) => (typeof value === 'string' || typeof value === 'number' ? hide(value) : null);\nconst num = (value) => (typeof value === 'number' && Number.isFinite(value) ? value : null);\nconst body = res.body && typeof res.body === 'object' ? res.body : {};\nlet kept = null;\nif (body.error && typeof body.error === 'object') {\n  kept = { error: { code: num(body.error.code), error_subcode: num(body.error.error_subcode), type: body.error.type ? hide(body.error.type) : null, message: hide(body.error.message) } };\n} else {\n  const fields = {};\n  if (idOf(body.id)) fields.id = idOf(body.id);\n  if (Array.isArray(body.data)) {\n    fields.data = body.data.filter((item) => item && typeof item === 'object').slice(0, 1000).map((item) => ({ id: idOf(item.id), name: typeof item.name === 'string' ? hide(item.name) : null, effective_status: idOf(item.effective_status) }));\n    const paging = body.paging && typeof body.paging === 'object' ? body.paging : {};\n    const after = idOf(paging.cursors?.after);\n    fields.paging = { after: after === null || after === '' ? null : after, has_next: typeof paging.next === 'string' && paging.next !== '' };\n  }\n  kept = Object.keys(fields).length > 0 ? fields : null;\n}\nconst relay = { statusCode: num(res.statusCode), body: kept };\nif (res.error !== undefined && res.error !== null) relay.error = { message: hide(typeof res.error === 'object' ? res.error.message ?? 'lỗi mạng' : res.error) };\nreturn [{ json: { stage: 'meta', relay } }];"
+      }
+    },
+    {
+      "id": "9d93ad80-d9a0-5e4b-abb1-660d95884b64",
+      "name": "Read create",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        7040,
+        500
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/ad-meta-reply",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ op: 'create', action: $('Check step').first().json.action, stage: $json.stage, relay: $json.relay }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500,
+      "executeOnce": true
+    },
+    {
+      "id": "914e9816-7487-5f62-a00c-9e93e4ba29f6",
+      "name": "Create result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7260,
+        500
+      ],
+      "parameters": {
+        "jsCode": "// A failed host_bridge call or a refused rule becomes a failure item: the failure tail blocks the ads task, then stops.\nconst fail = (step, error) => ({ failed: true, step, message_vi: error?.message_vi || 'Lỗi không rõ.', action_vi: error?.action_vi || '' });\nconst bridgeFail = (step, res, route) => (res.error || res.statusCode !== 200 || !res.body)\n  ? fail(step, { message_vi: 'Lỗi gọi host_bridge ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '.', action_vi: 'Kiểm host_bridge đang chạy rồi /retry.' })\n  : null;\nconst c = $('Check step').first().json;\nconst res = $input.first().json ?? {};\nconst bad = bridgeFail(c.action, res, '/logic/ad-meta-reply');\nif (bad) return [{ json: bad }];\n// A refused or unclear creation keeps its started row: /retry looks the name up on Meta before creating again.\nif (!res.body.ok) return [{ json: fail(c.action, res.body.error) }];\nreturn [{ json: { failed: false, external_id: res.body.external_id } }];"
+      }
+    },
+    {
+      "id": "f87ea05d-9ff9-511f-ab64-3c7ce48a819f",
+      "name": "Create failed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        7480,
+        500
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "b94c4404-cf1b-5b89-a164-27a73ef8e3fc",
+              "leftValue": "={{ $json.failed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "dbed1cd1-a639-5aba-a35e-1701e605cf40",
+      "name": "Mark created",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        7700,
+        600
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "eo7xGuILjX3x10oM"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "idempotency_key",
+              "condition": "eq",
+              "keyValue": "={{ $('Check step').first().json.key }}"
+            },
+            {
+              "keyName": "state",
+              "condition": "eq",
+              "keyValue": "started"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "state": "done",
+            "external_id": "={{ $('Create result').first().json.external_id }}",
+            "updated_at": "={{ new Date().toISOString() }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "459fcea0-4b5e-52e5-a249-fc33f4de571f",
+      "name": "Step done",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7920,
+        300
+      ],
+      "parameters": {
+        "jsCode": "// Next step, keeping the external id of this one (Task 11 reads ids.campaign and ids.message_template).\nconst c = $('Check step').first().json;\nconst s = $('Step state').first().json.state;\nconst id = c.route === 'create' ? $('Create result').first().json.external_id : c.external_id;\nreturn [{ json: { state: { index: s.index + 1, ids: { ...s.ids, [c.action]: id } } } }];"
+      }
+    },
+    {
+      "id": "15d97e88-eb66-5c22-a606-491baace8abf",
+      "name": "Ads result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5720,
+        -300
+      ],
+      "parameters": {
+        "jsCode": "// What the caller (launch_runner / /ads, Task 12, 14) reads back. Task 11 goes on from here: ad set, ad, task done, notice.\nconst a = $('Ads input').first().json;\nconst plan = $('Check plan').first().json.plan;\nconst out = { ok: true, sku: a.sku, fanpage: a.fanpage, run_no: a.run_no, task_id: a.task_id, dry_run: a.dry_run, names: plan.names, budget_vnd: plan.budget_vnd, ad_account: plan.ad_account, page_id: plan.page_id, object_story_id: plan.creative.object_story_id };\nif (a.dry_run) return [{ json: { ...out, ids: { message_template: 'DRY_RUN', campaign: 'DRY_RUN' }, dry_run_path: $('Dry written').first().json.dry_run_path } }];\nreturn [{ json: { ...out, ids: $input.first().json.state.ids, dry_run_path: null } }];"
+      }
+    },
+    {
+      "id": "0cb58135-3b95-590c-a8cb-183181879e24",
+      "name": "Failure info",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8400,
+        1000
+      ],
+      "parameters": {
+        "jsCode": "// Every failure item says its step; the ads task is blocked at that step with the Vietnamese message (no other post,\n// no other camp goal, no switch to a dry run).\nconst f = $input.first().json ?? {};\nconst a = $('Ads input').first().json;\nreturn [{ json: { sku: a.sku, run_no: a.run_no, task_id: a.task_id, step: f.step || 'ads', message_vi: f.message_vi || 'Lỗi không rõ.', action_vi: f.action_vi || '' } }];"
+      }
+    },
+    {
+      "id": "aad801de-2711-5172-a253-8d64050a589e",
+      "name": "Has task?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        8620,
+        1000
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "f0073f28-4b0b-5abf-a931-e56cf4108bfa",
+              "leftValue": "={{ $json.task_id !== '' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "4c6a150b-eafc-5ec0-a768-67b652c8ee94",
+      "name": "Blocked task change",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8840,
+        900
+      ],
+      "parameters": {
+        "jsCode": "const f = $('Failure info').first().json;\nreturn [{ json: { sku: f.sku, changes: [{ type: 'ads', run_no: f.run_no, status: 'blocked', step: f.step, last_error: [f.message_vi, f.action_vi].filter(Boolean).join(' ') }] } }];"
+      }
+    },
+    {
+      "id": "6cc18702-74cf-5f30-a777-e34dcb50ed9f",
+      "name": "Track blocked task",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        9060,
+        900
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "OAEi8DOOPCcdSugW"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "id": "cb2c0891-3ee0-5593-ac77-39cc7cfadfc7",
+      "name": "Stop ads",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        9280,
+        1000
+      ],
+      "parameters": {
+        "jsCode": "// The tags make error_handler alert and block task ads NN (never the SKU row); without a task id there is no tag at all.\nconst f = $('Failure info').first().json;\nconst tags = f.task_id ? '[sku=' + f.sku + '] [task=' + f.task_id + '] ' : '';\nthrow new Error(tags + [f.message_vi, f.action_vi].filter(Boolean).join(' '));"
+      }
+    }
+  ],
+  "connections": {
+    "When called": {
+      "main": [
+        [
+          {
+            "node": "Load settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load settings": {
+      "main": [
+        [
+          {
+            "node": "Ads input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ads input": {
+      "main": [
+        [
+          {
+            "node": "Input failed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Input failed?": {
+      "main": [
+        [
+          {
+            "node": "Failure info",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read fanpages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read fanpages": {
+      "main": [
+        [
+          {
+            "node": "Read brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read brief": {
+      "main": [
+        [
+          {
+            "node": "Plan request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan request": {
+      "main": [
+        [
+          {
+            "node": "Plan request failed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan request failed?": {
+      "main": [
+        [
+          {
+            "node": "Failure info",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ad plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ad plan": {
+      "main": [
+        [
+          {
+            "node": "Check plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check plan": {
+      "main": [
+        [
+          {
+            "node": "Plan failed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan failed?": {
+      "main": [
+        [
+          {
+            "node": "Failure info",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Dry run?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dry run?": {
+      "main": [
+        [
+          {
+            "node": "Load outbound (dry)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Post check request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load outbound (dry)": {
+      "main": [
+        [
+          {
+            "node": "Dry step requests",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dry step requests": {
+      "main": [
+        [
+          {
+            "node": "Dry ad step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dry ad step": {
+      "main": [
+        [
+          {
+            "node": "Dry records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dry records": {
+      "main": [
+        [
+          {
+            "node": "Dry failed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dry failed?": {
+      "main": [
+        [
+          {
+            "node": "Failure info",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Dry run file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dry run file": {
+      "main": [
+        [
+          {
+            "node": "Check dry file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check dry file": {
+      "main": [
+        [
+          {
+            "node": "Dry file failed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dry file failed?": {
+      "main": [
+        [
+          {
+            "node": "Failure info",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write dry run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write dry run": {
+      "main": [
+        [
+          {
+            "node": "Dry written",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dry written": {
+      "main": [
+        [
+          {
+            "node": "Dry write failed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dry write failed?": {
+      "main": [
+        [
+          {
+            "node": "Failure info",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Dry writes",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Ads result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dry writes": {
+      "main": [
+        [
+          {
+            "node": "Dry write kind",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dry write kind": {
+      "main": [
+        [
+          {
+            "node": "Insert dry record",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update dry record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post check request": {
+      "main": [
+        [
+          {
+            "node": "Check post on page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check post on page": {
+      "main": [
+        [
+          {
+            "node": "Post check reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post check reply": {
+      "main": [
+        [
+          {
+            "node": "Read post check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read post check": {
+      "main": [
+        [
+          {
+            "node": "Post check result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post check result": {
+      "main": [
+        [
+          {
+            "node": "Post check kind",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post check kind": {
+      "main": [
+        [
+          {
+            "node": "Step state",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait for post",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Failure info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for post": {
+      "main": [
+        [
+          {
+            "node": "Post check request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Step state": {
+      "main": [
+        [
+          {
+            "node": "Steps left?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Steps left?": {
+      "main": [
+        [
+          {
+            "node": "Load outbound",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ads result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load outbound": {
+      "main": [
+        [
+          {
+            "node": "Step request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Step request": {
+      "main": [
+        [
+          {
+            "node": "Ad step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ad step": {
+      "main": [
+        [
+          {
+            "node": "Check step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check step": {
+      "main": [
+        [
+          {
+            "node": "Step kind",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Step kind": {
+      "main": [
+        [
+          {
+            "node": "Lookup request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Record exists?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Started row exists?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Step done",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Failure info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lookup request": {
+      "main": [
+        [
+          {
+            "node": "Lookup target",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lookup target": {
+      "main": [
+        [
+          {
+            "node": "Templates on page",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "List campaigns",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Templates on page": {
+      "main": [
+        [
+          {
+            "node": "Templates reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Templates reply": {
+      "main": [
+        [
+          {
+            "node": "Read lookup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List campaigns": {
+      "main": [
+        [
+          {
+            "node": "Campaigns reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Campaigns reply": {
+      "main": [
+        [
+          {
+            "node": "Read lookup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read lookup": {
+      "main": [
+        [
+          {
+            "node": "Lookup result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lookup result": {
+      "main": [
+        [
+          {
+            "node": "Lookup kind",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lookup kind": {
+      "main": [
+        [
+          {
+            "node": "Lookup request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Step state",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Failure info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record exists?": {
+      "main": [
+        [
+          {
+            "node": "Update record",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Insert record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update record": {
+      "main": [
+        [
+          {
+            "node": "Step done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert record": {
+      "main": [
+        [
+          {
+            "node": "Step done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Started row exists?": {
+      "main": [
+        [
+          {
+            "node": "Update started",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Insert started",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update started": {
+      "main": [
+        [
+          {
+            "node": "Create request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert started": {
+      "main": [
+        [
+          {
+            "node": "Create request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create request": {
+      "main": [
+        [
+          {
+            "node": "Create target",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create target": {
+      "main": [
+        [
+          {
+            "node": "Create template on page",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create campaign",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create template on page": {
+      "main": [
+        [
+          {
+            "node": "Template create reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Template create reply": {
+      "main": [
+        [
+          {
+            "node": "Read create",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create campaign": {
+      "main": [
+        [
+          {
+            "node": "Campaign create reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Campaign create reply": {
+      "main": [
+        [
+          {
+            "node": "Read create",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read create": {
+      "main": [
+        [
+          {
+            "node": "Create result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create result": {
+      "main": [
+        [
+          {
+            "node": "Create failed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create failed?": {
+      "main": [
+        [
+          {
+            "node": "Failure info",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark created",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark created": {
+      "main": [
+        [
+          {
+            "node": "Step done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Step done": {
+      "main": [
+        [
+          {
+            "node": "Step state",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Failure info": {
+      "main": [
+        [
+          {
+            "node": "Has task?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has task?": {
+      "main": [
+        [
+          {
+            "node": "Blocked task change",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop ads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Blocked task change": {
+      "main": [
+        [
+          {
+            "node": "Track blocked task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Track blocked task": {
+      "main": [
+        [
+          {
+            "node": "Stop ads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "y6By28m847mwyJwJ",
+    "executionTimeout": 1800,
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  }
+}

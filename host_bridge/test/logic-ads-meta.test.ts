@@ -153,10 +153,11 @@ describe("adsFinish (ADS-1, Task 11: task ads done, SKU live on run 01, the noti
     expect(done({ ...base, sku_row: null })).toMatchObject({ update_sku: false });
   });
 
-  it("an ads run NN >= 02 never changes the SKU", () => {
+  it("any real camp puts the SKU live, not only ads 01: the second fanpage's camp may run first (Bắp Đại Ca 2026-12-03)", () => {
     const out = done({ ...base, run: 2 });
-    expect(out).toMatchObject({ update_sku: false, task_change: { run_no: 2, status: "done" } });
-    expect(out.notice_vi).toContain("Trạng thái chính của SKU H0382 không đổi (lượt quảng cáo 02 là task riêng).");
+    expect(out).toMatchObject({ update_sku: true, sku_status: "live", task_change: { run_no: 2, status: "done" } });
+    expect(out.notice_vi).toContain("SKU H0382: live.");
+    expect(done({ ...base, run: 3, sku_row: { status: "live", launched_at: "2026-12-02T09:00:00+07:00" } })).toMatchObject({ update_sku: false, sku_status: "live" });
   });
 
   it("a dry run starts with 🧪 CHẠY THỬ, names the file, closes the task and leaves the SKU as it is", () => {

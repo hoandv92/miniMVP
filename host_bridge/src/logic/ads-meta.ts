@@ -383,13 +383,12 @@ export function adDryRunFile(input: AdDryRunInput): AdDryRunResult {
 }
 
 /*
- * The end of one ads task (ADS-1, Task 11; launch_meta_pancake.md "Ô camp" 11): task ads NN done, SKU live on run 01, the notice.
+ * The end of one ads task (ADS-1, Task 11; launch_meta_pancake.md "Ô camp" 11): task ads NN done, SKU live on its first real camp, the notice.
  * Pure: the workflow writes the task through task_track and the SKU row filtered by sku + the status read (`sku_status_before`).
  */
-/** `skus.status` that becomes `live` when the camp of run 01 is made (`scheduled` covers a SKU whose other fanpage waits). */
+/** `skus.status` that becomes `live` when any real camp of the SKU is made (`scheduled` covers a SKU whose other fanpage waits). */
 export const LIVE_FROM_STATUSES: readonly string[] = ["scheduled", "launching"];
 export const LIVE_STATUS = "live";
-const DEFAULT_ADS_RUN = 1;
 const ADS_TASK_TYPE = "ads";
 const TASK_DONE = "done";
 
@@ -473,7 +472,7 @@ export function adsFinish(input: AdsFinishInput): AdsFinishResult {
     budgetLine,
   ];
   const keep = (line: string) => ({ ok: true as const, task_change, update_sku: false, sku_status_before: before, sku_status: before, launched_at: null, notice_vi: [...head, line].join("\n") });
-  if (input.run !== DEFAULT_ADS_RUN) return keep(`Trạng thái chính của SKU ${sku} không đổi (lượt quảng cáo ${run} là task riêng).`);
+  // Bắp Đại Ca 2026-12-03: any real camp of the SKU puts it live (the first fanpage's camp may fail while another runs).
   if (before === LIVE_STATUS) return keep(`SKU ${sku}: ${LIVE_STATUS} (đã live từ trước).`);
   if (!LIVE_FROM_STATUSES.includes(before)) {
     return keep(`⚠️ SKU ${sku} đang ở ${before || "trạng thái không đọc được"} nên không chuyển sang ${LIVE_STATUS}; Bắp Đại Ca xem /status ${sku}.`);

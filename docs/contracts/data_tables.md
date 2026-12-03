@@ -19,7 +19,7 @@ Thời gian lưu ISO 8601 có múi giờ. Giờ đăng tính theo `Asia/Phnom_Pe
 | `image_round` | number | Vòng ảnh hiện tại, bắt đầu 1 |
 | `content_round` | number | Vòng viết bài hiện tại |
 | `scene_ids` | string | JSON mảng bối cảnh đã dùng cho SKU |
-| `created_at`, `launched_at`, `verdict_at`, `cleaned_at` | date | `launched_at`: `meta_ads` ghi khi camp lượt 01 chạy thật xong lần đầu (cùng lúc `status = live`); đã có thì giữ (P6 Task 11) |
+| `created_at`, `launched_at`, `verdict_at`, `cleaned_at` | date | `launched_at`: `meta_ads` ghi khi camp thật đầu tiên của SKU xong (bất kỳ fanpage, bất kỳ lượt; 2026-12-03) (cùng lúc `status = live`); đã có thì giữ (P6 Task 11) |
 | `verdict` | string | `win` \| `failed` \| rỗng |
 | `verdict_reason` | string | |
 | `last_error` | string | Thông điệp tiếng Việt, kèm workflow và bước |

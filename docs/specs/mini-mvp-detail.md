@@ -22,7 +22,7 @@ Mini-MVP là dây chuyền thử sản phẩm chạy bằng **n8n trên máy Win
 | 3 bài nháp tiếng Việt, chọn 1, dịch Khmer, kiểm hình thức | Hồ sơ giọng nói của từng fanpage, so độ giống bài theo ngưỡng |
 | Mẫu trả lời nhanh Pancake /SKU: 5–6 ảnh, giới thiệu, giá + CTA (có thể kèm lời trấn an chung, amend 2026-11-25, bỏ cam kết) | Đẩy mẫu cho nhiều fanpage cùng một SKU; mẫu /fbSKU (tạo khi SKU win và đã có ảnh feedback thật) |
 | Đăng bài, tạo camp, nhóm quảng cáo, quảng cáo, mẫu tin nhắn theo tên SKU | Video 02 trở đi cho cùng SKU (thêm vào sau khi luồng chính ổn) |
-| Xếp lịch "Đăng ngay" và "Đăng ngày hôm sau" từ 0:05, cách 15 phút | Giao diện đổi thứ tự, tạm dừng hàng chờ |
+| Bài đăng ngay, cách 3 phút; camp "chạy ngay" hoặc "0:05 ngày mai", cách 3 phút (amend 2026-12-03; trước: bài "Đăng ngay"/"Đăng ngày hôm sau" từ 0:05, cách 15 phút) | Giao diện đổi thứ tự, tạm dừng hàng chờ |
 | Báo cáo hằng ngày vào Google Sheet đúng mẫu cũ | Bảng điều khiển số liệu, biểu đồ |
 | Win, failed qua Telegram; dọn media failed; lên lại mã win | Notion (thêm ở giai đoạn sau, xem mục 4) |
 
@@ -190,7 +190,7 @@ Data Tables là bộ nhớ chính, chỉ workflow ghi. Google Sheet và Notion c
 
 **Nhiều fanpage:** cột `fanpage` của bảng `skus` chứa danh sách fanpage. Các bảng `outbound_actions`, `schedule_slots`, `post_history` có thêm cột `fanpage`. Khóa chống trùng có dạng `A0123:golden_home:post`, nên mỗi fanpage được chống trùng riêng.
 
-**Tham số khởi đầu trong `settings`:** giờ bắt đầu `00:05`, giãn cách `15` phút, ngân sách `222222` VND/ngày, trần ngân sách cứng (Bắp Đại Ca đặt), `6` ảnh mỗi bộ, tối đa `3` vòng ảnh, `7` ngày thùng rác, `chat_id` Telegram của Bắp Đại Ca.
+**Tham số khởi đầu trong `settings`:** giờ bắt đầu camp "ngày mai" `00:05`, giãn cách `3` phút cho cả bài và camp (amend 2026-12-03; trước `15`), ngân sách `222222` VND/ngày, trần ngân sách cứng (Bắp Đại Ca đặt), `6` ảnh mỗi bộ, tối đa `3` vòng ảnh, `7` ngày thùng rác, `chat_id` Telegram của Bắp Đại Ca.
 
 **Trạng thái của một SKU** (cũng là các cột Kanban khi có Notion):
 
@@ -215,14 +215,14 @@ Một SKU đi qua 6 điểm Bắp Đại Ca chạm tay: gõ `/intake`, xác nh�
 2. Chọn bối cảnh, AI viết kịch bản 6 ảnh, Flow sinh ảnh, AI tự chấm, gửi Telegram. **Duyệt ảnh.** Có góp ý thì chỉ làm lại ảnh bị chê, tối đa 3 vòng. 5–6 ảnh đầu của bộ đã duyệt là phần ảnh của mẫu /A0123.
 3. AI viết 3 bài nháp tiếng Việt thuộc 3 kiểu bài, code kiểm, gửi Telegram. **Chọn bài** hoặc yêu cầu viết lại kèm góp ý.
 4. AI viết 2 tin chữ cho mẫu /A0123 (giới thiệu; giá và CTA), dịch Khmer cả bài lẫn mẫu, code điền số và chạy phép kiểm Khmer.
-5. **Thêm video** nếu chưa có (mục 6). Có video thì gửi bản tóm tắt. **Chọn "Đăng ngay" hoặc "Đăng ngày hôm sau"**, code giữ ô giờ.
-6. Tới giờ: đăng bài kèm video → mẫu tin nhắn → camp → nhóm quảng cáo → quảng cáo → mẫu Pancake /A0123. Báo Telegram kèm mã bài, mã camp.
+5. **Thêm video** nếu chưa có (mục 6). Có video thì gửi bản tóm tắt. **Chọn "Camp chạy ngay" hoặc "Camp 0:05 ngày mai"** (amend 2026-12-03: bài luôn đăng ngay, chỉ còn hỏi lịch camp); code giữ ô bài và ô camp.
+6. Tới ô bài (ngay, cách 3 phút): đăng bài kèm video → mẫu Pancake /A0123, báo Telegram mã bài. Tới ô camp (ngay sau khi có mã bài, hoặc từ 0:05 ngày mai, cách 3 phút): mẫu tin nhắn → nút Gửi tin nhắn → camp → nhóm quảng cáo → quảng cáo, báo Telegram mã camp (amend 2026-12-03).
 7. Mỗi sáng ghi báo cáo ngày hôm trước vào Sheet. Bắp Đại Ca gõ `/win A0123` hoặc `/fail A0123 <lý do>`.
 
 **Khi một SKU lên nhiều fanpage:**
 
 - Duyệt một lần: một bộ ảnh, một bài tiếng Việt, một bản dịch Khmer, cùng một video. Không có nội dung cam kết riêng theo fanpage (amend 2026-11-25, bỏ cam kết); không có tên shop.
-- Mỗi fanpage có ô giờ riêng trong hàng chờ chung, nên 2 fanpage chiếm 2 ô cách nhau 15 phút.
+- Mỗi fanpage có ô bài riêng trong hàng chờ bài chung và ô camp riêng trong hàng chờ camp chung, nên 2 fanpage chiếm 2 ô cách nhau 3 phút ở mỗi hàng (amend 2026-12-03).
 - Mỗi fanpage có bài đăng, camp `SKU | PAGE | Mess`, nhóm quảng cáo, quảng cáo, mẫu tin nhắn và mẫu Pancake /A0123 riêng.
 - Câu mở đầu chỉ được kiểm trùng với bài của từng fanpage. Cùng một bài lên hai fanpage là được phép.
 - Báo cáo cộng chung một dòng cho mỗi SKU mỗi ngày, theo giả định của spec cam-flow.
@@ -283,10 +283,10 @@ Mỗi luật có một chỗ thực thi cụ thể. Luật nào chỉ nằm tron
 | TXT-1 | Bài đăng không nêu giá hay số tiền; khung bài ngắn (150–280 ký tự, 4–6 dòng, 3–5 emoji đầu dòng không trùng, câu ≤ 18 chữ, không từ sáo rỗng, không link) | `/logic/check-post` trong host_bridge: không có ký hiệu tiền tệ, không có số ngoài `promo` và các trường brief do Bắp Đại Ca ghi; kiểm khung bài và cấu trúc page của bài thứ nhất |
 | TXT-8 (gọn) | Câu mở đầu không trùng các bài đã đăng của fanpage trong 60 ngày | Node Code so với `post_history`; trùng thì tự viết lại một lần |
 | KM-2 | Bản Khmer không còn chữ Việt có dấu, không còn chỗ trống, không số lạ ngoài giá và số của `promo`, bài kết thúc bằng `(SKU)` | `/logic/check-khmer` trong host_bridge; không đạt thì `blocked`, không tự đăng |
-| PB-2 | "Đăng ngày hôm sau" từ 0:05 giờ Campuchia, cách 15 phút, đúng mốc; "Đăng ngay" lấy ô trống sớm nhất | Node Code tính giờ từ `schedule_slots`; AI không truyền giờ |
+| PB-2 | *(Amend 2026-12-03)* Bài: ô trống sớm nhất, cách 3 phút, không có "ngày hôm sau". Camp: "chạy ngay" lấy ô camp trống sớm nhất; "0:05 ngày mai" từ 0:05 giờ Campuchia của ngày lịch kế tiếp, cách 3 phút | Hàm thuần ở `host_bridge/src/logic/` tính giờ từ `schedule_slots`; AI không truyền giờ |
 | PB-5 | Mẫu Pancake /SKU: phím tắt đã có thì dừng và báo, không ghi đè; gắn thẻ TEST; mỗi SKU một lần. Mini-MVP không tạo mẫu /fbSKU. *(amend 2026-11-25, bỏ cam kết)* Không còn chính sách fanpage: AI được viết lời kích cầu và lời trấn an chung trong mẫu (không chữ số, không thời hạn cụ thể); bài đăng fanpage không có câu cam kết | Workflow `launch_runner` hỏi Pancake trước khi tạo |
 | PB-6 | Trước mỗi hành động ra ngoài, ghi một dòng có khóa chống trùng. Đứt giữa chừng thì đối chiếu với bên ngoài trước khi thử lại | `outbound_actions`; với camp thì tìm camp theo tên trên Meta trước khi tạo |
-| AD-1 | Camp `SKU \| PAGE \| Mess`; nhóm quảng cáo `SKU \| PAGE \| Mess \| DDMMYY \| SKU_NN` | Node Code đặt tên |
+| AD-1 | Camp `SKU \| PAGE \| Mess`; nhóm và quảng cáo `SKU \| PAGE \| DDMMYY \| <tên file video không đuôi>` (amend 2026-12-03, theo ecom-flow; trước là `... \| Mess \| DDMMYY \| SKU_NN`). Mỗi bài một nhóm, một quảng cáo | Hàm thuần ở `host_bridge/src/logic/` đặt tên (quyết định 0008) |
 | AD-5 | Trần ngân sách cứng; ngân sách lấy từ `settings` | Node Code kiểm trần. Thêm lớp ngoài cùng: giới hạn chi tiêu tài khoản quảng cáo đặt ngay trên Meta |
 | AD-6 | Mã failed không tự tắt camp, xóa mẫu hay gỡ bài; chỉ cảnh báo nếu camp còn chạy | Workflow `verdict` |
 | RP-2 | Báo cáo chỉ thêm dòng, chỉ 6 cột đầu, kiểm dòng tiêu đề trước khi ghi | Workflow `daily_report` |
@@ -317,13 +317,13 @@ Mỗi tích hợp có một bước thử riêng trước khi nối vào luồng
 
 - Docker Desktop tự mở khi đăng nhập Windows. Container n8n đặt chế độ tự khởi động lại.
 - `host_bridge` chạy bằng Task Scheduler lúc đăng nhập, trong phiên Windows của Bắp Đại Ca, vì module Flow cần Chrome đã đăng nhập Google. Chrome dùng hồ sơ riêng, Bắp Đại Ca tự đăng nhập một lần.
-- Máy không ngủ. Windows tự đăng nhập sau khi khởi động lại. Windows Update chỉ khởi động lại trong khung giờ Bắp Đại Ca đặt, không trùng đợt đăng từ 0:05.
+- Máy không ngủ. Windows tự đăng nhập sau khi khởi động lại. Windows Update chỉ khởi động lại trong khung giờ Bắp Đại Ca đặt, không trùng đợt camp từ 0:05.
 - Giao diện n8n có mật khẩu chủ tài khoản, chỉ mở trong máy hoặc mạng nhà.
 
 **Khi có lỗi:**
 
 - Mọi workflow trỏ tới `error_handler`. SKU chuyển `blocked`, Telegram báo tên workflow, bước và lỗi. Sửa xong thì gõ `/retry A0123`.
-- Máy tắt lúc tới giờ đăng: bật lại thì `launch_runner` đăng bù ngay, vẫn cách 15 phút, kèm cảnh báo trễ.
+- Máy tắt lúc tới giờ đăng hoặc giờ camp: bật lại thì `launch_runner` chạy bù ngay, vẫn cách 3 phút; chỉ ô camp có cảnh báo trễ (bài vốn đăng ngay).
 - Google báo hoạt động bất thường, hết hạn mức hoặc mất đăng nhập: cầu dao của module Flow dừng sinh ảnh cho mọi SKU, không tự chạy lại, báo Telegram. Project Flow bị gắn cờ vào sổ đen. Bắp Đại Ca kiểm Chrome rồi gõ /resume\_flow. Lỗi thường của một cảnh (hết giờ chờ, chạm bộ lọc an toàn) chỉ đánh lỗi cảnh đó.
 - Meta trả lỗi giữa chuỗi lên sóng: dừng tại bước đó. `/retry` chạy tiếp từ bước lỗi, bước đã xong không làm lại nhờ `outbound_actions`.
 - `/pause` dừng mọi việc lên sóng ngay. Các bước tạo ảnh và viết bài vẫn chạy.
@@ -351,7 +351,7 @@ Làm theo thứ tự dưới đây. Xong mỗi bước là Bắp Đại Ca thấ
 | 3. Nhập SKU | `sku_intake` | `/intake A0123` chuyển thư mục, có `brief.json`, Telegram gửi tóm tắt. Thiếu giá hoặc SKU trùng thì dừng và báo |
 | 4. Bộ ảnh | `image_generation`, bảng `scenes` khởi đầu khoảng 30 bối cảnh | 3 SKU thật đi qua ít nhất 2 vòng góp ý và có bộ `approved` |
 | 5. Chữ và Khmer | `content_writing`, `khmer_translation` | Cố ý đặt sai một con số thì bị chặn. Nhân viên Campuchia đọc 5 bài và 5 mẫu, không có lỗi làm khách hiểu sai |
-| 6. Đăng bài và xếp lịch | Phần đăng bài của `launch_runner`, bảng `schedule_slots` | 3 SKU "Đăng ngày hôm sau" lên đúng 0:05, 0:20, 0:35. Ngắt mạng giữa lúc đăng rồi chạy lại, chỉ có một bài |
+| 6. Đăng bài và xếp lịch | Phần đăng bài của `launch_runner`, bảng `schedule_slots` | 3 SKU: bài lên ngay, cách 3 phút; camp "0:05 ngày mai" tạo đúng 0:05, 0:08, 0:11 (amend 2026-12-03; trước 0:05, 0:20, 0:35 cho bài). Ngắt mạng giữa lúc đăng rồi chạy lại, chỉ có một bài |
 | 7. Lên camp | Phần camp của `launch_runner` | Camp, nhóm quảng cáo, quảng cáo đúng tên và thông số mặc định. Ngắt mạng giữa chừng rồi chạy lại, chỉ có một camp |
 | 8. Pancake | Phần Pancake của `launch_runner` (cần lệnh mẫu) | Mẫu /SKU có thẻ TEST, đúng thứ tự các phần. Phím tắt đã có do nhân viên tạo thì dừng, không ghi đè |
 | 9. Báo cáo và vòng đời | `daily_report`, `verdict`, `trash_cleanup`, `relaunch_winner`, `error_handler`, `weekly_backup` | 3 ngày báo cáo khớp số trên trình quản lý quảng cáo; mã failed bị dọn đúng hạn; mã win lên lại được |

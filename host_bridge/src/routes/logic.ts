@@ -32,6 +32,7 @@ import { campScheduleOfChoice, scheduleChoice, videoChoiceButtons, videoWatchTar
 import { ScheduleMode, SlotKind, SlotState, dueSlots, planSlots } from "../logic/schedule.js";
 import { decideOutbound } from "../logic/outbound.js";
 import { FeedPurpose, MetaStep, PostKind, SubStage, launchFinish, launchInputs, launchTarget, metaReply, planLaunch } from "../logic/launch.js";
+import { campAfterPost, campFinish, campPostRef } from "../logic/camp.js";
 import { buildDraftsContext, checkContentInput, checkDrafts, nextContentRound } from "../logic/content-flow.js";
 import { buildKhmerResults, checkKhmerInput, khmerFanpageInputs } from "../logic/khmer-flow.js";
 import { planApprovalCancel } from "../logic/approvals.js";
@@ -99,6 +100,10 @@ export const ROUTE_LOGIC_LAUNCH_INPUTS = "/logic/launch-inputs";
 export const ROUTE_LOGIC_LAUNCH_PLAN = "/logic/launch-plan";
 export const ROUTE_LOGIC_META_REPLY = "/logic/meta-reply";
 export const ROUTE_LOGIC_LAUNCH_FINISH = "/logic/launch-finish";
+/** ADS-1 (P6 Task 12): the camp of run 01 after its post, the post of a camp slot, the camp slot after meta_ads. */
+export const ROUTE_LOGIC_CAMP_AFTER_POST = "/logic/camp-after-post";
+export const ROUTE_LOGIC_CAMP_POST_REF = "/logic/camp-post-ref";
+export const ROUTE_LOGIC_CAMP_FINISH = "/logic/camp-finish";
 export const ROUTE_LOGIC_CHECK_OPENING = "/logic/check-opening";
 export const ROUTE_LOGIC_PICK_POST_TYPES = "/logic/pick-post-types";
 export const ROUTE_LOGIC_FILL_TEMPLATES = "/logic/fill-templates";
@@ -420,6 +425,8 @@ const adPlanBody = z.strictObject({
   settings: z.record(z.string(), z.unknown()).nullable().optional(),
   template_id: adPlanText,
   sku_pattern: adPlanText,
+  /** P6 Task 12: meta_ads's dry run; only a dry run accepts post_id DRY_RUN (a post that was only dry-run). */
+  dry_run: z.boolean().nullable().optional(),
 });
 const pickVideoBody = z.strictObject({
   sku: z.string().min(1).max(MAX_SKU_LENGTH),
@@ -678,6 +685,41 @@ const launchFinishBody = z.strictObject({
   warnings_vi: z.array(z.string().max(MAX_TEXT_LENGTH)).max(MAX_ROWS).optional(),
   run_no: versionNo,
   post: versionNo,
+});
+const campRun = z.number().int().min(FIRST_VERSION).max(MAX_VERSION);
+const campAfterPostBody = z.strictObject({
+  sku: z.string().min(1).max(MAX_SKU_LENGTH),
+  fanpage: z.string().min(1).max(MAX_FANPAGE_KEY_LENGTH),
+  /** Post run of the slot just posted (absent = 01); only run 01 opens a camp. */
+  run_no: campRun.nullable().optional(),
+  dry_run: dryRunFlag,
+  now: isoDateTime,
+  /** `skus.schedule_mode`: `now` | `tomorrow`; anything else is read as "0:05 ngày mai" with a warning. */
+  schedule_mode: z.string().max(MAX_ACTION_LENGTH).nullable().optional(),
+  post_id: z.string().max(MAX_ACTION_LENGTH).nullable().optional(),
+  video_file: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
+  settings: settingsRecord.nullable().optional(),
+  slots: scheduleSlotRows,
+  tasks: taskRows,
+  sku_pattern: skuPatternSource.nullable().optional(),
+});
+const campPostRefBody = z.strictObject({
+  sku: z.string().min(1).max(MAX_SKU_LENGTH),
+  fanpage: z.string().min(1).max(MAX_FANPAGE_KEY_LENGTH),
+  run_no: campRun,
+  dry_run: dryRunFlag,
+  tasks: taskRows,
+  history: z
+    .array(z.object({ sku: z.string().max(MAX_SKU_LENGTH).nullable().optional(), fanpage: z.string().max(MAX_FANPAGE_KEY_LENGTH).nullable().optional(), post_id: z.string().max(MAX_ACTION_LENGTH).nullable().optional() }).passthrough())
+    .max(MAX_ROWS),
+  sku_pattern: skuPatternSource.nullable().optional(),
+});
+const campFinishBody = z.strictObject({
+  sku: z.string().min(1).max(MAX_SKU_LENGTH),
+  fanpage: z.string().min(1).max(MAX_FANPAGE_KEY_LENGTH),
+  run_no: campRun,
+  dry_run: dryRunFlag,
+  target: z.object({ slot_at: isoDateTime, run_at: isoDateTime, late: z.boolean(), late_minutes: z.number().int().min(0) }).passthrough(),
 });
 const checkPostBody = z.strictObject({
   text_vi: z.string().max(MAX_TEXT_LENGTH),
@@ -1310,6 +1352,30 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
       throw bodyShapeError(body.error);
     }
     sendJson(res, HttpStatus.Ok, launchFinish(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_CAMP_AFTER_POST) {
+    const body = campAfterPostBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, campAfterPost(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_CAMP_POST_REF) {
+    const body = campPostRefBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, campPostRef(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_CAMP_FINISH) {
+    const body = campFinishBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, campFinish(body.data));
     return true;
   }
   if (ctx.path === ROUTE_LOGIC_CHECK_POST) {

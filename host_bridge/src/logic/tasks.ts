@@ -177,6 +177,14 @@ function rowsOfSku(rows: readonly TaskRow[], sku: string): TaskRow[] {
 
 const ofType = (rows: readonly TaskRow[], type: string): TaskRow[] => rows.filter((row) => text(row.type).toLowerCase() === type);
 const statusOf = (row: TaskRow): string => text(row.status).toLowerCase();
+/** The rows of one lane (sku, type), one per task id (the latest `updated_at` wins), in input order. */
+export function laneTasks(rows: readonly TaskRow[], sku: string, type: TaskType): TaskRow[] {
+  return ofType(rowsOfSku(rows, text(sku).toUpperCase()), type);
+}
+
+/** True when the status holds its lane (queued, running, waiting): a new task of that lane queues behind it. */
+export const holdsLane = (row: TaskRow): boolean => LANE_STATUSES.includes(statusOf(row));
+
 /** The latest row of task (sku, type, run) (one row per task id, the latest `updated_at` wins), or null. */
 export function latestTask(rows: readonly TaskRow[], sku: string, type: TaskType, run: number): TaskRow | null {
   const id = taskId(sku, type, run);
@@ -584,10 +592,11 @@ const AUTO_START_TYPES: readonly TaskType[] = [TaskType.Images, TaskType.Write, 
 
 /**
  * Queued tasks that task_track may start by itself when their lane frees: image sets, posts and post runs NN >= 02.
- * A queued run 01 (a /retry of the default flow) needs its legacy retry and stays queued.
+ * A queued run 01 (a /retry of the default flow) needs its legacy retry and stays queued, except an ads task: ads 01 (the camp
+ * of run 01's post, P6 Task 12) has no legacy retry and only waits for its lane, so it starts like any other ads task.
  */
 function canAutoStart(row: NewTaskRow): boolean {
-  return AUTO_START_TYPES.includes(row.type) && row.run_no > DEFAULT_FLOW_RUN;
+  return AUTO_START_TYPES.includes(row.type) && (row.run_no > DEFAULT_FLOW_RUN || row.type === TaskType.Ads);
 }
 
 /** The set of a started image task, or the post of a started write task (a post run starts no workflow: nothing). */

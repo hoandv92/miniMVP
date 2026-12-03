@@ -169,6 +169,15 @@ describe("adPlan (ADS-1, P6 Task 8)", () => {
     expect(adPlan({ ...plan, post_id: "", video_id: "2202886183639873", settings: { ...plan.settings, budget_vnd_cap: "100000" } })).toMatchObject({ ok: false, error: { code: "ADS_BUDGET_OVER_CAP" } });
   });
 
+  it("a dry run of a post that was only dry-run plans on the DRY_RUN marker; a real run refuses it (P6 Task 12)", () => {
+    const dry = ok(adPlan({ ...plan, post_id: "DRY_RUN", dry_run: true }));
+    expect(dry.creative.object_story_id).toBe("1001_DRY_RUN");
+    expect(dry.post_lookup).toBeNull();
+    expect(adPlan({ ...plan, post_id: "DRY_RUN", dry_run: false })).toMatchObject({ ok: false, error: { code: "ADS_POST_ID_INVALID" } });
+    expect(adPlan({ ...plan, post_id: "DRY_RUN" })).toMatchObject({ ok: false, error: { code: "ADS_POST_ID_INVALID" } });
+    expect(adPlan({ ...plan, post_id: "", video_id: "DRY_RUN", dry_run: true })).toMatchObject({ ok: false, error: { code: "ADS_POST_ID_INVALID" } });
+  });
+
   it("refuses a post id and a video id together, a video id that is not digits, and neither of them", () => {
     expect(adPlan({ ...plan, video_id: "2202886183639873" })).toMatchObject({ ok: false, error: { code: "ADS_POST_REF_AMBIGUOUS" } });
     for (const video_id of ["1001_2", "abc", " "]) expect(adPlan({ ...plan, post_id: "", video_id })).toMatchObject({ ok: false, error: { code: "ADS_POST_ID_INVALID" } });

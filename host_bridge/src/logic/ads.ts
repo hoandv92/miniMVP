@@ -200,6 +200,11 @@ export interface AdPlanInput {
   /** id of the saved message template named SKU (Task 9/10 lookup); absent: the welcome message carries no template. */
   template_id?: string | null;
   sku_pattern?: string | null;
+  /**
+   * `settings.meta_dry_run` of meta_ads (P6 Task 12). Only a dry run accepts `post_id = DRY_RUN`: the camp of a post that was only
+   * dry-run (no real post id exists) is written to the dry-run file with story id `<PAGE_ID>_DRY_RUN`; a real run refuses it.
+   */
+  dry_run?: boolean | null;
 }
 
 export interface AdPlan {
@@ -246,9 +251,13 @@ function storyId(pageId: string, postId: string): string | null {
 type PostRef = { ok: true; story: string; video_id: null } | { ok: true; story: null; video_id: string } | Failure;
 
 /** The post of the creative: a post id (story id now), or a video id whose post id is read later (Q2); never both, never a guess. */
-function postRefOf(sku: string, pageId: string, postId: unknown, videoId: unknown): PostRef {
+function postRefOf(sku: string, pageId: string, postId: unknown, videoId: unknown, dryRun: boolean): PostRef {
   const post = text(postId);
   const video = text(videoId);
+  if (post === DRY_RUN_EXTERNAL_ID && video === "") {
+    if (dryRun) return { ok: true, story: `${pageId}${STORY_ID_SEPARATOR}${DRY_RUN_EXTERNAL_ID}`, video_id: null };
+    return fail("ADS_POST_ID_INVALID", `Task quảng cáo của ${sku} chỉ có bài chạy thử (${DRY_RUN_EXTERNAL_ID}), chưa có bài thật trên trang ${pageId}.`, "Chạy thật cần bài đã đăng thật: đăng bài thật trước (tắt chạy thử), hệ thống không đoán bài.");
+  }
   if (post !== "" && video !== "") {
     return fail("ADS_POST_REF_AMBIGUOUS", `Task quảng cáo của ${sku} có cả mã bài "${post}" lẫn mã video "${video}"; không biết dùng cái nào.`, "Báo người phụ trách kỹ thuật: bên gọi gửi post_id (ID bài viết) hoặc video_id (mã video trong post_history), không gửi cả hai.");
   }
@@ -299,7 +308,7 @@ export function adPlan(input: AdPlanInput): AdPlanResult {
   if (account === "") {
     return fail("ADS_AD_ACCOUNT_MISSING", `Fanpage ${text(input.page.page_code)} chưa có tài khoản quảng cáo.`, "Ghi ad_account_id (chỉ số, không cần act_) cho fanpage đó trong sop/fanpages.json.");
   }
-  const postRef = postRefOf(sku, pageId, input.post_id, input.video_id);
+  const postRef = postRefOf(sku, pageId, input.post_id, input.video_id, input.dry_run === true);
   if (!postRef.ok) return postRef;
   const settings = input.settings ?? {};
   const brief = input.brief ?? {};

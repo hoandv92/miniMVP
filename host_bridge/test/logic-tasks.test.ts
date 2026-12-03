@@ -510,4 +510,12 @@ describe("ads tasks (ADS-1, ADS-2; P6 Task 5)", () => {
     const out = trackTasks({ sku: "GF393", rows: [ads(2, "running"), ads(3, "queued")], now: NOW, changes: [{ type: "ads", run_no: 2, status: "done", step: "ad" }] });
     expect(out).toMatchObject({ ok: true, starts: [{ task_id: "GF393-ads-03", from_queue: true }] });
   });
+
+  it("a queued ads 01 (run 01's camp, P6 Task 12) also starts by itself: ads has no legacy /retry to wait for", () => {
+    const out = trackTasks({ sku: "GF393", rows: [ads(2, "running"), ads(1, "queued")], now: NOW, changes: [{ type: "ads", run_no: 2, status: "done", step: "ad" }] });
+    expect(out).toMatchObject({ ok: true, starts: [{ task_id: "GF393-ads-01", type: "ads", run_no: 1, from_queue: true }] });
+    // A queued post 01 (a /retry of the default flow while the lane is busy) still waits for its legacy retry.
+    const post = (run_no: number, status: string) => task({ task_id: `GF393-post-0${run_no}`, type: "post", run_no, status });
+    expect(trackTasks({ sku: "GF393", rows: [post(2, "running"), post(1, "queued")], now: NOW, changes: [{ type: "post", run_no: 2, status: "done", step: "launching" }] })).toMatchObject({ ok: true, starts: [] });
+  });
 });

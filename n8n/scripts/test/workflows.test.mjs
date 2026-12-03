@@ -2046,11 +2046,16 @@ describe("launch_runner workflow (P5 Task 8, SCH-1, LCH-1; chunked upload, decis
     assert.ok(!text.includes("/files/read-video"), "launch_runner never holds video bytes");
     assert.ok(!text.includes("/uploads") && !text.includes("upload:") && !text.includes("graph-video"), "the old resumable upload is gone");
     const subId = (await loadSub()).id;
-    // Track task (TSK-1, Task 5) is the only other sub-workflow call: it writes the tasks row through task_track.
-    const taskTrackId = JSON.parse((await import("node:fs")).readFileSync(new URL("../../workflows/task_track.json", import.meta.url), "utf8")).id;
+    // Track task (TSK-1, Task 5) and Track camp task (P6 Task 12) write tasks rows through task_track; Run meta_ads (P6 Task 12)
+    // runs the camp of a camp slot. Those are the only other sub-workflow calls.
+    const { readFileSync } = await import("node:fs");
+    const taskTrackId = JSON.parse(readFileSync(new URL("../../workflows/task_track.json", import.meta.url), "utf8")).id;
+    const metaAdsId = JSON.parse(readFileSync(new URL("../../workflows/meta_ads.json", import.meta.url), "utf8")).id;
     const tracks = wf.nodes.filter((n) => n.type === "n8n-nodes-base.executeWorkflow" && n.parameters.workflowId?.value === taskTrackId);
-    assert.deepEqual(tracks.map((n) => n.name), ["Track task"]);
-    const calls = wf.nodes.filter((n) => n.type === "n8n-nodes-base.executeWorkflow" && !tracks.includes(n));
+    assert.deepEqual(tracks.map((n) => n.name), ["Track task", "Track camp task"]);
+    const camps = wf.nodes.filter((n) => n.type === "n8n-nodes-base.executeWorkflow" && n.parameters.workflowId?.value === metaAdsId);
+    assert.deepEqual(camps.map((n) => n.name), ["Run meta_ads"]);
+    const calls = wf.nodes.filter((n) => n.type === "n8n-nodes-base.executeWorkflow" && !tracks.includes(n) && !camps.includes(n));
     assert.deepEqual(calls.map((n) => n.name).sort(), SUB_CALLS);
     for (const node of calls) {
       assert.deepEqual(node.parameters.workflowId, { __rl: true, mode: "id", value: subId }, node.name);
@@ -2114,9 +2119,11 @@ describe("launch_runner workflow (P5 Task 8, SCH-1, LCH-1; chunked upload, decis
     assert.deepEqual(targets(wf, "Release lock (failed)"), [["Stop launch"]]);
     // Task 10: a post run NN >= 02 never writes skus.status (launch-finish update_sku false): Update SKU? skips Mark SKU launching.
     assert.deepEqual(targets(wf, "Mark slot used"), [["Update SKU?"]]);
-    assert.deepEqual(targets(wf, "Update SKU?"), [["Mark SKU launching"], ["Release lock", "Post task change"]]);
+    // P6 Task 12: after the post task side branch, the camp of run 01 (Camp request ... Camp queued) runs before the lock is released.
+    assert.deepEqual(targets(wf, "Update SKU?"), [["Mark SKU launching"], ["Post task change", "Camp request"]]);
     assert.equal(nodeOf(wf, "Update SKU?").parameters.conditions.conditions[0].leftValue, "={{ $('Check finish').first().json.update_sku !== false }}");
-    assert.deepEqual(targets(wf, "Mark SKU launching"), [["Release lock", "Post task change"]], "Post task change: TSK-1 side branch (Task 5)");
+    assert.deepEqual(targets(wf, "Mark SKU launching"), [["Post task change", "Camp request"]], "Post task change: TSK-1 side branch (Task 5)");
+    assert.deepEqual(targets(wf, "Camp queued"), [["Release lock"]]);
     // The state comes from /logic/launch-finish (used, or dry_run for a dry run that consumes nothing). Task 10 (changed from
     // sku + fanpage + state): one (sku, fanpage) may hold slots of two post runs, so the update touches only the picked row (its id).
     const markSlot = nodeOf(wf, "Mark slot used");
@@ -3713,7 +3720,7 @@ describe("post again or post a new post on demand: /post SKU [fanpage] (LCH-2, T
         assert.equal(node.alwaysOutputData, true, `${name}/${node.name}`);
       }
     }
-    assert.deepEqual(continued.sort(), ["meta_ads/Track blocked task", "meta_ads/Track done task", "post_request/Open run task", "post_request/Write run task"]);
+    assert.deepEqual(continued.sort(), ["launch_runner/Track camp task", "meta_ads/Track blocked task", "meta_ads/Track done task", "post_request/Open run task", "post_request/Write run task"]);
   });
 
   it("safe host_bridge calls retry a dropped connection; Flow, Telegram, Gemini and Meta calls do not (Task 12)", async () => {
@@ -4544,6 +4551,8 @@ describe("meta_ads sub-workflow: post check, message template and camp of one ad
         post_id: "122136280593468083",
         video_file: "video/01.mp4",
         now: ads.now,
+        // P6 Task 12: only a dry run plans on post_id DRY_RUN (a post that was only dry-run).
+        dry_run: false,
         brief: { age_min: 20, age_max: 45, gender: "female" },
         settings: { age_min_default: "18", age_max_default: "40", budget_vnd_default: "222222", budget_vnd_cap: "300000" },
       },
@@ -5022,5 +5031,191 @@ describe("meta_ads: ad set, creative and ad, post id of a video, task done and S
     assert.deepEqual(codeNodes.filter((n) => /dry_run:\s*true/.test(bare(n))).map((n) => n.name), ["Dry step requests"]);
     const flagReaders = wf.nodes.filter((n) => JSON.stringify(n.parameters).includes("meta_dry_run")).map((n) => n.name);
     assert.deepEqual(flagReaders, ["Ads input"]);
+  });
+});
+
+describe("launch_runner runs camp slots and queues the camp of run 01 (ADS-1, P6 Task 12)", () => {
+  async function load(name) {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    return JSON.parse(readFileSync(fileURLToPath(new URL(`../../workflows/${name}.json`, import.meta.url)), "utf8"));
+  }
+  const nodeOf = (wf, name) => {
+    const found = wf.nodes.find((n) => n.name === name);
+    assert.ok(found, `node ${name} exists`);
+    return found;
+  };
+  const fake = (refs) => (name) => {
+    if (!(name in refs)) throw new Error(`unexpected $('${name}')`);
+    const list = Array.isArray(refs[name]) ? refs[name] : [refs[name]];
+    return { first: () => ({ json: list[0] }), all: () => list.map((json) => ({ json })) };
+  };
+  const runAll = (node, refs, items = [{}]) => new Function("$", "$input", node.parameters.jsCode)(fake(refs), { first: () => ({ json: items[0] }), all: () => items.map((json) => ({ json })) });
+  const bodyOf = (node, refs, json = {}) => JSON.parse(new Function("$", "$json", `return (${node.parameters.jsonBody.slice(3, -2)});`)(fake(refs), json));
+  const expr = (value, refs, json = {}) => new Function("$", "$json", `return (${value.slice(3, -2)});`)(fake(refs), json);
+  const targets = (wf, name) => (wf.connections[name]?.main ?? []).map((out) => out.map((t) => t.node));
+  const reach = (wf, start) => {
+    const seen = new Set();
+    const queue = [start];
+    while (queue.length > 0) {
+      const name = queue.shift();
+      if (seen.has(name)) continue;
+      seen.add(name);
+      for (const out of targets(wf, name)) queue.push(...out);
+    }
+    return seen;
+  };
+  const ok = (body) => ({ statusCode: 200, body });
+  const camp = { kind: "ads", sku: "GF393", fanpage: "steelman", slot_id: 31, slot_state: "reserved", slot_at: "2026-12-05T00:05:00+07:00", run_at: "2026-12-05T00:08:00+07:00", late: true, late_minutes: 3, warning_vi: "x", dry_run: true, chat_id: "77", sku_pattern: "", video_file: "video/clip.mp4", run_no: 2, post: 1, task_id: "GF393-ads-02" };
+
+  it("a camp slot goes to its own branch after the lock; a post slot keeps the post branch, and neither reaches the other", async () => {
+    const wf = await load("launch_runner");
+    assert.deepEqual(targets(wf, "Take lock"), [["Camp slot?"]]);
+    assert.deepEqual(targets(wf, "Camp slot?"), [["Load camp history"], ["Read fanpages"]]);
+    const cond = nodeOf(wf, "Camp slot?").parameters.conditions.conditions[0].leftValue;
+    assert.equal(expr(cond, { "Pick launch": camp }), true);
+    assert.equal(expr(cond, { "Pick launch": { ...camp, kind: "post" } }), false);
+    assert.equal(expr(cond, { "Pick launch": { ...camp, kind: undefined } }), false, "an older host_bridge (no kind) only has post slots");
+    const campPath = reach(wf, "Load camp history");
+    for (const name of ["Read fanpages", "Launch step", "Mark slot used", "Camp request"]) assert.ok(!campPath.has(name), name);
+    assert.ok(campPath.has("Run meta_ads") && campPath.has("Mark camp slot") && campPath.has("Stop camp"));
+    assert.ok(!reach(wf, "Read fanpages").has("Run meta_ads"), "a post run never calls meta_ads");
+  });
+
+  it("the post of the camp comes from host_bridge (camp-post-ref with the SKU's tasks and post_history); a refusal blocks task ads NN", async () => {
+    const wf = await load("launch_runner");
+    assert.ok(nodeOf(wf, "Camp post ref").parameters.url.endsWith("/logic/camp-post-ref"));
+    const body = bodyOf(nodeOf(wf, "Camp post ref"), {
+      "Pick launch": camp,
+      "Load tasks": [{ task_id: "GF393-ads-02", sku: "GF393", status: "running" }, { task_id: "H013-ads-01", sku: "H013" }, {}],
+      "Load camp history": [{ sku: "GF393", fanpage: "steelman", post_id: 2202886183639873, opening_line: "x" }, {}],
+    });
+    assert.deepEqual(body, { sku: "GF393", fanpage: "steelman", run_no: 2, dry_run: true, tasks: [{ task_id: "GF393-ads-02", sku: "GF393", status: "running" }], history: [{ sku: "GF393", fanpage: "steelman", post_id: "2202886183639873" }] });
+    assert.deepEqual(nodeOf(wf, "Load camp history").parameters.filters.conditions, [{ keyName: "sku", condition: "eq", keyValue: "={{ $('Pick launch').first().json.sku }}" }]);
+    assert.equal(nodeOf(wf, "Load camp history").alwaysOutputData, true, "no post at all still reaches the rule (and its refusal)");
+    const check = nodeOf(wf, "Check camp post");
+    assert.deepEqual(runAll(check, { "Pick launch": camp }, [ok({ ok: true, task_id: "GF393-ads-02", post_id: null, video_id: "2202886183639873" })])[0].json, { failed: false, sku: "GF393", fanpage: "steelman", run_no: 2, video_file: "video/clip.mp4", video_id: "2202886183639873" });
+    assert.deepEqual(runAll(check, { "Pick launch": camp }, [ok({ ok: true, task_id: "GF393-ads-02", post_id: "1_2", video_id: null })])[0].json.post_id, "1_2");
+    assert.deepEqual(runAll(check, { "Pick launch": camp }, [ok({ ok: false, error: { message_vi: "Chưa có bài thật.", action_vi: "Gõ /ads GF393." } })])[0].json, { failed: true, message_vi: "Chưa có bài thật.", action_vi: "Gõ /ads GF393." });
+    assert.equal(runAll(check, { "Pick launch": camp }, [{ statusCode: 500 }])[0].json.failed, true);
+    assert.deepEqual(targets(wf, "Camp post failed?"), [["Camp failure"], ["Run meta_ads"]]);
+  });
+
+  it("meta_ads runs as a waited sub-workflow; any failure keeps the slot reserved, releases the lock and stops with the ads task tag", async () => {
+    const wf = await load("launch_runner");
+    const metaAds = await load("meta_ads");
+    const call = nodeOf(wf, "Run meta_ads");
+    assert.deepEqual(call.parameters, { workflowId: { __rl: true, mode: "id", value: metaAds.id }, options: { waitForSubWorkflow: true } });
+    assert.equal(call.onError, "continueRegularOutput");
+    assert.equal(call.alwaysOutputData, true);
+    const result = nodeOf(wf, "Camp result");
+    assert.deepEqual(runAll(result, {}, [{ ok: true, dry_run: true, notice_vi: "x" }])[0].json, { failed: false, dry_run: true });
+    assert.deepEqual(runAll(result, {}, [{ ok: true, dry_run: false }])[0].json, { failed: false, dry_run: false });
+    assert.match(runAll(result, {}, [{ error: { message: "[sku=GF393] [task=GF393-ads-02] Trần trống." } }])[0].json.message_vi, /Trần trống/);
+    assert.equal(runAll(result, {}, [{}])[0].json.failed, true, "no answer is a failure");
+    assert.deepEqual(targets(wf, "Camp failed?"), [["Camp failure"], ["Camp finish"]]);
+    assert.deepEqual(targets(wf, "Camp finish failed?"), [["Camp failure"], ["Mark camp slot"]]);
+    assert.deepEqual(targets(wf, "Camp failure"), [["Release lock (camp failed)"]]);
+    assert.deepEqual(targets(wf, "Release lock (camp failed)"), [["Stop camp"]]);
+    assert.equal(nodeOf(wf, "Release lock (camp failed)").parameters.columns.value.value, "");
+    assert.throws(
+      () => runAll(nodeOf(wf, "Stop camp"), { "Pick launch": camp, "Camp failure": { message_vi: "Chưa có bài thật.", action_vi: "Gõ /ads GF393." } }),
+      (error) => error.message === "[sku=GF393] [task=GF393-ads-02] Chưa có bài thật. Gõ /ads GF393.",
+    );
+    assert.ok(!reach(wf, "Camp failure").has("Mark camp slot"), "a failed camp never marks its slot");
+  });
+
+  it("after meta_ads: camp-finish decides the slot state (meta_ads's own dry_run), the slot row is marked by id, a late camp warns", async () => {
+    const wf = await load("launch_runner");
+    const finish = bodyOf(nodeOf(wf, "Camp finish"), { "Pick launch": camp }, { failed: false, dry_run: true });
+    assert.deepEqual(finish, { sku: "GF393", fanpage: "steelman", run_no: 2, dry_run: true, target: { slot_at: camp.slot_at, run_at: camp.run_at, late: true, late_minutes: 3 } });
+    const check = nodeOf(wf, "Check camp finish");
+    assert.deepEqual(runAll(check, { "Pick launch": camp }, [ok({ ok: true, slot: { state: "dry_run", used_at: camp.run_at }, notice_vi: null })])[0].json, { failed: false, slot: { state: "dry_run", used_at: camp.run_at }, notice_vi: null });
+    assert.match(runAll(check, { "Pick launch": camp }, [{ statusCode: 502 }])[0].json.action_vi, /retry GF393 ads 02/);
+    const mark = nodeOf(wf, "Mark camp slot");
+    assert.deepEqual(mark.parameters.filters.conditions, [{ keyName: "id", condition: "eq", keyValue: "={{ $('Pick launch').first().json.slot_id }}" }]);
+    assert.deepEqual(mark.parameters.columns.value, { state: "={{ $('Check camp finish').first().json.slot.state }}", used_at: "={{ $('Check camp finish').first().json.slot.used_at }}" });
+    assert.deepEqual(targets(wf, "Mark camp slot"), [["Release lock (camp)"]]);
+    assert.equal(nodeOf(wf, "Release lock (camp)").parameters.columns.value.value, "");
+    assert.deepEqual(targets(wf, "Release lock (camp)"), [["Camp notice"]]);
+    const notice = nodeOf(wf, "Camp notice");
+    assert.deepEqual(runAll(notice, { "Pick launch": camp, "Check camp finish": { notice_vi: null } }), []);
+    assert.deepEqual(runAll(notice, { "Pick launch": camp, "Check camp finish": { notice_vi: "⚠️ trễ" } }), [{ json: { chat_id: "77", text: "⚠️ trễ" } }]);
+  });
+
+  it("after the post: camp-after-post gets run, dry run, schedule_mode, the real post id, every slot and the SKU's tasks", async () => {
+    const wf = await load("launch_runner");
+    const post = { ...camp, kind: "post", run_no: 1, task_id: null, dry_run: false };
+    const refs = {
+      "Pick launch": post,
+      "Real outcome": { post_id: "1_2" },
+      "Load settings": [{ key: "interval_min", value: "3" }],
+      "Load skus": [{ sku: "GF393", schedule_mode: "tomorrow" }, { sku: "H013", schedule_mode: "now" }],
+      "Load slots": [{ id: 4, slot_at: "2026-12-04T17:05:00.000Z", sku: "H013", fanpage: "koko", state: "reserved", used_at: null, kind: "ads", run_no: 1 }, {}],
+      "Load tasks": [{ task_id: "GF393-ads-01", sku: "GF393" }, { task_id: "H013-ads-01", sku: "H013" }],
+    };
+    const { body } = runAll(nodeOf(wf, "Camp request"), refs)[0].json;
+    assert.deepEqual({ ...body, now: "x" }, {
+      sku: "GF393",
+      fanpage: "steelman",
+      run_no: 1,
+      dry_run: false,
+      now: "x",
+      schedule_mode: "tomorrow",
+      post_id: "1_2",
+      video_file: "video/clip.mp4",
+      settings: { interval_min: "3" },
+      slots: [{ id: 4, slot_at: "2026-12-04T17:05:00.000Z", sku: "H013", fanpage: "koko", state: "reserved", used_at: null, run_no: 1, post: null, video_file: null, kind: "ads" }],
+      tasks: [{ task_id: "GF393-ads-01", sku: "GF393" }],
+    });
+    const { "Real outcome": _real, ...dryRefs } = refs;
+    assert.equal(runAll(nodeOf(wf, "Camp request"), { ...dryRefs, "Pick launch": { ...post, dry_run: true } })[0].json.body.post_id, null, "a dry run has no post id (Real outcome never ran)");
+    assert.ok(nodeOf(wf, "Camp after post").parameters.url.endsWith("/logic/camp-after-post"));
+    assert.equal(nodeOf(wf, "Camp after post").parameters.jsonBody, "={{ JSON.stringify($json.body) }}");
+  });
+
+  it("the camp decision is written as host_bridge says (released slots, new camp slot, ads task through task_track); a refusal only warns", async () => {
+    const wf = await load("launch_runner");
+    const post = { ...camp, kind: "post", run_no: 1 };
+    const check = nodeOf(wf, "Check camp");
+    const decision = { ok: true, action: "reopen", task_id: "GF393-ads-01", run_no: 1, changes: [{ type: "ads", run_no: 1, status: "running", step: "scheduled", input: {} }], slot: { sku: "GF393", fanpage: "steelman", kind: "ads", slot_at: "2026-12-05T00:05:00+07:00", state: "reserved", run_no: 1, post: 1, video_file: "video/clip.mp4" }, release_slot_ids: [31], camp_schedule: "tomorrow", notice_vi: "📣 x" };
+    assert.deepEqual(runAll(check, { "Pick launch": post }, [ok(decision)])[0].json, decision);
+    const refused = runAll(check, { "Pick launch": post }, [ok({ ok: false, error: { message_vi: "Lỗi lịch.", action_vi: "Sửa settings." } })])[0].json;
+    assert.deepEqual([refused.action, refused.changes, refused.slot, refused.release_slot_ids], ["none", [], null, []]);
+    assert.match(refused.notice_vi, /^⚠️ Không giữ được ô camp của GF393 trên steelman: Lỗi lịch\. Sửa settings\.$/);
+    assert.match(runAll(check, { "Pick launch": post }, [{ statusCode: 500 }])[0].json.notice_vi, /\/ads GF393/);
+    assert.deepEqual(targets(wf, "Check camp"), [["Release camp slot?"]]);
+    assert.deepEqual(targets(wf, "Release camp slot?"), [["Released slots"], ["Insert camp slot?"]]);
+    assert.deepEqual(runAll(nodeOf(wf, "Released slots"), { "Check camp": decision }), [{ json: { id: 31 } }]);
+    assert.deepEqual(nodeOf(wf, "Release camp slot").parameters.columns.value, { state: "released" });
+    assert.deepEqual(nodeOf(wf, "Release camp slot").parameters.filters.conditions, [{ keyName: "id", condition: "eq", keyValue: "={{ $json.id }}" }]);
+    assert.deepEqual(targets(wf, "Release camp slot"), [["Insert camp slot?"]]);
+    for (const name of ["Insert camp slot?", "Camp task?", "Camp queued"]) assert.equal(nodeOf(wf, name).executeOnce, true, `${name} runs once whatever came in`);
+    assert.deepEqual(targets(wf, "Insert camp slot?"), [["Insert camp slot"], ["Camp task?"]]);
+    const columns = nodeOf(wf, "Insert camp slot").parameters.columns.value;
+    assert.deepEqual(Object.keys(columns).sort(), ["fanpage", "kind", "post", "run_no", "sku", "slot_at", "state", "video_file"]);
+    assert.deepEqual(Object.fromEntries(Object.entries(columns).map(([key, value]) => [key, expr(value, { "Check camp": decision })])), decision.slot);
+    assert.deepEqual(targets(wf, "Camp task?"), [["Camp task change"], ["Camp queued"]]);
+    assert.deepEqual(runAll(nodeOf(wf, "Camp task change"), { "Pick launch": post, "Check camp": decision }), [{ json: { sku: "GF393", changes: decision.changes } }]);
+    const track = nodeOf(wf, "Track camp task");
+    assert.deepEqual(track.parameters.workflowId.value, (await load("task_track")).id);
+    assert.equal(track.parameters.options.waitForSubWorkflow, true);
+    assert.equal(track.onError, "continueRegularOutput");
+    assert.deepEqual(targets(wf, "Track camp task"), [["Camp queued"]]);
+    const notice = runAll(nodeOf(wf, "Build notice"), { "Pick launch": post, "Check finish": { notice_vi: "✅ Đã đăng." }, "Check camp": decision })[0].json;
+    assert.deepEqual(notice, { chat_id: "77", text: "✅ Đã đăng.\n📣 x" });
+    assert.equal(runAll(nodeOf(wf, "Build notice"), { "Pick launch": post, "Check finish": { notice_vi: "✅ Đã đăng." } })[0].json.text, "✅ Đã đăng.");
+    // No camp rule in the Code nodes: no schedule, no run counting, no post-id parsing (decision 0008).
+    for (const name of ["Camp request", "Check camp", "Check camp post", "Camp result", "Check camp finish"]) {
+      assert.doesNotMatch(nodeOf(wf, name).parameters.jsCode, /0:05|00:05|interval|padStart\(2, '0'\) \+ '-|split\('_'\)|\/\^\\d/, name);
+    }
+  });
+
+  it("meta_ads tells ad-plan its dry run; task_track announces a queued ads task that starts", async () => {
+    const metaAds = await load("meta_ads");
+    assert.match(nodeOf(metaAds, "Plan request").parameters.jsCode, /dry_run: a\.dry_run === true,/);
+    const track = await load("task_track");
+    const item = { task_id: "GF393-ads-02", sku: "GF393", type: "ads", run_no: 2, idea: "", start_round: 1, from_queue: true, message_vi: "Bắt đầu quảng cáo 02 của GF393 (tới lượt trong hàng chờ)." };
+    assert.deepEqual(runAll(nodeOf(track, "Split post run starts"), { "Task track": ok({ ok: true, writes: [], starts: [item, { ...item, type: "images" }] }) }), [{ json: item }]);
   });
 });

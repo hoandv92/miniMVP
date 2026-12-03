@@ -121,11 +121,11 @@ describe("launchTarget (SCH-1, P5 Task 8)", () => {
   });
 });
 
-describe("launchTarget runs post slots only until launch_runner runs camps (ADS-1, P6 Task 6)", () => {
+describe("launchTarget: camp slots without a running ads task never run and never space posts (ADS-1, P6 Task 6, 12)", () => {
   const skus = [sku("GF393"), sku("H013")];
   const camp = (row: ReturnType<typeof slot>) => ({ ...row, kind: "ads" });
 
-  it("never picks a due camp slot and gives the next post slot, not the next camp slot", () => {
+  it("never picks a due camp slot without its running ads task and gives the next post slot, not that camp slot", () => {
     const slots = [camp(slot("H013", "koko", "2026-11-28T00:05:00+07:00", "reserved", 21)), camp(slot("H013", "koko", "2026-11-28T00:08:00+07:00", "reserved", 22)), slot("GF393", "steelman", "2026-11-28T00:20:00+07:00", "reserved", 11)];
     expect(launchTarget({ now: NOW, execution_id: EXEC, settings: baseSettings, slots, skus })).toMatchObject({ ok: true, run: false, reason: "idle", next_slot_at: "2026-11-28T00:20:00+07:00" });
   });

@@ -165,6 +165,8 @@ export interface LaunchTargetInput {
 }
 
 export interface LaunchTarget {
+  /** `post`: launch_runner posts (video_upload, post); `ads`: it runs meta_ads for the camp of task `ads` NN (P6 Task 12). */
+  kind: SlotKind;
   sku: string;
   fanpage: string;
   /** `id` of the `schedule_slots` row to mark `used` (or `dry_run`). */
@@ -178,10 +180,10 @@ export interface LaunchTarget {
   warning_vi: string | null;
   sku_status: string;
   video_file: string;
-  /** Post run of the slot (`outbound_actions` keys `...:NN`) and the post it publishes; P5 slots: 1 and 1. */
+  /** Post run of the slot (`outbound_actions` keys `...:NN`) and the post it publishes; P5 slots: 1 and 1. A camp slot: run = ads NN. */
   run_no: number;
   post: number;
-  /** Task `post` NN of a run >= 02 (its errors block the task, not the SKU); null for run 01 (the default flow). */
+  /** Task `post` NN of a run >= 02 (its errors block the task, not the SKU); null for run 01 (the default flow). A camp slot: `ads` NN, always. */
   task_id: string | null;
   /** `checks.json` of the slot's post (`03_content/checks.json` or `03_content/post_NN/checks.json`): launch-inputs reads it. */
   checks_path: string;
@@ -209,12 +211,14 @@ function lockHeld(value: unknown, executionId: string, nowMs: number): boolean {
 }
 
 /**
- * The slot launch_runner posts in this run: `launch_paused` and a live lock stop it; only reserved slots of SKUs that are
+ * The slot launch_runner runs now: `launch_paused` and a live lock stop it; only reserved slots of SKUs that are
  * `scheduled`/`launching` queue (a blocked SKU keeps its slot until `/retry` but does not hold the others back); `used`
  * slots of every SKU keep the catch-up spacing of `/logic/due-slots`. `meta_dry_run` blank means true. A `dry_run` slot is
  * a run already done while dry run is on (spacing only, never picked again) and a reserved slot once it is off.
- * Only the post queue (`kind` post or blank) for now: camp slots (`kind` ads) are never picked and do not space posts; P6
- * Task 12 makes launch_runner run them. A row of an unknown kind is refused (SCHEDULE_SLOT_KIND_INVALID), never guessed.
+ * Both queues (P6 Task 12): a camp slot (`kind` ads) runs only while its task `ads` NN (NN = the slot's run) is `running`,
+ * whatever `skus.status` is (the ads lane never follows or blocks the SKU row); without `tasks` no camp slot runs. One slot
+ * per run under the shared `launch_lock`: a post and a camp due together run one after the other, the post first. The two
+ * queues keep their own spacing (`/logic/due-slots`). A row of an unknown kind is refused (SCHEDULE_SLOT_KIND_INVALID).
  */
 export function launchTarget(input: LaunchTargetInput): LaunchTargetResult {
   const settings = input.settings;
@@ -245,6 +249,10 @@ export function launchTarget(input: LaunchTargetInput): LaunchTargetResult {
   const runOfRow = (slot: LaunchSlotRow) => runs.get(slot) ?? DEFAULT_POST_RUN;
   const launchable = (slot: LaunchSlotRow) => {
     const run = runOfRow(slot);
+    // An unreadable kind stays in the queue so that due-slots refuses it (never guessed).
+    if (slotKindOf(slot) === SlotKind.Ads) {
+      return text(tasks ? latestTask(tasks, slot.sku, TaskType.Ads, run)?.status : "").toLowerCase() === TaskStatus.Running;
+    }
     if (run !== DEFAULT_POST_RUN && tasks) {
       return text(latestTask(tasks, slot.sku, TaskType.Post, run)?.status).toLowerCase() === TaskStatus.Running;
     }
@@ -253,16 +261,23 @@ export function launchTarget(input: LaunchTargetInput): LaunchTargetResult {
   const waiting = (slot: ScheduleSlotRow) => slot.state === SlotState.Reserved || (slot.state === SlotState.DryRun && !dryRun);
   const ran = (slot: ScheduleSlotRow) => slot.state === SlotState.Used || (slot.state === SlotState.DryRun && dryRun);
   const queue = input.slots.filter((slot) => ran(slot) || (waiting(slot) && launchable(slot)));
-  const due = dueSlots({ now: input.now, slots: queue, settings, dry_run: dryRun, kind: SlotKind.Post });
+  const due = dueSlots({ now: input.now, slots: queue, settings, dry_run: dryRun });
   if (!due.ok) return { ok: false, sku: null, error: due.error };
   const first = due.due[0];
   if (!first) {
     return { ok: true, run: false, reason: "idle", message_vi: "Chưa có ô giờ nào tới hạn.", next_slot_at: due.next_slot_at };
   }
   const skuRow = statusOf.get(first.sku.toUpperCase()) ?? {};
-  // A run NN slot names its own video; a P5 slot (run 01) posts skus.video_file.
-  const videoFile = first.video_file ?? (first.run_no === DEFAULT_POST_RUN ? text(skuRow.video_file) : "");
-  const runTaskId = first.run_no === DEFAULT_POST_RUN ? null : taskId(first.sku.toUpperCase(), TaskType.Post, first.run_no);
+  const camp = first.kind === SlotKind.Ads;
+  // A camp slot names the video of its post (ad set name); a run NN slot names its own video; a P5 slot (run 01) posts skus.video_file.
+  const videoFile = first.video_file ?? (first.run_no === DEFAULT_POST_RUN && !camp ? text(skuRow.video_file) : "");
+  const runTaskId = camp ? taskId(first.sku.toUpperCase(), TaskType.Ads, first.run_no) : first.run_no === DEFAULT_POST_RUN ? null : taskId(first.sku.toUpperCase(), TaskType.Post, first.run_no);
+  if (camp && videoFile === "") {
+    return {
+      ...fail(first.sku, "LAUNCH_CAMP_VIDEO_MISSING", `Ô camp quảng cáo ${versionLabel(first.run_no)} của SKU ${first.sku} trên ${first.fanpage} không ghi video (tên nhóm quảng cáo cần tên video).`, `Gõ /ads ${first.sku} để tạo lại quảng cáo cho bài đó.`),
+      task_id: runTaskId as string,
+    };
+  }
   if (videoFile === "") {
     if (runTaskId !== null) {
       return { ...fail(first.sku, "LAUNCH_VIDEO_FILE_MISSING", `Ô giờ lượt đăng ${versionLabel(first.run_no)} của SKU ${first.sku} không ghi video.`, `Gõ /post ${first.sku} để chọn lại bài và video.`), task_id: runTaskId };
@@ -272,7 +287,7 @@ export function launchTarget(input: LaunchTargetInput): LaunchTargetResult {
   const slotRow = input.slots.find(
     (slot) =>
       waiting(slot) &&
-      slotKindOf(slot) === SlotKind.Post &&
+      slotKindOf(slot) === first.kind &&
       slot.sku === first.sku &&
       slot.fanpage === first.fanpage &&
       sameInstant(slot.slot_at, first.slot_at) &&
@@ -287,6 +302,7 @@ export function launchTarget(input: LaunchTargetInput): LaunchTargetResult {
     chat_id: chatId,
     sku_pattern: text(settings.sku_pattern) || DEFAULT_SKU_PATTERN_SOURCE,
     target: {
+      kind: first.kind,
       sku: first.sku,
       fanpage: first.fanpage,
       slot_id: slotRow?.id ?? null,

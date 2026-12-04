@@ -4541,7 +4541,7 @@ describe("meta_ads sub-workflow: post check, message template and camp of one ad
     const wf = await load("meta_ads");
     const node = nodeOf(wf, "Plan request");
     const fanpages = JSON.stringify({ steelman: { page_code: "SM", facebook_page_id: "1001", ad_account_id: "2002", pancake_page_id: "x" } });
-    const brief = { age_min: { value: 20, source: "ai" }, age_max: { value: 45, source: "user" }, gender: { value: "female", source: "ai" }, price: { value: 9 } };
+    const brief = { age_min: { value: 13, source: "ai" }, age_max: { value: 14, source: "ai" }, gender: { value: "female", source: "ai" }, ad_age_min: { value: 25, source: "user" }, ad_gender: { value: "male", source: "user" }, price: { value: 9 } };
     const settings = [{ key: "budget_vnd_default", value: "222222" }, { key: "budget_vnd_cap", value: "300000" }, { key: "age_min_default", value: "18" }, { key: "age_max_default", value: "40" }, { key: "launch_lock", value: "x" }];
     const refs = { "Ads input": ads, "Load settings": settings, "Read fanpages": ok({ text: fanpages }), "Read brief": ok({ content: brief }) };
     assert.deepEqual(run(node, refs)[0].json, {
@@ -4554,7 +4554,8 @@ describe("meta_ads sub-workflow: post check, message template and camp of one ad
         now: ads.now,
         // P6 Task 12: only a dry run plans on post_id DRY_RUN (a post that was only dry-run).
         dry_run: false,
-        brief: { age_min: 20, age_max: 45, gender: "female" },
+        // INT-3: the ad targeting keys of product_info; the brief age (AI, the product user) never goes; gender only greets.
+        brief: { gender: "female", ad_age_min: 25, ad_age_max: null, ad_gender: "male" },
         settings: { age_min_default: "18", age_max_default: "40", budget_vnd_default: "222222", budget_vnd_cap: "300000" },
       },
     });

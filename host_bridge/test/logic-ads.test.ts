@@ -151,6 +151,18 @@ describe("adPlan (ADS-1, P6 Task 8)", () => {
     expect(ok(adPlan({ ...plan, settings: { ...plan.settings, age_max_default: "45" } })).adset.targeting).toMatchObject({ age_min: 18, age_max: 45 });
   });
 
+  it("targets ad_age_min, ad_age_max, ad_gender of product_info first, each falling back to the settings (INT-3)", () => {
+    const both = ok(adPlan({ ...plan, brief: { age_min: 13, age_max: 14, ad_age_min: 25, ad_age_max: 35, ad_gender: "female" } })).adset.targeting;
+    expect(both).toMatchObject({ age_min: 25, age_max: 35, genders: [2] });
+    expect(ok(adPlan({ ...plan, brief: { ad_age_min: 30 } })).adset.targeting).toMatchObject({ age_min: 30, age_max: 40 });
+    expect(ok(adPlan({ ...plan, brief: { ad_gender: "male" } })).adset.targeting).toMatchObject({ genders: [1] });
+    expect(ok(adPlan({ ...plan, brief: { ad_gender: "all" } })).adset.targeting).not.toHaveProperty("genders");
+    // ad_gender female also greets "bang srey"; a brief gender alone never targets.
+    expect(ok(adPlan({ ...plan, brief: { ad_gender: "female" } })).message_template.welcome_message_flow[0]?.message.text).toBe("សួស្តីបងស្រី {{user_full_name}}!");
+    expect(adPlan({ ...plan, brief: { ad_age_min: 41 } })).toMatchObject({ ok: false, error: { code: "ADS_AGE_INVALID" } });
+    expect(adPlan({ ...plan, brief: { ad_gender: "robot" } })).toMatchObject({ ok: false, error: { code: "ADS_GENDER_INVALID" } });
+  });
+
   it("accepts a post id already written as PAGEID_POSTID of the same page only", () => {
     expect(ok(adPlan({ ...plan, post_id: "1001_555" })).creative.object_story_id).toBe("1001_555");
     expect(adPlan({ ...plan, post_id: "9999_555" })).toMatchObject({ ok: false, error: { code: "ADS_POST_ID_INVALID" } });

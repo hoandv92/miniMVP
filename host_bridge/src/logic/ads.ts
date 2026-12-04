@@ -197,7 +197,7 @@ export interface AdPlanInput {
   video_id?: string | null;
   video_file: string;
   now: string;
-  brief?: { age_min?: unknown; age_max?: unknown; gender?: unknown } | null;
+  brief?: { age_min?: unknown; age_max?: unknown; gender?: unknown; ad_age_min?: unknown; ad_age_max?: unknown; ad_gender?: unknown } | null;
   settings?: Readonly<Record<string, unknown>> | null;
   /** id of the saved message template named SKU (Task 9/10 lookup); absent: the welcome message carries no template. */
   template_id?: string | null;
@@ -316,13 +316,18 @@ export function adPlan(input: AdPlanInput): AdPlanResult {
   const brief = input.brief ?? {};
   // Targeting is the buyer: the settings ages and every gender (Bắp Đại Ca 2026-12-04). The brief's age and gender are the
   // product's user, guessed by AI (H0807, a kids watch: 13-14); they only pick the greeting, never the audience.
-  const ageMin = age(undefined, settings.age_min_default);
-  const ageMax = age(undefined, settings.age_max_default);
+  // product_info's ad_age_min / ad_age_max / ad_gender (INT-3) come first, each falling back to the settings.
+  const ageMin = age(brief.ad_age_min, settings.age_min_default);
+  const ageMax = age(brief.ad_age_max, settings.age_max_default);
   if (ageMin === null || ageMax === null || ageMin < AGE_MIN_LIMIT || ageMax > AGE_MAX_LIMIT || ageMin > ageMax) {
-    return fail("ADS_AGE_INVALID", `Tuổi quảng cáo ${text(settings.age_min_default)}–${text(settings.age_max_default)} trong settings không hợp lệ.`, `Sửa age_min_default / age_max_default trong bảng settings: từ ${AGE_MIN_LIMIT} đến ${AGE_MAX_LIMIT}, tuổi nhỏ không lớn hơn tuổi lớn.`);
+    return fail("ADS_AGE_INVALID", `Tuổi quảng cáo ${text(brief.ad_age_min) || text(settings.age_min_default)}–${text(brief.ad_age_max) || text(settings.age_max_default)} của ${sku} không hợp lệ.`, `Sửa ad_age_min / ad_age_max trong product_info.txt hoặc age_min_default / age_max_default trong settings: từ ${AGE_MIN_LIMIT} đến ${AGE_MAX_LIMIT}, tuổi nhỏ không lớn hơn tuổi lớn.`);
   }
-  const genderKey = text(brief.gender).toLowerCase() === FEMALE ? FEMALE : ALL_GENDERS;
-  const genders = META_GENDERS[ALL_GENDERS];
+  const adGender = text(brief.ad_gender).toLowerCase() || ALL_GENDERS;
+  if (!(adGender in META_GENDERS)) {
+    return fail("ADS_GENDER_INVALID", `Giới tính quảng cáo "${text(brief.ad_gender)}" của ${sku} không hiểu được.`, "Ghi ad_gender: tất cả, nam hoặc nữ trong product_info.txt.");
+  }
+  const genders = META_GENDERS[adGender];
+  const genderKey = adGender === FEMALE || text(brief.gender).toLowerCase() === FEMALE ? FEMALE : ALL_GENDERS;
   const budget = checkBudget({ budget_vnd: settings.budget_vnd_default, cap_vnd: settings.budget_vnd_cap });
   if (!budget.ok) return budget;
   const greeting = genderKey === "female" ? GREETING_FEMALE_KM : GREETING_DEFAULT_KM;

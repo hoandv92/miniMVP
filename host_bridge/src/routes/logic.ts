@@ -424,7 +424,7 @@ const adPlanBody = z.strictObject({
   video_id: adPlanText,
   video_file: z.string().max(MAX_TEXT_LENGTH),
   now: z.string().max(MAX_TEXT_LENGTH),
-  brief: z.object({ age_min: budgetValue, age_max: budgetValue, gender: adPlanText }).passthrough().nullable().optional(),
+  brief: z.object({ age_min: budgetValue, age_max: budgetValue, gender: adPlanText, ad_age_min: budgetValue, ad_age_max: budgetValue, ad_gender: adPlanText }).passthrough().nullable().optional(),
   settings: z.record(z.string(), z.unknown()).nullable().optional(),
   template_id: adPlanText,
   sku_pattern: adPlanText,

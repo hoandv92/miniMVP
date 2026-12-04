@@ -127,6 +127,15 @@ describe("mergeBrief", () => {
     expect(result.brief.promo).toEqual({ value: "Giảm 30%", source: "user" });
   });
 
+  it("copies the ad targeting facts of product_info, apart from the product user's age and gender (INT-3)", () => {
+    const result = mergeBrief({ product_info: { ...productInfo, ad_age_min: 25, ad_age_max: 40, ad_gender: "female" }, ai_suggestion: goodBrief(), user_edits: { age_min: "20" }, ...CTX });
+    expect(result.errors).toEqual([]);
+    expect(result.brief.ad_age_min).toEqual({ value: 25, source: "user" });
+    expect(result.brief.ad_age_max).toEqual({ value: 40, source: "user" });
+    expect(result.brief.ad_gender).toEqual({ value: "female", source: "user" });
+    expect(result.brief.age_min).toEqual({ value: 20, source: "user" });
+  });
+
   it("works with only the AI suggestion", () => {
     const result = mergeBrief({ ai_suggestion: goodBrief(), ...CTX });
     expect(result.errors).toEqual([]);

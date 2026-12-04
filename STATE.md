@@ -1,16 +1,16 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-04 13:38` (`/bap-ship`)
-- **Active Branch:** `feat/p6-ads` (reset to `main` 3b338d7; old P6 planning commits were already in `main`)
-- **Current Phase:** `READY_TO_BUILD`
-- **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-12-03: ADS-1 amended, ADS-2 added; TSK-1, IMG-3, IMG-4, TXT-3, LCH-2, TSK-2 ticked)
-- **Active Plan File:** `docs/plans/2026-11-27-p6-ads-plan.md` (P6, 17 tasks; Task 1–3 change the live post schedule)
-- **Task Progress:** `22/24`
-- **Last Commit:** `feat(images): take the image aspect ratio from settings (Task 22)` (merge of `chore/amend-ads-1`: SCH-2, ADS-1, ADS-2, P6 plan rewritten)
+- **Updated At:** `2026-12-04 15:00` (`/bap-pause`)
+- **Active Branch:** `feat/p6-ads`
+- **Current Phase:** `BUILDING_P6` (Task 23 gate waiting on Bắp Đại Ca)
+- **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-12-04: FLW-3, IMG-2, FLW-9 added; INT-3)
+- **Active Plan File:** `docs/plans/2026-11-27-p6-ads-plan.md` (P6, 24 tasks; Phần F = Task 20–22 done, Task 23–24 gates)
+- **Task Progress:** `22/24` (Task 23 dry-run gate in progress, Task 24 real gate not started)
+- **Last Commit:** `f942e41 fix(logic): drop emoji variation selectors when comparing openings` (after `30b5d0c`, `f24c0b0`, `6c33e8c`, `7adb88e`)
 
 ## Next Action
-- `/bap-code all` (or `/bap-code` for Task 1).
+- Bắp Đại Ca: gõ `/retry H0414` (bài viết đã sửa `f942e41`), rồi `/intake H027` (thử giá `abc` → bot hỏi lại, rồi Xác nhận) và `/retry H0807 ads 01`. Sau đó `/bap-start` và tiếp Task 23.
 
 ## Open items
 - `meta_dry_run` and `pancake_dry_run` are `true` in n8n. Only Bắp Đại Ca changes them. Nothing has posted live since 2026-11-27.
@@ -19,6 +19,7 @@
 - From `/bap-review` 2026-12-03: `/images` idea regex misses "2 đông" and "250k"; `/telegram/send-message` accepts any `chat_id`; four `/logic/task-*` routes have no caller; Huỷ hẳn on the default flow is unit-tested only.
 - P5: `ffprobe` before upload (GF393_03.mp4 corrupt); `.mov` refused for real runs; `/status` lacks slot time and post id.
 - Meta: System User token in n8n credential `meta_system_user`; Page token only in `meta_page_post`. Ads MCP studied, left out for now.
+- Thiếu việc trong n8n: H0414 đã có 4 file dry run trong `D:\camflow\sku\H0414_launch\` (đúng, không gửi gì lên Meta/Pancake). Pancake chưa xây (P7).
 - Chrome: profile `D:\camflow-chrome-2`, port 9555. Do not touch the old tool's Chrome (port 9229).
 
 ## Locked Decisions & Context Notes
@@ -32,3 +33,6 @@
 - Kit commands carry the `bap-` prefix (2026-12-03) so they never clash with built-in commands: `/steps`→`/bap-plan`, `/inspect`→`/bap-review`, `/cook`→`/bap-ship`, the rest `/bap-<old name>`. Restart Claude Code to load them.
 - `D:\camflow` is runtime data, outside the repo; never commit it.
 <!-- PreCompact Checkpoint: 2026-12-04 10:50:25 | Branch: feat/p6-ads | Commit: e7b21c7 -->
+- 2026-12-04 Flow: Flow đổi UI tỉ lệ thành menu; Settings và Agent settings không đồng bộ theo Project. Chế độ Agent không mở Settings (FLW-3, Task 20). Mọi ảnh được kiểm tỉ lệ `settings.image_aspect_ratio` = `1:1` (FLW-9, Task 21). Ảnh cũ 3:4 giữ nguyên.
+- 2026-12-04 khóa settings: n8n phải không có khoảng trắng thừa trong cột `key`; `image_aspect_ratio` từng bị lỗi vì có dấu cách đầu (exec 114385).
+- 2026-12-04 tiêu chuẩn so câu mở đầu: bỏ ký tự chọn kiểu emoji (`U+FE0F`) trước khi so, để `✂️` khớp `opening_line` (f942e41).

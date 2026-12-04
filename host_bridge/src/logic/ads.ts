@@ -166,6 +166,8 @@ const STORY_ID_SEPARATOR = "_";
 const DIGITS = /^\d+$/;
 /** Meta `genders`: 1 male, 2 female; `all` sends no `genders`. */
 const META_GENDERS: Readonly<Record<string, number[] | null>> = { male: [1], female: [2], all: null };
+const FEMALE = "female";
+const ALL_GENDERS = "all";
 /** sop/message_template.md: the greeting of the template, female SKUs greet "បងស្រី". */
 export const GREETING_DEFAULT_KM = "សួស្តីបងៗ {{user_full_name}}!";
 export const GREETING_FEMALE_KM = "សួស្តីបងស្រី {{user_full_name}}!";
@@ -312,16 +314,15 @@ export function adPlan(input: AdPlanInput): AdPlanResult {
   if (!postRef.ok) return postRef;
   const settings = input.settings ?? {};
   const brief = input.brief ?? {};
-  const ageMin = age(brief.age_min, settings.age_min_default);
-  const ageMax = age(brief.age_max, settings.age_max_default);
+  // Targeting is the buyer: the settings ages and every gender (Bắp Đại Ca 2026-12-04). The brief's age and gender are the
+  // product's user, guessed by AI (H0807, a kids watch: 13-14); they only pick the greeting, never the audience.
+  const ageMin = age(undefined, settings.age_min_default);
+  const ageMax = age(undefined, settings.age_max_default);
   if (ageMin === null || ageMax === null || ageMin < AGE_MIN_LIMIT || ageMax > AGE_MAX_LIMIT || ageMin > ageMax) {
-    return fail("ADS_AGE_INVALID", `Tuổi ${text(brief.age_min) || text(settings.age_min_default)}–${text(brief.age_max) || text(settings.age_max_default)} của ${sku} không hợp lệ.`, `Sửa tuổi trong brief hoặc age_min_default / age_max_default: từ ${AGE_MIN_LIMIT} đến ${AGE_MAX_LIMIT}, tuổi nhỏ không lớn hơn tuổi lớn.`);
+    return fail("ADS_AGE_INVALID", `Tuổi quảng cáo ${text(settings.age_min_default)}–${text(settings.age_max_default)} trong settings không hợp lệ.`, `Sửa age_min_default / age_max_default trong bảng settings: từ ${AGE_MIN_LIMIT} đến ${AGE_MAX_LIMIT}, tuổi nhỏ không lớn hơn tuổi lớn.`);
   }
-  const genderKey = text(brief.gender).toLowerCase() || "all";
-  if (!(genderKey in META_GENDERS)) {
-    return fail("ADS_GENDER_INVALID", `Giới tính "${text(brief.gender)}" trong brief của ${sku} không hiểu được.`, "Ghi gender: all, male hoặc female trong brief.");
-  }
-  const genders = META_GENDERS[genderKey];
+  const genderKey = text(brief.gender).toLowerCase() === FEMALE ? FEMALE : ALL_GENDERS;
+  const genders = META_GENDERS[ALL_GENDERS];
   const budget = checkBudget({ budget_vnd: settings.budget_vnd_default, cap_vnd: settings.budget_vnd_cap });
   if (!budget.ok) return budget;
   const greeting = genderKey === "female" ? GREETING_FEMALE_KM : GREETING_DEFAULT_KM;

@@ -94,9 +94,8 @@ describe("adPlan (ADS-1, P6 Task 8)", () => {
       daily_budget: 222222,
       targeting: {
         geo_locations: { countries: ["KH"], location_types: ["home", "recent"] },
-        age_min: 20,
-        age_max: 45,
-        genders: [1],
+        age_min: 18,
+        age_max: 40,
         brand_safety_content_filter_levels: ["FACEBOOK_RELAXED"],
         targeting_automation: { advantage_audience: 0 },
         publisher_platforms: ["facebook"],
@@ -143,12 +142,13 @@ describe("adPlan (ADS-1, P6 Task 8)", () => {
     expect(features).not.toHaveProperty("image_touchups");
   });
 
-  it("takes the age from the settings defaults and every gender when the brief has none", () => {
-    const out = ok(adPlan({ ...plan, brief: {} }));
-    expect(out.adset.targeting).toMatchObject({ age_min: 18, age_max: 40 });
-    expect("genders" in out.adset.targeting).toBe(false);
-    expect(ok(adPlan({ ...plan, brief: { gender: "all" } })).adset.targeting).not.toHaveProperty("genders");
-    expect(ok(adPlan({ ...plan, brief: { gender: "female" } })).adset.targeting).toMatchObject({ genders: [2] });
+  it("targets the settings ages and every gender, never the brief: the brief is the product's user, guessed by AI (H0807 kids watch 13-14, Bắp Đại Ca 2026-12-04)", () => {
+    for (const brief of [{}, { age_min: 13, age_max: 14, gender: "all" }, { age_min: 20, age_max: 45, gender: "male" }, { gender: "female" }]) {
+      const targeting = ok(adPlan({ ...plan, brief })).adset.targeting;
+      expect(targeting).toMatchObject({ age_min: 18, age_max: 40 });
+      expect(targeting).not.toHaveProperty("genders");
+    }
+    expect(ok(adPlan({ ...plan, settings: { ...plan.settings, age_max_default: "45" } })).adset.targeting).toMatchObject({ age_min: 18, age_max: 45 });
   });
 
   it("accepts a post id already written as PAGEID_POSTID of the same page only", () => {
@@ -188,10 +188,11 @@ describe("adPlan (ADS-1, P6 Task 8)", () => {
     expect(adPlan({ ...plan, page: { ...plan.page, ad_account_id: "" } })).toMatchObject({ ok: false, error: { code: "ADS_AD_ACCOUNT_MISSING" } });
     expect(adPlan({ ...plan, page: { ...plan.page, facebook_page_id: " " } })).toMatchObject({ ok: false, error: { code: "ADS_PAGE_ID_MISSING" } });
     expect(ok(adPlan({ ...plan, page: { ...plan.page, ad_account_id: "act_2002" } })).ad_account).toBe("act_2002");
-    for (const brief of [{ age_min: 17 }, { age_max: 66 }, { age_min: 40, age_max: 30 }, { age_min: "x" }]) {
-      expect(adPlan({ ...plan, brief })).toMatchObject({ ok: false, error: { code: "ADS_AGE_INVALID" } });
+    for (const ages of [{ age_min_default: "17" }, { age_max_default: "66" }, { age_min_default: "40", age_max_default: "30" }, { age_min_default: "x" }, { age_min_default: "" }]) {
+      expect(adPlan({ ...plan, settings: { ...plan.settings, ...ages } })).toMatchObject({ ok: false, error: { code: "ADS_AGE_INVALID" } });
     }
-    expect(adPlan({ ...plan, brief: { gender: "robot" } })).toMatchObject({ ok: false, error: { code: "ADS_GENDER_INVALID" } });
+    // An unknown brief gender only means the default greeting: it never targets.
+    expect(ok(adPlan({ ...plan, brief: { gender: "robot" } })).message_template.welcome_message_flow[0]?.message.text).toBe("សួស្តីបងៗ {{user_full_name}}!");
     expect(adPlan({ ...plan, settings: { ...plan.settings, budget_vnd_cap: "" } })).toMatchObject({ ok: false, error: { code: "ADS_BUDGET_CAP_MISSING" } });
     expect(adPlan({ ...plan, video_file: "" })).toMatchObject({ ok: false, error: { code: "ADS_VIDEO_MISSING" } });
   });

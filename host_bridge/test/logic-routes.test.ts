@@ -335,9 +335,9 @@ describe("logic routes", () => {
       video_file: "video/01.mp4",
       now: "2026-12-03T10:00:00+07:00",
       brief: { gender: "female", age_min: 20 },
-      settings: { budget_vnd_default: "222222", budget_vnd_cap: "300000", age_max_default: "40" },
+      settings: { budget_vnd_default: "222222", budget_vnd_cap: "300000", age_min_default: "18", age_max_default: "40" },
     };
-    expect(await (await post("/logic/ad-plan", plan)).json()).toMatchObject({ ok: true, ad_account: "act_2002", adset: { daily_budget: 222222, targeting: { genders: [2], age_min: 20, age_max: 40 } }, creative: { object_story_id: "1001_122136280593468083" } });
+    expect(await (await post("/logic/ad-plan", plan)).json()).toMatchObject({ ok: true, ad_account: "act_2002", adset: { daily_budget: 222222, targeting: { age_min: 18, age_max: 40 } }, creative: { object_story_id: "1001_122136280593468083" } });
     expect(await (await post("/logic/ad-plan", { ...plan, post_id: "2202886183639873_1" })).json()).toMatchObject({ ok: false, error: { code: "ADS_POST_ID_INVALID" } });
     expect((await post("/logic/ad-plan", { ...plan, extra: 1 })).status).toBe(400);
     expect((await post("/logic/schedule-choice", { sku: "GF393", fanpages: [], video_name: "a.mp4", now: "x", slots: [] })).status).toBe(400);

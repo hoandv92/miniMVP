@@ -14,7 +14,7 @@
   { "key": "budget_vnd_default", "value": "222222" },
   { "key": "budget_vnd_cap", "value": "" },
   { "key": "age_min_default", "value": "18" },
-  { "key": "age_max_default", "value": "40" },
+  { "key": "age_max_default", "value": "45" },
   { "key": "explore_ratio", "value": "0.3" },
   { "key": "recent_scene_window", "value": "10" },
   { "key": "opening_history_days", "value": "60" },

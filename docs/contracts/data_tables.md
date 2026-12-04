@@ -158,7 +158,7 @@ Hai cột `key`, `value`, đều kiểu string (workflow tự đổi sang số h
 | `approval_expire_hours` | `48` | |
 | `budget_vnd_default` | `222222` | AD defaults |
 | `budget_vnd_cap` | (Bắp Đại Ca đặt) | Trần cứng; thiếu thì không tạo camp |
-| `age_min_default`, `age_max_default` | `18`, `40` | |
+| `age_min_default`, `age_max_default` | `18`, `45` | Tuổi nhắm quảng cáo (người mua). `meta_ads` chỉ đọc hai khóa này, không đọc tuổi và giới tính trong brief (brief là người dùng sản phẩm, AI đoán; Bắp Đại Ca chốt 2026-12-04). Nhắm mọi giới tính. |
 | `explore_ratio` | `0.3` | |
 | `recent_scene_window` | `10` | |
 | `opening_history_days` | `60` | |

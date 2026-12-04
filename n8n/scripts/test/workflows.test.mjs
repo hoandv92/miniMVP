@@ -574,6 +574,52 @@ describe("image_generation round rules come from host_bridge (LOGIC-1)", () => {
   });
 });
 
+describe("Flow job takes the image aspect ratio from settings (IMG-2, FLW-9, P6 Task 22)", () => {
+  async function loadWf(name) {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    return JSON.parse(readFileSync(fileURLToPath(new URL(`../../workflows/${name}.json`, import.meta.url)), "utf8"));
+  }
+  const settingsRows = (settings) => Object.entries(settings).map(([key, value]) => ({ json: { key, value } }));
+  const buildFlowJob = (wf, settings) => {
+    const node = wf.nodes.find((n) => n.name === "Build Flow job");
+    const refs = {
+      "Build round context": { sku: "GF393", round: 1, set: 1, reference_files: ["01_analysis/reference/a.jpg"], flow_send_interval_ms: 6000, flow_project_switch_rest_ms: 60000, flow_restart_browser_on_project_switch: true, flow_mode: "agent", flow_agent_batch_size: 3 },
+      "Prepare script write": { script: { shots: [{ shot_no: 1, prompt_en: "p1", aspect_ratio: "16:9" }, { shot_no: 2, prompt_en: "p2" }] } },
+      "Load settings": settingsRows(settings),
+    };
+    const $ = (name) => ({ first: () => ({ json: refs[name] }), all: () => (Array.isArray(refs[name]) ? refs[name] : [{ json: refs[name] }]) });
+    return new Function("$", "$input", node.parameters.jsCode)($, [{}])[0].json;
+  };
+
+  it("Build Flow job sets defaults and every shot to settings.image_aspect_ratio, not the AI script's ratio", async () => {
+    const wf = await loadWf("image_round");
+    const body = buildFlowJob(wf, { image_aspect_ratio: "1:1" }).flow_job_body;
+    assert.equal(body.defaults.aspectRatio, "1:1");
+    assert.deepEqual(body.shots.map((s) => s.aspectRatio), ["1:1", "1:1"]);
+  });
+
+  it("Build Flow job fails in Vietnamese when settings.image_aspect_ratio is missing or empty, so nothing goes to Flow", async () => {
+    const wf = await loadWf("image_round");
+    assert.throws(() => buildFlowJob(wf, {}), /\[sku=GF393\] Thiếu settings\.image_aspect_ratio \(ví dụ 1:1\)/);
+    assert.throws(() => buildFlowJob(wf, { image_aspect_ratio: "  " }), /Thiếu settings\.image_aspect_ratio/);
+  });
+
+  it("the AI script request no longer asks for or enumerates aspect_ratio", async () => {
+    const wf = await loadWf("image_round");
+    assert.doesNotMatch(wf.nodes.find((n) => n.name === "Build script Gemini request").parameters.jsCode, /aspect_ratio/);
+  });
+
+  it("no n8n workflow hardcodes the 3:4 ratio", async () => {
+    const { readdirSync, readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const dir = fileURLToPath(new URL("../../workflows/", import.meta.url));
+    for (const file of readdirSync(dir).filter((f) => f.endsWith(".json"))) {
+      assert.doesNotMatch(readFileSync(dir + file, "utf8"), /3:4/, file);
+    }
+  });
+});
+
 describe("image_round context rules come from host_bridge (LOGIC-1)", () => {
   async function node(name) {
     const { readFileSync } = await import("node:fs");
@@ -3095,7 +3141,7 @@ describe("image set NN >= 02 on demand: /images SKU [idea] (IMG-3, TSK-1, Task 7
     const job = (set) =>
       runAll(
         nodeOf(wf, "Build Flow job"),
-        { "Build round context": { sku: "GF393", round: 1, set, reference_files: ["01_analysis/reference/a.jpg"] }, "Prepare script write": { script: { shots: [{ shot_no: 1, prompt_en: "p", aspect_ratio: "3:4" }] } } },
+        { "Build round context": { sku: "GF393", round: 1, set, reference_files: ["01_analysis/reference/a.jpg"] }, "Prepare script write": { script: { shots: [{ shot_no: 1, prompt_en: "p" }] } }, "Load settings": [{ key: "image_aspect_ratio", value: "1:1" }] },
         [{}],
       )[0].json;
     assert.equal(job(2).flow_job_body.set, 2);

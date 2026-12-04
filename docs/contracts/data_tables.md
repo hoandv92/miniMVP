@@ -150,6 +150,7 @@ Hai cột `key`, `value`, đều kiểu string (workflow tự đổi sang số h
 | `interval_min` | `3` | Khoảng cách tối thiểu giữa hai lượt, dùng cho cả hàng chờ bài và hàng chờ camp (SCH-2, amend 2026-12-03; trước `15`). Bảng đang chạy đổi giá trị ở Task 3 |
 | `timezone` | `Asia/Phnom_Penh` | |
 | `images_per_set` | `6` | |
+| `image_aspect_ratio` | `1:1` | Tỉ lệ khung mọi ảnh Flow của SKU (IMG-2, FLW-9, amend 2026-12-04). `image_round` đặt cho `defaults.aspectRatio` và từng cảnh; thiếu hoặc rỗng thì job lỗi, không gửi sang Flow. AI viết kịch bản không chọn tỉ lệ. Dạng `rộng:cao`, ví dụ `1:1`. |
 | `quick_reply_images` | `6` | 5–6 ảnh đầu cho mẫu `/SKU` |
 | `max_image_rounds` | `10` | Trần an toàn số vòng duyệt ảnh (IMG-4, amend 2026-12-02): vòng chỉ kết thúc khi Bắp Đại Ca bấm Duyệt; tới trần thì dừng và báo cách tăng trần hoặc làm tay. Trước 2026-12-02 là chặn cứng 3 vòng |
 | `max_content_rounds` | `3` | |

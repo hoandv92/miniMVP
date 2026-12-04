@@ -25,7 +25,8 @@ function validateShot(shot: unknown, index: number, flowMode: "agent" | "direct"
   if (!isText(shot.purpose_vi)) {
     issues.push(issue("PURPOSE_INVALID", `${basePath}.purpose_vi`, "purpose_vi phải là chữ không rỗng."));
   }
-  if (typeof shot.aspect_ratio !== "string" || !(ALLOWED_ASPECT_RATIOS as readonly string[]).includes(shot.aspect_ratio)) {
+  // aspect_ratio is optional (IMG-2, FLW-9): the Flow ratio comes from settings.image_aspect_ratio. A value that is present must still be allowed.
+  if (shot.aspect_ratio !== undefined && (typeof shot.aspect_ratio !== "string" || !(ALLOWED_ASPECT_RATIOS as readonly string[]).includes(shot.aspect_ratio))) {
     issues.push(issue("ASPECT_RATIO_INVALID", `${basePath}.aspect_ratio`, `aspect_ratio phải là một trong ${ALLOWED_ASPECT_RATIOS.join(", ")}.`));
   }
   if (!isText(shot.prompt_en)) {

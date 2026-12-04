@@ -15,7 +15,6 @@ Strict rules for the output JSON:
 4. For each shot:
    - "shot_no": the integer from Shots to write.
    - "purpose_vi": short Vietnamese phrase describing the shot purpose (e.g. "ảnh chính toàn cảnh", "ảnh đang dùng", "ảnh cận chi tiết"). NEVER include any money amount or currency symbol.
-   - "aspect_ratio": always "3:4".
    - "prompt_en": one single-line English prompt, MAX 360 characters, count them (the wrapper adds up to 80 chars and the total line must stay <= 480 chars; aim for about 300).
      * MUST start with: "Exact same product as the reference images, same shape, colors and details," then describe the chosen scene, camera angle, lighting, preserved product details (especially fragile_details), and people (if any).
      * FORBIDDEN in prompt_en: NO digits 0-9 anywhere (spell out counts in English words like "one", "two", "three"; never copy "3:4", "4/6", sizes, ages, or numbers from the rules/brief), NO square brackets "[" or "]", NO "@" character, NO newlines, NO money/currency symbols, and NO text/watermarks to be drawn in the image.
@@ -23,4 +22,4 @@ Strict rules for the output JSON:
 6. Keep the same chosen scene and story across all shots in the set so the photos feel like one cohesive shoot. If Feedback specifies a previous scene_id for partial redo, keep that scene_id and fix only the requested issues.
 
 Return JSON only:
-{"scene_id":"","story_vi":"","shots":[{"shot_no":1,"purpose_vi":"","prompt_en":"","aspect_ratio":"3:4"}]}
+{"scene_id":"","story_vi":"","shots":[{"shot_no":1,"purpose_vi":"","prompt_en":""}]}

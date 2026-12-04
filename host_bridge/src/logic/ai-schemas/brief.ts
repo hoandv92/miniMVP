@@ -77,6 +77,9 @@ export function validateBrief(payload: unknown, context: BriefContext = {}): AiI
     });
   }
 
-  moneyIssues(brief, "", issues);
+  // reference_images are real file names, checked against 00_source above and never shown in a post; a name such as
+  // "描述图_04.jpeg_dd0c2f20_2K.png" would read as money ("2K"), so only the text fields are checked (H0414, 2026-12-04).
+  const { reference_images: _files, ...textFields } = brief;
+  moneyIssues(textFields, "", issues);
   return issues;
 }

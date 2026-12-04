@@ -67,6 +67,17 @@ describe("validateBrief", () => {
     expect(codes(validateBrief(duplicate, CTX))).toContain("REFERENCE_IMAGES_INVALID");
   });
 
+  it("does not read a real source file name as money (H0414: 描述图_04.jpeg_dd0c2f20_2K.png), but still checks the text fields", () => {
+    const files = ["主图_01.jpg_ddb77beb_2K.png", "描述图_04.jpeg_dd0c2f20_2K.png"];
+    const brief = goodBrief();
+    brief.reference_images = files;
+    expect(validateBrief(brief, { ...CTX, source_files: files })).toEqual([]);
+    const priced = goodBrief();
+    priced.name = "Túi da chỉ 250k";
+    priced.reference_images = files;
+    expect(codes(validateBrief(priced, { ...CTX, source_files: files }))).toContain("MONEY_IN_TEXT");
+  });
+
   it("checks name length, gender, ages and the category list", () => {
     expect(codes(validateBrief({ ...goodBrief(), name: "x".repeat(61) }, CTX))).toContain("NAME_INVALID");
     expect(codes(validateBrief({ ...goodBrief(), gender: "other" }, CTX))).toContain("GENDER_INVALID");

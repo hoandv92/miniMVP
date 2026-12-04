@@ -106,10 +106,10 @@ Vào (ánh xạ hợp đồng mục 3.1 của spec điều khiển Flow):
   "round": 2,
   "set": 1,
   "projectKey": "A0123",
-  "defaults": {"aspectRatio": "3:4", "imagesPerShot": 1, "model": "<settings.flow_model>", "sendIntervalMs": 6000, "projectSwitchRestMs": 60000, "restartBrowserOnProjectSwitch": true,
+  "defaults": {"aspectRatio": "<settings.image_aspect_ratio, ví dụ 1:1>", "imagesPerShot": 1, "model": "<settings.flow_model>", "sendIntervalMs": 6000, "projectSwitchRestMs": 60000, "restartBrowserOnProjectSwitch": true,
                "flowMode": "agent", "agentBatchSize": 3, "promptStyle": "json"},
   "shots": [
-    {"shotId": "S2", "promptText": "...", "referenceImages": ["01_analysis/reference/ref_1.jpg"], "aspectRatio": "3:4", "imagesPerShot": 1}
+    {"shotId": "S2", "promptText": "...", "referenceImages": ["01_analysis/reference/ref_1.jpg"], "aspectRatio": "1:1", "imagesPerShot": 1}
   ]
 }
 ```

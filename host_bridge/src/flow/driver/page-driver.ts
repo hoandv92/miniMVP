@@ -341,7 +341,12 @@ export class FlowPageDriver {
     const countLabel = flowSelector.imageCountLabel(settings.imagesPerShot);
     await ui.click(S.settingsTrigger, "nút Settings");
     await ui.click(flowSelector.settingsToggle(FLOW_TEXT.imageTab), `thẻ "${FLOW_TEXT.imageTab}" trong Settings`);
-    await ui.click(flowSelector.settingsToggle(settings.aspectRatio), `tỉ lệ khung ${settings.aspectRatio}`);
+    if (await ui.isVisible(S.aspectRatioMenuTrigger)) {
+      await ui.click(S.aspectRatioMenuTrigger, 'menu "Aspect ratio"');
+      await ui.click(flowSelector.aspectRatioMenuItem(settings.aspectRatio), `tỉ lệ khung ${settings.aspectRatio} trong menu "Aspect ratio"`);
+    } else {
+      await ui.click(flowSelector.settingsToggle(settings.aspectRatio), `tỉ lệ khung ${settings.aspectRatio}`);
+    }
     await ui.click(flowSelector.settingsToggle(countLabel), `số ảnh ${countLabel}`);
     if (settings.model) {
       await ui.click(S.modelFamilyButton, 'menu "Select model family"');

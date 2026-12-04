@@ -156,6 +156,8 @@ class FakeFlowPage implements DriverPage {
   editorVisible = true;
   editorClickable = true;
   cookieVisible = false;
+  /** Flow UI of 2026-12-04: the aspect ratio is a menu ("Aspect ratio: 3:4" + menuitemradio list), not a toggle. */
+  aspectMenu = false;
   agentModeOn = false;
   agentToggleWorks = true;
   drawerButtons = 0;
@@ -240,6 +242,7 @@ class FakeFlowPage implements DriverPage {
       flowSelector.settingsToggle(flowSelector.imageCountLabel(1)),
       flowSelector.settingsToggle(flowSelector.imageCountLabel(2)),
       flowSelector.modelMenuItem(MODEL),
+      flowSelector.aspectRatioMenuItem(ASPECT),
       S.modelFamilyButton,
     ]);
   }
@@ -326,6 +329,8 @@ class FakeFlowPage implements DriverPage {
         return this.spinnerPolls > 0;
       case S.newProjectButton:
         return this.currentUrl === HOME;
+      case S.aspectRatioMenuTrigger:
+        return this.aspectMenu && this.overlayLayers > 0;
     }
     if (this.overlayControls.has(selector)) {
       return this.overlayLayers > 0;
@@ -1121,6 +1126,20 @@ describe("settings (spec 7.3, trap B10)", () => {
 
     expect(page.agentModeOn).toBe(false);
     expect(outcome).toBe(SettingsOutcome.Applied);
+  });
+
+  it("picks the aspect ratio from the Aspect ratio menu when Flow shows one (UI of 2026-12-04)", async () => {
+    const { page, driver } = setup((p) => {
+      p.aspectMenu = true;
+    });
+
+    expect(await driver.applySettings(SETTINGS)).toBe(SettingsOutcome.Applied);
+
+    const actions = page.actions();
+    expect(actions).toContain(click(S.aspectRatioMenuTrigger));
+    expect(actions.indexOf(click(flowSelector.aspectRatioMenuItem(ASPECT)))).toBe(actions.indexOf(click(S.aspectRatioMenuTrigger)) + 1);
+    expect(actions).not.toContain(click(flowSelector.settingsToggle(ASPECT)));
+    expect(actions).toContain(click(flowSelector.settingsToggle("x1")));
   });
 
   it("does not reopen Settings for the same configuration in the same Project", async () => {

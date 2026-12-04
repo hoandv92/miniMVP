@@ -244,6 +244,8 @@ class FakeAgentPage implements DriverPage {
       case S.chipSpinner:
       case S.addToPromptButton:
       case S.uploadMediaButton:
+      // The older Settings layout (aspect ratio as a toggle row); the menu layout is covered in page-driver.mock.
+      case S.aspectRatioMenuTrigger:
         return false;
       case S.newProjectButton:
         return this.currentUrl === HOME;

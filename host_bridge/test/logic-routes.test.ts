@@ -823,6 +823,20 @@ describe("logic routes", () => {
     expect(await (await post("/logic/ad-plan", plan)).json()).toMatchObject({ ok: true, creative: { object_story_id: "1001_DRY_RUN" } });
   });
 
+  it("intake-info-next, intake-info-answer and intake-info-file answer 200 and refuse bad bodies (INT-3)", async () => {
+    const next = { sku: "H0414", info_text: null, fanpage_keys: ["homehub", "koko"], settings: { age_min_default: "18", age_max_default: "45" }, answers: {} };
+    expect(await (await post("/logic/intake-info-next", next)).json()).toMatchObject({ ok: true, done: false, question: { field: "fanpages" } });
+    expect(await (await post("/logic/intake-info-next", { ...next, answers: { fanpages: ["koko"], sell_price_usd: 11 } })).json()).toMatchObject({ ok: true, done: true });
+    expect((await post("/logic/intake-info-next", { ...next, edit: "budget_vnd" })).status).toBe(400);
+    expect((await post("/logic/intake-info-next", { ...next, answers: { price: 1 } })).status).toBe(400);
+    const answer = { sku: "H0414", field: "sell_price_usd", text: "17", fanpage_keys: ["koko"], answers: { fanpages: ["koko"] } };
+    expect(await (await post("/logic/intake-info-answer", answer)).json()).toEqual({ ok: true, answers: { fanpages: ["koko"], sell_price_usd: 17 }, awaiting_text: false });
+    expect((await post("/logic/intake-info-answer", { ...answer, extra: 1 })).status).toBe(400);
+    const file = await (await post("/logic/intake-info-file", { ...next, answers: { fanpages: ["koko"], sell_price_usd: 11 } })).json();
+    expect(file).toMatchObject({ ok: true, values: { ad_age_min: 18, ad_age_max: 45, ad_gender: "all" } });
+    expect(file.text).toContain("sell_price_usd: 11");
+  });
+
   it("ads-choices and ads-start answer 200 and refuse bad bodies (ADS-2, P6 Task 13)", async () => {
     const choices = {
       sku: "GF393",

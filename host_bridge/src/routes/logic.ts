@@ -34,6 +34,7 @@ import { decideOutbound } from "../logic/outbound.js";
 import { FeedPurpose, MetaStep, PostKind, SubStage, launchFinish, launchInputs, launchTarget, metaReply, planLaunch } from "../logic/launch.js";
 import { campAfterPost, campFinish, campPostRef } from "../logic/camp.js";
 import { adsChoices, adsStart } from "../logic/ads-run.js";
+import { IntakeField, intakeInfoAnswer, intakeInfoFile, intakeInfoNext } from "../logic/intake-info.js";
 import { buildDraftsContext, checkContentInput, checkDrafts, nextContentRound } from "../logic/content-flow.js";
 import { buildKhmerResults, checkKhmerInput, khmerFanpageInputs } from "../logic/khmer-flow.js";
 import { planApprovalCancel } from "../logic/approvals.js";
@@ -106,6 +107,10 @@ export const ROUTE_LOGIC_CAMP_AFTER_POST = "/logic/camp-after-post";
 export const ROUTE_LOGIC_CAMP_POST_REF = "/logic/camp-post-ref";
 export const ROUTE_LOGIC_ADS_CHOICES = "/logic/ads-choices";
 export const ROUTE_LOGIC_ADS_START = "/logic/ads-start";
+/** INT-3: the /intake dialog (next question or summary, one reply, the confirmed product_info.txt). */
+export const ROUTE_LOGIC_INTAKE_INFO_NEXT = "/logic/intake-info-next";
+export const ROUTE_LOGIC_INTAKE_INFO_ANSWER = "/logic/intake-info-answer";
+export const ROUTE_LOGIC_INTAKE_INFO_FILE = "/logic/intake-info-file";
 export const ROUTE_LOGIC_CAMP_FINISH = "/logic/camp-finish";
 export const ROUTE_LOGIC_CHECK_OPENING = "/logic/check-opening";
 export const ROUTE_LOGIC_PICK_POST_TYPES = "/logic/pick-post-types";
@@ -736,6 +741,42 @@ const adsChoicesBody = z.strictObject({
   slots: scheduleSlotRows,
   sku_video_file: z.string().max(MAX_ADS_LABEL_LENGTH).nullable().optional(),
   dry_run: dryRunFlag,
+  sku_pattern: skuPatternSource.nullable().optional(),
+});
+const MAX_INTAKE_TEXT = 20_000;
+const MAX_INTAKE_REPLY = 500;
+const intakeAnswers = z.strictObject({
+  fanpages: z.array(z.string().min(1).max(MAX_FANPAGE_KEY_LENGTH)).max(MAX_FANPAGE_KEYS).optional(),
+  sell_price_usd: z.number().positive().optional(),
+  promo: z.string().max(MAX_INTAKE_REPLY).optional(),
+  ad_age_min: z.number().int().nullable().optional(),
+  ad_age_max: z.number().int().nullable().optional(),
+  ad_gender: z.enum(["all", "male", "female"]).optional(),
+});
+const intakeFanpageKeys = z.array(z.string().min(1).max(MAX_FANPAGE_KEY_LENGTH)).min(1).max(MAX_FANPAGE_KEYS);
+const intakeInfoNextBody = z.strictObject({
+  sku: z.string().max(MAX_SKU_LENGTH),
+  info_text: z.string().max(MAX_INTAKE_TEXT).nullable(),
+  fanpage_keys: intakeFanpageKeys,
+  settings: settingsRecord,
+  answers: intakeAnswers,
+  edit: z.enum(Object.values(IntakeField) as [IntakeField, ...IntakeField[]]).nullable().optional(),
+  sku_pattern: skuPatternSource.nullable().optional(),
+});
+const intakeInfoAnswerBody = z.strictObject({
+  sku: z.string().max(MAX_SKU_LENGTH),
+  field: z.string().max(MAX_ACTION_LENGTH),
+  choice: z.string().max(MAX_ACTION_LENGTH).nullable().optional(),
+  text: z.string().max(MAX_INTAKE_REPLY).nullable().optional(),
+  fanpage_keys: intakeFanpageKeys,
+  answers: intakeAnswers,
+});
+const intakeInfoFileBody = z.strictObject({
+  sku: z.string().max(MAX_SKU_LENGTH),
+  info_text: z.string().max(MAX_INTAKE_TEXT).nullable(),
+  answers: intakeAnswers,
+  fanpage_keys: intakeFanpageKeys,
+  settings: settingsRecord,
   sku_pattern: skuPatternSource.nullable().optional(),
 });
 const adsStartBody = z.strictObject({
@@ -1413,6 +1454,30 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
       throw bodyShapeError(body.error);
     }
     sendJson(res, HttpStatus.Ok, adsChoices(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_INTAKE_INFO_NEXT) {
+    const body = intakeInfoNextBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, intakeInfoNext(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_INTAKE_INFO_ANSWER) {
+    const body = intakeInfoAnswerBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, intakeInfoAnswer(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_INTAKE_INFO_FILE) {
+    const body = intakeInfoFileBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, intakeInfoFile(body.data));
     return true;
   }
   if (ctx.path === ROUTE_LOGIC_ADS_START) {

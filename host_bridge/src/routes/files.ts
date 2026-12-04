@@ -16,6 +16,7 @@ import { readJsonObject } from "../http/body.js";
 import { ApiError, ErrorCode, HttpStatus, sendJson } from "../http/errors.js";
 import { MAX_PATH_LENGTH, MAX_SKU_LENGTH, skuPatternSchema } from "../http/schemas.js";
 import { FIRST_VERSION, MAX_VERSION } from "../files/versions.js";
+import { readInboxProductInfo, writeInboxProductInfo } from "../files/inbox-info.js";
 
 export const ROUTE_FILES_INTAKE = "/files/intake";
 export const ROUTE_FILES_WRITE_JSON = "/files/write-json";
@@ -38,6 +39,9 @@ export const ROUTE_FILES_LIST_VIDEOS = "/files/list-videos";
 export const ROUTE_FILES_READ_VIDEO = "/files/read-video";
 /** Checks one video before upload: an .mp4 must hold ftyp and moov (LCH-1, P6 Task 15). Answers 200 with `ok`. */
 export const ROUTE_FILES_CHECK_VIDEO = "/files/check-video";
+/** INT-3: product_info.txt of a SKU still in inbox (the /intake dialog). */
+export const ROUTE_FILES_READ_INBOX_INFO = "/files/read-inbox-info";
+export const ROUTE_FILES_WRITE_INBOX_INFO = "/files/write-inbox-info";
 
 const DEFAULT_SOP_ROOT = fileURLToPath(new URL("../../../sop", import.meta.url));
 const MAX_TEXT_CONTENT = 500_000;
@@ -59,6 +63,10 @@ const MAX_IMAGE_NO = 20;
 const imagePromptsBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), image_no: z.number().int().min(1).max(MAX_IMAGE_NO).nullable().optional(), set: imageSet, sku_pattern: skuPattern });
 const imageSetInputsBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), sku_pattern: skuPattern });
 const listVideosBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), sku_pattern: skuPattern });
+/** A product_info.txt is a few kilobytes; this bounds a wrong body. */
+const MAX_PRODUCT_INFO_LENGTH = 20_000;
+const readInboxInfoBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), sku_pattern: skuPattern });
+const writeInboxInfoBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), text: z.string().min(1).max(MAX_PRODUCT_INFO_LENGTH), sku_pattern: skuPattern });
 const checkVideoBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), path: z.string().max(MAX_PATH_LENGTH), sku_pattern: skuPattern });
 const readVideoBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), path: z.string().max(MAX_PATH_LENGTH), offset: z.number().int().min(0).optional(), length: z.number().optional(), sku_pattern: skuPattern });
 const readImagesBody = z
@@ -180,6 +188,18 @@ export async function handleFilesRoute(req: IncomingMessage, res: ServerResponse
     const body = parse(listVideosBody, await readJsonObject(req));
     ctx.sku = body.sku;
     sendJson(res, HttpStatus.Ok, await listSkuVideos(deps.dataRoot, body.sku, { skuPattern: body.sku_pattern }));
+    return true;
+  }
+  if (ctx.path === ROUTE_FILES_READ_INBOX_INFO) {
+    const body = parse(readInboxInfoBody, await readJsonObject(req));
+    ctx.sku = body.sku;
+    sendJson(res, HttpStatus.Ok, await readInboxProductInfo(deps.dataRoot, body.sku, { skuPattern: body.sku_pattern }));
+    return true;
+  }
+  if (ctx.path === ROUTE_FILES_WRITE_INBOX_INFO) {
+    const body = parse(writeInboxInfoBody, await readJsonObject(req));
+    ctx.sku = body.sku;
+    sendJson(res, HttpStatus.Ok, await writeInboxProductInfo(deps.dataRoot, body.sku, body.text, { skuPattern: body.sku_pattern }));
     return true;
   }
   if (ctx.path === ROUTE_FILES_CHECK_VIDEO) {

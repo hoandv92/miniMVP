@@ -89,6 +89,16 @@ describe("files routes", () => {
     expect((await post("/files/list-videos", { sku: "../x" })).status).toBe(422);
   });
 
+  it("read-inbox-info and write-inbox-info handle only inbox/<sku>/product_info.txt (INT-3)", async () => {
+    expect(await (await post("/files/read-inbox-info", { sku: "R0001" })).json()).toEqual({ sku: "R0001", inbox_exists: true, sku_exists: false, text: "fanpages: koko\nsell_price_usd: 5\n" });
+    const written = await post("/files/write-inbox-info", { sku: "R0001", text: "fanpages: koko\nsell_price_usd: 11\n" });
+    expect(written.status).toBe(200);
+    expect(await (await post("/files/read-inbox-info", { sku: "R0001" })).json()).toMatchObject({ text: "fanpages: koko\nsell_price_usd: 11\n" });
+    expect((await post("/files/write-inbox-info", { sku: "R0009", text: "x" })).status).toBe(404);
+    expect((await post("/files/write-inbox-info", { sku: "R0001", text: "" })).status).toBe(400);
+    expect((await post("/files/write-inbox-info", { sku: "R0001", text: "x", path: "a.txt" })).status).toBe(400);
+  });
+
   it("check-video answers ok for a valid mp4 and a message for a broken one (LCH-1, P6 Task 15)", async () => {
     await post("/files/intake", { sku: "R0001" });
     mkdirSync(join(root, "sku", "R0001", "video"), { recursive: true });

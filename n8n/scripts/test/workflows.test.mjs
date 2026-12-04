@@ -4217,8 +4217,12 @@ describe("Huỷ on every review: ask once, then close the task (TSK-2, piece C)"
     for (const name of ["Choices outcome", "Unpack post"]) {
       assert.match(nodeOf(post, name).parameters.jsCode, /buttons: [^,]+, cancellable: true/, name);
     }
-    // Reviews without Huỷ: the intake confirmation and the video / schedule questions of the default flow.
-    assert.doesNotMatch(JSON.stringify((await load("sku_intake")).nodes), /cancellable/);
+    // Reviews without Huỷ: the INT-2 info review (after the folder moved) and the video / schedule questions of the default flow.
+    // The /intake dialog before the folder moves (stage intake_info, INT-3, P6 Task 18) has Huỷ on every question.
+    const intake = await load("sku_intake");
+    assert.doesNotMatch(nodeOf(intake, "Format proposal").parameters.jsCode, /cancellable/);
+    assert.deepEqual(intake.nodes.filter((n) => /cancellable/.test(JSON.stringify(n.parameters))).map((n) => n.name), ["Intake question"]);
+    assert.match(nodeOf(intake, "Intake question").parameters.jsCode, /stage: 'intake_info', text, buttons: .+, cancellable: true \}/);
     assert.doesNotMatch(JSON.stringify((await load("video_watch")).nodes), /cancellable/);
   });
 
@@ -5648,5 +5652,441 @@ describe("a broken video file never gets a slot or an upload (LCH-1, P6 Task 15)
     const info = run(nodeOf(wf, "Failure info"), { "Check plan": { keys: { video_upload: "GF393:steelman:video_upload:01" } } }, bad);
     assert.deepEqual(info.map((i) => i.json), [{ message_vi: broken.message_vi, action_vi: bad.action_vi, mark: false }]);
     assert.throws(() => run(nodeOf(wf, "Stop launch"), { "Pick launch": pick, "Failure info": info[0].json }, {}), /^Error: \[sku=GF393\] File video GF393_03\.mp4 hỏng/);
+  });
+});
+
+describe("/intake asks the product facts before the folder moves (INT-1, INT-3, P6 Task 18)", () => {
+  async function load(name) {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    return JSON.parse(readFileSync(fileURLToPath(new URL(`../../workflows/${name}.json`, import.meta.url)), "utf8"));
+  }
+  const nodeOf = (wf, name) => {
+    const found = wf.nodes.find((n) => n.name === name);
+    assert.ok(found, `node ${name} exists`);
+    return found;
+  };
+  const fake = (refs) => (name) => {
+    if (!(name in refs)) throw new Error(`unexpected $('${name}')`);
+    const list = Array.isArray(refs[name]) ? refs[name] : [refs[name]];
+    return { first: () => ({ json: list[0] }), all: () => list.map((json) => ({ json })), item: { json: list[0] } };
+  };
+  const runAll = (node, refs, items = [{}]) =>
+    new Function("$", "$input", node.parameters.jsCode)(fake(refs), { first: () => ({ json: items[0] }), all: () => items.map((json) => ({ json })) }).map((i) => i.json);
+  const one = (node, refs, json) => runAll(node, refs, [json])[0];
+  const bodyOf = (node, json) => JSON.parse(new Function("$json", `return (${node.parameters.jsonBody.slice(3, -2)});`)(json));
+  const targets = (wf, name) => (wf.connections[name]?.main ?? []).map((out) => out.map((t) => t.node));
+  const into = (wf, name) => Object.entries(wf.connections).filter(([, c]) => c.main.flat().some((t) => t.node === name)).map(([from]) => from);
+  /** Nodes reachable from `start`; `cut` lists nodes, or edges "from>to", taken out first. */
+  const reach = (wf, start, cut = []) => {
+    const seen = new Set();
+    const queue = [...start];
+    while (queue.length > 0) {
+      const name = queue.shift();
+      if (seen.has(name) || cut.includes(name)) continue;
+      seen.add(name);
+      for (const out of targets(wf, name)) queue.push(...out.filter((to) => !cut.includes(`${name}>${to}`)));
+    }
+    return seen;
+  };
+  const ok = (body) => ({ statusCode: 200, body });
+  const PATTERN = "^[A-Z][A-Z0-9]{2,15}$";
+  const KEYS = ["golden_home", "homehub", "steelman", "koko"];
+  const base = { sku: "H0414", sku_pattern: PATTERN, chat_id: "7", fanpage_keys: KEYS, reuse_existing_sku: false };
+  const settings = [{ key: "age_min_default", value: "18" }, { key: "age_max_default", value: "45" }, { key: "telegram_chat_id", value: "7" }];
+  const dialog = { sku: "H0414", sku_pattern: PATTERN, chat_id: "7", fanpage_keys: KEYS, settings: { age_min_default: "18", age_max_default: "45" }, info_text: null, answers: {}, edit: null, notice_vi: "" };
+  const cancel = { label: "Huỷ", choice: "cancel" };
+  const fanpageQuestion = (keys = KEYS) => ({
+    ok: true,
+    sku: "H0414",
+    done: false,
+    question: { field: "fanpages", text_vi: "🗂️ Nhập SKU H0414\nChọn fanpage đăng bài.", buttons: [...keys.map((k) => ({ label: k, choice: `f:${k}` })), { label: "Nhiều trang", choice: "f:*" }, cancel], text_reply: false },
+  });
+  const priceQuestion = { ok: true, sku: "H0414", done: false, question: { field: "sell_price_usd", text_vi: "🗂️ Nhập SKU H0414\nGõ giá bán bằng USD.", buttons: [cancel], text_reply: true } };
+  const promoQuestion = { ok: true, sku: "H0414", done: false, question: { field: "promo", text_vi: "🗂️ Nhập SKU H0414\nKhuyến mãi.", buttons: [{ label: "Không có", choice: "promo:none" }, cancel], text_reply: true } };
+  const ageQuestion = { ok: true, sku: "H0414", done: false, question: { field: "ad_age", text_vi: "🗂️ Nhập SKU H0414\nTuổi quảng cáo.", buttons: [{ label: "18–45", choice: "age:default" }, { label: "Sửa", choice: "age:edit" }, cancel], text_reply: false } };
+  const values = { fanpages: ["steelman", "koko"], sell_price_usd: 17, promo: "", ad_age_min: 18, ad_age_max: 45, ad_gender: "all" };
+  const summary = {
+    ok: true,
+    sku: "H0414",
+    done: true,
+    values,
+    summary_vi: "📋 Thông tin nhập SKU H0414\n• Fanpage: steelman, koko",
+    buttons: [
+      { label: "Xác nhận", choice: "confirm" },
+      { label: "Sửa fanpage", choice: "edit:fanpages" },
+      { label: "Sửa giá", choice: "edit:sell_price_usd" },
+      { label: "Sửa KM", choice: "edit:promo" },
+      { label: "Sửa tuổi", choice: "edit:ad_age" },
+      { label: "Sửa giới tính", choice: "edit:ad_gender" },
+      cancel,
+    ],
+  };
+  const DIALOG = [
+    "Read inbox info", "Dialog start", "Dialog start kind", "Intake dialog step", "Next intake question", "Intake question", "Intake question kind",
+    "Prepare intake approval", "Ask intake info", "Unpack intake answer", "Intake answer kind", "Check intake answer", "Apply intake answer", "Intake answer applied",
+    "Reread inbox info", "Check reread inbox", "Reread kind", "Build intake file", "Check intake file", "Intake file kind", "Write inbox info",
+    "Check inbox info written", "Inbox info written kind", "Escape intake reply", "Send intake reply",
+  ];
+  const ask = (wf, response, d = dialog) => one(nodeOf(wf, "Intake question"), { "Intake dialog step": { dialog: d } }, response);
+
+  it("sku_intake: a fresh /intake runs the dialog before Intake folder; the retry of an existing SKU still skips it", async () => {
+    const wf = await load("sku_intake");
+    assert.deepEqual(targets(wf, "If retry existing SKU"), [["Check existing brief"], ["Read inbox info"]]);
+    // The only way into the folder move is the dialog's last step, after the file is written.
+    assert.deepEqual(into(wf, "Intake folder"), ["Inbox info written kind"]);
+    assert.deepEqual(targets(wf, "Inbox info written kind"), [["Escape intake reply"], ["Intake folder"]]);
+    assert.deepEqual(into(wf, "Insert SKU row"), ["Verify intake"]);
+    const fresh = targets(wf, "If retry existing SKU")[1];
+    for (const gate of ["Ask intake info", "Write inbox info", "Build intake file", "Reread inbox info"]) {
+      const seen = reach(wf, fresh, [gate]);
+      assert.equal(seen.has("Intake folder") || seen.has("Insert SKU row"), false, `no path around ${gate}`);
+    }
+    // The intake chain after the folder move is unchanged.
+    for (const [from, to] of [
+      ["Intake folder", "Verify intake"], ["Verify intake", "Insert SKU row"], ["Insert SKU row", "Prepare info check"], ["Prepare info check", "Check product info text"],
+      ["Check product info text", "Parse product info"], ["Verify product info", "Mark analyzing"], ["Mark analyzing", "Send analyzing notice"],
+    ]) {
+      assert.deepEqual(targets(wf, from), [[to]], from);
+    }
+    for (const [from, to] of [
+      ["Read inbox info", [["Dialog start"]]],
+      ["Dialog start", [["Dialog start kind"]]],
+      ["Dialog start kind", [["Escape intake reply"], ["Intake dialog step"]]],
+      ["Intake dialog step", [["Next intake question"]]],
+      ["Next intake question", [["Intake question"]]],
+      ["Intake question", [["Intake question kind"]]],
+      ["Intake question kind", [["Escape intake reply"], ["Prepare intake approval"]]],
+      ["Prepare intake approval", [["Ask intake info"]]],
+      ["Ask intake info", [["Unpack intake answer"]]],
+      ["Unpack intake answer", [["Intake answer kind"]]],
+      ["Check intake answer", [["Apply intake answer"]]],
+      ["Apply intake answer", [["Intake answer applied"]]],
+      ["Intake answer applied", [["Escape intake reply"], ["Intake dialog step"]]],
+      ["Reread inbox info", [["Check reread inbox"]]],
+      ["Check reread inbox", [["Reread kind"]]],
+      ["Reread kind", [["Escape intake reply"], ["Build intake file"]]],
+      ["Build intake file", [["Check intake file"]]],
+      ["Check intake file", [["Intake file kind"]]],
+      ["Intake file kind", [["Escape intake reply"], ["Write inbox info"]]],
+      ["Write inbox info", [["Check inbox info written"]]],
+      ["Check inbox info written", [["Inbox info written kind"]]],
+      ["Escape intake reply", [["Send intake reply"]]],
+    ]) {
+      assert.deepEqual(targets(wf, from), to, from);
+    }
+    assert.deepEqual(nodeOf(wf, "Intake answer kind").parameters.rules.values.map((r) => r.outputKey), ["reply", "confirm", "edit", "answer"]);
+    assert.deepEqual(targets(wf, "Intake answer kind"), [["Escape intake reply"], ["Reread inbox info"], ["Intake dialog step"], ["Check intake answer"]]);
+  });
+
+  it("sku_intake: Huỷ, expiry and a Sửa never reach Intake folder or Insert SKU row; only Xác nhận does, through the file write", async () => {
+    const wf = await load("sku_intake");
+    const [replyOut, confirmOut, editOut, answerOut] = targets(wf, "Intake answer kind");
+    // Huỷ hẳn and expired come back as an empty reply: the reply branch ends at Telegram.
+    assert.deepEqual([...reach(wf, replyOut)], ["Escape intake reply", "Send intake reply"]);
+    // A Sửa (and every answer) goes back to the question loop: the next stop is request_approval again, never the folder.
+    for (const out of [editOut, answerOut]) {
+      const seen = reach(wf, out, ["Ask intake info"]);
+      assert.equal(seen.has("Intake folder") || seen.has("Insert SKU row") || seen.has("Write inbox info"), false, String(out));
+    }
+    // Xác nhận writes product_info.txt first, then reaches the unchanged intake chain.
+    const confirmed = reach(wf, confirmOut);
+    assert.ok(confirmed.has("Write inbox info") && confirmed.has("Intake folder") && confirmed.has("Insert SKU row"));
+    assert.equal(reach(wf, confirmOut, ["Write inbox info"]).has("Intake folder"), false, "the folder moves only after the write");
+    // Without the confirm edge the dialog can never move the folder.
+    assert.equal(reach(wf, ["Read inbox info"], ["Intake answer kind>Reread inbox info"]).has("Intake folder"), false);
+  });
+
+  it("sku_intake: dialog nodes call the Task 17 routes, ask through request_approval, never throw a [sku=] error nor write a table", async () => {
+    const wf = await load("sku_intake");
+    const approval = (await load("request_approval")).id;
+    assert.deepEqual([nodeOf(wf, "Ask intake info").parameters.workflowId.value, nodeOf(wf, "Ask intake info").parameters.options.waitForSubWorkflow], [approval, true]);
+    for (const [name, route, retried] of [
+      ["Read inbox info", "/files/read-inbox-info", true],
+      ["Reread inbox info", "/files/read-inbox-info", true],
+      ["Next intake question", "/logic/intake-info-next", true],
+      ["Check intake answer", "/logic/intake-info-answer", true],
+      ["Build intake file", "/logic/intake-info-file", true],
+      ["Write inbox info", "/files/write-inbox-info", false],
+    ]) {
+      const n = nodeOf(wf, name);
+      assert.equal(n.parameters.url, `http://host.docker.internal:8790${route}`, name);
+      assert.deepEqual(n.parameters.options.response.response, { fullResponse: true, neverError: true }, name);
+      assert.equal(n.onError, "continueRegularOutput", name);
+      assert.equal(n.retryOnFail === true, retried, name);
+    }
+    assert.equal(wf.settings.errorWorkflow, (await load("error_handler")).id);
+    for (const name of DIALOG) {
+      const n = nodeOf(wf, name);
+      assert.notEqual(n.type, "n8n-nodes-base.dataTable", `${name} writes no table`);
+      if (n.type === "n8n-nodes-base.code") {
+        assert.doesNotMatch(n.parameters.jsCode, /'\[sku=|throw /, `${name}: no row exists yet, a failure is only a reply`);
+        const code = n.parameters.jsCode.split("\n").filter((line) => !line.trim().startsWith("//")).join("\n");
+        assert.doesNotMatch(code, /parseFloat|Number\(|\b18\b|\b45\b|\b65\b/, `${name}: no rule or number here (decision 0008)`);
+      }
+    }
+    assert.deepEqual(nodeOf(wf, "Send intake reply").credentials, { telegramApi: { name: "telegram_bot" } });
+    assert.deepEqual(bodyOf(nodeOf(wf, "Read inbox info"), base), { sku: "H0414", sku_pattern: PATTERN });
+    assert.deepEqual(bodyOf(nodeOf(wf, "Next intake question"), { dialog: { ...dialog, edit: "promo" } }), {
+      sku: "H0414", info_text: null, fanpage_keys: KEYS, settings: dialog.settings, answers: {}, edit: "promo", sku_pattern: PATTERN,
+    });
+    assert.deepEqual(bodyOf(nodeOf(wf, "Check intake answer"), { dialog, answer: { field: "sell_price_usd", choice: null, text: "17" } }), {
+      sku: "H0414", field: "sell_price_usd", choice: null, text: "17", fanpage_keys: KEYS, answers: {},
+    });
+    assert.deepEqual(bodyOf(nodeOf(wf, "Build intake file"), { dialog: { ...dialog, info_text: "x: 1", answers: values } }), {
+      sku: "H0414", info_text: "x: 1", answers: values, fanpage_keys: KEYS, settings: dialog.settings, sku_pattern: PATTERN,
+    });
+    assert.deepEqual(bodyOf(nodeOf(wf, "Write inbox info"), { kind: "write", sku: "H0414", sku_pattern: PATTERN, chat_id: "7", text: "fanpages: koko\n" }), {
+      sku: "H0414", text: "fanpages: koko\n", sku_pattern: PATTERN,
+    });
+  });
+
+  it("sku_intake: Dialog start refuses like /files/intake (SKU folder exists, no inbox folder) with a reply, else opens the dialog", async () => {
+    const wf = await load("sku_intake");
+    const start = (res, loaded = settings) => one(nodeOf(wf, "Dialog start"), { "Check input and SOP": base, "Load settings": loaded }, res);
+    assert.deepEqual(start(ok({ sku: "H0414", inbox_exists: true, sku_exists: false, text: "fanpages: koko\n" })), { kind: "ask", dialog: { ...dialog, info_text: "fanpages: koko\n" } });
+    assert.equal(start(ok({ sku: "H0414", inbox_exists: true, sku_exists: false, text: null })).dialog.info_text, null);
+    assert.deepEqual(start(ok({ sku: "H0414", inbox_exists: true, sku_exists: true, text: null })), {
+      kind: "reply",
+      chat_id: "7",
+      text: "SKU H0414 đã có thư mục trong sku, host_bridge không ghi đè.\nDùng mã SKU khác, hoặc xóa thư mục cũ bằng tay nếu chắc chắn không cần.",
+    });
+    assert.deepEqual(start(ok({ sku: "H0414", inbox_exists: false, sku_exists: false, text: null })), {
+      kind: "reply",
+      chat_id: "7",
+      text: "Không có thư mục inbox\\H0414.\nBỏ ảnh, video của SKU vào D:\\camflow\\inbox\\H0414\\ rồi gõ lại /intake H0414.",
+    });
+    assert.match(start({ error: { message: "ECONNREFUSED" } }).text, /^Không đọc được inbox\\H0414\\product_info\.txt: ECONNREFUSED\. Chưa hỏi gì, chưa chuyển gì/);
+    // Settings without the age defaults: host_bridge says so (INTAKE_SETTINGS_AGE_INVALID); nothing is guessed here.
+    assert.deepEqual(start(ok({ inbox_exists: true, sku_exists: false, text: null }), []).dialog.settings, {});
+    assert.deepEqual(runAll(nodeOf(wf, "Intake dialog step"), {}, [{ kind: "edit", dialog, extra: 1 }]), [{ dialog }]);
+  });
+
+  it("sku_intake: Intake question turns host_bridge buttons into request_approval tokens, adds the typed-answer button and Huỷ", async () => {
+    const wf = await load("sku_intake");
+    const fan = ask(wf, ok(fanpageQuestion()));
+    assert.deepEqual(fan.approval_request, {
+      sku: "H0414",
+      stage: "intake_info",
+      text: "🗂️ Nhập SKU H0414\nChọn fanpage đăng bài.",
+      buttons: [
+        { label: "golden_home", choice: "b0" },
+        { label: "homehub", choice: "b1" },
+        { label: "steelman", choice: "b2" },
+        { label: "koko", choice: "b3" },
+        { label: "Nhiều trang", choice: "many" },
+      ],
+      cancellable: true,
+    });
+    assert.deepEqual(
+      fan.dialog.step.map.map((m) => [m.token, m.choice, m.typed]),
+      [["b0", "f:golden_home", false], ["b1", "f:homehub", false], ["b2", "f:steelman", false], ["b3", "f:koko", false], ["many", "f:*", true]],
+    );
+    assert.deepEqual([fan.kind, fan.dialog.step.done, fan.dialog.step.field], ["ask", false, "fanpages"]);
+    const price = ask(wf, ok(priceQuestion));
+    assert.deepEqual(price.approval_request.buttons, [{ label: "Gõ giá", choice: "price" }]);
+    assert.equal(price.approval_request.cancellable, true);
+    // A text typed without the button is not read by telegram_poller, so the question says to press it first.
+    assert.equal(price.approval_request.text, "🗂️ Nhập SKU H0414\nGõ giá bán bằng USD.\n👉 Bấm \"Gõ giá\" rồi gõ câu trả lời.");
+    assert.doesNotMatch(fan.approval_request.text, /👉/);
+    assert.deepEqual(ask(wf, ok(promoQuestion)).approval_request.buttons, [{ label: "Không có", choice: "b0" }, { label: "Gõ khuyến mãi", choice: "promo" }]);
+    assert.deepEqual(ask(wf, ok(ageQuestion)).approval_request.buttons, [{ label: "18–45", choice: "b0" }, { label: "Sửa", choice: "agetext" }]);
+    // Every token fits request_approval's choice pattern and its button count (9 + Huỷ).
+    for (const q of [fanpageQuestion(), priceQuestion, promoQuestion, ageQuestion, summary]) {
+      const buttons = ask(wf, ok(q)).approval_request.buttons;
+      assert.ok(buttons.length >= 1 && buttons.length <= 9);
+      for (const b of buttons) assert.match(b.choice, /^[a-z0-9]{1,16}$/);
+    }
+    // More fanpages than buttons: only "Nhiều trang" stays and the text says to type the keys.
+    const many = ask(wf, ok(fanpageQuestion(Array.from({ length: 9 }, (_, i) => `page${i}`))));
+    assert.deepEqual(many.approval_request.buttons, [{ label: "Nhiều trang", choice: "many" }]);
+    assert.match(many.approval_request.text, /bấm "Nhiều trang" rồi gõ khóa/);
+    assert.equal(ask(wf, ok(fanpageQuestion(Array.from({ length: 8 }, (_, i) => `page${i}`)))).approval_request.buttons.length, 9);
+    // A wrong answer before: host_bridge's reason leads the same question, once.
+    const again = ask(wf, ok(priceQuestion), { ...dialog, notice_vi: "Giá \"abc\" không phải số dương.\nGõ giá bán bằng USD." });
+    assert.match(again.approval_request.text, /^⚠️ Giá "abc" không phải số dương\.\nGõ giá bán bằng USD\.\n\n🗂️ Nhập SKU H0414/);
+    assert.equal(again.dialog.notice_vi, "");
+    // Refusals and failed calls are replies (no row yet).
+    assert.deepEqual(ask(wf, ok({ ok: false, error: { message_vi: "Tuổi quảng cáo mặc định không hợp lệ.", action_vi: "Sửa settings." } })), {
+      kind: "reply",
+      chat_id: "7",
+      text: "Tuổi quảng cáo mặc định không hợp lệ.\nSửa settings.\nThư mục vẫn ở inbox, chưa tạo SKU.",
+    });
+    assert.match(ask(wf, { statusCode: 400, body: { error: { message_vi: "Thân sai." } } }).text, /^Không hỏi tiếp được khi nhập H0414: Thân sai\./);
+    assert.deepEqual(runAll(nodeOf(wf, "Prepare intake approval"), {}, [fan]), [fan.approval_request]);
+  });
+
+  it("sku_intake: an already-complete file goes straight to the summary (Xác nhận, five Sửa, Huỷ)", async () => {
+    const wf = await load("sku_intake");
+    // Dialog start → loop entry → /logic/intake-info-next → Intake question: no other question node sits in between.
+    assert.deepEqual(targets(wf, "Dialog start kind")[1], ["Intake dialog step"]);
+    const sum = ask(wf, ok(summary), { ...dialog, info_text: "fanpages: steelman, koko\nsell_price_usd: 17\n" });
+    assert.equal(sum.approval_request.text, summary.summary_vi);
+    assert.deepEqual(sum.approval_request.buttons.map((b) => b.label), ["Xác nhận", "Sửa fanpage", "Sửa giá", "Sửa KM", "Sửa tuổi", "Sửa giới tính"]);
+    assert.equal(sum.approval_request.cancellable, true, "Huỷ is request_approval's own last button");
+    assert.deepEqual([sum.dialog.step.done, sum.dialog.step.field, sum.dialog.step.values], [true, null, values]);
+  });
+
+  it("sku_intake: Unpack intake answer ends quietly on Huỷ hẳn or expiry, confirms, edits one item, or passes the answer on", async () => {
+    const wf = await load("sku_intake");
+    const unpack = (q, answer) => one(nodeOf(wf, "Unpack intake answer"), { "Intake question": q }, answer);
+    const fan = ask(wf, ok(fanpageQuestion()));
+    const sum = ask(wf, ok(summary));
+    for (const choice of ["cancel", "expired"]) {
+      assert.deepEqual(unpack(fan, { choice, text: "" }), { kind: "reply", chat_id: "7", text: "" }, choice);
+      assert.deepEqual(unpack(sum, { choice, text: "" }), { kind: "reply", chat_id: "7", text: "" }, choice);
+    }
+    assert.deepEqual(unpack(sum, { choice: "b0", text: "" }), { kind: "confirm", dialog: { ...sum.dialog, step: null, values } });
+    assert.deepEqual(unpack(sum, { choice: "b2", text: "" }), { kind: "edit", dialog: { ...sum.dialog, step: null, edit: "sell_price_usd" } });
+    assert.equal(unpack(sum, { choice: "b4", text: "" }).dialog.edit, "ad_age");
+    assert.deepEqual(unpack(fan, { choice: "b3", text: "" }), { kind: "answer", dialog: { ...fan.dialog, step: null }, answer: { field: "fanpages", choice: "f:koko", text: null } });
+    // A typed answer: telegram_poller asked for the text after the button, so it goes as text without the button's choice.
+    assert.deepEqual(unpack(fan, { choice: "many", text: "steelman, koko" }).answer, { field: "fanpages", choice: null, text: "steelman, koko" });
+    assert.deepEqual(unpack(ask(wf, ok(priceQuestion)), { choice: "price", text: "19,5" }).answer, { field: "sell_price_usd", choice: null, text: "19,5" });
+    assert.deepEqual(unpack(ask(wf, ok(promoQuestion)), { choice: "b0", text: "" }).answer, { field: "promo", choice: "promo:none", text: null });
+    assert.deepEqual(unpack(ask(wf, ok(ageQuestion)), { choice: "agetext", text: "25-40" }).answer, { field: "ad_age", choice: null, text: "25-40" });
+    assert.match(unpack(fan, { choice: "b9", text: "" }).text, /^Câu trả lời "b9" không có trong câu hỏi nhập H0414\. Thư mục vẫn ở inbox, chưa tạo SKU: gõ lại \/intake H0414\.$/);
+  });
+
+  it("sku_intake: Apply intake answer asks the same question again on a wrong answer, else goes on (summary after a Sửa)", async () => {
+    const wf = await load("sku_intake");
+    const fromSummary = {
+      kind: "answer",
+      dialog: { ...dialog, answers: { fanpages: ["koko"], sell_price_usd: 17 }, edit: "sell_price_usd" },
+      answer: { field: "sell_price_usd", choice: null, text: "abc" },
+    };
+    const apply = (res) => one(nodeOf(wf, "Apply intake answer"), { "Unpack intake answer": fromSummary }, res);
+    const wrong = apply(ok({ ok: false, error: { code: "PRICE_INVALID", message_vi: "Giá \"abc\" không phải số dương.", action_vi: "Gõ giá bán bằng USD." } }));
+    assert.deepEqual(wrong, { kind: "next", dialog: { ...fromSummary.dialog, edit: "sell_price_usd", notice_vi: "Giá \"abc\" không phải số dương.\nGõ giá bán bằng USD." } });
+    assert.equal(apply({ statusCode: 400, body: { error: { code: "BODY_INVALID", message_vi: "text: quá dài", action_vi: "Gõ ngắn hơn." } } }).dialog.notice_vi, "text: quá dài\nGõ ngắn hơn.");
+    const right = apply(ok({ ok: true, answers: { fanpages: ["koko"], sell_price_usd: 19.5 }, awaiting_text: false }));
+    assert.deepEqual(right, { kind: "next", dialog: { ...fromSummary.dialog, answers: { fanpages: ["koko"], sell_price_usd: 19.5 }, edit: null, notice_vi: "" } });
+    assert.equal(apply(ok({ ok: true, answers: {}, awaiting_text: true })).dialog.edit, "sell_price_usd");
+    for (const res of [{ error: { message: "ECONNREFUSED" } }, { statusCode: 500 }]) {
+      const out = apply(res);
+      assert.equal(out.kind, "reply");
+      assert.match(out.text, /^Không đọc được câu trả lời khi nhập H0414: .*Thư mục vẫn ở inbox, chưa tạo SKU/);
+    }
+  });
+
+  it("sku_intake: Xác nhận reads the inbox again, writes exactly the confirmed values, then hands over to Intake folder", async () => {
+    const wf = await load("sku_intake");
+    const confirm = { kind: "confirm", dialog: { ...dialog, answers: { fanpages: ["koko"] }, values } };
+    const reread = (res) => one(nodeOf(wf, "Check reread inbox"), { "Unpack intake answer": confirm }, res);
+    assert.deepEqual(reread(ok({ inbox_exists: true, sku_exists: false, text: "name: Bình\n" })), { kind: "file", dialog: { ...confirm.dialog, info_text: "name: Bình\n", answers: values } });
+    assert.match(reread(ok({ inbox_exists: false, sku_exists: false, text: null })).text, /^Không có thư mục inbox\\H0414\./);
+    assert.match(reread(ok({ inbox_exists: true, sku_exists: true, text: null })).text, /đã có thư mục trong sku/);
+    assert.match(reread({ statusCode: 502 }).text, /Chưa ghi, chưa chuyển gì/);
+    const fileOf = (res) => one(nodeOf(wf, "Check intake file"), { "Check reread inbox": reread(ok({ inbox_exists: true, sku_exists: false, text: null })) }, res);
+    assert.deepEqual(fileOf(ok({ ok: true, sku: "H0414", text: "fanpages: steelman, koko\n", values })), { kind: "write", sku: "H0414", sku_pattern: PATTERN, chat_id: "7", text: "fanpages: steelman, koko\n" });
+    assert.deepEqual(fileOf(ok({ ok: false, error: { message_vi: "Còn thiếu mục fanpages.", action_vi: "Trả lời câu hỏi còn lại." } })), {
+      kind: "reply",
+      chat_id: "7",
+      text: "Còn thiếu mục fanpages.\nTrả lời câu hỏi còn lại.\nChưa ghi, chưa chuyển gì.",
+    });
+    const write = { kind: "write", sku: "H0414", sku_pattern: PATTERN, chat_id: "7", text: "x" };
+    const written = (res) => one(nodeOf(wf, "Check inbox info written"), { "Check intake file": write, "Check input and SOP": base }, res);
+    assert.deepEqual(written(ok({ sku: "H0414", path: "product_info.txt", bytes: 1 })), { kind: "go", sku: "H0414", sku_pattern: PATTERN });
+    assert.deepEqual(written({ statusCode: 404, body: { error: { code: "INBOX_NOT_FOUND", message_vi: "Không có thư mục inbox\\H0414: không ghi product_info.txt.", action_vi: "Bỏ ảnh vào inbox." } } }), {
+      kind: "reply",
+      chat_id: "7",
+      text: "Không có thư mục inbox\\H0414: không ghi product_info.txt.\nBỏ ảnh vào inbox.\nChưa chuyển thư mục, chưa tạo SKU.",
+    });
+    assert.match(written({ error: { message: "socket hang up" } }).text, /^Không ghi được inbox\\H0414\\product_info\.txt \(socket hang up\)\.\nChưa chuyển thư mục/);
+    // Intake folder takes the go item exactly as it took Check input and SOP before.
+    assert.equal(nodeOf(wf, "Intake folder").parameters.jsonBody, "={{ JSON.stringify({ sku: $json.sku, sku_pattern: $json.sku_pattern }) }}");
+    assert.deepEqual(runAll(nodeOf(wf, "Escape intake reply"), {}, [{ chat_id: "7", text: "" }, { chat_id: "7", text: "a < b" }]), [{ chat_id: "7", text: "a &lt; b" }]);
+  });
+
+  it("request_approval takes every intake question as built (tokens, Huỷ last, up to 9 buttons + Huỷ)", async () => {
+    const wf = await load("sku_intake");
+    const approval = await load("request_approval");
+    const loaded = [{ key: "telegram_chat_id", value: "7" }, { key: "approval_expire_hours", value: "48" }];
+    const build = (request) => one(nodeOf(approval, "Build approval"), { "When called": request, "Load settings": loaded }, {});
+    for (const q of [fanpageQuestion(Array.from({ length: 8 }, (_, i) => `page${i}`)), priceQuestion, promoQuestion, ageQuestion, summary]) {
+      const built = build(ask(wf, ok(q)).approval_request);
+      assert.equal(built.stage, "intake_info");
+      assert.equal(built.buttons.at(-1).callback_data, `a:${built.approval_id}:cancel`);
+    }
+  });
+
+  it("telegram_poller: the typed-answer buttons ask for the text, which resumes the same question; Huỷ names the dialog; /intake carries the approvals", async () => {
+    const wf = await load("telegram_poller");
+    const row = { approval_id: "in000001", sku: "H0414", stage: "intake_info", state: "waiting", resume_url: "http://n8n:5678/webhook-waiting/1?signature=s" };
+    const run = (updates, rows = [row]) =>
+      new Function("$", "$input", nodeOf(wf, "Route updates").parameters.jsCode)(
+        (name) => {
+          if (name === "Load settings") return { all: () => [{ json: { key: "telegram_chat_id", value: "7" } }] };
+          if (name === "Load approvals") return { all: () => rows.map((json) => ({ json })) };
+          return { all: () => [] };
+        },
+        { first: () => ({ json: { updates } }) },
+      ).map((i) => i.json);
+    const press = (choice, update_id, label = choice) => ({
+      update_id,
+      callback_query: { id: `q${update_id}`, data: `a:in000001:${choice}`, message: { chat: { id: 7 }, message_id: 9, text: "t", reply_markup: { inline_keyboard: [[{ text: label, callback_data: `a:in000001:${choice}` }]] } } },
+    });
+    const text = (body, update_id) => ({ update_id, message: { chat: { id: 7 }, text: body } });
+    for (const [token, question] of [
+      ["price", /^H0414 · nhập SKU: Gõ giá bán bằng USD/],
+      ["promo", /^H0414 · nhập SKU: Gõ khuyến mãi, chỉ % và số lượng/],
+      ["many", /^H0414 · nhập SKU: Gõ các khóa fanpage/],
+      ["agetext", /^H0414 · nhập SKU: Gõ khoảng tuổi quảng cáo dạng 25-40/],
+    ]) {
+      const [asked, answered] = run([press(token, 3), text("19.5", 4)]);
+      assert.equal(asked.action, "ask", token);
+      assert.match(asked.question, question, token);
+      assert.equal(asked.new_state, `awaiting_text:${token}:3`);
+      assert.deepEqual([answered.kind, answered.approval_id, answered.choice, answered.text, answered.resume_url], ["text_answer", "in000001", token, "19.5", "http://localhost:5678/webhook-waiting/1?signature=s"], token);
+    }
+    // A plain button resumes at once.
+    const [button] = run([press("b2", 3, "steelman")]);
+    assert.deepEqual([button.action, button.choice], ["resume", "b2"]);
+    const [cancelAsk, cancelled] = run([press("cancel", 3), press("cancelok", 4)]);
+    assert.equal(cancelAsk.action, "cancel_ask");
+    assert.match(cancelAsk.confirm_text, /^Chắc chắn huỷ nhập SKU H0414 \(\/intake\)\?\nHuỷ hẳn: thư mục vẫn ở inbox, chưa ghi product_info\.txt, chưa tạo SKU\./);
+    assert.deepEqual([cancelled.action, cancelled.stage, cancelled.sku, cancelled.sku_row], ["cancel", "intake_info", "H0414", null]);
+    // /intake sends the SKU's approvals to /logic/route-command (host_bridge answers intake_waiting while the dialog is open).
+    const [command] = run([text("/intake h0414", 5)]);
+    assert.deepEqual([command.kind, command.command, command.arg], ["command", "intake", "h0414"]);
+    assert.deepEqual(command.approval_rows, [{ approval_id: "in000001", sku: "H0414", stage: "intake_info", state: "waiting", created_at: undefined }]);
+    assert.deepEqual(run([text("/intake h0414", 5)], [{ ...row, sku: "GM300" }])[0].approval_rows, []);
+    // Two /intake of one SKU in the same poll: the second sees the first one's dialog (not saved yet) as open.
+    const [first, second, other] = run([text("/intake h0414", 5), text("/intake H0414", 6), text("/intake gm300", 7)], []);
+    assert.deepEqual(first.approval_rows, []);
+    assert.deepEqual(second.approval_rows, [{ approval_id: null, sku: "H0414", stage: "intake_info", state: "waiting", created_at: null }]);
+    assert.deepEqual(other.approval_rows, []);
+    // Route command passes them on, and host_bridge's text_vi is the reply.
+    assert.match(nodeOf(wf, "Route command").parameters.jsonBody, /approval_rows: \$json\.approval_rows/);
+    const reply = new Function("$", "$input", nodeOf(wf, "Build reply").parameters.jsCode)(
+      (name) =>
+        name === "Merge command route"
+          ? { item: { json: { kind: "reply", command: "intake_waiting", arg: "H0414", chat_id: "7", text_vi: "SKU H0414 đang chờ trả lời câu hỏi nhập SKU." } } }
+          : { all: () => [] },
+      { item: { json: {} } },
+    ).json;
+    assert.deepEqual(reply, { chat_id: "7", text: "SKU H0414 đang chờ trả lời câu hỏi nhập SKU." });
+  });
+
+  it("approval_watchdog: an expired /intake question never blocks a SKU and says how to start again", async () => {
+    const watchdog = await load("approval_watchdog");
+    const old = new Date(Date.now() - 50 * 3600 * 1000).toISOString();
+    const recent = new Date(Date.now() - 5 * 3600 * 1000).toISOString();
+    const out = runAll(
+      nodeOf(watchdog, "Plan"),
+      {
+        "Load settings": [{ key: "approval_remind_hours", value: "4" }, { key: "approval_expire_hours", value: "48" }, { key: "telegram_chat_id", value: "7" }],
+        // Even a stray skus row with the same code is never blocked by the dialog.
+        "Load skus": [{ sku: "H0414", status: "images_review" }],
+        "Load approvals": [
+          { approval_id: "a1", sku: "H0414", stage: "intake_info", state: "awaiting_text:price:3", created_at: old, resume_url: "http://n8n:5678/webhook-waiting/1" },
+          { approval_id: "a2", sku: "GM300", stage: "intake_info", state: "waiting", created_at: recent, resume_url: "http://n8n:5678/webhook-waiting/2" },
+        ],
+      },
+      [{}],
+    );
+    assert.deepEqual([out[0].action, out[0].block, out[0].resume_url], ["expire", false, "http://localhost:5678/webhook-waiting/1"]);
+    assert.equal(out[0].text, "⏰ Hết hạn: H0414 · nhập SKU (/intake)\nThư mục vẫn ở inbox, chưa tạo SKU. Gõ /intake H0414 để nhập lại.");
+    assert.equal(out[1].text, "⏰ Nhắc: GM300 · /intake đang chờ duyệt 5 giờ.");
   });
 });

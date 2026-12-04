@@ -22,6 +22,29 @@ describe("routeCommand: /intake", () => {
   it("a new SKU starts the intake", () => {
     expect(routeCommand({ command: "intake", arg: "gm300", sku_pattern: PATTERN })).toEqual({ kind: "intake", sku: "GM300" });
   });
+  it("a SKU whose /intake dialog still waits is told so instead of opening a second dialog (INT-3, P6 Task 18)", () => {
+    const dialog = (overrides: Record<string, unknown> = {}) => ({ approval_id: "in000001", sku: "H0414", stage: "intake_info", state: "waiting", created_at: "2026-12-04T10:00:00Z", ...overrides });
+    for (const state of ["waiting", "awaiting_text:price:123456", "awaiting_text:many"]) {
+      const route = routeCommand({ command: "intake", arg: "h0414", sku_pattern: PATTERN, approval_rows: [dialog({ state })] });
+      expect(route).toMatchObject({ kind: "reply", command: "intake_waiting", arg: "H0414", supported: true, known: true });
+      expect(route.text_vi).toBe("SKU H0414 đang chờ trả lời câu hỏi nhập SKU (hộp thoại /intake). Trả lời tin đang chờ, hoặc bấm Huỷ trên tin đó rồi gõ lại /intake H0414.");
+    }
+  });
+  it("a closed dialog, another SKU's dialog or another stage of the same SKU does not hold /intake back", () => {
+    const rows = [
+      { approval_id: "in000001", sku: "H0414", stage: "intake_info", state: "answered" },
+      { approval_id: "in000002", sku: "H0414", stage: "intake_info", state: "expired" },
+      { approval_id: "in000003", sku: "H0414", stage: "intake_info", state: "resume_failed" },
+      { approval_id: "in000004", sku: "GM300", stage: "intake_info", state: "waiting" },
+      { approval_id: "in000005", sku: "H0414", stage: "ads_choice", state: "waiting" },
+    ];
+    expect(routeCommand({ command: "intake", arg: "H0414", sku_pattern: PATTERN, approval_rows: rows })).toEqual({ kind: "intake", sku: "H0414" });
+    expect(routeCommand({ command: "intake", arg: "H0414", sku_pattern: PATTERN, approval_rows: null })).toEqual({ kind: "intake", sku: "H0414" });
+  });
+  it("an existing SKU row still wins over a waiting dialog (the dialog never starts for it)", () => {
+    const rows = [{ approval_id: "in000001", sku: "A0123", stage: "intake_info", state: "waiting" }];
+    expect(routeCommand({ command: "intake", arg: "A0123", sku_pattern: PATTERN, sku_row: row({ status: "content" }), approval_rows: rows })).toMatchObject({ command: "intake_exists" });
+  });
 });
 
 describe("routeCommand: Flow commands", () => {

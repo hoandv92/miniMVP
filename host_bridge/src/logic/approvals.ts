@@ -98,6 +98,12 @@ export interface ApprovalRun {
  */
 export const ADS_CHOICE_STAGE = "ads_choice";
 
+/**
+ * Stage of every question of the `/intake SKU` dialog (INT-3, amend 2026-12-04; P6 Task 18). The dialog runs while the SKU is
+ * still in inbox, before any `skus` row or task exists, so Huỷ hẳn (and expiry) only ends the dialogue: nothing moves.
+ */
+export const INTAKE_INFO_STAGE = "intake_info";
+
 /** Stages of the reviews that carry Huỷ, and the task they belong to. Other stages (info, schedule, video_choice) have no Huỷ. */
 const RUN_STAGES: readonly { pattern: RegExp; type: TaskType; step: string }[] = [
   { pattern: /^images$/, type: TaskType.Images, step: "images_review" },
@@ -137,7 +143,8 @@ export type CancelPlan =
   | {
       ok: true;
       sku: string;
-      type: TaskType;
+      /** null for the /intake dialog (INTAKE_INFO_STAGE): it belongs to no task type. */
+      type: TaskType | null;
       /** null for the /ads questions (ADS_CHOICE_STAGE): no task exists before both answers, so `changes` is empty. */
       run_no: number | null;
       task_id: string | null;
@@ -177,6 +184,19 @@ export function planApprovalCancel(input: PlanCancelInput): CancelPlan {
       notice_vi: `🛑 Đã huỷ /ads ${sku}: không mở task quảng cáo, không giữ ô camp. Gõ lại /ads ${sku} khi cần.`,
     };
   }
+  if (text(input.stage) === INTAKE_INFO_STAGE) {
+    return {
+      ok: true,
+      sku,
+      type: null,
+      run_no: null,
+      task_id: null,
+      default_flow: false,
+      changes: [],
+      sku_update: null,
+      notice_vi: `🛑 Đã huỷ nhập SKU ${sku}: thư mục vẫn ở inbox, chưa ghi product_info.txt, chưa tạo SKU. Gõ /intake ${sku} để nhập lại.`,
+    };
+  }
   const run = approvalRun(input.stage);
   if (!run) {
     return {
@@ -184,7 +204,7 @@ export function planApprovalCancel(input: PlanCancelInput): CancelPlan {
       error: {
         code: "APPROVAL_NOT_CANCELLABLE",
         message_vi: `Lượt duyệt "${text(input.stage)}" của ${sku} không có nút Huỷ.`,
-        action_vi: "Chỉ huỷ được tin duyệt ảnh, chọn bài và các câu hỏi của /post, /ads.",
+        action_vi: "Chỉ huỷ được tin duyệt ảnh, chọn bài và các câu hỏi của /intake, /post, /ads.",
       },
     };
   }

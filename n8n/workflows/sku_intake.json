@@ -1770,6 +1770,919 @@
       "retryOnFail": true,
       "maxTries": 3,
       "waitBetweenTries": 1500
+    },
+    {
+      "id": "e49ca32c-0e7c-4299-85d3-357911606dbe",
+      "name": "Read inbox info",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        600
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/read-inbox-info",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $json.sku, sku_pattern: $json.sku_pattern }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "4b6cb2ba-bd66-4489-ada0-14bcbdda1343",
+      "name": "Dialog start",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        600
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// INT-3 (P6 Task 18): the /intake dialog runs before the folder moves, while the SKU is still in inbox. No skus row exists\n// yet, so a refusal or a failed call is only a reply, never an error with the SKU tag (error_handler would block a row).\n// The rules (next question, answers, summary, file text) live in host_bridge (/logic/intake-info-*); this node only reshapes.\nconst base = $('Check input and SOP').first().json;\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst res = $input.first().json ?? {};\nconst reply = (text) => [{ json: { kind: 'reply', chat_id: base.chat_id, text } }];\nif (res.error || res.statusCode !== 200 || typeof res.body?.inbox_exists !== 'boolean') {\n  return reply('Không đọc được inbox\\\\' + base.sku + '\\\\product_info.txt: ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '. Chưa hỏi gì, chưa chuyển gì: kiểm host_bridge rồi gõ lại /intake ' + base.sku + '.');\n}\n// The same refusals as POST /files/intake, before any question is asked.\nif (res.body.sku_exists) return reply('SKU ' + base.sku + ' đã có thư mục trong sku, host_bridge không ghi đè.\\nDùng mã SKU khác, hoặc xóa thư mục cũ bằng tay nếu chắc chắn không cần.');\nif (!res.body.inbox_exists) return reply('Không có thư mục inbox\\\\' + base.sku + '.\\nBỏ ảnh, video của SKU vào D:\\\\camflow\\\\inbox\\\\' + base.sku + '\\\\ rồi gõ lại /intake ' + base.sku + '.');\nconst ageSettings = Object.fromEntries(['age_min_default', 'age_max_default'].filter((key) => settings[key] !== undefined && settings[key] !== null).map((key) => [key, settings[key]]));\nreturn [{ json: { kind: 'ask', dialog: {\n  sku: base.sku,\n  sku_pattern: base.sku_pattern,\n  chat_id: base.chat_id,\n  fanpage_keys: base.fanpage_keys,\n  settings: ageSettings,\n  info_text: res.body.text ?? null,\n  answers: {},\n  edit: null,\n  notice_vi: '',\n} } }];\n"
+      }
+    },
+    {
+      "id": "2c72bdda-67a1-48c7-8ef8-73843643b0a1",
+      "name": "Dialog start kind",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1980,
+        600
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "540adb8a-56a9-479a-92a9-799bede69927",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "reply",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "reply"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "ce54133b-a0f5-45a7-a085-597d751f35c4",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "ask",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "ask"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "430312ea-c9ed-49ea-aec0-bc39f28d8655",
+      "name": "Intake dialog step",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        760
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Loop entry of the /intake dialog: the first question, a Sửa of the summary and every answer come back here with the state.\nreturn [{ json: { dialog: $input.first().json.dialog } }];\n"
+      }
+    },
+    {
+      "id": "7d5822d0-8e1c-4ee4-88a0-6e4c7443a70b",
+      "name": "Next intake question",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2420,
+        760
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/intake-info-next",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $json.dialog.sku, info_text: $json.dialog.info_text, fanpage_keys: $json.dialog.fanpage_keys, settings: $json.dialog.settings, answers: $json.dialog.answers, edit: $json.dialog.edit, sku_pattern: $json.dialog.sku_pattern }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "6683b9bb-e5d3-4d39-aa84-140cda69d9ad",
+      "name": "Intake question",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        760
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Shapes /logic/intake-info-next for request_approval. request_approval only takes choices matching ^[a-z0-9]{1,16}$ and adds\n// Huỷ itself (cancellable: true), so each host_bridge choice gets a short token kept in the dialog state.\n// A typed answer goes through telegram_poller like Sửa / Góp ý: the tokens many, agetext, price and promo are listed there for\n// stage intake_info, so pressing them asks for the text, and the text comes back with the token.\nconst MAX_BUTTONS = 9;\nconst TEXT_TOKENS = { 'f:*': 'many', 'age:edit': 'agetext' };\nconst TYPED_TOKENS = { sell_price_usd: 'price', promo: 'promo' };\nconst TYPED_LABELS = { sell_price_usd: 'Gõ giá', promo: 'Gõ khuyến mãi' };\nconst d = $('Intake dialog step').first().json.dialog;\nconst res = $input.first().json ?? {};\nconst reply = (text) => [{ json: { kind: 'reply', chat_id: d.chat_id, text } }];\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n  return reply('Không hỏi tiếp được khi nhập ' + d.sku + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '. Thư mục vẫn ở inbox, chưa tạo SKU: kiểm host_bridge rồi gõ lại /intake ' + d.sku + '.');\n}\nconst b = res.body;\nif (!b.ok) return reply([b.error?.message_vi, b.error?.action_vi].filter(Boolean).join('\\n') + '\\nThư mục vẫn ở inbox, chưa tạo SKU.');\nconst q = b.done ? { field: null, text_vi: b.summary_vi, buttons: b.buttons, text_reply: false } : b.question;\nlet buttons = (q.buttons ?? []).filter((x) => x.choice !== 'cancel');\nlet note = '';\nif (buttons.length > MAX_BUTTONS) {\n  // More fanpages than request_approval has buttons: only \"Nhiều trang\" stays and the keys are typed.\n  buttons = buttons.filter((x) => !(String(x.choice).startsWith('f:') && x.choice !== 'f:*'));\n  note = '\\n(Nhiều fanpage hơn số nút: bấm \"Nhiều trang\" rồi gõ khóa, kể cả khi chỉ đăng một trang.)';\n}\nconst map = buttons.map((x, index) => ({ token: TEXT_TOKENS[x.choice] ?? 'b' + index, label: x.label, choice: x.choice, typed: x.choice in TEXT_TOKENS }));\nif (q.text_reply) {\n  const label = TYPED_LABELS[q.field] ?? 'Gõ trả lời';\n  map.push({ token: TYPED_TOKENS[q.field] ?? 'typed', label, choice: null, typed: true });\n  // A text typed without pressing the button is not read by telegram_poller (no question waits for a text yet).\n  note += '\\n👉 Bấm \"' + label + '\" rồi gõ câu trả lời.';\n}\nconst text = (d.notice_vi ? '⚠️ ' + d.notice_vi + '\\n\\n' : '') + q.text_vi + note;\nreturn [{ json: {\n  kind: 'ask',\n  dialog: { ...d, notice_vi: '', step: { done: b.done === true, field: q.field, values: b.done ? b.values : null, map } },\n  approval_request: { sku: d.sku, stage: 'intake_info', text, buttons: map.map((m) => ({ label: m.label, choice: m.token })), cancellable: true },\n} }];\n"
+      }
+    },
+    {
+      "id": "3467fbdf-8f8e-4346-9a70-56e2a93a341a",
+      "name": "Intake question kind",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        2860,
+        760
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "db6a06a8-ece1-4309-b9d7-479c5d8dd11b",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "reply",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "reply"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "20c32037-0c3e-4300-91e3-5476a64cf88f",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "ask",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "ask"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "bd3fcfcb-ed16-4771-9fd2-ae930995c521",
+      "name": "Prepare intake approval",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3080,
+        840
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return [{ json: $input.first().json.approval_request }];\n"
+      }
+    },
+    {
+      "id": "8ea35028-f6e6-475c-9d84-a3f5238aa427",
+      "name": "Ask intake info",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        3300,
+        840
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "OVZFdOE0LEWdrbov"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "mode": "each"
+      }
+    },
+    {
+      "id": "0447c743-99f2-4635-945a-697c60fd1d8c",
+      "name": "Unpack intake answer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3520,
+        840
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// TSK-2: Huỷ hẳn (telegram_poller already edited the question to \"🛑 Đã huỷ nhập SKU\") and an expired question\n// (approval_watchdog told) end the dialog quietly: nothing was written, nothing moved, no skus row exists.\nconst d = $('Intake question').first().json.dialog;\nconst ans = $input.first().json ?? {};\nconst token = String(ans.choice ?? '');\nconst reply = (text) => [{ json: { kind: 'reply', chat_id: d.chat_id, text } }];\nif (token === 'cancel' || token === 'expired') return reply('');\nconst picked = (d.step?.map ?? []).find((m) => m.token === token);\nconst odd = () => reply('Câu trả lời \"' + token + '\" không có trong câu hỏi nhập ' + d.sku + '. Thư mục vẫn ở inbox, chưa tạo SKU: gõ lại /intake ' + d.sku + '.');\nif (!picked) return odd();\nconst dialog = { ...d, step: null };\nif (d.step.done) {\n  // The summary (host_bridge's choices): confirm writes the file, edit:<field> asks that one item again.\n  const EDIT_PREFIX = 'edit:';\n  if (picked.choice === 'confirm') return [{ json: { kind: 'confirm', dialog: { ...dialog, values: d.step.values } } }];\n  if (String(picked.choice).startsWith(EDIT_PREFIX)) return [{ json: { kind: 'edit', dialog: { ...dialog, edit: String(picked.choice).slice(EDIT_PREFIX.length) } } }];\n  return odd();\n}\n// A question: a typed answer (telegram_poller asked for the text after the button) goes as text, a button as its choice.\nreturn [{ json: { kind: 'answer', dialog, answer: { field: d.step.field, choice: picked.typed ? null : picked.choice, text: picked.typed ? String(ans.text ?? '') : null } } }];\n"
+      }
+    },
+    {
+      "id": "f831400f-8e5d-4084-a49f-8928c25716f5",
+      "name": "Intake answer kind",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        3740,
+        840
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "2d4025a3-8fae-4d46-a969-b129cfdac057",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "reply",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "reply"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "861fe415-0c2e-408b-a369-281c4ce1227b",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "confirm",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "confirm"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c394ef49-6ad0-4982-9e3d-b20ded1a3d58",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "edit",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "edit"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "fe17321d-85a8-420f-b5e9-2e54e8b4c8b5",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "answer",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "answer"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "32ca89a8-594f-4878-b63a-8743f87b6fbd",
+      "name": "Check intake answer",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3960,
+        1000
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/intake-info-answer",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $json.dialog.sku, field: $json.answer.field, choice: $json.answer.choice, text: $json.answer.text, fanpage_keys: $json.dialog.fanpage_keys, answers: $json.dialog.answers }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "7b3dc82e-8787-4ffb-bcf4-713d460fccdc",
+      "name": "Apply intake answer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4180,
+        1000
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Shapes /logic/intake-info-answer. A wrong answer asks the same question again with host_bridge's reason; a right one goes\n// on to the next question, or back to the summary after a Sửa. Nothing here writes a file or moves the folder.\nconst u = $('Unpack intake answer').first().json;\nconst d = u.dialog;\nconst res = $input.first().json ?? {};\nconst again = (error) => [{ json: { kind: 'next', dialog: { ...d, edit: u.answer.field, notice_vi: [error?.message_vi, error?.action_vi].filter(Boolean).join('\\n') } } }];\nif (res.statusCode === 200 && res.body?.ok === false) return again(res.body.error);\n// A typed answer host_bridge refuses as a body (over its length limit): the same question again.\nif (res.statusCode === 400 && res.body?.error?.message_vi) return again(res.body.error);\nif (res.error || res.statusCode !== 200 || res.body?.ok !== true) {\n  return [{ json: { kind: 'reply', chat_id: d.chat_id, text: 'Không đọc được câu trả lời khi nhập ' + d.sku + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '. Thư mục vẫn ở inbox, chưa tạo SKU: kiểm host_bridge rồi gõ lại /intake ' + d.sku + '.' } }];\n}\n// awaiting_text (Nhiều trang, Sửa tuổi pressed without a text): the same question again, its button asks for the text.\nreturn [{ json: { kind: 'next', dialog: { ...d, answers: res.body.answers, edit: res.body.awaiting_text ? u.answer.field : null, notice_vi: '' } } }];\n"
+      }
+    },
+    {
+      "id": "f16ec39b-6e71-41ce-be3b-fbfafe7f1a11",
+      "name": "Intake answer applied",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        4400,
+        1000
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "5b73c4db-8beb-4026-9f4c-ea3deef74f59",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "reply",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "reply"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "058928fe-5e74-4726-97a3-afdcccfd7a2d",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "next",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "next"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "7eacf93f-251d-49c3-a948-f51caa85b866",
+      "name": "Reread inbox info",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3960,
+        680
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/read-inbox-info",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $json.dialog.sku, sku_pattern: $json.dialog.sku_pattern }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "b44b234f-114a-456c-936d-cde037be16d4",
+      "name": "Check reread inbox",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4180,
+        680
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Xác nhận: the inbox is read again (Bắp Đại Ca may have changed the file or moved the folder since the dialog began).\n// The confirmed summary values become the answers, so the file holds exactly what was confirmed; every other line is kept.\nconst d = $('Unpack intake answer').first().json.dialog;\nconst res = $input.first().json ?? {};\nconst reply = (text) => [{ json: { kind: 'reply', chat_id: d.chat_id, text } }];\nif (res.error || res.statusCode !== 200 || typeof res.body?.inbox_exists !== 'boolean') {\n  return reply('Không đọc lại được inbox\\\\' + d.sku + '\\\\product_info.txt: ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '. Chưa ghi, chưa chuyển gì: kiểm host_bridge rồi gõ lại /intake ' + d.sku + '.');\n}\nif (res.body.sku_exists) return reply('SKU ' + d.sku + ' đã có thư mục trong sku, host_bridge không ghi đè.\\nDùng mã SKU khác, hoặc xóa thư mục cũ bằng tay nếu chắc chắn không cần.');\nif (!res.body.inbox_exists) return reply('Không có thư mục inbox\\\\' + d.sku + '.\\nBỏ ảnh, video của SKU vào D:\\\\camflow\\\\inbox\\\\' + d.sku + '\\\\ rồi gõ lại /intake ' + d.sku + '.');\nreturn [{ json: { kind: 'file', dialog: { ...d, info_text: res.body.text ?? null, answers: d.values } } }];\n"
+      }
+    },
+    {
+      "id": "2030e3ea-c6da-4802-8092-883f3de9c34b",
+      "name": "Reread kind",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        4400,
+        680
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "456bdf4d-8317-4ffb-a470-db391452389b",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "reply",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "reply"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "dd08ec1b-e304-4f1b-a691-5c9a26c849e1",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "file",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "file"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "0bba5a03-b617-4d9f-987a-d120469ccd53",
+      "name": "Build intake file",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4620,
+        680
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/intake-info-file",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $json.dialog.sku, info_text: $json.dialog.info_text, answers: $json.dialog.answers, fanpage_keys: $json.dialog.fanpage_keys, settings: $json.dialog.settings, sku_pattern: $json.dialog.sku_pattern }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "9c4b9d1e-d545-43db-bc6a-eeaa89a5913a",
+      "name": "Check intake file",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4840,
+        680
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Shapes /logic/intake-info-file: the text of product_info.txt to write. A refusal writes nothing and moves nothing.\nconst d = $('Check reread inbox').first().json.dialog;\nconst res = $input.first().json ?? {};\nconst reply = (text) => [{ json: { kind: 'reply', chat_id: d.chat_id, text } }];\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n  return reply('Không dựng được product_info.txt của ' + d.sku + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '. Chưa ghi, chưa chuyển gì: kiểm host_bridge rồi gõ lại /intake ' + d.sku + '.');\n}\nif (!res.body.ok) return reply([res.body.error?.message_vi, res.body.error?.action_vi].filter(Boolean).join('\\n') + '\\nChưa ghi, chưa chuyển gì.');\nreturn [{ json: { kind: 'write', sku: d.sku, sku_pattern: d.sku_pattern, chat_id: d.chat_id, text: res.body.text } }];\n"
+      }
+    },
+    {
+      "id": "3768b8aa-0e86-4a0c-98a2-127fe3c72109",
+      "name": "Intake file kind",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        5060,
+        680
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "cd34feca-6b12-4464-9307-1f3edf27d73e",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "reply",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "reply"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "80c9b14e-c960-45c0-899b-8526b7558c44",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "write",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "write"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "54c03e96-2cb0-4aae-a635-988eee48e080",
+      "name": "Write inbox info",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5280,
+        680
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/write-inbox-info",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $json.sku, text: $json.text, sku_pattern: $json.sku_pattern }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "c552af53-9af4-4ffd-b5f9-877be05afbf6",
+      "name": "Check inbox info written",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5500,
+        680
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// product_info.txt is in inbox: the intake chain goes on unchanged (Intake folder → parse → AI analysis → INT-2 review).\n// A failed write moves nothing; with no skus row yet it is only a reply.\nconst w = $('Check intake file').first().json;\nconst res = $input.first().json ?? {};\nif (res.error || res.statusCode !== 200 || !res.body?.path) {\n  const err = res.body?.error;\n  const reason = err?.message_vi ? [err.message_vi, err.action_vi].filter(Boolean).join('\\n') : 'Không ghi được inbox\\\\' + w.sku + '\\\\product_info.txt (' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + ').';\n  return [{ json: { kind: 'reply', chat_id: w.chat_id, text: reason + '\\nChưa chuyển thư mục, chưa tạo SKU.' } }];\n}\nconst base = $('Check input and SOP').first().json;\nreturn [{ json: { kind: 'go', sku: base.sku, sku_pattern: base.sku_pattern } }];\n"
+      }
+    },
+    {
+      "id": "d4ccadc2-1371-463d-b769-bde57229b8b5",
+      "name": "Inbox info written kind",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        5720,
+        680
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "8904670f-7fbb-47bf-883a-8be5ada08db6",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "reply",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "reply"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "b9c2ad89-090a-46a9-a757-0834f162d943",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "go",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "go"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "29c7ab03-0190-4498-aca9-1c982b4ef706",
+      "name": "Escape intake reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4620,
+        1200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Telegram HTML: every reply is escaped; an empty text (Huỷ hẳn, expired: telegram_poller / approval_watchdog already said it) sends nothing.\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nreturn $input.all().map((i) => i.json).filter((item) => String(item.text ?? '').trim() !== '').map((item) => ({ json: { chat_id: item.chat_id, text: escape(item.text) } }));\n"
+      }
+    },
+    {
+      "id": "77b0cf22-b02f-469e-b48a-eec9f6b2b427",
+      "name": "Send intake reply",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        4840,
+        1200
+      ],
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "telegram_bot"
+        }
+      },
+      "onError": "continueRegularOutput"
     }
   ],
   "connections": {
@@ -2351,7 +3264,7 @@
         ],
         [
           {
-            "node": "Intake folder",
+            "node": "Read inbox info",
             "type": "main",
             "index": 0
           }
@@ -2531,6 +3444,333 @@
         [
           {
             "node": "Build retry Gemini request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read inbox info": {
+      "main": [
+        [
+          {
+            "node": "Dialog start",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dialog start": {
+      "main": [
+        [
+          {
+            "node": "Dialog start kind",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dialog start kind": {
+      "main": [
+        [
+          {
+            "node": "Escape intake reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Intake dialog step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Intake dialog step": {
+      "main": [
+        [
+          {
+            "node": "Next intake question",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Next intake question": {
+      "main": [
+        [
+          {
+            "node": "Intake question",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Intake question": {
+      "main": [
+        [
+          {
+            "node": "Intake question kind",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Intake question kind": {
+      "main": [
+        [
+          {
+            "node": "Escape intake reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare intake approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare intake approval": {
+      "main": [
+        [
+          {
+            "node": "Ask intake info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask intake info": {
+      "main": [
+        [
+          {
+            "node": "Unpack intake answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unpack intake answer": {
+      "main": [
+        [
+          {
+            "node": "Intake answer kind",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Intake answer kind": {
+      "main": [
+        [
+          {
+            "node": "Escape intake reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reread inbox info",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Intake dialog step",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Check intake answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check intake answer": {
+      "main": [
+        [
+          {
+            "node": "Apply intake answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply intake answer": {
+      "main": [
+        [
+          {
+            "node": "Intake answer applied",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Intake answer applied": {
+      "main": [
+        [
+          {
+            "node": "Escape intake reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Intake dialog step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reread inbox info": {
+      "main": [
+        [
+          {
+            "node": "Check reread inbox",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check reread inbox": {
+      "main": [
+        [
+          {
+            "node": "Reread kind",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reread kind": {
+      "main": [
+        [
+          {
+            "node": "Escape intake reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build intake file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build intake file": {
+      "main": [
+        [
+          {
+            "node": "Check intake file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check intake file": {
+      "main": [
+        [
+          {
+            "node": "Intake file kind",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Intake file kind": {
+      "main": [
+        [
+          {
+            "node": "Escape intake reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write inbox info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write inbox info": {
+      "main": [
+        [
+          {
+            "node": "Check inbox info written",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check inbox info written": {
+      "main": [
+        [
+          {
+            "node": "Inbox info written kind",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inbox info written kind": {
+      "main": [
+        [
+          {
+            "node": "Escape intake reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Intake folder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Escape intake reply": {
+      "main": [
+        [
+          {
+            "node": "Send intake reply",
             "type": "main",
             "index": 0
           }

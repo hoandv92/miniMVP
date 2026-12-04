@@ -13,6 +13,7 @@ import {
   MAX_PROJECT_SWITCH_REST_MS,
 } from "./runner-types.js";
 import type { ShotError } from "./store/manifest.js";
+import { parseAspectRatio } from "./images/aspect.js";
 
 const IMAGE_FILE_PREFIX = "image_";
 /** `image_<shotId>.<ext>` or `image_<shotId>_<i>of<n>.<ext>`, exactly as the collector names files. */
@@ -95,6 +96,15 @@ export function runnerShotIssues(job: FlowJobInput, shot: FlowShotInput): JobIss
         "ASPECT_RATIO_MISSING",
         `Cảnh ${shot.shotId} không có tỉ lệ khung (job và cảnh đều không đặt).`,
         "Đặt defaults.aspectRatio của job (lấy từ settings) rồi gửi lại job. Chưa có gì được gửi sang Flow.",
+      ),
+    ];
+  }
+  if (parseAspectRatio(aspectRatio) === null) {
+    return [
+      issue(
+        "ASPECT_RATIO_INVALID",
+        `Tỉ lệ khung "${aspectRatio}" của cảnh ${shot.shotId} không đúng dạng rộng:cao (ví dụ 1:1).`,
+        "Sửa settings.image_aspect_ratio (ví dụ 1:1) rồi chạy lại. Chưa có gì được gửi sang Flow.",
       ),
     ];
   }

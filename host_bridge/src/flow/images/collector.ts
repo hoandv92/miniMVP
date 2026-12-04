@@ -25,6 +25,7 @@ import { type AtomicFs, type ShotError, writeFileAtomic } from "../store/manifes
 import { jitter, sleep } from "../timing.js";
 import type { ClaimRegistry, Exclusions, ImageIdentity } from "./claims.js";
 import { extractImageKey, normalizeImageUrl } from "./url.js";
+import { aspectMismatch, WRONG_ASPECT_REASON, wrongAspectNote } from "./aspect.js";
 
 /** Appendix B. */
 export const MIN_IMAGE_BYTES = 10_000;
@@ -58,6 +59,8 @@ export const RejectReason = {
   TOO_FEW_BYTES: "too_few_bytes",
   UNKNOWN_FORMAT: "unknown_format",
   TOO_FEW_PIXELS: "too_few_pixels",
+  /** Not the job's aspect ratio (FLW-9, amend 2026-12-04). */
+  WRONG_ASPECT: WRONG_ASPECT_REASON,
   WRITE_FAILED: "write_failed",
 } as const;
 export type RejectReasonValue = (typeof RejectReason)[keyof typeof RejectReason];
@@ -138,6 +141,8 @@ export interface ImageCollectorOptions {
   download: ImageDownloader;
   /** Re-read before every batch: observer exclusions plus image keys visible before Send. */
   exclusions?: () => Exclusions;
+  /** The job's aspect ratio, e.g. "1:1"; an image in another ratio is refused (FLW-9). Omitted: not checked. */
+  aspectRatio?: string;
   clock?: Partial<CollectorClock>;
   fs?: Partial<AtomicFs>;
   timeoutMs?: number;
@@ -412,6 +417,10 @@ export class ImageCollector {
         this.reject({ ...base, reason: RejectReason.TOO_FEW_PIXELS, width: size.width, height: size.height });
         return;
       }
+      if (this.options.aspectRatio !== undefined && aspectMismatch(size.width, size.height, this.options.aspectRatio) !== null) {
+        this.reject({ ...base, reason: RejectReason.WRONG_ASPECT, width: size.width, height: size.height });
+        return;
+      }
       const fileName = this.fileName(this.saved.length + 1, EXTENSION[size.format]);
       const absolutePath = join(this.outputDir, fileName);
       if (!isDirectChild(this.outputDir, absolutePath)) {
@@ -480,9 +489,9 @@ export class ImageCollector {
       (entry) => entry.reason === RejectReason.TOO_FEW_BYTES || entry.reason === RejectReason.TOO_FEW_PIXELS,
     ).length;
     const smallNote =
-      tooSmall > 0
+      (tooSmall > 0
         ? ` Có ${tooSmall} ảnh bị loại vì cạnh dài dưới ${viNumber(MIN_LONG_SIDE_PX)} px hoặc nhỏ hơn ${viNumber(MIN_IMAGE_BYTES)} byte.`
-        : "";
+        : "") + wrongAspectNote(this.rejected, this.options.aspectRatio);
     if (savedCount === 0) {
       return {
         code: "FLOW_IMAGES_TIMEOUT",

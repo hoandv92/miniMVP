@@ -303,6 +303,16 @@ describe("ImageCollector: download checks", () => {
     expect(claims.tryClaim({ mediaId: uuid("aa", 1) })).toBe(false);
   });
 
+  it("refuses an image in the wrong ratio and says so in the timeout error (FLW-9)", async () => {
+    const { collector, clock } = harness({ aspectRatio: "1:1" }, Object.fromEntries([servedPng(1, 1376, 768)]));
+    collector.accept([record(1)]);
+    await collector.whenIdle();
+    clock.advance(60 * 60 * 1000);
+    const result = await collector.wait();
+    expect(collector.rejections).toEqual([expect.objectContaining({ reason: RejectReason.WRONG_ASPECT, width: 1376, height: 768 })]);
+    expect(result.error?.message_vi).toContain("ra 16:9, cần 1:1");
+  });
+
   it("rejects an image whose real long side is under 1024 px even if the record claimed more", async () => {
     const { collector } = harness({}, Object.fromEntries([servedPng(1, 1000, 750)]));
     collector.accept([record(1)]);

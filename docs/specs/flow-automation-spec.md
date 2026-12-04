@@ -282,6 +282,7 @@ Thẻ `[SHOT_ID: <id>]` là **chìa khóa ghép ảnh về cảnh**. (Dòng tiê
 7. **Watchdog 10 s**: sau 10 s chưa có StreamChat / câu hoàn tất / ảnh nào ⇒ dán lại (nếu ô trống) hoặc gõ khoảng trắng, bấm Send lại **đúng 1 lần**.
 8. **Thoát sớm** khi StreamChat xong hoặc có câu hoàn tất mới; chờ thêm tối đa 10 s cho ảnh còn `loading`.
 9. **Ghép ảnh về cảnh**: khử trùng theo `asb:<token>` / `mediaId` / URL; nâng URL `asb/<token>` lên `=s0`; ghép theo điểm giống giữa `prompt` ảnh và `[SHOT_ID]` / nội dung kịch bản (ngưỡng ≥ 0,35); phần dư ghép FIFO vào cảnh còn thiếu.
+9a. *(Amend 2026-12-04, `FLW-9`)* Ảnh tải về phải đúng tỉ lệ của job (`defaults.aspectRatio`, lấy từ `settings.image_aspect_ratio`), sai số `ASPECT_TOLERANCE` = 2% (`host_bridge/src/flow/images/aspect.ts`); ảnh sai tỉ lệ bị loại (`wrong_aspect`, giữ quyền chiếm để không cảnh nào nhận) và lời báo của cảnh ghi "ra 16:9, cần 1:1". Tỉ lệ không đúng dạng rộng:cao ⇒ `ASPECT_RATIO_INVALID` trước khi gửi Flow. Chế độ Direct kiểm giống hệt.
 10. Cảnh không nhận được ảnh ⇒ trả về `pending` và tăng bộ đếm; **≥ 2 lần** ⇒ chuyển sang chế độ 7 cho cảnh đó (chặn vòng lặp vô hạn).
 
 ### 8.5 Con trỏ về cuối khung soạn thảo

@@ -32,7 +32,6 @@
 - Gate: quick = `python .hooks/kit.py check`; full adds `validate-workflows.mjs` and validator tests.
 - Kit commands carry the `bap-` prefix (2026-12-03) so they never clash with built-in commands: `/steps`→`/bap-plan`, `/inspect`→`/bap-review`, `/cook`→`/bap-ship`, the rest `/bap-<old name>`. Restart Claude Code to load them.
 - `D:\camflow` is runtime data, outside the repo; never commit it.
-<!-- PreCompact Checkpoint: 2026-12-04 10:50:25 | Branch: feat/p6-ads | Commit: e7b21c7 -->
 - 2026-12-04 Flow: Flow đổi UI tỉ lệ thành menu; Settings và Agent settings không đồng bộ theo Project. Chế độ Agent không mở Settings (FLW-3, Task 20). Mọi ảnh được kiểm tỉ lệ `settings.image_aspect_ratio` = `1:1` (FLW-9, Task 21). Ảnh cũ 3:4 giữ nguyên.
-- 2026-12-04 khóa settings: n8n phải không có khoảng trắng thừa trong cột `key`; `image_aspect_ratio` từng bị lỗi vì có dấu cách đầu (exec 114385).
-- 2026-12-04 tiêu chuẩn so câu mở đầu: bỏ ký tự chọn kiểu emoji (`U+FE0F`) trước khi so, để `✂️` khớp `opening_line` (f942e41).
+- 2026-12-04: cột `key` của settings không được có khoảng trắng thừa (`image_aspect_ratio` từng lỗi vì vậy).
+- 2026-12-04: so câu mở đầu bỏ ký tự chọn kiểu emoji (f942e41).

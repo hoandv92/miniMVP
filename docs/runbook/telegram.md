@@ -15,7 +15,7 @@
 ## Kiểm tay
 1. Nhắn `/ping` cho bot: trong khoảng 15 giây trả "pong", giờ máy, `host_bridge: OK`, trạng thái cầu dao Flow.
 2. Nhắn `/status ABC123` (SKU không có): "Không thấy SKU ABC123."
-3. Nhắn `/intake A0123`: "Lệnh /intake chưa hỗ trợ ở bản hiện tại."
+3. Nhắn `/intake A0123` khi SKU còn trong `inbox`: bot hỏi fanpage và giá USD nếu file còn thiếu, rồi luôn hiện bảng tóm tắt 5 mục (fanpage, giá, khuyến mãi, tuổi và giới tính quảng cáo; ba mục sau có mặc định) với Xác nhận, Sửa từng mục, Huỷ (INT-3). Xác nhận thì ghi `product_info.txt` và chuyển thư mục.
 
 ## request_approval (Task 4)
 - `request_approval` (sub-workflow) gửi tin có nút, ghi `approvals`, rồi node Wait chờ gọi `resume_url`. Telegram node của n8n không nhận bàn phím từ biểu thức, nên workflow có 9 node gửi (một node cho mỗi số nút 1–9, mỗi hàng 3 nút) chọn bằng node `Button count`.

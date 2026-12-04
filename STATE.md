@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-04 11:14` (`/bap-ship`)
+- **Updated At:** `2026-12-04 13:22` (`/bap-ship`)
 - **Active Branch:** `feat/p6-ads` (reset to `main` 3b338d7; old P6 planning commits were already in `main`)
 - **Current Phase:** `READY_TO_BUILD`
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-12-03: ADS-1 amended, ADS-2 added; TSK-1, IMG-3, IMG-4, TXT-3, LCH-2, TSK-2 ticked)
 - **Active Plan File:** `docs/plans/2026-11-27-p6-ads-plan.md` (P6, 17 tasks; Task 1–3 change the live post schedule)
-- **Task Progress:** `19/21`
-- **Last Commit:** `docs(intake): add the ad targeting keys to the template (Task 19)` (merge of `chore/amend-ads-1`: SCH-2, ADS-1, ADS-2, P6 plan rewritten)
+- **Task Progress:** `20/24`
+- **Last Commit:** `fix(flow): stop opening Settings in agent mode (Task 20)` (merge of `chore/amend-ads-1`: SCH-2, ADS-1, ADS-2, P6 plan rewritten)
 
 ## Next Action
 - `/bap-code all` (or `/bap-code` for Task 1).

@@ -5,7 +5,6 @@ import { isFlowProjectUrl } from "../browser/tabs.js";
 import { type AgentShot, buildAgentBatchPrompt, type PromptStyleValue } from "../agent/prompt.js";
 import { sleep } from "../timing.js";
 import {
-  AGENT_IMAGES_PER_SHOT,
   assertAgentComposer,
   assertAgentReferenceCount,
   clickConfirmOnce,
@@ -69,6 +68,11 @@ export enum SettingsOutcome {
   Unchanged = "unchanged",
   /** Agent Mode could not be turned off; opening Settings would cover the editor (trap B10). */
   SkippedAgentMode = "skipped_agent_mode",
+  /**
+   * Agent batch (FLW-3, amend 2026-12-04): Settings are never opened. Flow keeps canvas Settings and Agent settings
+   * per Project and out of sync, so the ratio, one image per shot and the model are stated in the batch prompt only.
+   */
+  NotUsed = "not_used",
 }
 
 export interface DriverHooks {
@@ -258,17 +262,12 @@ export class FlowPageDriver {
       const projectUrl = await this.openProject(batch.projectUrl);
       await batch.onProjectOpened?.(projectUrl);
       const ui = await this.ui();
-      const agentWasOn = await isAgentModeOn(ui);
       await this.clearWay();
+      // Chips are attached with Agent Mode off (proven order); turnAgentModeOff throws AGENT_MODE_STUCK_ON itself.
       await turnAgentModeOff(ui);
-      if (agentWasOn) {
-        // Agent Mode was on (e.g. left on by the previous batch): do not trust Settings remembered before it.
-        this.settingsMemo = null;
-      }
-      const settings = await this.applySettings({ aspectRatio, imagesPerShot: AGENT_IMAGES_PER_SHOT, model });
-      if (settings === SettingsOutcome.SkippedAgentMode) {
-        throw driverErrors.agentModeStuckOn();
-      }
+      // Direct mode Settings set while Agent Mode was off are not trusted after this batch.
+      this.settingsMemo = null;
+      const settings = SettingsOutcome.NotUsed;
       const attached = await this.attachReferenceFiles(batch.projectKey, references);
       await this.waitUploadsDone();
       await turnAgentModeOn(ui);

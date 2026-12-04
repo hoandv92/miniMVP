@@ -273,7 +273,7 @@ Thẻ `[SHOT_ID: <id>]` là **chìa khóa ghép ảnh về cảnh**. (Dòng tiê
 | Ảnh tham chiếu / lô | ≤ 10; lùi về 6 khi phục hồi | quá nhiều chip làm gộp chip `+N` và quá tải |
 
 ### 8.4 Quy trình
-1. Bật Agent Mode; nếu mọi cảnh cần 1 ảnh thì đặt số lượng `x1` **trước** khi đính ảnh (bấm Settings khi Agent Mode đang bật sẽ mở ngăn «Agent settings» che ô soạn thảo ⇒ **không bấm Settings lúc Agent Mode đang bật**).
+1. ~~Bật Agent Mode; nếu mọi cảnh cần 1 ảnh thì đặt số lượng `x1` **trước** khi đính ảnh.~~ *(Amend 2026-12-04, `FLW-3` phương án C)* **Không mở Settings** ở chế độ Agent: Flow giữ Settings của khung soạn thảo và «Agent settings» (Image defaults, Memory) theo từng Project, hai bộ không đồng bộ, Project mới về 16:9 x2. Tỉ lệ khung, số ảnh (1 mỗi cảnh) và model chỉ chốt bằng câu đầu của lô prompt (mục 8.2); ảnh tải về được kiểm tỉ lệ (`FLW-9`). Vẫn tắt Agent Mode để đính chip rồi bật lại (bấm Settings khi Agent Mode đang bật sẽ mở ngăn «Agent settings» che ô soạn thảo, bẫy B10).
 2. Đóng drawer / overlay **nhưng giữ khung chat Agent**.
 3. Đính chip: chỉ đính phần còn thiếu so với lượt trước trong cùng Project (không tải lại); đổi người mẫu / đổi màu thì đính lại **đủ bộ**. Chờ upload xong.
 4. Ghi đường cơ sở: số thông báo «We noticed some unusual activity» và số câu hoàn tất «I have generated … image» đang có trên trang.

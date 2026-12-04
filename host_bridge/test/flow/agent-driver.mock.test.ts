@@ -470,7 +470,7 @@ const click = (selector: string) => `click:${selector}`;
 const indexOf = (actions: string[], action: string) => actions.indexOf(action);
 
 describe("submitBatch — order of operations (FLW-3 amended, spec 8.4)", () => {
-  it("settings with Agent OFF → chips → Agent ON → real editor click → batch paste → onBeforeSend → ONE Send", async () => {
+  it("Agent OFF → chips → Agent ON → real editor click → batch paste → onBeforeSend → ONE Send, Settings never opened", async () => {
     const { page, driver } = setup((p) => {
       p.cookieVisible = true;
     });
@@ -479,17 +479,14 @@ describe("submitBatch — order of operations (FLW-3 amended, spec 8.4)", () => 
 
     const actions = page.actions();
     expect(actions.slice(0, 3)).toEqual(["bringToFront:page", `goto:${PROJECT_A}`, click(S.cookieButton)]);
-    const settingsAt = indexOf(actions, click(S.settingsTrigger));
-    const countAt = indexOf(actions, click(flowSelector.settingsToggle("x1")));
     const chipBAt = indexOf(actions, click(flowSelector.assetByName(NAME_B)));
     const agentOnAt = indexOf(actions, click(S.agentModeChip));
     const editorAt = indexOf(actions, click(S.editor));
     const pasteAt = indexOf(actions, "evaluate:pasteBatchText");
     const hookAt = indexOf(actions, "hook:onBeforeSend");
     const sendAt = indexOf(actions, click(S.sendButton));
-    expect(settingsAt).toBeGreaterThan(2);
-    expect(countAt).toBeGreaterThan(settingsAt);
-    expect(indexOf(actions, click(flowSelector.assetByName(NAME_A)))).toBeGreaterThan(countAt);
+    expect(actions).not.toContain(click(S.settingsTrigger));
+    expect(indexOf(actions, click(flowSelector.assetByName(NAME_A)))).toBeGreaterThan(2);
     expect(chipBAt).toBeGreaterThan(indexOf(actions, click(flowSelector.assetByName(NAME_A))));
     expect(agentOnAt).toBeGreaterThan(chipBAt);
     expect(editorAt).toBeGreaterThan(agentOnAt);
@@ -506,7 +503,7 @@ describe("submitBatch — order of operations (FLW-3 amended, spec 8.4)", () => 
     expect(page.unknownSelectors).toEqual([]);
     expect(result).toMatchObject({
       projectUrl: PROJECT_A,
-      settings: SettingsOutcome.Applied,
+      settings: SettingsOutcome.NotUsed,
       chipsReused: false,
       prompt: PROMPT,
       pasteAttempts: 1,
@@ -515,15 +512,17 @@ describe("submitBatch — order of operations (FLW-3 amended, spec 8.4)", () => 
     expect(result.chips.map((chip) => chip.fileName)).toEqual([NAME_A, NAME_B]);
   });
 
-  it("applies x1 and the model in Settings (one image per shot in an Agent batch)", async () => {
+  it("never opens Settings: the ratio, one image per shot and the model are stated only in the prompt (FLW-3, amend 2026-12-04)", async () => {
     const { page, driver } = setup();
 
-    await driver.submitBatch(batch());
+    const result = await driver.submitBatch(batch());
 
     const actions = page.actions();
-    expect(actions).toContain(click(flowSelector.settingsToggle(ASPECT)));
-    expect(actions).toContain(click(flowSelector.settingsToggle(flowSelector.imageCountLabel(AGENT_IMAGES_PER_SHOT))));
-    expect(actions).toContain(click(flowSelector.modelMenuItem(MODEL)));
+    expect(actions).not.toContain(click(S.settingsTrigger));
+    expect(actions).not.toContain(click(flowSelector.settingsToggle(ASPECT)));
+    expect(actions).not.toContain(click(flowSelector.modelMenuItem(MODEL)));
+    expect(page.settingsApplied).toBe(0);
+    expect(result.prompt).toContain(`${ASPECT} images (1 image per shot`);
     expect(AGENT_IMAGES_PER_SHOT).toBe(1);
   });
 
@@ -581,7 +580,7 @@ describe("submitBatch — order of operations (FLW-3 amended, spec 8.4)", () => 
 });
 
 describe("Agent Mode around Settings (trap B10, spec 8.4 step 1)", () => {
-  it("Agent on with its chat open: turned OFF before Settings, ON again after the chips", async () => {
+  it("Agent on with its chat open: turned OFF for the chips, ON again after them", async () => {
     const { page, driver } = setup((p) => {
       p.agentModeOn = true;
       p.agentChatOpen = true;
@@ -590,7 +589,7 @@ describe("Agent Mode around Settings (trap B10, spec 8.4 step 1)", () => {
     await driver.submitBatch(batch());
 
     expect(page.settingsOpenedWithAgentOn).toBe(0);
-    expect(page.settingsApplied).toBe(1);
+    expect(page.settingsApplied).toBe(0);
     expect(page.agentModeOn).toBe(true);
     expect(page.sendClicks).toBe(1);
   });
@@ -631,14 +630,14 @@ describe("Agent Mode around Settings (trap B10, spec 8.4 step 1)", () => {
     expect(page.sendClicks).toBe(1);
   });
 
-  it("re-applies Settings on the same Project when Agent Mode had to be turned off (no stale memo)", async () => {
+  it("does not open Settings on later batches of the same Project either", async () => {
     const { page, driver } = setup();
     await driver.submitBatch(batch());
     expect(page.agentModeOn).toBe(true);
 
     await driver.submitBatch(batch({ shots: SHOTS.slice(0, 2) }));
 
-    expect(page.settingsApplied).toBe(2);
+    expect(page.settingsApplied).toBe(0);
     expect(page.settingsOpenedWithAgentOn).toBe(0);
     expect(page.sendClicks).toBe(2);
   });

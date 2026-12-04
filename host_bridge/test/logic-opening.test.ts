@@ -16,6 +16,13 @@ describe("normaliseOpening", () => {
     expect(normaliseOpening("𝐒𝐚𝐥𝐞 lớn")).toBe("sale lớn");
   });
 
+  it("drops emoji variation selectors and keycaps, which Unicode files as marks (H0414: ✂️ = U+2702 U+FE0F)", () => {
+    expect(normaliseOpening("✂️ Chiếc kéo dùng pin giúp cắt may nhẹ nhàng.")).toBe("chiếc kéo dùng pin giúp cắt may nhẹ nhàng");
+    expect(normaliseOpening("❤️‍🔥 Ưu đãi")).toBe("ưu đãi");
+    expect(normaliseOpening("1️⃣ Mẫu mới")).toBe("1 mẫu mới");
+    expect(normaliseOpening("✂️ Chiếc kéo")).toBe(normaliseOpening("Chiếc kéo"));
+  });
+
   it("keeps Khmer letters and their vowel signs", () => {
     expect(normaliseOpening("កាបូប ស្អាត!")).toBe("កាបូប ស្អាត");
   });

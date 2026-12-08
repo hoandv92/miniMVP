@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-04 15:00` (`/bap-pause`)
+- **Updated At:** `2026-12-09 06:34` (`/bap-start`)
 - **Active Branch:** `feat/p6-ads`
 - **Current Phase:** `BUILDING_P6` (Task 23 gate waiting on Bắp Đại Ca)
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-12-04: FLW-3, IMG-2, FLW-9 added; INT-3)
 - **Active Plan File:** `docs/plans/2026-11-27-p6-ads-plan.md` (P6, 24 tasks; Phần F = Task 20–22 done, Task 23–24 gates)
 - **Task Progress:** `22/24` (Task 23 dry-run gate in progress, Task 24 real gate not started)
-- **Last Commit:** `f942e41 fix(logic): drop emoji variation selectors when comparing openings` (after `30b5d0c`, `f24c0b0`, `6c33e8c`, `7adb88e`)
+- **Last Commit:** `d5599fb docs(state): fix the H0414 path and keep the header under 35 lines` (code gần nhất `f942e41 fix(logic): drop emoji variation selectors when comparing openings`)
 
 ## Next Action
 - Bắp Đại Ca: gõ `/retry H0414` (bài viết đã sửa `f942e41`), rồi `/intake H027` (thử giá `abc` → bot hỏi lại, rồi Xác nhận) và `/retry H0807 ads 01`. Sau đó `/bap-start` và tiếp Task 23.

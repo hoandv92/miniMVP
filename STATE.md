@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-09 11:20` (`/bap-fix`)
+- **Updated At:** `2026-12-09 14:15` (`/bap-fix`)
 - **Active Branch:** `feat/p6-ads`
 - **Current Phase:** `BUILDING_P6` (Task 23 gate waiting on Bắp Đại Ca)
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-12-04: FLW-3, IMG-2, FLW-9 added; INT-3)
 - **Active Plan File:** `docs/plans/2026-11-27-p6-ads-plan.md` (P6, 24 tasks; Phần F = Task 20–22 done, Task 23–24 gates)
-- **Task Progress:** `22/24` (Task 23 dry-run gate in progress, Task 24 real gate not started)
-- **Last Commit:** `23065a0 fix(logic): let /retry run a blocked ads task again` (code gần nhất `f942e41 fix(logic): drop emoji variation selectors when comparing openings`)
+- **Task Progress:** `23/24` (Task 23 dry-run gate in progress, Task 24 real gate not started)
+- **Last Commit:** `docs(runbook): record the p6 dry-run gate (Task 23)` (code gần nhất `f942e41 fix(logic): drop emoji variation selectors when comparing openings`)
 
 ## Next Action
 - Bắp Đại Ca: gõ `/retry H0807 ads 01` (đã sửa, camp chạy thử); `/ping` để xác nhận bot hết gửi lặp (c87916c). Sau đó `/bap-code` cho Task 23.
@@ -32,3 +32,4 @@
 - `D:\camflow` is runtime data, outside the repo; never commit it.
 - 2026-12-04 Flow: Agent không mở Settings (FLW-3); ảnh kiểm tỉ lệ `settings.image_aspect_ratio` = `1:1` (FLW-9). Ảnh cũ 3:4 giữ nguyên.
 - 2026-12-04: cột `key` của settings không có khoảng trắng thừa; so câu mở đầu bỏ ký tự emoji (f942e41).
+<!-- PreCompact Checkpoint: 2026-12-09 12:29:42 | Branch: feat/p6-ads | Commit: 8cc4c65 -->

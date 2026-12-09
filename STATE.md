@@ -1,18 +1,19 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-09 19:00` (`/bap-ship`)
+- **Updated At:** `2026-12-09 20:46` (`/bap-pause`)
 - **Active Branch:** `main`
 - **Current Phase:** `IDLE` (P6 merged into main 2026-12-09; Task 24 real gate waits on Bắp Đại Ca)
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-12-04: FLW-3, IMG-2, FLW-9 added; INT-3)
 - **Active Plan File:** `docs/plans/2026-11-27-p6-ads-plan.md` (P6, 24 tasks; Phần F = Task 20–22 done, Task 23–24 gates)
 - **Task Progress:** `23/24` (Task 23 dry-run gate approved 2026-12-09; Task 24 real gate not started)
-- **Last Commit:** `26a0a93 chore(release): merge fix/slot-mark-zero-rows`
+- **Last Commit:** `fd6a215 docs(state): record the slot-mark fix merge` (merge `26a0a93`; `launch_runner` đã push lên n8n)
 
 ## Next Action
-- Task 24 chỉ khi Bắp Đại Ca tự đặt `meta_dry_run = false`; sau đó tạo nhánh `feat/p6-task24` từ `main`.
+- `/bap-start`; Task 24 chỉ khi Bắp Đại Ca tự đặt `meta_dry_run = false`, sau đó tạo nhánh `feat/p6-task24` từ `main`.
 
 ## Open items
+- Ô camp 8 (H027) và 11 (H0414) kẹt `reserved` lúc 13:15/13:18 chưa rõ nguyên nhân; lần chạy thử sau đó đúng. Đã dọn về `dry_run`. Mark camp slot giờ báo lỗi khi 0 dòng (`launch_runner`, nhánh `fix/slot-mark-zero-rows`).
 - `skus.schedule_mode`: đã xoá giá trị cũ của H0807, H0414, H0376, H027 (2026-12-09). H0417 đang `now` (lượt chạy thật), giữ nguyên.
 - `meta_dry_run` and `pancake_dry_run` are `true` in n8n. Only Bắp Đại Ca changes them. Nothing has posted live since 2026-11-27.
 - SKU H0372 waits at `post-01` for a video. GF393 is `launching`; H018, GM300, H013 are `ready`.
@@ -33,4 +34,3 @@
 - `D:\camflow` is runtime data, outside the repo; never commit it.
 - 2026-12-04 Flow: Agent không mở Settings (FLW-3); ảnh kiểm tỉ lệ `settings.image_aspect_ratio` = `1:1` (FLW-9). Ảnh cũ 3:4 giữ nguyên.
 - 2026-12-04: cột `key` của settings không có khoảng trắng thừa; so câu mở đầu bỏ ký tự emoji (f942e41).
-<!-- PreCompact Checkpoint: 2026-12-09 12:29:42 | Branch: feat/p6-ads | Commit: 8cc4c65 -->

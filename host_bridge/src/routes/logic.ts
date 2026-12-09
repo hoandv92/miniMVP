@@ -26,10 +26,15 @@ import { POST_TYPES, pickPostTypes } from "../logic/post-types.js";
 import { appendSku, fillTemplates } from "../logic/templates.js";
 import { checkKhmer } from "../logic/khmer-check.js";
 import { pickVideo } from "../logic/video.js";
-import { scheduleChoice, videoChoiceButtons, videoWatchTargets } from "../logic/video-watch.js";
-import { ScheduleMode, SlotState, dueSlots, planSlots } from "../logic/schedule.js";
+import { AdMetaOp, adDryRunFile, adMetaReply, adsFinish } from "../logic/ads-meta.js";
+import { type AdPlan, adNames, adPlan, checkBudget, decideAdStep } from "../logic/ads.js";
+import { campScheduleOfChoice, scheduleChoice, videoChoiceButtons, videoWatchTargets } from "../logic/video-watch.js";
+import { ScheduleMode, SlotKind, SlotState, dueSlots, planSlots } from "../logic/schedule.js";
 import { decideOutbound } from "../logic/outbound.js";
 import { FeedPurpose, MetaStep, PostKind, SubStage, launchFinish, launchInputs, launchTarget, metaReply, planLaunch } from "../logic/launch.js";
+import { campAfterPost, campFinish, campPostRef } from "../logic/camp.js";
+import { adsChoices, adsStart } from "../logic/ads-run.js";
+import { IntakeField, intakeInfoAnswer, intakeInfoFile, intakeInfoNext } from "../logic/intake-info.js";
 import { buildDraftsContext, checkContentInput, checkDrafts, nextContentRound } from "../logic/content-flow.js";
 import { buildKhmerResults, checkKhmerInput, khmerFanpageInputs } from "../logic/khmer-flow.js";
 import { planApprovalCancel } from "../logic/approvals.js";
@@ -74,6 +79,18 @@ export const ROUTE_LOGIC_PICK_VIDEO = "/logic/pick-video";
 export const ROUTE_LOGIC_VIDEO_TARGETS = "/logic/video-targets";
 export const ROUTE_LOGIC_VIDEO_BUTTONS = "/logic/video-buttons";
 export const ROUTE_LOGIC_SCHEDULE_CHOICE = "/logic/schedule-choice";
+export const ROUTE_LOGIC_CAMP_SCHEDULE = "/logic/camp-schedule";
+/** ADS-1, AD-1 (P6 Task 7): camp, ad set, ad and template names; the daily budget under the cap. */
+export const ROUTE_LOGIC_AD_NAMES = "/logic/ad-names";
+export const ROUTE_LOGIC_CHECK_BUDGET = "/logic/check-budget";
+/** P6 Task 8: camp, ad set, creative and ad parameters of one post on one fanpage. */
+export const ROUTE_LOGIC_AD_PLAN = "/logic/ad-plan";
+/** P6 Task 9: dedupe + exact-name lookup of the camp steps (message template, camp, ad set, ad). */
+export const ROUTE_LOGIC_AD_STEP = "/logic/ad-step";
+/** P6 Task 10 (meta_ads): one Meta answer of a camp step (post check, list page, creation), and the dry-run file. */
+export const ROUTE_LOGIC_AD_META_REPLY = "/logic/ad-meta-reply";
+export const ROUTE_LOGIC_AD_DRY_RUN = "/logic/ad-dry-run";
+export const ROUTE_LOGIC_ADS_FINISH = "/logic/ads-finish";
 /** Posting slots: reserve (next day / now) and catch-up (SCH-1, P5 Task 3). */
 export const ROUTE_LOGIC_PLAN_SLOTS = "/logic/plan-slots";
 export const ROUTE_LOGIC_DUE_SLOTS = "/logic/due-slots";
@@ -85,6 +102,16 @@ export const ROUTE_LOGIC_LAUNCH_INPUTS = "/logic/launch-inputs";
 export const ROUTE_LOGIC_LAUNCH_PLAN = "/logic/launch-plan";
 export const ROUTE_LOGIC_META_REPLY = "/logic/meta-reply";
 export const ROUTE_LOGIC_LAUNCH_FINISH = "/logic/launch-finish";
+/** ADS-1 (P6 Task 12): the camp of run 01 after its post, the post of a camp slot, the camp slot after meta_ads. */
+export const ROUTE_LOGIC_CAMP_AFTER_POST = "/logic/camp-after-post";
+export const ROUTE_LOGIC_CAMP_POST_REF = "/logic/camp-post-ref";
+export const ROUTE_LOGIC_ADS_CHOICES = "/logic/ads-choices";
+export const ROUTE_LOGIC_ADS_START = "/logic/ads-start";
+/** INT-3: the /intake dialog (next question or summary, one reply, the confirmed product_info.txt). */
+export const ROUTE_LOGIC_INTAKE_INFO_NEXT = "/logic/intake-info-next";
+export const ROUTE_LOGIC_INTAKE_INFO_ANSWER = "/logic/intake-info-answer";
+export const ROUTE_LOGIC_INTAKE_INFO_FILE = "/logic/intake-info-file";
+export const ROUTE_LOGIC_CAMP_FINISH = "/logic/camp-finish";
 export const ROUTE_LOGIC_CHECK_OPENING = "/logic/check-opening";
 export const ROUTE_LOGIC_PICK_POST_TYPES = "/logic/pick-post-types";
 export const ROUTE_LOGIC_FILL_TEMPLATES = "/logic/fill-templates";
@@ -360,12 +387,17 @@ const videoTargetsBody = z.strictObject({
   open_approvals: z.array(approvalRow).max(MAX_ROWS),
 });
 const videoButtonsBody = z.strictObject({ files: z.array(z.object({ name: z.string().min(1).max(MAX_TEXT_LENGTH) })).max(MAX_VIDEO_FILES) });
+/** `schedule_slots.kind` as n8n returns it: `post`, `ads` or blank; any other text is refused by slotKindOf (message_vi). */
+const MAX_SLOT_KIND_LENGTH = 16;
+const slotKindText = z.string().max(MAX_SLOT_KIND_LENGTH).nullable().optional();
 const slotRow = z.object({
   slot_at: z.string().max(100),
   sku: z.string().max(MAX_SKU_LENGTH),
   fanpage: z.string().max(MAX_TEXT_LENGTH),
   state: z.enum([SlotState.Reserved, SlotState.Used, SlotState.Released, SlotState.DryRun]),
   used_at: z.string().max(100).nullable().optional(),
+  /** ADS-1: the post time of schedule-choice only looks at post slots. */
+  kind: slotKindText,
 });
 const scheduleChoiceBody = z.strictObject({
   sku: z.string().min(1).max(MAX_SKU_LENGTH),
@@ -376,6 +408,33 @@ const scheduleChoiceBody = z.strictObject({
   now: z.string().max(100),
   slots: z.array(slotRow).max(MAX_ROWS),
   settings: z.record(z.string(), z.unknown()).optional(),
+});
+const campScheduleBody = z.strictObject({ choice: z.string().min(1).max(MAX_TEXT_LENGTH) });
+const adNamesBody = z.strictObject({
+  sku: z.string().max(MAX_SKU_LENGTH),
+  page_code: z.string().max(MAX_FANPAGE_KEY_LENGTH),
+  now: z.string().max(MAX_TEXT_LENGTH),
+  video_file: z.string().max(MAX_TEXT_LENGTH),
+  sku_pattern: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
+});
+/** Settings values as n8n returns them (number or text); the rule reads and checks them. */
+const budgetValue = z.union([z.number(), z.string().max(MAX_TEXT_LENGTH)]).nullable().optional();
+const checkBudgetBody = z.strictObject({ budget_vnd: budgetValue, cap_vnd: budgetValue });
+const adPlanText = z.string().max(MAX_TEXT_LENGTH).nullable().optional();
+const adPlanBody = z.strictObject({
+  sku: z.string().max(MAX_SKU_LENGTH),
+  page: z.object({ page_code: adPlanText, facebook_page_id: adPlanText, ad_account_id: adPlanText }).passthrough(),
+  /** The post id, or (Q2, Task 11) the video id whose post id is read on Meta later; never both. */
+  post_id: adPlanText,
+  video_id: adPlanText,
+  video_file: z.string().max(MAX_TEXT_LENGTH),
+  now: z.string().max(MAX_TEXT_LENGTH),
+  brief: z.object({ age_min: budgetValue, age_max: budgetValue, gender: adPlanText, ad_age_min: budgetValue, ad_age_max: budgetValue, ad_gender: adPlanText }).passthrough().nullable().optional(),
+  settings: z.record(z.string(), z.unknown()).nullable().optional(),
+  template_id: adPlanText,
+  sku_pattern: adPlanText,
+  /** P6 Task 12: meta_ads's dry run; only a dry run accepts post_id DRY_RUN (a post that was only dry-run). */
+  dry_run: z.boolean().nullable().optional(),
 });
 const pickVideoBody = z.strictObject({
   sku: z.string().min(1).max(MAX_SKU_LENGTH),
@@ -399,12 +458,17 @@ const scheduleSlotRows = z
         run_no: slotNumber,
         post: slotNumber,
         video_file: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
+        /** ADS-1: `post` (blank) or `ads`; host_bridge refuses any other text with SCHEDULE_SLOT_KIND_INVALID (slotKindOf). */
+        kind: slotKindText,
       })
       .passthrough(),
   )
   .max(MAX_ROWS);
+const slotKind = z.enum([SlotKind.Post, SlotKind.Ads]);
 const planSlotsBody = z.strictObject({
   mode: z.enum([ScheduleMode.NextDay, ScheduleMode.Now]),
+  /** SCH-2, ADS-1: `post` (default, always now) or `ads` (camp: now or 0:05 tomorrow). */
+  kind: slotKind.nullable().optional(),
   sku: z.string().min(1).max(MAX_SKU_LENGTH),
   fanpages: z.array(z.string().min(1).max(MAX_FANPAGE_KEY_LENGTH)).min(1).max(MAX_FANPAGE_KEYS),
   now: isoDateTime,
@@ -421,8 +485,8 @@ const MAX_TIME_LENGTH = 64;
 const BOOLEAN_TEXT = { true: "true", false: "false" } as const;
 /** `settings.meta_dry_run` may arrive as text; anything but a boolean or "true"/"false" is a bad body (no default). */
 const dryRunFlag = z.union([z.boolean(), z.enum([BOOLEAN_TEXT.true, BOOLEAN_TEXT.false]).transform((value) => value === BOOLEAN_TEXT.true)]);
-/** `dry_run` absent = true: `dry_run` slots stay done (the default of `meta_dry_run`). */
-const dueSlotsBody = z.strictObject({ now: isoDateTime, slots: scheduleSlotRows, settings: settingsRecord.optional(), dry_run: dryRunFlag.optional() });
+/** `dry_run` absent = true: `dry_run` slots stay done (the default of `meta_dry_run`). `kind` absent = both queues (ADS-1). */
+const dueSlotsBody = z.strictObject({ now: isoDateTime, slots: scheduleSlotRows, settings: settingsRecord.optional(), dry_run: dryRunFlag.optional(), kind: slotKind.nullable().optional() });
 /** `outbound_actions` rows as n8n returns them: other columns (id, payload_summary, ...) pass through. */
 const outboundRow = z
   .object({
@@ -443,6 +507,83 @@ const decideOutboundBody = z.strictObject({
   sku_pattern: skuPatternSource.nullable().optional(),
   rows: z.array(outboundRow).max(MAX_ROWS),
   dry_run: dryRunFlag,
+});
+/** An ad account can hold thousands of camps; the caller sends every item of Meta's list (all pages). */
+const MAX_FOUND_ITEMS = 20_000;
+/** One item of Meta's list (`/campaigns`, `/adsets`, `/ads`, `/welcome_message_flows`); other fields pass through. */
+const foundItem = z
+  .object({
+    id: z.string().min(1).max(MAX_ACTION_LENGTH),
+    name: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
+    effective_status: z.string().max(MAX_ACTION_LENGTH).nullable().optional(),
+  })
+  .passthrough();
+const adStepBody = z.strictObject({
+  sku: z.string().max(MAX_SKU_LENGTH),
+  fanpage: z.string().max(MAX_FANPAGE_KEY_LENGTH),
+  action: z.string().max(MAX_ACTION_LENGTH),
+  /** Run NN of the `ads` task (adset, ad). */
+  run: z.number().int().nullable().optional(),
+  name: adPlanText,
+  rows: z.array(outboundRow).max(MAX_ROWS),
+  dry_run: dryRunFlag,
+  found: z.array(foundItem).max(MAX_FOUND_ITEMS).nullable().optional(),
+  sku_pattern: skuPatternSource.nullable().optional(),
+});
+/** A Meta answer as meta_ads relays it (`{ stage, relay }`, the meta_page_post shape): the body is read by the rule. */
+const adMetaRelay = z
+  .object({
+    statusCode: z.number().int().nullable().optional(),
+    body: z.record(z.string(), z.unknown()).nullable().optional(),
+    error: z.object({ message: z.string().max(MAX_TEXT_LENGTH).nullable().optional() }).passthrough().nullable().optional(),
+  })
+  .passthrough();
+const adMetaReplyBody = z.strictObject({
+  op: z.enum([AdMetaOp.PostCheck, AdMetaOp.List, AdMetaOp.Create, AdMetaOp.PostId]),
+  /** post_id: the page and the video whose post id is read (Q2, Task 11). */
+  page_id: z.string().max(MAX_ACTION_LENGTH).nullable().optional(),
+  video_id: z.string().max(MAX_ACTION_LENGTH).nullable().optional(),
+  action: z.string().max(MAX_ACTION_LENGTH).nullable().optional(),
+  attempt: z.number().int().nullable().optional(),
+  page: z.number().int().min(0).nullable().optional(),
+  found: z.array(foundItem).max(MAX_FOUND_ITEMS).nullable().optional(),
+  stage: z.string().max(MAX_ACTION_LENGTH),
+  relay: adMetaRelay.nullable(),
+});
+const adDryRunStep = z
+  .object({
+    action: z.string().max(MAX_ACTION_LENGTH),
+    key: z.string().max(MAX_KEY_LENGTH),
+    decision: z.string().max(MAX_ACTION_LENGTH),
+    name: z.string().max(MAX_TEXT_LENGTH),
+    external_id: z.string().max(MAX_EXTERNAL_ID_LENGTH).nullable().optional(),
+  })
+  .passthrough();
+const MAX_AD_STEPS = 10;
+const adDryRunBody = z.strictObject({
+  sku: z.string().max(MAX_SKU_LENGTH),
+  fanpage: z.string().max(MAX_FANPAGE_KEY_LENGTH),
+  run: z.number().int(),
+  now: z.string().max(MAX_TEXT_LENGTH),
+  plan: z.record(z.string(), z.unknown()),
+  steps: z.array(adDryRunStep).max(MAX_AD_STEPS),
+  sku_pattern: skuPatternSource.nullable().optional(),
+});
+const adId = z.string().max(MAX_EXTERNAL_ID_LENGTH).nullable().optional();
+const adsFinishBody = z.strictObject({
+  sku: z.string().max(MAX_SKU_LENGTH),
+  fanpage: z.string().max(MAX_FANPAGE_KEY_LENGTH),
+  run: z.number().int(),
+  dry_run: dryRunFlag,
+  now: z.string().max(MAX_TEXT_LENGTH),
+  names: z.object({ campaign: adPlanText, adset: adPlanText, ad: adPlanText, message_template: adPlanText }).passthrough(),
+  budget_vnd: z.number(),
+  /** The external id of each camp step (`message_template`, `campaign`, `adset`, `ad`). */
+  ids: z.record(z.string().max(MAX_ACTION_LENGTH), adId),
+  /** The `skus` row as n8n returns it: other columns pass through. */
+  sku_row: z.object({ status: adPlanText, launched_at: adPlanText }).passthrough().nullable().optional(),
+  dry_run_path: adPlanText,
+  sku_pattern: skuPatternSource.nullable().optional(),
 });
 const MAX_POST_LENGTH = 20_000;
 const MAX_JSON_TEXT_LENGTH = 200_000;
@@ -552,6 +693,111 @@ const launchFinishBody = z.strictObject({
   warnings_vi: z.array(z.string().max(MAX_TEXT_LENGTH)).max(MAX_ROWS).optional(),
   run_no: versionNo,
   post: versionNo,
+});
+const campRun = z.number().int().min(FIRST_VERSION).max(MAX_VERSION);
+const campAfterPostBody = z.strictObject({
+  sku: z.string().min(1).max(MAX_SKU_LENGTH),
+  fanpage: z.string().min(1).max(MAX_FANPAGE_KEY_LENGTH),
+  /** Post run of the slot just posted (absent = 01); only run 01 opens a camp. */
+  run_no: campRun.nullable().optional(),
+  dry_run: dryRunFlag,
+  now: isoDateTime,
+  /** `skus.schedule_mode`: `now` | `tomorrow`; anything else is read as "0:05 ngày mai" with a warning. */
+  schedule_mode: z.string().max(MAX_ACTION_LENGTH).nullable().optional(),
+  post_id: z.string().max(MAX_ACTION_LENGTH).nullable().optional(),
+  video_file: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
+  settings: settingsRecord.nullable().optional(),
+  slots: scheduleSlotRows,
+  tasks: taskRows,
+  sku_pattern: skuPatternSource.nullable().optional(),
+});
+const campPostRefBody = z.strictObject({
+  sku: z.string().min(1).max(MAX_SKU_LENGTH),
+  fanpage: z.string().min(1).max(MAX_FANPAGE_KEY_LENGTH),
+  run_no: campRun,
+  dry_run: dryRunFlag,
+  tasks: taskRows,
+  history: z
+    .array(z.object({ sku: z.string().max(MAX_SKU_LENGTH).nullable().optional(), fanpage: z.string().max(MAX_FANPAGE_KEY_LENGTH).nullable().optional(), post_id: z.string().max(MAX_ACTION_LENGTH).nullable().optional() }).passthrough())
+    .max(MAX_ROWS),
+  sku_pattern: skuPatternSource.nullable().optional(),
+});
+/** One posted post offered by /ads (ADS-2): label, fanpage, ids and times are short texts. */
+const MAX_ADS_LABEL_LENGTH = 200;
+const adsPostRow = z.strictObject({
+  choice: z.string().min(1).max(MAX_ACTION_LENGTH),
+  fanpage: z.string().min(1).max(MAX_FANPAGE_KEY_LENGTH),
+  post_id: z.string().max(MAX_ACTION_LENGTH),
+  video_file: z.string().min(1).max(MAX_ADS_LABEL_LENGTH),
+  posted_at: z.string().max(MAX_ACTION_LENGTH),
+  dry_run: z.boolean(),
+  label: z.string().min(1).max(MAX_ADS_LABEL_LENGTH),
+});
+const adsChoicesBody = z.strictObject({
+  sku: z.string().min(1).max(MAX_SKU_LENGTH),
+  history: z
+    .array(z.object({ sku: z.string().max(MAX_SKU_LENGTH).nullable().optional(), fanpage: z.string().max(MAX_FANPAGE_KEY_LENGTH).nullable().optional(), post_id: z.string().max(MAX_ACTION_LENGTH).nullable().optional(), posted_at: z.string().max(MAX_ACTION_LENGTH).nullable().optional() }).passthrough())
+    .max(MAX_ROWS),
+  slots: scheduleSlotRows,
+  sku_video_file: z.string().max(MAX_ADS_LABEL_LENGTH).nullable().optional(),
+  dry_run: dryRunFlag,
+  sku_pattern: skuPatternSource.nullable().optional(),
+});
+const MAX_INTAKE_TEXT = 20_000;
+const MAX_INTAKE_REPLY = 500;
+const intakeAnswers = z.strictObject({
+  fanpages: z.array(z.string().min(1).max(MAX_FANPAGE_KEY_LENGTH)).max(MAX_FANPAGE_KEYS).optional(),
+  sell_price_usd: z.number().positive().optional(),
+  promo: z.string().max(MAX_INTAKE_REPLY).optional(),
+  ad_age_min: z.number().int().nullable().optional(),
+  ad_age_max: z.number().int().nullable().optional(),
+  ad_gender: z.enum(["all", "male", "female"]).optional(),
+});
+const intakeFanpageKeys = z.array(z.string().min(1).max(MAX_FANPAGE_KEY_LENGTH)).min(1).max(MAX_FANPAGE_KEYS);
+const intakeInfoNextBody = z.strictObject({
+  sku: z.string().max(MAX_SKU_LENGTH),
+  info_text: z.string().max(MAX_INTAKE_TEXT).nullable(),
+  fanpage_keys: intakeFanpageKeys,
+  settings: settingsRecord,
+  answers: intakeAnswers,
+  edit: z.enum(Object.values(IntakeField) as [IntakeField, ...IntakeField[]]).nullable().optional(),
+  sku_pattern: skuPatternSource.nullable().optional(),
+});
+const intakeInfoAnswerBody = z.strictObject({
+  sku: z.string().max(MAX_SKU_LENGTH),
+  field: z.string().max(MAX_ACTION_LENGTH),
+  choice: z.string().max(MAX_ACTION_LENGTH).nullable().optional(),
+  text: z.string().max(MAX_INTAKE_REPLY).nullable().optional(),
+  fanpage_keys: intakeFanpageKeys,
+  answers: intakeAnswers,
+});
+const intakeInfoFileBody = z.strictObject({
+  sku: z.string().max(MAX_SKU_LENGTH),
+  info_text: z.string().max(MAX_INTAKE_TEXT).nullable(),
+  answers: intakeAnswers,
+  fanpage_keys: intakeFanpageKeys,
+  settings: settingsRecord,
+  sku_pattern: skuPatternSource.nullable().optional(),
+});
+const adsStartBody = z.strictObject({
+  sku: z.string().min(1).max(MAX_SKU_LENGTH),
+  posts: z.array(adsPostRow).max(MAX_ROWS),
+  choice: z.string().max(MAX_ACTION_LENGTH),
+  camp_choice: z.string().max(MAX_ACTION_LENGTH),
+  tasks: taskRows,
+  /** P6 Task 14: every schedule_slots row (with `id`) and the settings, for the camp slot of the new task. */
+  slots: scheduleSlotRows,
+  settings: settingsRecord.nullable().optional(),
+  now: isoDateTime,
+  dry_run: dryRunFlag,
+  sku_pattern: skuPatternSource.nullable().optional(),
+});
+const campFinishBody = z.strictObject({
+  sku: z.string().min(1).max(MAX_SKU_LENGTH),
+  fanpage: z.string().min(1).max(MAX_FANPAGE_KEY_LENGTH),
+  run_no: campRun,
+  dry_run: dryRunFlag,
+  target: z.object({ slot_at: isoDateTime, run_at: isoDateTime, late: z.boolean(), late_minutes: z.number().int().min(0) }).passthrough(),
 });
 const checkPostBody = z.strictObject({
   text_vi: z.string().max(MAX_TEXT_LENGTH),
@@ -789,7 +1035,7 @@ const postRunCheckBody = z.strictObject({
   post: z.number().int(),
   video_file: z.string().max(MAX_TEXT_LENGTH),
   fanpages: fanpageKeys,
-  mode: z.string().max(MAX_ACTION_LENGTH),
+  mode: z.string().max(MAX_ACTION_LENGTH).nullable().optional(),
   checks: z.unknown(),
   post_vi: z.string().max(MAX_POST_LENGTH).nullable().optional(),
   videos: listedVideos,
@@ -1049,6 +1295,71 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
     sendJson(res, HttpStatus.Ok, scheduleChoice(body.data));
     return true;
   }
+  if (ctx.path === ROUTE_LOGIC_CAMP_SCHEDULE) {
+    const body = campScheduleBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, campScheduleOfChoice(body.data.choice));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_AD_NAMES) {
+    const body = adNamesBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, adNames(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_CHECK_BUDGET) {
+    const body = checkBudgetBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, checkBudget(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_AD_PLAN) {
+    const body = adPlanBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, adPlan(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_AD_STEP) {
+    const body = adStepBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, decideAdStep(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_AD_META_REPLY) {
+    const body = adMetaReplyBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, adMetaReply(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_AD_DRY_RUN) {
+    const body = adDryRunBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    // The plan is /logic/ad-plan's own answer passed back; adDryRunFile checks the fields it reads.
+    sendJson(res, HttpStatus.Ok, adDryRunFile({ ...body.data, plan: body.data.plan as unknown as AdPlan }));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_ADS_FINISH) {
+    const body = adsFinishBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, adsFinish(body.data));
+    return true;
+  }
   if (ctx.path === ROUTE_LOGIC_PICK_VIDEO) {
     const body = pickVideoBody.safeParse(await readJsonObject(req));
     if (!body.success) {
@@ -1119,6 +1430,70 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
       throw bodyShapeError(body.error);
     }
     sendJson(res, HttpStatus.Ok, launchFinish(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_CAMP_AFTER_POST) {
+    const body = campAfterPostBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, campAfterPost(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_CAMP_POST_REF) {
+    const body = campPostRefBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, campPostRef(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_ADS_CHOICES) {
+    const body = adsChoicesBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, adsChoices(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_INTAKE_INFO_NEXT) {
+    const body = intakeInfoNextBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, intakeInfoNext(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_INTAKE_INFO_ANSWER) {
+    const body = intakeInfoAnswerBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, intakeInfoAnswer(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_INTAKE_INFO_FILE) {
+    const body = intakeInfoFileBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, intakeInfoFile(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_ADS_START) {
+    const body = adsStartBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, adsStart(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_CAMP_FINISH) {
+    const body = campFinishBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, campFinish(body.data));
     return true;
   }
   if (ctx.path === ROUTE_LOGIC_CHECK_POST) {

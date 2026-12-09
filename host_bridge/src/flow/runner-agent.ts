@@ -65,7 +65,7 @@ export class AgentBatchRunner extends RunnerStep<AgentBatchRunnerDeps> {
 
     const shots: AgentShot[] = batch.map((shot) => ({ shotId: shot.shotId, promptText: shot.promptText }));
     observer.beginScene({ agentMode: true });
-    const collector = this.deps.createAgentCollector({ shots, outputDir });
+    const collector = this.deps.createAgentCollector({ shots, outputDir, aspectRatio: first.aspectRatio });
     const abort = new AbortController();
     let observed: GuardDecision | null = null;
     let judging: Promise<void> = Promise.resolve();

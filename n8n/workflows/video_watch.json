@@ -732,7 +732,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify((() => { const t = $('Pick target').first().json; const brief = $('Read brief').first().json.body?.content ?? {}; const price = brief.sell_price_usd?.value ?? brief.sell_price_usd ?? null; const videoFile = String($('Mark SKU ready').first().json.video_file ?? ''); return { sku: t.sku, name: t.name, fanpages: t.fanpages, video_name: videoFile.split('/').pop(), price, now: new Date().toISOString(), slots: $('Load slots').all().map((i) => i.json).filter((r) => r.slot_at && r.sku).map((r) => ({ slot_at: new Date(r.slot_at).toISOString(), sku: r.sku, fanpage: r.fanpage, state: r.state, used_at: r.used_at ? new Date(r.used_at).toISOString() : null, run_no: r.run_no ?? null, post: r.post ?? null, video_file: r.video_file ?? null })), settings: Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value])) }; })()) }}",
+        "jsonBody": "={{ JSON.stringify((() => { const t = $('Pick target').first().json; const brief = $('Read brief').first().json.body?.content ?? {}; const price = brief.sell_price_usd?.value ?? brief.sell_price_usd ?? null; const videoFile = String($('Mark SKU ready').first().json.video_file ?? ''); return { sku: t.sku, name: t.name, fanpages: t.fanpages, video_name: videoFile.split('/').pop(), price, now: new Date().toISOString(), slots: $('Load slots').all().map((i) => i.json).filter((r) => r.slot_at && r.sku).map((r) => ({ slot_at: new Date(r.slot_at).toISOString(), sku: r.sku, fanpage: r.fanpage, state: r.state, used_at: r.used_at ? new Date(r.used_at).toISOString() : null, run_no: r.run_no ?? null, post: r.post ?? null, video_file: r.video_file ?? null, kind: r.kind ?? null })), settings: Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value])) }; })()) }}",
         "options": {
           "timeout": 30000,
           "response": {
@@ -790,7 +790,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "const t = $('Pick target').first().json;\nconst ans = $input.first().json ?? {};\nconst mode = { now: 'now', next: 'next_day' }[String(ans.choice ?? '')];\nif (!mode) return [{ json: { kind: 'reply', chat_id: t.chat_id, text: 'Câu hỏi giờ đăng của SKU ' + t.sku + ' đã hết hạn. Gõ /video ' + t.sku + ' để hỏi lại.' } }];\nreturn [{ json: { kind: 'plan', mode } }];\n"
+        "jsCode": "const t = $('Pick target').first().json;\nconst ans = $input.first().json ?? {};\n// SCH-2: the post always goes out now. The buttons only choose the camp schedule of run 01 (ADS-1), kept in skus.schedule_mode.\nconst camp = { now: 'now', next: 'tomorrow' }[String(ans.choice ?? '')];\nif (!camp) return [{ json: { kind: 'reply', chat_id: t.chat_id, text: 'Câu hỏi lịch camp của SKU ' + t.sku + ' đã hết hạn. Gõ /video ' + t.sku + ' để hỏi lại.' } }];\nreturn [{ json: { kind: 'plan', mode: 'now', camp_schedule: camp } }];\n"
       },
       "id": "2b186c7e-7e8b-56a6-be8a-3528ab31c1a5",
       "position": [
@@ -908,7 +908,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify((() => { const t = $('Pick target').first().json; return { mode: $('Unpack schedule choice').first().json.mode, sku: t.sku, fanpages: t.fanpages, now: new Date().toISOString(), slots: $('Reload slots').all().map((i) => i.json).filter((r) => r.slot_at && r.sku).map((r) => ({ slot_at: new Date(r.slot_at).toISOString(), sku: r.sku, fanpage: r.fanpage, state: r.state, used_at: r.used_at ? new Date(r.used_at).toISOString() : null, run_no: r.run_no ?? null, post: r.post ?? null, video_file: r.video_file ?? null })), settings: Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value])) }; })()) }}",
+        "jsonBody": "={{ JSON.stringify((() => { const t = $('Pick target').first().json; return { mode: $('Unpack schedule choice').first().json.mode, sku: t.sku, fanpages: t.fanpages, now: new Date().toISOString(), slots: $('Reload slots').all().map((i) => i.json).filter((r) => r.slot_at && r.sku).map((r) => ({ slot_at: new Date(r.slot_at).toISOString(), sku: r.sku, fanpage: r.fanpage, state: r.state, used_at: r.used_at ? new Date(r.used_at).toISOString() : null, run_no: r.run_no ?? null, post: r.post ?? null, video_file: r.video_file ?? null, kind: r.kind ?? null })), settings: Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value])) }; })()) }}",
         "options": {
           "timeout": 30000,
           "response": {
@@ -1032,7 +1032,7 @@
           "mappingMode": "defineBelow",
           "value": {
             "status": "scheduled",
-            "schedule_mode": "={{ $('Unpack schedule choice').first().json.mode }}",
+            "schedule_mode": "={{ $('Unpack schedule choice').first().json.camp_schedule }}",
             "last_error": ""
           },
           "matchingColumns": [],
@@ -1051,7 +1051,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "const t = $('Pick target').first().json;\nreturn [{ json: { chat_id: t.chat_id, text: '🗓 SKU ' + t.sku + ': ' + $('Slots to reserve').first().json.message_vi } }];\n"
+        "jsCode": "const t = $('Pick target').first().json;\nconst camp = { now: 'Camp chạy ngay', tomorrow: 'Camp 0:05 ngày mai' }[$('Unpack schedule choice').first().json.camp_schedule] ?? '';\nreturn [{ json: { chat_id: t.chat_id, text: '🗓 SKU ' + t.sku + ': ' + $('Slots to reserve').first().json.message_vi + (camp ? '\\n📣 ' + camp : '') } }];\n"
       },
       "id": "998f667b-f4ae-547e-bd29-23ddbcf1fcae",
       "position": [
@@ -1080,6 +1080,180 @@
         }
       },
       "id": "63fe3fac-480b-5782-8bc1-f32aee7f8984"
+    },
+    {
+      "name": "Check video file",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/check-video",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $('Pick target').first().json.sku, path: $json.file.path, sku_pattern: $('Pick target').first().json.sku_pattern }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "0992aa16-477d-59a0-a339-c7225f4b006f",
+      "position": [
+        2530,
+        800
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
+    },
+    {
+      "name": "Video file check",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const t = $('Pick target').first().json;\nconst tag = '[sku=' + t.sku + '] ';\nconst res = $input.first().json ?? {};\nif (res.error || res.statusCode !== 200 || !res.body) {\n  throw new Error(tag + 'Lỗi gọi /files/check-video: ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconst b = res.body;\nif (b.ok) return [{ json: { kind: 'use', file: { name: b.name, path: b.path } } }];\n// LCH-1 (P6 Task 15): a broken file gets no slot and the SKU is not marked ready. Like \"no usable video\" (decision wait), the SKU\n// keeps its status, so a re-exported file dropped in the folder is picked up by the next run (or /video SKU).\nconst row = $('Load skus').all().map((i) => i.json).find((r) => String(r.sku).toUpperCase() === t.sku) ?? {};\nconst lastError = '[video_watch] ' + b.message_vi;\nlet answered = false;\ntry { answered = $('Unpack video choice').first().json.kind === 'use'; } catch { answered = false; }\n// /video and a button answer always hear back; quiet runs (every 10 minutes, khmer_translation) tell once per broken file.\nconst notify = !t.quiet || answered || String(row.last_error ?? '') !== lastError;\nconst text = '⚠️ SKU ' + t.sku + ': ' + [b.message_vi, b.action_vi].filter(Boolean).join(' ') + ' Chưa xếp giờ đăng, SKU vẫn chờ video: thay file hỏng rồi gõ /video ' + t.sku + '.';\nreturn [{ json: { kind: 'broken', chat_id: t.chat_id, text, notify, last_error: lastError, status: String(row.status ?? '') } }];\n"
+      },
+      "id": "77a8b61d-e6e3-5e77-bb6a-87f8abe9b72e",
+      "position": [
+        2530,
+        1000
+      ]
+    },
+    {
+      "name": "Video file kind",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "30aabc8c-5886-50a0-8e43-7c37c1adba8d",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "use",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "use"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "f11f6030-9d3b-5952-85eb-d470665e30f9",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "broken",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "broken"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b3d0ad70-aaf4-5bb6-9191-b5e0fbc8dc46",
+      "position": [
+        2530,
+        1200
+      ]
+    },
+    {
+      "name": "Save video error",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "executeOnce": true,
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "3fue6piiRntYFHx5"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sku",
+              "condition": "eq",
+              "keyValue": "={{ $('Pick target').first().json.sku }}"
+            },
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "={{ $json.status }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "last_error": "={{ $json.last_error }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "346db3cd-cce9-5301-a049-ebb209bfa083",
+      "position": [
+        2750,
+        1400
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Broken video notice",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// The broken-file notice of Video file check, once the SKU row remembers it (a quiet run does not tell the same file twice).\nconst c = $('Video file check').first().json;\nreturn c.notify ? [{ json: { chat_id: c.chat_id, text: c.text } }] : [];\n"
+      },
+      "id": "9ac03152-9d2d-5a1e-95ac-545efa92117f",
+      "position": [
+        2970,
+        1400
+      ]
     }
   ],
   "connections": {
@@ -1251,7 +1425,7 @@
         ],
         [
           {
-            "node": "Mark SKU ready",
+            "node": "Check video file",
             "type": "main",
             "index": 0
           }
@@ -1313,7 +1487,7 @@
         ],
         [
           {
-            "node": "Mark SKU ready",
+            "node": "Check video file",
             "type": "main",
             "index": 0
           }
@@ -1499,6 +1673,68 @@
       ]
     },
     "Build scheduled notice": {
+      "main": [
+        [
+          {
+            "node": "Escape notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check video file": {
+      "main": [
+        [
+          {
+            "node": "Video file check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Video file check": {
+      "main": [
+        [
+          {
+            "node": "Video file kind",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Video file kind": {
+      "main": [
+        [
+          {
+            "node": "Mark SKU ready",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Save video error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save video error": {
+      "main": [
+        [
+          {
+            "node": "Broken video notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Broken video notice": {
       "main": [
         [
           {

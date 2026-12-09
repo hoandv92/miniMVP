@@ -49,7 +49,7 @@ describe("post run routes (LCH-2)", () => {
   it("decide-outbound, plan-slots and launch routes take the run; bodies without it are run 01", async () => {
     expect(await json("/logic/decide-outbound", { sku: "GF393", fanpage: "steelman", action: "post", run: 2, rows: [], dry_run: false })).toMatchObject({ key: "GF393:steelman:post:02" });
     const slots = [{ slot_at: "2026-12-04T00:05:00+07:00", sku: "GF393", fanpage: "steelman", state: "reserved", run_no: null, post: "", video_file: null }];
-    expect(await json("/logic/plan-slots", { mode: "next_day", sku: "GF393", fanpages: ["steelman"], now: NOW, slots, run_no: 2, post: 1, video_file: "video/GF393_05.mp4" })).toMatchObject({
+    expect(await json("/logic/plan-slots", { mode: "now", sku: "GF393", fanpages: ["steelman"], now: NOW, slots, run_no: 2, post: 1, video_file: "video/GF393_05.mp4" })).toMatchObject({
       ok: true,
       slots: [{ already_reserved: false, run_no: 2, video_file: "video/GF393_05.mp4" }],
     });

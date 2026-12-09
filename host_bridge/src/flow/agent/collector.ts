@@ -41,6 +41,7 @@ import { jitter, sleep } from "../timing.js";
 import { AgentChatSignal, type AgentChatSignalValue, agentChatShotError } from "./chat.js";
 import { type MappingMethodValue, mapImagesToShots, SIMILARITY_THRESHOLD } from "./mapping.js";
 import { type AgentShot, MAX_AGENT_BATCH_SHOTS, SHOT_ID_PATTERN } from "./prompt.js";
+import { aspectMismatch, WRONG_ASPECT_REASON, wrongAspectNote } from "../images/aspect.js";
 
 /** Spec 8.4 step 6, appendix B: the Agent wait after Send. */
 export const AGENT_COLLECT_TIMEOUT_MS = 150_000;
@@ -59,6 +60,8 @@ export const AgentRejectReason = {
   TOO_FEW_BYTES: "too_few_bytes",
   UNKNOWN_FORMAT: "unknown_format",
   TOO_FEW_PIXELS: "too_few_pixels",
+  /** Not the job's aspect ratio (FLW-9, amend 2026-12-04). */
+  WRONG_ASPECT: WRONG_ASPECT_REASON,
   /** Same bytes as an image already taken in this batch. */
   DUPLICATE_CONTENT: "duplicate_content",
   /** Still downloading when the wait ended; never saved. */
@@ -148,6 +151,8 @@ export interface AgentBatchCollectorOptions {
   seeAll?: () => Promise<boolean>;
   /** New Agent chat failure since the pre-Send baseline (`AgentPageWatch.checkChat`). */
   checkChat?: () => Promise<AgentChatSignalValue | null>;
+  /** The job's aspect ratio, e.g. "1:1"; an image in another ratio is refused (FLW-9). Omitted: not checked. */
+  aspectRatio?: string;
   clock?: Partial<CollectorClock>;
   fs?: Partial<AtomicFs>;
   timeoutMs?: number;
@@ -331,6 +336,10 @@ export class AgentBatchCollector {
       this.settle(candidate, { ...base, reason: AgentRejectReason.TOO_FEW_PIXELS, width: size.width, height: size.height });
       return;
     }
+    if (this.options.aspectRatio !== undefined && aspectMismatch(size.width, size.height, this.options.aspectRatio) !== null) {
+      this.settle(candidate, { ...base, reason: AgentRejectReason.WRONG_ASPECT, width: size.width, height: size.height });
+      return;
+    }
     const hash = createHash("sha256").update(bytes).digest("hex");
     if (this.hashes.has(hash)) {
       this.settle(candidate, { ...base, reason: AgentRejectReason.DUPLICATE_CONTENT });
@@ -468,9 +477,9 @@ export class AgentBatchCollector {
       (entry) => entry.reason === AgentRejectReason.TOO_FEW_BYTES || entry.reason === AgentRejectReason.TOO_FEW_PIXELS,
     ).length;
     const smallNote =
-      tooSmall > 0
+      (tooSmall > 0
         ? ` Có ${tooSmall} ảnh bị loại vì cạnh dài dưới ${viNumber(MIN_LONG_SIDE_PX)} px hoặc nhỏ hơn ${viNumber(MIN_IMAGE_BYTES)} byte.`
-        : "";
+        : "") + wrongAspectNote(this.rejected, this.options.aspectRatio);
     if (extras > 0) {
       return {
         code: AgentCollectErrorCode.SHOT_UNMAPPED,

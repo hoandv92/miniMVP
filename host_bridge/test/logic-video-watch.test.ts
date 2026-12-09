@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { scheduleChoice, videoChoiceButtons, videoWatchTargets } from "../src/logic/video-watch.js";
+import { campScheduleOfChoice, scheduleChoice, videoChoiceButtons, videoWatchTargets } from "../src/logic/video-watch.js";
 
 const rows = [
   { sku: "GF393", status: "waiting_video" },
@@ -36,7 +36,7 @@ describe("videoChoiceButtons", () => {
   });
 });
 
-describe("scheduleChoice (SCH-1)", () => {
+describe("scheduleChoice (SCH-2, ADS-1)", () => {
   const input = {
     sku: "GF393",
     name: "Túi đeo chéo dáng hộp",
@@ -48,7 +48,7 @@ describe("scheduleChoice (SCH-1)", () => {
     settings: {},
   };
 
-  it("shows the summary and the planned time of both choices, with the Đăng ngay and Đăng ngày hôm sau buttons", () => {
+  it("shows the summary and the post time (always now), and asks only the camp schedule", () => {
     const result = scheduleChoice(input);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -57,12 +57,22 @@ describe("scheduleChoice (SCH-1)", () => {
     expect(result.text_vi).toContain("steelman");
     expect(result.text_vi).toContain("clip.mp4");
     expect(result.text_vi).toContain("$11");
-    expect(result.text_vi).toContain("10:15");
-    expect(result.text_vi).toContain("0:05");
+    // Default interval 3 minutes (SCH-2): the next mark after 10:07 is 10:09.
+    expect(result.text_vi).toContain("10:09");
+    expect(result.text_vi).toContain("Bài đăng ngay");
+    expect(result.text_vi).not.toContain("Đăng ngày hôm sau");
+    expect(result.text_vi).toContain("lịch camp");
     expect(result.buttons).toEqual([
-      { label: "Đăng ngay", choice: "now" },
-      { label: "Đăng ngày hôm sau", choice: "next" },
+      { label: "Camp chạy ngay", choice: "now" },
+      { label: "Camp 0:05 ngày mai", choice: "next" },
     ]);
+  });
+
+  it("reads the camp schedule from a button choice", () => {
+    expect(campScheduleOfChoice("now")).toMatchObject({ ok: true, camp_schedule: "now" });
+    expect(campScheduleOfChoice(" NEXT ")).toMatchObject({ ok: true, camp_schedule: "tomorrow" });
+    expect(campScheduleOfChoice("tomorrow")).toMatchObject({ ok: true, camp_schedule: "tomorrow" });
+    expect(campScheduleOfChoice("later")).toMatchObject({ ok: false, error: { code: "CAMP_SCHEDULE_INVALID" } });
   });
 
   it("passes a schedule error through", () => {

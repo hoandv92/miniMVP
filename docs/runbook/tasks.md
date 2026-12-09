@@ -8,6 +8,7 @@ Một SKU có thể chạy nhiều task, mỗi task một lượt `NN`: bộ ả
 | `/images SKU [ý tưởng]` | Bộ ảnh mới, không dựa bộ cũ; bỏ trống ý tưởng thì AI tự phân tích | `02_images/set_NN/` |
 | `/write SKU [ý tưởng]` | Bài mới, rồi dịch Khmer | `03_content/post_NN/` |
 | `/post SKU [fanpage]` | Chọn bài (đã dịch và đạt `checks.json`), chọn video trong `video\`, chọn Đăng ngay / Đăng ngày hôm sau | khóa `SKU:fanpage:video_upload:NN`, `SKU:fanpage:post:NN` |
+| `/ads SKU` | Chọn một bài đã đăng (khi chạy thử có cả ô chạy thử), chọn Camp chạy ngay / Camp 0:05 ngày mai; tới ô camp `launch_runner` chạy `meta_ads`; không đổi `skus.status` (ADS-2) | ô camp `kind = ads`, khóa `SKU:fanpage:adset:NN`, `SKU:fanpage:ad:NN` |
 | `/prompt SKU [n]` hoặc nút **Lấy prompt** | Lấy prompt của ảnh n hoặc cả bộ | — |
 | `/status SKU` | Trạng thái SKU và từng task | — |
 | `/retry SKU <type> NN` | Chạy lại đúng task đó từ bước lỗi | — |

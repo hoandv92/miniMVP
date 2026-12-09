@@ -436,7 +436,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// LCH-2 (Task 10): the queued post runs NN >= 02 (/post) host_bridge started because their lane is free; the rows are\n// already written as running by Split writes, and launch_runner posts their reserved slots from now on. Only the notice is left.\nconst res = $('Task track').first().json ?? {};\nif (res.error || res.statusCode !== 200 || res.body?.ok !== true) {\n  return [];\n}\nreturn (res.body.starts ?? []).filter((start) => start.type === 'post').map((start) => ({ json: start }));\n"
+        "jsCode": "// LCH-2 (Task 10): the queued post runs NN >= 02 (/post) host_bridge started because their lane is free; the rows are\n// already written as running by Split writes, and launch_runner posts their reserved slots from now on. Only the notice is left.\n// ADS-1 (P6 Task 12): a queued ads task (the camp of the next fanpage of run 01, or /ads) the same: launch_runner runs its camp slot.\nconst res = $('Task track').first().json ?? {};\nif (res.error || res.statusCode !== 200 || res.body?.ok !== true) {\n  return [];\n}\nreturn (res.body.starts ?? []).filter((start) => start.type === 'post' || start.type === 'ads').map((start) => ({ json: start }));\n"
       }
     }
   ],

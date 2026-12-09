@@ -80,6 +80,15 @@ describe("validateScript", () => {
     }
   });
 
+  it("accepts a shot without aspect_ratio: the Flow ratio comes from settings.image_aspect_ratio (IMG-2, FLW-9)", () => {
+    const noRatio = goodScript([1, 2]);
+    noRatio.shots = [1, 2].map((n) => {
+      const { aspect_ratio: _dropped, ...shot } = makeShot(n);
+      return shot;
+    });
+    expect(validateScript(noRatio, { ...SCRIPT_CTX, expected_shots: [1, 2] })).toEqual([]);
+  });
+
   it("checks scene_id against candidate_scene_ids, shot numbers, aspect_ratio, and money in Vietnamese text", () => {
     const badScene = goodScript();
     badScene.scene_id = "beach_sunset";

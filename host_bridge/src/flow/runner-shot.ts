@@ -190,7 +190,7 @@ export class ShotRunner extends RunnerStep<ShotRunnerDeps> {
     });
 
     observer.beginScene();
-    const collector = this.deps.createCollector({ shotId, imagesPerShot, outputDir });
+    const collector = this.deps.createCollector({ shotId, imagesPerShot, outputDir, aspectRatio: frameSettings(job, shot, imagesPerShot).aspectRatio });
     const abort = new AbortController();
     let observed: GuardDecision | null = null;
     let judging: Promise<void> = Promise.resolve();

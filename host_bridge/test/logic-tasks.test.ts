@@ -50,10 +50,10 @@ describe("nextRunNo (TSK-1)", () => {
     const rows = [task({ run_no: null, task_id: "GF393-images-04" }), task({ run_no: "06", task_id: "x" }), task({ run_no: "abc", task_id: "broken" })];
     expect(nextRunNo({ sku: "GF393", type: "images", rows })).toMatchObject({ run_no: 7 });
   });
-  it("refuses a bad SKU, an unknown type, the reserved ads type and run 100", () => {
+  it("refuses a bad SKU, an unknown type and run 100; ads is a task type since P6 (ADS-1)", () => {
     expect(nextRunNo({ sku: "x", type: "images", rows: [] })).toMatchObject({ ok: false, error: { code: "TASK_SKU_INVALID" } });
     expect(nextRunNo({ sku: "GF393", type: "video", rows: [] })).toMatchObject({ ok: false, error: { code: "TASK_TYPE_INVALID" } });
-    expect(nextRunNo({ sku: "GF393", type: "ads", rows: [] })).toMatchObject({ ok: false, error: { code: "TASK_TYPE_RESERVED" } });
+    expect(nextRunNo({ sku: "GF393", type: "ads", rows: [] })).toMatchObject({ ok: true, task_id: "GF393-ads-01" });
     expect(nextRunNo({ sku: "GF393", type: "images", rows: [task({ run_no: 99, task_id: "GF393-images-99" })] })).toMatchObject({ ok: false, error: { code: "TASK_RUN_LIMIT" } });
   });
   it("uses the caller's sku_pattern and refuses a pattern that does not compile", () => {
@@ -104,7 +104,6 @@ describe("startTask (TSK-1)", () => {
   });
   it("an empty input is stored as {} and errors are passed through", () => {
     expect(startTask({ sku: "GF393", type: "post", rows: [], now: NOW })).toMatchObject({ task: { input: "{}" } });
-    expect(startTask({ sku: "GF393", type: "ads", rows: [], now: NOW })).toMatchObject({ ok: false, error: { code: "TASK_TYPE_RESERVED" } });
   });
   it("duplicate rows of one task (no unique constraint) count once", () => {
     const rows = [task({ status: "running", updated_at: "2026-12-01T09:00:00+07:00" }), task({ status: "done", updated_at: "2026-12-01T10:00:00+07:00" })];
@@ -185,9 +184,9 @@ describe("summarizeTasks (TSK-1, /status)", () => {
     expect(text).not.toMatch(/\/retry/);
   });
   it("shows unknown statuses and types as they are, after the known types", () => {
-    const rows = [task({ task_id: "GF393-ads-01", type: "ads", status: "weird" }), task({ status: "running" })];
+    const rows = [task({ task_id: "GF393-ads-01", type: "seo", status: "weird" }), task({ status: "running" })];
     const lines = summarizeTasks({ sku: "GF393", rows }).text_vi.split("\n");
-    expect(lines.slice(1)).toEqual(["• Bộ ảnh 01: đang chạy", "• ads 01: không rõ (weird)"]);
+    expect(lines.slice(1)).toEqual(["• Bộ ảnh 01: đang chạy", "• seo 01: không rõ (weird)"]);
   });
 });
 
@@ -361,7 +360,7 @@ describe("trackTasks (TSK-1, the default flow writes run 01)", () => {
     const out = trackTasks({ sku: "GF393", rows: [task({ status: "running" })], now: NOW, changes: [{ type: "images", status: "blocked", step: "images", last_error: long }] });
     expect(out.ok && out.writes[0]?.row.last_error.length).toBe(1000);
     expect(trackTasks({ sku: "g", rows: [], now: NOW, changes: [] })).toMatchObject({ ok: false, error: { code: "TASK_SKU_INVALID" } });
-    expect(trackTasks({ sku: "GF393", rows: [], now: NOW, changes: [{ type: "ads", status: "running", step: "" }] })).toMatchObject({ ok: false, error: { code: "TASK_TYPE_RESERVED" } });
+    expect(trackTasks({ sku: "GF393", rows: [], now: NOW, changes: [{ type: "seo", status: "running", step: "" }] })).toMatchObject({ ok: false, error: { code: "TASK_TYPE_INVALID" } });
     expect(trackTasks({ sku: "GF393", rows: [], now: NOW, changes: [{ type: "images", status: "paused", step: "" }] })).toMatchObject({ ok: false, error: { code: "TASK_STATUS_INVALID" } });
     expect(trackTasks({ sku: "GF393", rows: [], now: NOW, changes: [{ type: "images", status: "running", step: "", run_no: 100 }] })).toMatchObject({ ok: false, error: { code: "TASK_RUN_LIMIT" } });
   });
@@ -487,5 +486,36 @@ describe("trackTasks starts the next queued post run when its lane frees (LCH-2,
   it("a queued post run 01 (a /retry of the default flow) stays queued", () => {
     const out = trackTasks({ sku: "GF393", rows: [run(2, { status: "running" }), run(1, { step: "launching" })], now: NOW, changes: [{ type: "post", run_no: 2, status: "done", step: "launching" }] });
     expect(startOf(out)).toEqual([]);
+  });
+});
+
+describe("ads tasks (ADS-1, ADS-2; P6 Task 5)", () => {
+  const ads = (run_no: number, status: string) => task({ task_id: `GF393-ads-${String(run_no).padStart(2, "0")}`, type: "ads", run_no, status });
+
+  it("starts an ads task; a second ads task of the same SKU waits in its own lane", () => {
+    expect(startTask({ sku: "GF393", type: "ads", rows: [], now: NOW })).toMatchObject({ ok: true, queued: false, task: { task_id: "GF393-ads-01", type: "ads", status: "running" } });
+    const queued = startTask({ sku: "GF393", type: "ads", rows: [ads(1, "running")], now: NOW });
+    expect(queued).toMatchObject({ ok: true, queued: true, task: { task_id: "GF393-ads-02", status: "queued" } });
+    expect(queued.ok && queued.message_vi).toMatch(/Quảng cáo 02 của GF393 xếp hàng sau: quảng cáo 01/);
+  });
+
+  it("does not block a post run, and a post run does not block it", () => {
+    const post = task({ task_id: "GF393-post-02", type: "post", run_no: 2, status: "running" });
+    expect(startTask({ sku: "GF393", type: "ads", rows: [post], now: NOW })).toMatchObject({ queued: false });
+    expect(startTask({ sku: "GF393", type: "post", rows: [post, ads(1, "running")], now: NOW })).toMatchObject({ queued: true, task: { task_id: "GF393-post-03" } });
+    expect(startTask({ sku: "GF393", type: "post", rows: [ads(1, "running")], now: NOW })).toMatchObject({ queued: false });
+  });
+
+  it("starts the next queued ads task NN >= 02 by itself when its lane frees", () => {
+    const out = trackTasks({ sku: "GF393", rows: [ads(2, "running"), ads(3, "queued")], now: NOW, changes: [{ type: "ads", run_no: 2, status: "done", step: "ad" }] });
+    expect(out).toMatchObject({ ok: true, starts: [{ task_id: "GF393-ads-03", from_queue: true }] });
+  });
+
+  it("a queued ads 01 (run 01's camp, P6 Task 12) also starts by itself: ads has no legacy /retry to wait for", () => {
+    const out = trackTasks({ sku: "GF393", rows: [ads(2, "running"), ads(1, "queued")], now: NOW, changes: [{ type: "ads", run_no: 2, status: "done", step: "ad" }] });
+    expect(out).toMatchObject({ ok: true, starts: [{ task_id: "GF393-ads-01", type: "ads", run_no: 1, from_queue: true }] });
+    // A queued post 01 (a /retry of the default flow while the lane is busy) still waits for its legacy retry.
+    const post = (run_no: number, status: string) => task({ task_id: `GF393-post-0${run_no}`, type: "post", run_no, status });
+    expect(trackTasks({ sku: "GF393", rows: [post(2, "running"), post(1, "queued")], now: NOW, changes: [{ type: "post", run_no: 2, status: "done", step: "launching" }] })).toMatchObject({ ok: true, starts: [] });
   });
 });

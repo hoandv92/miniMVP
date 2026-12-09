@@ -12,7 +12,7 @@ import { khmerChecksPath } from "./khmer-flow.js";
 import { DEFAULT_SKU_PATTERN_SOURCE } from "./inputs.js";
 import { normaliseOpening } from "./opening.js";
 import { OutboundAction, type OutboundDecisionResult, type OutboundRecord, type OutboundRow, decideOutbound } from "./outbound.js";
-import { type ScheduleSlotRow, SlotState, dueSlots, scheduleLabel, slotRunOf, toScheduleIso } from "./schedule.js";
+import { type ScheduleSlotRow, SlotKind, SlotState, dueSlots, scheduleLabel, slotKindOf, slotRunOf, toScheduleIso } from "./schedule.js";
 import { type TaskRow, TaskStatus, TaskType, latestTask, taskId } from "./tasks.js";
 import { VIDEO_CHUNK_MAX_BYTES } from "./video.js";
 
@@ -133,7 +133,8 @@ function readFlag(settings: Settings, key: string, fallback: boolean): boolean |
 
 const isFailure = (value: unknown): value is LaunchFailure => typeof value === "object" && value !== null && (value as LaunchFailure).ok === false;
 
-const sameInstant = (a: string, b: string) => Date.parse(a) === Date.parse(b);
+/** Same second: slot times are written to the second, so a hand-edited value with milliseconds still names its row. */
+const sameInstant = (a: string, b: string) => Math.floor(Date.parse(a) / MS_PER_SECOND) === Math.floor(Date.parse(b) / MS_PER_SECOND);
 
 // ---------------------------------------------------------------------------------------------------------------------
 // launch-target: is there a slot to post now?
@@ -165,6 +166,8 @@ export interface LaunchTargetInput {
 }
 
 export interface LaunchTarget {
+  /** `post`: launch_runner posts (video_upload, post); `ads`: it runs meta_ads for the camp of task `ads` NN (P6 Task 12). */
+  kind: SlotKind;
   sku: string;
   fanpage: string;
   /** `id` of the `schedule_slots` row to mark `used` (or `dry_run`). */
@@ -178,10 +181,10 @@ export interface LaunchTarget {
   warning_vi: string | null;
   sku_status: string;
   video_file: string;
-  /** Post run of the slot (`outbound_actions` keys `...:NN`) and the post it publishes; P5 slots: 1 and 1. */
+  /** Post run of the slot (`outbound_actions` keys `...:NN`) and the post it publishes; P5 slots: 1 and 1. A camp slot: run = ads NN. */
   run_no: number;
   post: number;
-  /** Task `post` NN of a run >= 02 (its errors block the task, not the SKU); null for run 01 (the default flow). */
+  /** Task `post` NN of a run >= 02 (its errors block the task, not the SKU); null for run 01 (the default flow). A camp slot: `ads` NN, always. */
   task_id: string | null;
   /** `checks.json` of the slot's post (`03_content/checks.json` or `03_content/post_NN/checks.json`): launch-inputs reads it. */
   checks_path: string;
@@ -209,10 +212,14 @@ function lockHeld(value: unknown, executionId: string, nowMs: number): boolean {
 }
 
 /**
- * The slot launch_runner posts in this run: `launch_paused` and a live lock stop it; only reserved slots of SKUs that are
+ * The slot launch_runner runs now: `launch_paused` and a live lock stop it; only reserved slots of SKUs that are
  * `scheduled`/`launching` queue (a blocked SKU keeps its slot until `/retry` but does not hold the others back); `used`
  * slots of every SKU keep the catch-up spacing of `/logic/due-slots`. `meta_dry_run` blank means true. A `dry_run` slot is
  * a run already done while dry run is on (spacing only, never picked again) and a reserved slot once it is off.
+ * Both queues (P6 Task 12): a camp slot (`kind` ads) runs only while its task `ads` NN (NN = the slot's run) is `running`,
+ * whatever `skus.status` is (the ads lane never follows or blocks the SKU row); without `tasks` no camp slot runs. One slot
+ * per run under the shared `launch_lock`: a post and a camp due together run one after the other, the post first. The two
+ * queues keep their own spacing (`/logic/due-slots`). A row of an unknown kind is refused (SCHEDULE_SLOT_KIND_INVALID).
  */
 export function launchTarget(input: LaunchTargetInput): LaunchTargetResult {
   const settings = input.settings;
@@ -243,6 +250,10 @@ export function launchTarget(input: LaunchTargetInput): LaunchTargetResult {
   const runOfRow = (slot: LaunchSlotRow) => runs.get(slot) ?? DEFAULT_POST_RUN;
   const launchable = (slot: LaunchSlotRow) => {
     const run = runOfRow(slot);
+    // An unreadable kind stays in the queue so that due-slots refuses it (never guessed).
+    if (slotKindOf(slot) === SlotKind.Ads) {
+      return text(tasks ? latestTask(tasks, slot.sku, TaskType.Ads, run)?.status : "").toLowerCase() === TaskStatus.Running;
+    }
     if (run !== DEFAULT_POST_RUN && tasks) {
       return text(latestTask(tasks, slot.sku, TaskType.Post, run)?.status).toLowerCase() === TaskStatus.Running;
     }
@@ -258,9 +269,16 @@ export function launchTarget(input: LaunchTargetInput): LaunchTargetResult {
     return { ok: true, run: false, reason: "idle", message_vi: "Chưa có ô giờ nào tới hạn.", next_slot_at: due.next_slot_at };
   }
   const skuRow = statusOf.get(first.sku.toUpperCase()) ?? {};
-  // A run NN slot names its own video; a P5 slot (run 01) posts skus.video_file.
-  const videoFile = first.video_file ?? (first.run_no === DEFAULT_POST_RUN ? text(skuRow.video_file) : "");
-  const runTaskId = first.run_no === DEFAULT_POST_RUN ? null : taskId(first.sku.toUpperCase(), TaskType.Post, first.run_no);
+  const camp = first.kind === SlotKind.Ads;
+  // A camp slot names the video of its post (ad set name); a run NN slot names its own video; a P5 slot (run 01) posts skus.video_file.
+  const videoFile = first.video_file ?? (first.run_no === DEFAULT_POST_RUN && !camp ? text(skuRow.video_file) : "");
+  const runTaskId = camp ? taskId(first.sku.toUpperCase(), TaskType.Ads, first.run_no) : first.run_no === DEFAULT_POST_RUN ? null : taskId(first.sku.toUpperCase(), TaskType.Post, first.run_no);
+  if (camp && videoFile === "") {
+    return {
+      ...fail(first.sku, "LAUNCH_CAMP_VIDEO_MISSING", `Ô camp quảng cáo ${versionLabel(first.run_no)} của SKU ${first.sku} trên ${first.fanpage} không ghi video (tên nhóm quảng cáo cần tên video).`, `Gõ /ads ${first.sku} để tạo lại quảng cáo cho bài đó.`),
+      task_id: runTaskId as string,
+    };
+  }
   if (videoFile === "") {
     if (runTaskId !== null) {
       return { ...fail(first.sku, "LAUNCH_VIDEO_FILE_MISSING", `Ô giờ lượt đăng ${versionLabel(first.run_no)} của SKU ${first.sku} không ghi video.`, `Gõ /post ${first.sku} để chọn lại bài và video.`), task_id: runTaskId };
@@ -268,8 +286,21 @@ export function launchTarget(input: LaunchTargetInput): LaunchTargetResult {
     return fail(first.sku, "LAUNCH_VIDEO_FILE_MISSING", `SKU ${first.sku} tới giờ đăng nhưng skus.video_file trống.`, `Gõ /video ${first.sku} để chọn lại video.`);
   }
   const slotRow = input.slots.find(
-    (slot) => waiting(slot) && slot.sku === first.sku && slot.fanpage === first.fanpage && sameInstant(slot.slot_at, first.slot_at) && runOfRow(slot) === first.run_no,
+    (slot) =>
+      waiting(slot) &&
+      slotKindOf(slot) === first.kind &&
+      slot.sku === first.sku &&
+      slot.fanpage === first.fanpage &&
+      sameInstant(slot.slot_at, first.slot_at) &&
+      runOfRow(slot) === first.run_no,
   );
+  if (camp && (slotRow === undefined || slotRow.id === null || slotRow.id === undefined)) {
+    // Never run a camp whose slot row cannot be marked afterwards (it would run again every minute while the task stays running).
+    return {
+      ...fail(first.sku, "LAUNCH_CAMP_SLOT_ROW_MISSING", `Ô camp quảng cáo ${versionLabel(first.run_no)} của SKU ${first.sku} trên ${first.fanpage} tới giờ nhưng không tìm được dòng ô trong schedule_slots để đánh dấu.`, `Kiểm schedule_slots (id, slot_at) rồi gõ /retry ${first.sku} ads ${String(first.run_no).padStart(2, "0")}.`),
+      task_id: runTaskId as string,
+    };
+  }
   const nextSlot = due.next_slot_at;
   return {
     ok: true,
@@ -279,6 +310,7 @@ export function launchTarget(input: LaunchTargetInput): LaunchTargetResult {
     chat_id: chatId,
     sku_pattern: text(settings.sku_pattern) || DEFAULT_SKU_PATTERN_SOURCE,
     target: {
+      kind: first.kind,
       sku: first.sku,
       fanpage: first.fanpage,
       slot_id: slotRow?.id ?? null,
@@ -1156,7 +1188,7 @@ export interface LaunchFinishInput {
     late_minutes: number;
     warning_vi?: string | null;
     sku_status?: string | null;
-    slots?: readonly { sku?: string | null; fanpage?: string | null; slot_at?: string | null; state?: string | null; run_no?: number | string | null }[] | null;
+    slots?: readonly { sku?: string | null; fanpage?: string | null; slot_at?: string | null; state?: string | null; run_no?: number | string | null; kind?: string | null }[] | null;
   };
   /** Post run of the slot (LCH-2): run NN >= 02 never changes `skus.status`; default 01. `post`: only for the notice. */
   run_no?: number;
@@ -1209,9 +1241,12 @@ function lastSlotPosted(input: LaunchFinishInput, pending: readonly string[] = P
     const read = slotRunOf({ slot_at: "", sku, fanpage: "", state: SlotState.Reserved, run_no: slot.run_no });
     return !read.ok || read.run_no === run;
   };
+  // Camp slots (ADS-1) are another queue: only post slots (blank kind too) keep the post task open; an unreadable kind does.
+  const isCamp = (slot: { kind?: string | null }) => slotKindOf({ slot_at: "", sku, fanpage: "", state: SlotState.Reserved, kind: slot.kind }) === SlotKind.Ads;
   return !slots.some(
     (slot) =>
       text(slot.sku).toUpperCase() === sku &&
+      !isCamp(slot) &&
       pending.includes(text(slot.state)) &&
       sameRun(slot) &&
       !(text(slot.fanpage) === input.fanpage && Date.parse(text(slot.slot_at)) === thisSlotMs),

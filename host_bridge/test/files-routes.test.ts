@@ -89,6 +89,31 @@ describe("files routes", () => {
     expect((await post("/files/list-videos", { sku: "../x" })).status).toBe(422);
   });
 
+  it("read-inbox-info and write-inbox-info handle only inbox/<sku>/product_info.txt (INT-3)", async () => {
+    expect(await (await post("/files/read-inbox-info", { sku: "R0001" })).json()).toEqual({ sku: "R0001", inbox_exists: true, sku_exists: false, text: "fanpages: koko\nsell_price_usd: 5\n" });
+    const written = await post("/files/write-inbox-info", { sku: "R0001", text: "fanpages: koko\nsell_price_usd: 11\n" });
+    expect(written.status).toBe(200);
+    expect(await (await post("/files/read-inbox-info", { sku: "R0001" })).json()).toMatchObject({ text: "fanpages: koko\nsell_price_usd: 11\n" });
+    expect((await post("/files/write-inbox-info", { sku: "R0009", text: "x" })).status).toBe(404);
+    expect((await post("/files/write-inbox-info", { sku: "R0001", text: "" })).status).toBe(400);
+    expect((await post("/files/write-inbox-info", { sku: "R0001", text: "x", path: "a.txt" })).status).toBe(400);
+  });
+
+  it("check-video answers ok for a valid mp4 and a message for a broken one (LCH-1, P6 Task 15)", async () => {
+    await post("/files/intake", { sku: "R0001" });
+    mkdirSync(join(root, "sku", "R0001", "video"), { recursive: true });
+    const box = (type: string, payload: Buffer) => Buffer.concat([Buffer.from([0, 0, 0, 8 + payload.length]), Buffer.from(type, "ascii"), payload]);
+    writeFileSync(join(root, "sku", "R0001", "video", "good.mp4"), Buffer.concat([box("ftyp", Buffer.alloc(4)), box("moov", Buffer.alloc(4))]));
+    writeFileSync(join(root, "sku", "R0001", "video", "GF393_03.mp4"), Buffer.concat([box("ftyp", Buffer.alloc(4)), box("mdat", Buffer.alloc(4))]));
+    const good = await post("/files/check-video", { sku: "R0001", path: "video/good.mp4" });
+    expect(good.status).toBe(200);
+    expect(await good.json()).toMatchObject({ sku: "R0001", ok: true, checked: true });
+    const broken = await post("/files/check-video", { sku: "R0001", path: "video/GF393_03.mp4" });
+    expect(broken.status).toBe(200);
+    expect(await broken.json()).toMatchObject({ ok: false, reason: "MOOV_MISSING", message_vi: expect.stringContaining("GF393_03.mp4") });
+    expect((await post("/files/check-video", { sku: "R0001", path: "../x.mp4" })).status).toBe(400);
+  });
+
   it("read-video streams a SKU video, whole or from an offset (LCH-1, P5 Task 7)", async () => {
     await post("/files/intake", { sku: "R0001" });
     mkdirSync(join(root, "sku", "R0001", "video"), { recursive: true });

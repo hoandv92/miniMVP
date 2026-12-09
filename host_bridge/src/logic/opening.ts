@@ -5,6 +5,11 @@ export const OPENING_HISTORY_DAYS = 60;
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Everything that is not a letter, a combining mark (Khmer vowel signs, NFD accents) or a number. */
 const NOT_TEXT = /[^\p{L}\p{M}\p{N}]+/gu;
+/**
+ * Emoji parts that Unicode files as marks, so NOT_TEXT would keep them: variation selectors (✂️ = U+2702 U+FE0F) and
+ * the combining keycap (1️⃣). H0414, 2026-12-04: a draft opening "✂️ …" never matched its own opening_line.
+ */
+const EMOJI_MARKS = /[︀-️⃣]|\uDB40[\uDD00-\uDDEF]/gu;
 
 export interface OpeningHistoryItem {
   fanpage: string;
@@ -27,7 +32,7 @@ export interface OpeningCheckResult {
 
 /** Lower-cases, drops punctuation and emoji and collapses whitespace; diacritics and Khmer letters are kept. */
 export function normaliseOpening(text: string): string {
-  return text.normalize("NFKC").toLowerCase().replace(NOT_TEXT, " ").trim();
+  return text.normalize("NFKC").toLowerCase().replace(EMOJI_MARKS, "").replace(NOT_TEXT, " ").trim();
 }
 
 /** Fanpage keys compare without case or surrounding spaces. */

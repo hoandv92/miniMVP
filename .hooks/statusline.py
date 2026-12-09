@@ -36,6 +36,15 @@ def main() -> int:
     except Exception:
         pass
     cfg = hook_io.load_hook_config(root)
+    tokens = hook_io.context_tokens(payload)
+    if tokens:
+        limit = hook_io.context_limit(payload)
+        ctx = f"ctx {tokens // 1000}k"
+        if limit:
+            ctx += f"/{limit // 1000}k {tokens * 100 // limit}%"
+        if tokens >= int(cfg.get("clear_hint_tokens", 150000)):
+            ctx += " ⚠ /clear"
+        parts.append(ctx)
     state, _ = hook_io.load_runtime_state(root)
     streak = int(state.get("consecutive_test_failures", 0))
     if hook_io.lock_active(state, cfg):

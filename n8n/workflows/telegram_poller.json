@@ -71,6 +71,7 @@
         },
         "options": {}
       },
+      "executeOnce": true,
       "alwaysOutputData": true
     },
     {
@@ -97,6 +98,7 @@
         },
         "options": {}
       },
+      "executeOnce": true,
       "alwaysOutputData": true
     },
     {
@@ -139,7 +141,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const PROMPT_CHOICE = 'prompt';\n// TSK-2: Huỷ asks once; the confirm buttons carry cancelok / cancelno of the same approval (no new approvals row).\nconst CANCEL_CHOICE = 'cancel';\nconst CANCEL_OK = 'cancelok';\nconst CANCEL_BACK = 'cancelno';\n// Shapes the Telegram updates into one item each. Hard business rules live in host_bridge, not here.\nconst CALLBACK_PATTERN = /^a:([a-z0-9]{1,16}):([a-z0-9]{1,16})$/;\nconst STATE_WAITING = 'waiting';\nconst STATE_AWAITING_TEXT = 'awaiting_text';\nconst STATE_ANSWERED = 'answered';\nconst STATE_EXPIRED = 'expired';\nconst N8N_LOCAL_ORIGIN = 'http://localhost:5678';\nconst NEEDS_TEXT = {\n  edit: 'Gõ nội dung cần sửa, ví dụ:\\ncolors: đen, bạc',\n  fb: 'Gõ góp ý theo từng ảnh, ví dụ:\\n2,4: tay méo; 4: sai màu nắp',\n};\n// The content stage asks for rewrite notes instead of per-image notes (\"Viết lại\" uses the fb choice).\nconst NEEDS_TEXT_BY_STAGE = {\n  content: { fb: 'Gõ góp ý cho lần viết lại, ví dụ:\\nmở đầu bằng câu hỏi, nhấn mạnh da mềm' },\n};\n// Image set NN >= 02 (IMG-3, Task 7): its approvals have stage images_set_NN.\nconst setOfStage = (stage) => {\n  const found = /^images_set_(\\d{2})$/.exec(String(stage ?? ''));\n  return found ? Number(found[1]) : null;\n};\n// Post NN >= 02 (TXT-3, Task 8): its draft reviews have stage content_post_NN.\nconst postOfStage = (stage) => {\n  const found = /^content_post_(\\d{2})$/.exec(String(stage ?? ''));\n  return found ? Number(found[1]) : null;\n};\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n// TSK-2: the last prompt message repeats the keyboard of the pressed message (callback buttons only; link buttons are dropped).\nconst keyboardOf = (msg) => (msg?.reply_markup?.inline_keyboard ?? [])\n  .map((row) => (Array.isArray(row) ? row : []).filter((b) => typeof b?.text === 'string' && typeof b?.callback_data === 'string').map((b) => ({ text: b.text, callback_data: b.callback_data })))\n  .filter((row) => row.length > 0);\n// Telegram refuses an edited text over 4096 characters (counted after HTML parsing): a long prompt message is shortened.\nconst MAX_MESSAGE_CHARS = 4096;\nconst ELLIPSIS = '…';\nconst editedText = (original, label) => {\n  const tail = '\\n\\nĐã chọn: ' + label;\n  const room = MAX_MESSAGE_CHARS - tail.length - ELLIPSIS.length;\n  const text = String(original ?? '');\n  return escape(text.length > room ? text.slice(0, room) + ELLIPSIS : text) + '\\n\\n<i>Đã chọn: ' + escape(label) + '</i>';\n};\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst allowedChat = String(settings.telegram_chat_id ?? '').trim();\nconst skuPattern = new RegExp(String(settings.sku_pattern || '^[A-Z][A-Z0-9]{2,15}$'));\nconst skus = $('Load skus').all().map((i) => i.json).filter((row) => row.sku);\n// TSK-1: the SKU's tasks rows go to /logic/route-command (/retry per task, /status summary).\nconst tasks = $('Load tasks').all().map((i) => i.json).filter((row) => row.task_id);\n// Working copy of the approvals so that two updates in one batch cannot both resume the same approval.\nconst live = new Map($('Load approvals').all().map((i) => i.json).filter((row) => row.approval_id).map((row) => [row.approval_id, { ...row }]));\n// Only the origin is rewritten; path and signature query stay as n8n produced them.\nconst localResumeUrl = (url) => {\n  const parsed = /^https?:\\/\\/[^\\/?#]+(\\/webhook-waiting\\/[^\\s#]+)$/.exec(String(url));\n  return parsed ? N8N_LOCAL_ORIGIN + parsed[1] : null;\n};\nconst updates = $input.first()?.json?.updates ?? [];\nif (updates.length === 0) return [];\nconst nextOffset = Math.max(...updates.map((u) => u.update_id)) + 1;\nconst out = [];\nfor (const update of updates) {\n  const message = update.message;\n  const query = update.callback_query;\n  const chatId = String(message?.chat?.id ?? query?.message?.chat?.id ?? '');\n  const base = { update_id: update.update_id, next_offset: nextOffset };\n  if (allowedChat === '' || chatId !== allowedChat) {\n    console.warn('telegram_poller: update ' + update.update_id + ' from a chat that is not telegram_chat_id was ignored');\n    out.push({ json: { ...base, kind: 'noop' } });\n    continue;\n  }\n  if (query) {\n    const match = CALLBACK_PATTERN.exec(String(query.data ?? ''));\n    const row = match ? live.get(match[1]) : undefined;\n    const stale = (answerText) => out.push({ json: { ...base, kind: 'callback', action: 'stale', callback_query_id: query.id, answer_text: answerText } });\n    if (!match) { stale('Nút không hợp lệ'); continue; }\n    if (!row) { stale('Không tìm thấy lượt duyệt'); continue; }\n    if (row.state === STATE_EXPIRED) { stale('Đã hết hạn'); continue; }\n    if (row.state !== STATE_WAITING) { stale('Đã xử lý'); continue; }\n    const resumeUrl = localResumeUrl(row.resume_url);\n    if (resumeUrl === null) { console.warn('telegram_poller: approval ' + row.approval_id + ' has an unusable resume_url'); stale('Lỗi địa chỉ tiếp tục, báo MeoHuHong'); continue; }\n    const choice = match[2];\n    if (choice === PROMPT_CHOICE) {\n      // IMG-4: send the prompts of the set; the approval stays waiting for Duyệt / Góp ý.\n      const set = setOfStage(row.stage);\n      out.push({ json: { ...base, kind: 'prompt', sku: String(row.sku ?? ''), image_no: null, ...(set ? { set } : {}), chat_id: allowedChat, callback_query_id: query.id, buttons: keyboardOf(query.message) } });\n      continue;\n    }\n    if (choice === CANCEL_CHOICE || choice === CANCEL_OK || choice === CANCEL_BACK) {\n      // Display only: what the question names. What Huỷ hẳn closes is decided by host_bridge (/logic/approval-cancel).\n      const runOfStage = /^(images_set|content_post|post_run)_(\\d{2})$/.exec(String(row.stage ?? ''));\n      const RUN_LABELS = { images_set: 'bộ ảnh ', content_post: 'bài ', post_run: 'lượt đăng ' };\n      const defaultFlow = row.stage === 'images' || row.stage === 'content';\n      const what = (runOfStage ? RUN_LABELS[runOfStage[1]] + runOfStage[2] : row.stage === 'images' ? 'bộ ảnh 01' : row.stage === 'content' ? 'bài 01' : String(row.stage ?? '')) + ' của ' + String(row.sku ?? '');\n      const common = { ...base, kind: 'callback', callback_query_id: query.id, approval_id: row.approval_id, chat_id: allowedChat, message_id: query.message?.message_id };\n      if (choice === CANCEL_CHOICE) {\n        const effect = defaultFlow ? 'Huỷ hẳn: đóng task, luồng chính của SKU dừng ở bước này (không tự làm bước sau).' : 'Huỷ hẳn: đóng task, không làm thêm vòng, không làm bước sau.';\n        out.push({ json: { ...common, action: 'cancel_ask', answer_text: 'Xác nhận huỷ?', confirm_text: escape('Chắc chắn huỷ ' + what + '?\\n' + effect + '\\nQuay lại: lượt duyệt vẫn chờ.'), confirm_ok: 'a:' + row.approval_id + ':' + CANCEL_OK, confirm_no: 'a:' + row.approval_id + ':' + CANCEL_BACK } });\n      } else if (choice === CANCEL_BACK) {\n        out.push({ json: { ...common, action: 'cancel_back', answer_text: 'Lượt duyệt vẫn chờ', edited_text: editedText(query.message?.text, 'Quay lại (lượt duyệt vẫn chờ)') } });\n      } else {\n        row.state = STATE_ANSWERED;\n        const sku = String(row.sku ?? '').toUpperCase();\n        out.push({ json: { ...common, action: 'cancel', answer_text: 'Đang huỷ', sku, stage: String(row.stage ?? ''), resume_url: resumeUrl, sku_row: skus.find((r) => r.sku === sku) ?? null, sku_pattern: skuPattern.source } });\n      }\n      continue;\n    }\n    const buttons = (query.message?.reply_markup?.inline_keyboard ?? []).flat();\n    const label = buttons.find((b) => b.callback_data === query.data)?.text ?? choice;\n    const set = setOfStage(row.stage);\n    const post = postOfStage(row.stage);\n    const baseQuestion = NEEDS_TEXT_BY_STAGE[post ? 'content' : row.stage]?.[choice] ?? NEEDS_TEXT[choice];\n    // The question names the set or the post, so the next text clearly belongs to it.\n    const runLabel = set ? ' · bộ ảnh ' + String(set).padStart(2, '0') : post ? ' · bài ' + String(post).padStart(2, '0') : '';\n    const question = baseQuestion && runLabel ? String(row.sku ?? '') + runLabel + ': ' + baseQuestion : baseQuestion;\n    // awaiting_text:<choice>:<update_id>: when several approvals wait for a text, the text goes to the one pressed last.\n    row.state = question ? STATE_AWAITING_TEXT + ':' + choice + ':' + update.update_id : STATE_ANSWERED;\n    out.push({ json: { ...base, kind: 'callback', action: question ? 'ask' : 'resume', callback_query_id: query.id, answer_text: question ? 'Đang chờ nội dung' : 'Đã nhận', approval_id: row.approval_id, choice, resume_url: resumeUrl, chat_id: allowedChat, message_id: query.message?.message_id, edited_text: editedText(query.message?.text, label), question: escape(question ?? ''), new_state: row.state } });\n    continue;\n  }\n  // A video (or a video sent as a file) goes to host_bridge POST /telegram/save-video, which checks the caption (VID-1).\n  const media = message?.video ?? (/^video\\//.test(String(message?.document?.mime_type ?? '')) ? message.document : null);\n  if (media) {\n    out.push({ json: { ...base, kind: 'video', chat_id: allowedChat, caption: message.caption ?? '', file_id: media.file_id, file_name: media.file_name ?? null, mime_type: media.mime_type ?? null, file_size: media.file_size ?? null, sku_pattern: skuPattern.source } });\n    continue;\n  }\n  const text = (message?.text ?? '').trim();\n  const match = /^\\/([a-zA-Z_]+)(?:@\\w+)?(?:\\s+([\\s\\S]*))?$/.exec(text);\n  if (!match) {\n    // The approval whose Góp ý / Sửa was pressed last (update id in the state); rows written before that rank by creation time.\n    const askedAt = (r) => Number(String(r.state).split(':')[2] ?? 0) || 0;\n    const awaiting = [...live.values()]\n      .filter((r) => String(r.state).startsWith(STATE_AWAITING_TEXT + ':'))\n      .sort((a, b) => askedAt(b) - askedAt(a) || String(b.created_at).localeCompare(String(a.created_at)))[0];\n    const resumeUrl = awaiting ? localResumeUrl(awaiting.resume_url) : null;\n    if (text !== '' && awaiting && resumeUrl !== null) {\n      const choiceOfAwaiting = String(awaiting.state).split(':')[1] ?? '';\n      awaiting.state = STATE_ANSWERED;\n      out.push({ json: { ...base, kind: 'text_answer', approval_id: awaiting.approval_id, choice: choiceOfAwaiting, resume_url: resumeUrl, text } });\n      continue;\n    }\n    out.push({ json: { ...base, kind: 'noop' } });\n    continue;\n  }\n  const command = match[1].toLowerCase();\n  const arg = (match[2] ?? '').trim();\n  // Command rules (intake, retry, flow commands, unknown) live in host_bridge: POST /logic/route-command.\n  // The SKU is the first word (/retry A0123 images 02).\n  const skuArg = (arg.split(/\\s+/)[0] ?? '').toUpperCase();\n  out.push({ json: { ...base, kind: 'command', chat_id: allowedChat, command, arg, sku_pattern: skuPattern.source, sku_row: skus.find((r) => r.sku === skuArg) ?? null, task_rows: tasks.filter((r) => String(r.sku ?? '').toUpperCase() === skuArg),\n    // TSK-2: /prompt repeats the buttons of the SKU's approval still waiting (host_bridge picks it and rebuilds its keyboard).\n    ...(command === 'prompt' ? { approval_rows: [...live.values()].filter((r) => String(r.sku ?? '').toUpperCase() === skuArg).map((r) => ({ approval_id: r.approval_id, sku: r.sku, stage: r.stage, state: r.state, created_at: r.created_at })) } : {}) } });\n}\nreturn out;"
+        "jsCode": "const PROMPT_CHOICE = 'prompt';\n// TSK-2: Huỷ asks once; the confirm buttons carry cancelok / cancelno of the same approval (no new approvals row).\nconst CANCEL_CHOICE = 'cancel';\nconst CANCEL_OK = 'cancelok';\nconst CANCEL_BACK = 'cancelno';\n// Shapes the Telegram updates into one item each. Hard business rules live in host_bridge, not here.\nconst CALLBACK_PATTERN = /^a:([a-z0-9]{1,16}):([a-z0-9]{1,16})$/;\nconst STATE_WAITING = 'waiting';\nconst STATE_AWAITING_TEXT = 'awaiting_text';\nconst STATE_ANSWERED = 'answered';\nconst STATE_EXPIRED = 'expired';\nconst N8N_LOCAL_ORIGIN = 'http://localhost:5678';\nconst NEEDS_TEXT = {\n  edit: 'Gõ nội dung cần sửa, ví dụ:\\ncolors: đen, bạc',\n  fb: 'Gõ góp ý theo từng ảnh, ví dụ:\\n2,4: tay méo; 4: sai màu nắp',\n};\n// The content stage asks for rewrite notes instead of per-image notes (\"Viết lại\" uses the fb choice).\nconst NEEDS_TEXT_BY_STAGE = {\n  content: { fb: 'Gõ góp ý cho lần viết lại, ví dụ:\\nmở đầu bằng câu hỏi, nhấn mạnh da mềm' },\n  // INT-3 (P6 Task 18): the /intake dialog (sku_intake) asks its typed answers through these buttons.\n  intake_info: {\n    many: 'Gõ các khóa fanpage (đúng như trên các nút), cách nhau bằng dấu phẩy.',\n    price: 'Gõ giá bán bằng USD, chỉ số, ví dụ 17 hoặc 19.5.',\n    promo: 'Gõ khuyến mãi, chỉ % và số lượng (không ghi số tiền), ví dụ:\\nGiảm 30% cho 50 khách đầu tiên',\n    agetext: 'Gõ khoảng tuổi quảng cáo dạng 25-40 (từ 18 đến 65, tuổi nhỏ trước).',\n  },\n};\nconst INTAKE_INFO_STAGE = 'intake_info';\n// Image set NN >= 02 (IMG-3, Task 7): its approvals have stage images_set_NN.\nconst setOfStage = (stage) => {\n  const found = /^images_set_(\\d{2})$/.exec(String(stage ?? ''));\n  return found ? Number(found[1]) : null;\n};\n// Post NN >= 02 (TXT-3, Task 8): its draft reviews have stage content_post_NN.\nconst postOfStage = (stage) => {\n  const found = /^content_post_(\\d{2})$/.exec(String(stage ?? ''));\n  return found ? Number(found[1]) : null;\n};\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n// TSK-2: the last prompt message repeats the keyboard of the pressed message (callback buttons only; link buttons are dropped).\nconst keyboardOf = (msg) => (msg?.reply_markup?.inline_keyboard ?? [])\n  .map((row) => (Array.isArray(row) ? row : []).filter((b) => typeof b?.text === 'string' && typeof b?.callback_data === 'string').map((b) => ({ text: b.text, callback_data: b.callback_data })))\n  .filter((row) => row.length > 0);\n// Telegram refuses an edited text over 4096 characters (counted after HTML parsing): a long prompt message is shortened.\nconst MAX_MESSAGE_CHARS = 4096;\nconst ELLIPSIS = '…';\nconst editedText = (original, label) => {\n  const tail = '\\n\\nĐã chọn: ' + label;\n  const room = MAX_MESSAGE_CHARS - tail.length - ELLIPSIS.length;\n  const text = String(original ?? '');\n  return escape(text.length > room ? text.slice(0, room) + ELLIPSIS : text) + '\\n\\n<i>Đã chọn: ' + escape(label) + '</i>';\n};\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst allowedChat = String(settings.telegram_chat_id ?? '').trim();\nconst skuPattern = new RegExp(String(settings.sku_pattern || '^[A-Z][A-Z0-9]{2,15}$'));\nconst skus = $('Load skus').all().map((i) => i.json).filter((row) => row.sku);\n// TSK-1: the SKU's tasks rows go to /logic/route-command (/retry per task, /status summary).\nconst tasks = $('Load tasks').all().map((i) => i.json).filter((row) => row.task_id);\n// Working copy of the approvals so that two updates in one batch cannot both resume the same approval.\nconst live = new Map($('Load approvals').all().map((i) => i.json).filter((row) => row.approval_id).map((row) => [row.approval_id, { ...row }]));\n// Only the origin is rewritten; path and signature query stay as n8n produced them.\nconst localResumeUrl = (url) => {\n  const parsed = /^https?:\\/\\/[^\\/?#]+(\\/webhook-waiting\\/[^\\s#]+)$/.exec(String(url));\n  return parsed ? N8N_LOCAL_ORIGIN + parsed[1] : null;\n};\nconst updates = $input.first()?.json?.updates ?? [];\nif (updates.length === 0) return [];\nconst nextOffset = Math.max(...updates.map((u) => u.update_id)) + 1;\nconst out = [];\n// INT-3 (P6 Task 18): SKUs whose /intake came earlier in this poll; their dialog has no approvals row yet.\nconst intakeStarted = new Set();\nfor (const update of updates) {\n  const message = update.message;\n  const query = update.callback_query;\n  const chatId = String(message?.chat?.id ?? query?.message?.chat?.id ?? '');\n  const base = { update_id: update.update_id, next_offset: nextOffset };\n  if (allowedChat === '' || chatId !== allowedChat) {\n    console.warn('telegram_poller: update ' + update.update_id + ' from a chat that is not telegram_chat_id was ignored');\n    out.push({ json: { ...base, kind: 'noop' } });\n    continue;\n  }\n  if (query) {\n    const match = CALLBACK_PATTERN.exec(String(query.data ?? ''));\n    const row = match ? live.get(match[1]) : undefined;\n    const stale = (answerText) => out.push({ json: { ...base, kind: 'callback', action: 'stale', callback_query_id: query.id, answer_text: answerText } });\n    if (!match) { stale('Nút không hợp lệ'); continue; }\n    if (!row) { stale('Không tìm thấy lượt duyệt'); continue; }\n    if (row.state === STATE_EXPIRED) { stale('Đã hết hạn'); continue; }\n    if (row.state !== STATE_WAITING) { stale('Đã xử lý'); continue; }\n    const resumeUrl = localResumeUrl(row.resume_url);\n    if (resumeUrl === null) { console.warn('telegram_poller: approval ' + row.approval_id + ' has an unusable resume_url'); stale('Lỗi địa chỉ tiếp tục, báo MeoHuHong'); continue; }\n    const choice = match[2];\n    if (choice === PROMPT_CHOICE) {\n      // IMG-4: send the prompts of the set; the approval stays waiting for Duyệt / Góp ý.\n      const set = setOfStage(row.stage);\n      out.push({ json: { ...base, kind: 'prompt', sku: String(row.sku ?? ''), image_no: null, ...(set ? { set } : {}), chat_id: allowedChat, callback_query_id: query.id, buttons: keyboardOf(query.message) } });\n      continue;\n    }\n    if (choice === CANCEL_CHOICE || choice === CANCEL_OK || choice === CANCEL_BACK) {\n      // Display only: what the question names. What Huỷ hẳn closes is decided by host_bridge (/logic/approval-cancel).\n      const runOfStage = /^(images_set|content_post|post_run)_(\\d{2})$/.exec(String(row.stage ?? ''));\n      const RUN_LABELS = { images_set: 'bộ ảnh ', content_post: 'bài ', post_run: 'lượt đăng ' };\n      const defaultFlow = row.stage === 'images' || row.stage === 'content';\n      // ADS-2 (P6 Task 14): both /ads questions share stage ads_choice; no task exists before both answers.\n      const adsChoice = row.stage === 'ads_choice';\n      // INT-3 (P6 Task 18): the /intake dialog runs before any skus row or task (host_bridge closes nothing but the dialog).\n      const intakeInfo = row.stage === INTAKE_INFO_STAGE;\n      const what = intakeInfo ? 'nhập SKU ' + String(row.sku ?? '') + ' (/intake)' : adsChoice ? '/ads ' + String(row.sku ?? '') : (runOfStage ? RUN_LABELS[runOfStage[1]] + runOfStage[2] : row.stage === 'images' ? 'bộ ảnh 01' : row.stage === 'content' ? 'bài 01' : String(row.stage ?? '')) + ' của ' + String(row.sku ?? '');\n      const common = { ...base, kind: 'callback', callback_query_id: query.id, approval_id: row.approval_id, chat_id: allowedChat, message_id: query.message?.message_id };\n      if (choice === CANCEL_CHOICE) {\n        const effect = intakeInfo ? 'Huỷ hẳn: thư mục vẫn ở inbox, chưa ghi product_info.txt, chưa tạo SKU.' : adsChoice ? 'Huỷ hẳn: không mở task quảng cáo, không giữ ô camp.' : defaultFlow ? 'Huỷ hẳn: đóng task, luồng chính của SKU dừng ở bước này (không tự làm bước sau).' : 'Huỷ hẳn: đóng task, không làm thêm vòng, không làm bước sau.';\n        out.push({ json: { ...common, action: 'cancel_ask', answer_text: 'Xác nhận huỷ?', confirm_text: escape('Chắc chắn huỷ ' + what + '?\\n' + effect + '\\nQuay lại: lượt duyệt vẫn chờ.'), confirm_ok: 'a:' + row.approval_id + ':' + CANCEL_OK, confirm_no: 'a:' + row.approval_id + ':' + CANCEL_BACK } });\n      } else if (choice === CANCEL_BACK) {\n        out.push({ json: { ...common, action: 'cancel_back', answer_text: 'Lượt duyệt vẫn chờ', edited_text: editedText(query.message?.text, 'Quay lại (lượt duyệt vẫn chờ)') } });\n      } else {\n        row.state = STATE_ANSWERED;\n        const sku = String(row.sku ?? '').toUpperCase();\n        out.push({ json: { ...common, action: 'cancel', answer_text: 'Đang huỷ', sku, stage: String(row.stage ?? ''), resume_url: resumeUrl, sku_row: skus.find((r) => r.sku === sku) ?? null, sku_pattern: skuPattern.source } });\n      }\n      continue;\n    }\n    const buttons = (query.message?.reply_markup?.inline_keyboard ?? []).flat();\n    const label = buttons.find((b) => b.callback_data === query.data)?.text ?? choice;\n    const set = setOfStage(row.stage);\n    const post = postOfStage(row.stage);\n    const baseQuestion = NEEDS_TEXT_BY_STAGE[post ? 'content' : row.stage]?.[choice] ?? NEEDS_TEXT[choice];\n    // The question names the set or the post, so the next text clearly belongs to it.\n    const runLabel = set ? ' · bộ ảnh ' + String(set).padStart(2, '0') : post ? ' · bài ' + String(post).padStart(2, '0') : row.stage === INTAKE_INFO_STAGE ? ' · nhập SKU' : '';\n    const question = baseQuestion && runLabel ? String(row.sku ?? '') + runLabel + ': ' + baseQuestion : baseQuestion;\n    // awaiting_text:<choice>:<update_id>: when several approvals wait for a text, the text goes to the one pressed last.\n    row.state = question ? STATE_AWAITING_TEXT + ':' + choice + ':' + update.update_id : STATE_ANSWERED;\n    out.push({ json: { ...base, kind: 'callback', action: question ? 'ask' : 'resume', callback_query_id: query.id, answer_text: question ? 'Đang chờ nội dung' : 'Đã nhận', approval_id: row.approval_id, choice, resume_url: resumeUrl, chat_id: allowedChat, message_id: query.message?.message_id, edited_text: editedText(query.message?.text, label), question: escape(question ?? ''), new_state: row.state } });\n    continue;\n  }\n  // A video (or a video sent as a file) goes to host_bridge POST /telegram/save-video, which checks the caption (VID-1).\n  const media = message?.video ?? (/^video\\//.test(String(message?.document?.mime_type ?? '')) ? message.document : null);\n  if (media) {\n    out.push({ json: { ...base, kind: 'video', chat_id: allowedChat, caption: message.caption ?? '', file_id: media.file_id, file_name: media.file_name ?? null, mime_type: media.mime_type ?? null, file_size: media.file_size ?? null, sku_pattern: skuPattern.source } });\n    continue;\n  }\n  const text = (message?.text ?? '').trim();\n  const match = /^\\/([a-zA-Z_]+)(?:@\\w+)?(?:\\s+([\\s\\S]*))?$/.exec(text);\n  if (!match) {\n    // The approval whose Góp ý / Sửa was pressed last (update id in the state); rows written before that rank by creation time.\n    const askedAt = (r) => Number(String(r.state).split(':')[2] ?? 0) || 0;\n    const awaiting = [...live.values()]\n      .filter((r) => String(r.state).startsWith(STATE_AWAITING_TEXT + ':'))\n      .sort((a, b) => askedAt(b) - askedAt(a) || String(b.created_at).localeCompare(String(a.created_at)))[0];\n    const resumeUrl = awaiting ? localResumeUrl(awaiting.resume_url) : null;\n    if (text !== '' && awaiting && resumeUrl !== null) {\n      const choiceOfAwaiting = String(awaiting.state).split(':')[1] ?? '';\n      awaiting.state = STATE_ANSWERED;\n      out.push({ json: { ...base, kind: 'text_answer', approval_id: awaiting.approval_id, choice: choiceOfAwaiting, resume_url: resumeUrl, text } });\n      continue;\n    }\n    out.push({ json: { ...base, kind: 'noop' } });\n    continue;\n  }\n  const command = match[1].toLowerCase();\n  const arg = (match[2] ?? '').trim();\n  // Command rules (intake, retry, flow commands, unknown) live in host_bridge: POST /logic/route-command.\n  // The SKU is the first word (/retry A0123 images 02).\n  const skuArg = (arg.split(/\\s+/)[0] ?? '').toUpperCase();\n  // A second /intake of the same SKU in this poll sees the first one's dialog as an open question (host_bridge: intake_waiting).\n  const startingDialog = command === 'intake' && intakeStarted.has(skuArg) ? [{ approval_id: null, sku: skuArg, stage: INTAKE_INFO_STAGE, state: 'waiting', created_at: null }] : [];\n  if (command === 'intake') intakeStarted.add(skuArg);\n  out.push({ json: { ...base, kind: 'command', chat_id: allowedChat, command, arg, sku_pattern: skuPattern.source, sku_row: skus.find((r) => r.sku === skuArg) ?? null, task_rows: tasks.filter((r) => String(r.sku ?? '').toUpperCase() === skuArg),\n    // TSK-2: /prompt repeats the buttons of the SKU's approval still waiting (host_bridge picks it and rebuilds its keyboard).\n    // INT-3 (P6 Task 18): /intake gets them too, so a SKU whose /intake dialog still waits is told so (host_bridge decides).\n    ...(command === 'prompt' || command === 'intake' ? { approval_rows: [...live.values()].filter((r) => String(r.sku ?? '').toUpperCase() === skuArg).map((r) => ({ approval_id: r.approval_id, sku: r.sku, stage: r.stage, state: r.state, created_at: r.created_at })).concat(startingDialog) } : {}) } });\n}\nreturn out;"
       }
     },
     {
@@ -524,6 +526,30 @@
                 },
                 "conditions": [
                   {
+                    "id": "bba9ffa7-416a-4848-bd38-187810fdd621",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "ads",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "ads"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
                     "id": "8823b018-fbbc-5369-bc9d-9d36eb97457b",
                     "leftValue": "={{ $json.kind }}",
                     "rightValue": "retry_task",
@@ -574,7 +600,7 @@
       ],
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "const merged = $('Merge command route').item.json;\n// /retry of one task (TSK-1): the reply is the next step host_bridge chose (queued, not supported yet).\nconst route = merged.kind === 'retry_task' && merged.next ? { ...merged, ...merged.next } : merged;\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst skus = $('Load skus').all().map((i) => i.json).filter((row) => row.sku);\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nlet text;\nif (route.command === 'ping') {\n  const health = $input.item.json;\n  const timeZone = settings.timezone || 'UTC';\n  const now = new Date().toLocaleString('vi-VN', { timeZone });\n  let bridge = 'host_bridge: KHÔNG TRẢ LỜI (kiểm host_bridge)';\n  if (health && health.ok === true) {\n    const flow = health.flow ?? {};\n    const gem = health.gemini ?? {};\n    bridge = 'host_bridge: OK v' + health.version + '\\nCầu dao Flow: ' + (flow.state ?? 'không rõ') + (flow.reason_vi ? ' (' + flow.reason_vi + ')' : '') + '\\nKhóa Gemini: ' + (gem.available ?? 0) + '/' + (gem.configured ?? 0) + ' sẵn sàng';\n  }\n  text = 'pong\\nGiờ máy: ' + now + ' (' + timeZone + ')\\n' + bridge;\n} else if (route.command === 'status') {\n  const sku = route.arg.toUpperCase();\n  const pattern = new RegExp(String(settings.sku_pattern || '^[A-Z][A-Z0-9]{2,15}$'));\n  if (!pattern.test(sku)) {\n    text = 'Dùng: /status A0123 (mã SKU đúng dạng, ví dụ A0123).';\n  } else {\n    const row = skus.find((r) => r.sku === sku);\n    // TSK-1: host_bridge sends the task summary (/logic/route-command uses the /logic/task-summary text); the old lines are the fallback.\n    const head = row ? sku + (row.name ? ' · ' + row.name : '') : '';\n    if (!row) {\n      text = 'Không thấy SKU ' + sku + '.';\n    } else if (route.text_vi) {\n      text = head + '\\n' + route.text_vi + '\\nVòng ảnh: ' + (row.image_round ?? 0) + ' · vòng bài: ' + (row.content_round ?? 0);\n    } else {\n      text = head + '\\nTrạng thái: ' + (row.status || 'không rõ') + '\\nVòng ảnh: ' + (row.image_round ?? 0) + '\\nLỗi gần nhất: ' + (row.last_error || 'không');\n    }\n  }\n} else if (route.command === 'intake_bad') {\n  text = 'Dùng: /intake A0123 (mã SKU đúng dạng, ví dụ H013).';\n} else if (route.command === 'intake_exists') {\n  text = 'SKU ' + route.arg + ' đã tồn tại (trạng thái: ' + route.existing_status + '), không nhập đè.';\n} else if (route.command === 'retry_bad') {\n  text = 'Dùng: /retry A0123, hoặc /retry A0123 images|write|post [NN] (mã SKU đúng dạng, ví dụ A0123).';\n} else if (route.command === 'video_bad') {\n  text = 'Dùng: /video A0123 (mã SKU đúng dạng, ví dụ GF393).';\n} else if (route.command === 'images_bad') {\n  text = 'Dùng: /images A0123 [ý tưởng] (mã SKU đúng dạng; ý tưởng bối cảnh, câu chuyện tùy chọn, ví dụ /images GF393 bãi biển).';\n} else if (route.command === 'write_bad') {\n  text = 'Dùng: /write A0123 [ý tưởng] (mã SKU đúng dạng; ý tưởng hướng viết tùy chọn, ví dụ /write GF393 quà tặng cho mẹ).';\n} else if (route.command === 'post_bad') {\n  text = 'Dùng: /post A0123 [fanpage] (mã SKU đúng dạng; bỏ trống fanpage là đăng lên mọi fanpage của SKU, ví dụ /post GF393 steelman).';\n} else if (route.command === 'prompt_bad') {\n  text = 'Dùng: /prompt A0123 (cả bộ) hoặc /prompt A0123 3 (ảnh 3).';\n} else if (route.command === 'retry_missing') {\n  text = 'Không thấy SKU ' + route.arg + '.';\n} else if (route.command === 'retry_not_blocked') {\n  text = 'SKU ' + route.arg + ' đang ở trạng thái ' + route.current_status + ', chỉ /retry khi đang blocked.';\n} else if (route.command === 'retry_unsupported') {\n  text = 'SKU ' + route.arg + ' bị blocked ở bước \"' + route.status_before_block + '\", chưa hỗ trợ /retry tự động (sẽ hoàn thiện ở P8).';\n} else if (route.command === 'retry_task_not_blocked') {\n  const label = route.type + (route.run_no ? ' ' + String(route.run_no).padStart(2, '0') : '');\n  text = route.current_status\n    ? 'Task ' + label + ' của ' + route.arg + ' đang ở trạng thái ' + route.current_status + ', chỉ /retry khi đang blocked.'\n    : 'SKU ' + route.arg + ' không có task ' + label + ' đang blocked.';\n} else if (route.command === 'retry_type_bad') {\n  text = 'Không có loại task \"' + route.type + '\". Dùng: /retry ' + route.arg + ' ' + (route.types ?? []).join('|') + ' [NN].';\n} else if (typeof route.text_vi === 'string' && route.text_vi !== '') {\n  // retry_choose, retry_task_queued, retry_task_unsupported, retry_post_run: host_bridge writes the text.\n  text = route.text_vi;\n} else if (route.known) {\n  text = 'Lệnh /' + route.command + ' chưa hỗ trợ ở bản hiện tại.';\n} else {\n  text = 'Lệnh không hợp lệ. Dùng /ping, /intake A0123, /images A0123 [ý tưởng], /write A0123 [ý tưởng], /post A0123 [fanpage], /video A0123, /prompt A0123, /status A0123, /retry A0123, /resume_flow hoặc /login_flow.';\n}\nreturn { json: { chat_id: route.chat_id, text: escape(text) } };"
+        "jsCode": "const merged = $('Merge command route').item.json;\n// /retry of one task (TSK-1): the reply is the next step host_bridge chose (queued, not supported yet).\nconst route = merged.kind === 'retry_task' && merged.next ? { ...merged, ...merged.next } : merged;\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst skus = $('Load skus').all().map((i) => i.json).filter((row) => row.sku);\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nlet text;\nif (route.command === 'ping') {\n  const health = $input.item.json;\n  const timeZone = settings.timezone || 'UTC';\n  const now = new Date().toLocaleString('vi-VN', { timeZone });\n  let bridge = 'host_bridge: KHÔNG TRẢ LỜI (kiểm host_bridge)';\n  if (health && health.ok === true) {\n    const flow = health.flow ?? {};\n    const gem = health.gemini ?? {};\n    bridge = 'host_bridge: OK v' + health.version + '\\nCầu dao Flow: ' + (flow.state ?? 'không rõ') + (flow.reason_vi ? ' (' + flow.reason_vi + ')' : '') + '\\nKhóa Gemini: ' + (gem.available ?? 0) + '/' + (gem.configured ?? 0) + ' sẵn sàng';\n  }\n  text = 'pong\\nGiờ máy: ' + now + ' (' + timeZone + ')\\n' + bridge;\n} else if (route.command === 'status') {\n  const sku = route.arg.toUpperCase();\n  const pattern = new RegExp(String(settings.sku_pattern || '^[A-Z][A-Z0-9]{2,15}$'));\n  if (!pattern.test(sku)) {\n    text = 'Dùng: /status A0123 (mã SKU đúng dạng, ví dụ A0123).';\n  } else {\n    const row = skus.find((r) => r.sku === sku);\n    // TSK-1: host_bridge sends the task summary (/logic/route-command uses the /logic/task-summary text); the old lines are the fallback.\n    const head = row ? sku + (row.name ? ' · ' + row.name : '') : '';\n    if (!row) {\n      text = 'Không thấy SKU ' + sku + '.';\n    } else if (route.text_vi) {\n      text = head + '\\n' + route.text_vi + '\\nVòng ảnh: ' + (row.image_round ?? 0) + ' · vòng bài: ' + (row.content_round ?? 0);\n    } else {\n      text = head + '\\nTrạng thái: ' + (row.status || 'không rõ') + '\\nVòng ảnh: ' + (row.image_round ?? 0) + '\\nLỗi gần nhất: ' + (row.last_error || 'không');\n    }\n  }\n} else if (route.command === 'intake_bad') {\n  text = 'Dùng: /intake A0123 (mã SKU đúng dạng, ví dụ H013).';\n} else if (route.command === 'intake_exists') {\n  text = 'SKU ' + route.arg + ' đã tồn tại (trạng thái: ' + route.existing_status + '), không nhập đè.';\n} else if (route.command === 'retry_bad') {\n  text = 'Dùng: /retry A0123, hoặc /retry A0123 images|write|post [NN] (mã SKU đúng dạng, ví dụ A0123).';\n} else if (route.command === 'video_bad') {\n  text = 'Dùng: /video A0123 (mã SKU đúng dạng, ví dụ GF393).';\n} else if (route.command === 'images_bad') {\n  text = 'Dùng: /images A0123 [ý tưởng] (mã SKU đúng dạng; ý tưởng bối cảnh, câu chuyện tùy chọn, ví dụ /images GF393 bãi biển).';\n} else if (route.command === 'write_bad') {\n  text = 'Dùng: /write A0123 [ý tưởng] (mã SKU đúng dạng; ý tưởng hướng viết tùy chọn, ví dụ /write GF393 quà tặng cho mẹ).';\n} else if (route.command === 'post_bad') {\n  text = 'Dùng: /post A0123 [fanpage] (mã SKU đúng dạng; bỏ trống fanpage là đăng lên mọi fanpage của SKU, ví dụ /post GF393 steelman).';\n} else if (route.command === 'ads_bad') {\n  text = 'Dùng: /ads A0123 (mã SKU đúng dạng; bot hỏi bài đã đăng rồi lịch camp, ví dụ /ads GF393).';\n} else if (route.command === 'prompt_bad') {\n  text = 'Dùng: /prompt A0123 (cả bộ) hoặc /prompt A0123 3 (ảnh 3).';\n} else if (route.command === 'retry_missing') {\n  text = 'Không thấy SKU ' + route.arg + '.';\n} else if (route.command === 'retry_not_blocked') {\n  text = 'SKU ' + route.arg + ' đang ở trạng thái ' + route.current_status + ', chỉ /retry khi đang blocked.';\n} else if (route.command === 'retry_unsupported') {\n  text = 'SKU ' + route.arg + ' bị blocked ở bước \"' + route.status_before_block + '\", chưa hỗ trợ /retry tự động (sẽ hoàn thiện ở P8).';\n} else if (route.command === 'retry_task_not_blocked') {\n  const label = route.type + (route.run_no ? ' ' + String(route.run_no).padStart(2, '0') : '');\n  text = route.current_status\n    ? 'Task ' + label + ' của ' + route.arg + ' đang ở trạng thái ' + route.current_status + ', chỉ /retry khi đang blocked.'\n    : 'SKU ' + route.arg + ' không có task ' + label + ' đang blocked.';\n} else if (route.command === 'retry_type_bad') {\n  text = 'Không có loại task \"' + route.type + '\". Dùng: /retry ' + route.arg + ' ' + (route.types ?? []).join('|') + ' [NN].';\n} else if (typeof route.text_vi === 'string' && route.text_vi !== '') {\n  // retry_choose, retry_task_queued, retry_task_unsupported, retry_post_run: host_bridge writes the text.\n  text = route.text_vi;\n} else if (route.known) {\n  text = 'Lệnh /' + route.command + ' chưa hỗ trợ ở bản hiện tại.';\n} else {\n  text = 'Lệnh không hợp lệ. Dùng /ping, /intake A0123, /images A0123 [ý tưởng], /write A0123 [ý tưởng], /post A0123 [fanpage], /ads A0123, /video A0123, /prompt A0123, /status A0123, /retry A0123, /resume_flow hoặc /login_flow.';\n}\nreturn { json: { chat_id: route.chat_id, text: escape(text) } };"
       }
     },
     {
@@ -1223,7 +1249,7 @@
       ],
       "parameters": {
         "mode": "append",
-        "numberInputs": 27
+        "numberInputs": 29
       }
     },
     {
@@ -3273,6 +3299,97 @@
         }
       },
       "onError": "continueRegularOutput"
+    },
+    {
+      "id": "46eaeff5-71cc-420f-96d4-1762919e3ac9",
+      "name": "Ads command",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        3200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// ADS-2 (P6 Task 14): one item per /ads command; ads_request asks the post and the camp schedule, then opens task ads NN.\n// Two /ads of one SKU in the same poll are almost always a double tap: only the first goes on, the next is asked to type it again.\nconst seen = new Set();\nreturn $input.all().map((i) => {\n  const cmd = i.json;\n  const sku = String(cmd.sku ?? '').toUpperCase();\n  const duplicate = seen.has(sku);\n  seen.add(sku);\n  return { json: { update_id: cmd.update_id, next_offset: cmd.next_offset, chat_id: cmd.chat_id, sku, duplicate,\n    text: duplicate ? 'Đang xử lý lệnh /ads ' + sku + ' trước đó. Gõ lại sau 10 giây nếu muốn mở thêm một quảng cáo.' : '' } };\n});\n"
+      }
+    },
+    {
+      "id": "8e82fcb5-d146-454d-a715-9b4bd6646e2b",
+      "name": "Ads duplicate?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1780,
+        3200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "1b8944a1-5cd3-4ac6-8aa9-86f793331bc1",
+              "leftValue": "={{ $json.duplicate === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "d624d7a7-caf6-4166-994f-15fa0f2e57d1",
+      "name": "Send ads reply",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2000,
+        3100
+      ],
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "telegram_bot"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "345ff0dc-9a9e-4f24-8582-64ff6c12fde1",
+      "name": "Start ads request",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        2000,
+        3300
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "SuBipKmIuisfVEqf"
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        },
+        "mode": "each"
+      }
     }
   ],
   "connections": {
@@ -3434,6 +3551,13 @@
         [
           {
             "node": "Post run command",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ads command",
             "type": "main",
             "index": 0
           }
@@ -4602,6 +4726,57 @@
             "node": "All processed",
             "type": "main",
             "index": 26
+          }
+        ]
+      ]
+    },
+    "Ads command": {
+      "main": [
+        [
+          {
+            "node": "Ads duplicate?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ads duplicate?": {
+      "main": [
+        [
+          {
+            "node": "Send ads reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Start ads request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send ads reply": {
+      "main": [
+        [
+          {
+            "node": "All processed",
+            "type": "main",
+            "index": 27
+          }
+        ]
+      ]
+    },
+    "Start ads request": {
+      "main": [
+        [
+          {
+            "node": "All processed",
+            "type": "main",
+            "index": 28
           }
         ]
       ]

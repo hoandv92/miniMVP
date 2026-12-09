@@ -26,6 +26,20 @@ describe("parseProductInfo", () => {
     expect(result.fields.supplier).toBe("ABC");
   });
 
+  it("reads the ad targeting keys: ages 18-65, low <= high, gender all/nam/nữ (INT-3, ADS-1 amend 2026-12-04)", () => {
+    const result = ok("fanpages: koko\nsell_price_usd: 10\nad_age_min: 25\nad_age_max: 40\nad_gender: nữ");
+    expect(result.errors).toEqual([]);
+    expect(result.fields).toMatchObject({ ad_age_min: 25, ad_age_max: 40, ad_gender: "female" });
+    expect(ok("fanpages: koko\nsell_price_usd: 10\nad_gender: Tất cả").fields.ad_gender).toBe("all");
+    expect(ok("fanpages: koko\nsell_price_usd: 10\nad_gender: nam").fields.ad_gender).toBe("male");
+    const codes = (text: string) => ok(`fanpages: koko\nsell_price_usd: 10\n${text}`).errors.map((error) => error.code);
+    expect(codes("ad_age_min: 17")).toEqual(["AD_AGE_INVALID"]);
+    expect(codes("ad_age_max: 66")).toEqual(["AD_AGE_INVALID"]);
+    expect(codes("ad_age_min: x")).toEqual(["AD_AGE_INVALID"]);
+    expect(codes("ad_age_min: 40\nad_age_max: 30")).toEqual(["AD_AGE_ORDER"]);
+    expect(codes("ad_gender: robot")).toEqual(["AD_GENDER_INVALID"]);
+  });
+
   it("requires fanpages and sell_price_usd", () => {
     const result = ok("promo: x");
     expect(result.errors.map((e) => e.code).sort()).toEqual(["FANPAGES_MISSING", "PRICE_MISSING"]);

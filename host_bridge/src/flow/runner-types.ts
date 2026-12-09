@@ -115,6 +115,8 @@ export interface CollectorSpec {
   imagesPerShot: number;
   /** Absolute round folder from `validateJob(...).outputDir`. */
   outputDir: string;
+  /** The shot's aspect ratio; images in another ratio are refused (FLW-9). */
+  aspectRatio?: string;
 }
 
 /** Production: `new ImageCollector({ ...spec, claims, isSubmitted, download, exclusions })`. */
@@ -125,6 +127,8 @@ export interface AgentCollectorSpec {
   shots: AgentShot[];
   /** Absolute round folder from `validateJob(...).outputDir`. */
   outputDir: string;
+  /** The batch's aspect ratio (batches never mix ratios); images in another ratio are refused (FLW-9). */
+  aspectRatio?: string;
 }
 
 /** One Agent batch's collector; production wraps AgentBatchCollector and AgentPageWatch (runtime.ts). */

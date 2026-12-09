@@ -121,7 +121,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ now: new Date().toISOString(), execution_id: String($execution.id), settings: Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value])), slots: $('Load slots').all().map((i) => i.json).filter((r) => r.slot_at && r.sku).map((r) => ({ id: r.id, slot_at: new Date(r.slot_at).toISOString(), sku: r.sku, fanpage: r.fanpage, state: r.state, used_at: r.used_at ? new Date(r.used_at).toISOString() : null, run_no: r.run_no ?? null, post: r.post ?? null, video_file: r.video_file ?? null })), skus: $('Load skus').all().map((i) => ({ sku: i.json.sku ?? null, status: i.json.status ?? null, video_file: i.json.video_file ?? null })), tasks: $('Load tasks').all().map((i) => i.json).filter((r) => r.task_id) }) }}",
+        "jsonBody": "={{ JSON.stringify({ now: new Date().toISOString(), execution_id: String($execution.id), settings: Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value])), slots: $('Load slots').all().map((i) => i.json).filter((r) => r.slot_at && r.sku).map((r) => ({ id: r.id, slot_at: new Date(r.slot_at).toISOString(), sku: r.sku, fanpage: r.fanpage, state: r.state, used_at: r.used_at ? new Date(r.used_at).toISOString() : null, run_no: r.run_no ?? null, post: r.post ?? null, video_file: r.video_file ?? null, kind: r.kind ?? null })), skus: $('Load skus').all().map((i) => ({ sku: i.json.sku ?? null, status: i.json.status ?? null, video_file: i.json.video_file ?? null })), tasks: $('Load tasks').all().map((i) => i.json).filter((r) => r.task_id) }) }}",
         "options": {
           "timeout": 30000,
           "response": {
@@ -2888,7 +2888,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify((() => { const t = $('Pick launch').first().json; const i = $('Check inputs').first().json; return { sku: t.sku, fanpage: t.fanpage, page_name: i.page_name, dry_run: t.dry_run, now: new Date().toISOString(), target: { slot_at: t.slot_at, run_at: t.run_at, late: t.late, late_minutes: t.late_minutes, warning_vi: t.warning_vi, sku_status: t.sku_status ?? null, slots: $('Load slots').all().map((r) => r.json).filter((r) => r.sku === t.sku && r.slot_at).map((r) => ({ sku: r.sku, fanpage: r.fanpage, slot_at: new Date(r.slot_at).toISOString(), state: r.state, run_no: r.run_no ?? null })) }, post_id: $json.post_id ?? null, video_id: $json.video_id ?? null, posted_at: $json.posted_at ?? null, post_kind: $json.post_kind ?? null, post_vi: $('Check texts').first().json.post_vi, history: $('Load history').all().map((r) => ({ post_id: r.json.post_id ?? null })), dry_run_path: $json.dry_run_path ?? null, warnings_vi: [...(i.warnings_vi ?? []), ...($json.warnings_vi ?? [])], ...(t.run_no ? { run_no: t.run_no } : {}), ...(t.post ? { post: t.post } : {}) }; })()) }}",
+        "jsonBody": "={{ JSON.stringify((() => { const t = $('Pick launch').first().json; const i = $('Check inputs').first().json; return { sku: t.sku, fanpage: t.fanpage, page_name: i.page_name, dry_run: t.dry_run, now: new Date().toISOString(), target: { slot_at: t.slot_at, run_at: t.run_at, late: t.late, late_minutes: t.late_minutes, warning_vi: t.warning_vi, sku_status: t.sku_status ?? null, slots: $('Load slots').all().map((r) => r.json).filter((r) => r.sku === t.sku && r.slot_at).map((r) => ({ sku: r.sku, fanpage: r.fanpage, slot_at: new Date(r.slot_at).toISOString(), state: r.state, run_no: r.run_no ?? null, kind: r.kind ?? null })) }, post_id: $json.post_id ?? null, video_id: $json.video_id ?? null, posted_at: $json.posted_at ?? null, post_kind: $json.post_kind ?? null, post_vi: $('Check texts').first().json.post_vi, history: $('Load history').all().map((r) => ({ post_id: r.json.post_id ?? null })), dry_run_path: $json.dry_run_path ?? null, warnings_vi: [...(i.warnings_vi ?? []), ...($json.warnings_vi ?? [])], ...(t.run_no ? { run_no: t.run_no } : {}), ...(t.post ? { post: t.post } : {}) }; })()) }}",
         "options": {
           "timeout": 30000,
           "response": {
@@ -3140,7 +3140,7 @@
       "executeOnce": true,
       "id": "87a716d8-dfde-5683-a166-25a64ec6c337",
       "position": [
-        10340,
+        12980,
         200
       ]
     },
@@ -3149,11 +3149,11 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "return [{ json: { chat_id: $('Pick launch').first().json.chat_id, text: $('Check finish').first().json.notice_vi } }];\n"
+        "jsCode": "const camp = (() => { try { return $('Check camp').first().json.notice_vi ?? null; } catch { return null; } })();\nreturn [{ json: { chat_id: $('Pick launch').first().json.chat_id, text: [$('Check finish').first().json.notice_vi, camp].filter(Boolean).join('\\n') } }];\n"
       },
       "id": "c400e914-bea2-5432-9c7e-8e847bf887d6",
       "position": [
-        10560,
+        13200,
         200
       ]
     },
@@ -3166,7 +3166,7 @@
       },
       "id": "7692e3ef-edce-569e-be63-2f2370cfb169",
       "position": [
-        10780,
+        13420,
         200
       ]
     },
@@ -3189,7 +3189,7 @@
       },
       "id": "b13b97ce-476b-5526-a736-542cb0c40e57",
       "position": [
-        11000,
+        13640,
         200
       ]
     },
@@ -3432,6 +3432,884 @@
         },
         "options": {}
       }
+    },
+    {
+      "name": "Camp request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// ADS-1 (P6 Task 12): body of /logic/camp-after-post. host_bridge decides (run 01 only, ads task, camp slot); this node reshapes.\nconst t = $('Pick launch').first().json;\nconst pick = (name, field) => { try { return $(name).first().json[field] ?? null; } catch { return null; } };\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst skuRow = $('Load skus').all().map((i) => i.json).find((r) => String(r.sku ?? '').toUpperCase() === t.sku) ?? {};\nconst slots = $('Load slots').all().map((i) => i.json).filter((r) => r.slot_at && r.sku).map((r) => ({ id: r.id, slot_at: new Date(r.slot_at).toISOString(), sku: r.sku, fanpage: r.fanpage, state: r.state, used_at: r.used_at ? new Date(r.used_at).toISOString() : null, run_no: r.run_no ?? null, post: r.post ?? null, video_file: r.video_file ?? null, kind: r.kind ?? null }));\nconst body = {\n  sku: t.sku,\n  fanpage: t.fanpage,\n  run_no: t.run_no ?? null,\n  dry_run: t.dry_run,\n  now: new Date().toISOString(),\n  schedule_mode: skuRow.schedule_mode ?? null,\n  post_id: t.dry_run ? null : pick('Real outcome', 'post_id'),\n  video_file: t.video_file ?? null,\n  settings,\n  slots,\n  tasks: $('Load tasks').all().map((i) => i.json).filter((r) => r.task_id && String(r.sku ?? '').toUpperCase() === t.sku),\n  ...(t.sku_pattern ? { sku_pattern: t.sku_pattern } : {}),\n};\nreturn [{ json: { body } }];\n"
+      },
+      "id": "53c1692e-216b-449a-b478-fe4031699862",
+      "position": [
+        10340,
+        560
+      ],
+      "executeOnce": true
+    },
+    {
+      "name": "Camp after post",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/camp-after-post",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "71c888d1-e2ef-4e6a-ac07-50e0ac19ea75",
+      "position": [
+        10560,
+        360
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
+    },
+    {
+      "name": "Check camp",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// The post is already up: a camp that cannot be queued never fails the post run, it only warns (Bắp Đại Ca can use /ads).\nconst t = $('Pick launch').first().json;\nconst res = $input.first().json ?? {};\nconst none = { action: 'none', task_id: null, changes: [], slot: null, release_slot_ids: [] };\nif (res.error || res.statusCode !== 200 || !res.body) {\n  const why = res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'));\n  return [{ json: { ...none, notice_vi: '⚠️ Không giữ được ô camp của ' + t.sku + ' trên ' + t.fanpage + ' (lỗi gọi host_bridge /logic/camp-after-post: ' + why + '). Gõ /ads ' + t.sku + ' để tạo quảng cáo cho bài này.' } }];\n}\nif (!res.body.ok) {\n  return [{ json: { ...none, notice_vi: '⚠️ Không giữ được ô camp của ' + t.sku + ' trên ' + t.fanpage + ': ' + [res.body.error?.message_vi, res.body.error?.action_vi].filter(Boolean).join(' ') } }];\n}\nreturn [{ json: res.body }];\n"
+      },
+      "id": "1f6d01fc-1940-4612-8066-bc11a63f0051",
+      "position": [
+        10780,
+        360
+      ]
+    },
+    {
+      "id": "eb50408c-f1e5-4349-9a28-ba3d51729363",
+      "name": "Release camp slot?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        11000,
+        360
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "6a74704d-7de7-4d65-b2db-fbc51ee788e2",
+              "leftValue": "={{ ($json.release_slot_ids ?? []).length > 0 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Released slots",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "return ($('Check camp').first().json.release_slot_ids ?? []).map((id) => ({ json: { id } }));\n"
+      },
+      "id": "21342198-0172-4a35-8e77-455af8685266",
+      "position": [
+        11220,
+        200
+      ]
+    },
+    {
+      "name": "Release camp slot",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "alwaysOutputData": true,
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "TQBMGpleXYmO6VY6"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "state": "released"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "71137e0c-c672-4d47-a4e1-64f7c88c2eb9",
+      "position": [
+        11440,
+        200
+      ]
+    },
+    {
+      "id": "23868971-0961-406b-9517-9d8281dc5b39",
+      "name": "Insert camp slot?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        11660,
+        360
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "296e58b1-12eb-4e8d-ae8a-66668c4724ba",
+              "leftValue": "={{ Boolean($('Check camp').first().json.slot) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "executeOnce": true
+    },
+    {
+      "name": "Insert camp slot",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "TQBMGpleXYmO6VY6"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "slot_at": "={{ $('Check camp').first().json.slot.slot_at }}",
+            "sku": "={{ $('Check camp').first().json.slot.sku }}",
+            "fanpage": "={{ $('Check camp').first().json.slot.fanpage }}",
+            "state": "={{ $('Check camp').first().json.slot.state }}",
+            "kind": "={{ $('Check camp').first().json.slot.kind }}",
+            "run_no": "={{ $('Check camp').first().json.slot.run_no }}",
+            "post": "={{ $('Check camp').first().json.slot.post }}",
+            "video_file": "={{ $('Check camp').first().json.slot.video_file }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "c02e6ced-0b18-45e0-b537-4dee449efdc6",
+      "position": [
+        11880,
+        200
+      ]
+    },
+    {
+      "id": "54059cea-0334-487e-87b3-79e721f88d69",
+      "name": "Camp task?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        12100,
+        360
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "d7dc5b9f-1e70-42df-a9ff-438c86613517",
+              "leftValue": "={{ ($('Check camp').first().json.changes ?? []).length > 0 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "executeOnce": true
+    },
+    {
+      "name": "Camp task change",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// The ads task of the camp (open, reopen or post id added): task_track writes the row host_bridge returned.\nconst t = $('Pick launch').first().json;\nreturn [{ json: { sku: t.sku, changes: $('Check camp').first().json.changes } }];\n"
+      },
+      "id": "77505713-2487-4e2f-b66b-9eb37d5a35e3",
+      "position": [
+        12320,
+        200
+      ]
+    },
+    {
+      "name": "Track camp task",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "OAEi8DOOPCcdSugW"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "2fea424f-5bd8-4c4f-a270-2ce7d6f55ceb",
+      "position": [
+        12540,
+        200
+      ]
+    },
+    {
+      "name": "Camp queued",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// One item on: Release lock runs once whichever branch came here (Post task change already ran as the side branch).\nreturn [{ json: {} }];\n"
+      },
+      "id": "542c96e1-653f-42bf-8a03-67870b015942",
+      "position": [
+        12760,
+        360
+      ],
+      "executeOnce": true
+    },
+    {
+      "id": "041a9bc7-2230-4de6-82a6-7b9179d3e06b",
+      "name": "Camp slot?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1540,
+        200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "83236e10-e306-48a5-976b-8e851fb6c715",
+              "leftValue": "={{ $('Pick launch').first().json.kind === 'ads' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Load camp history",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "CRLeZ3sOLoi8b19Y"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sku",
+              "condition": "eq",
+              "keyValue": "={{ $('Pick launch').first().json.sku }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "17e81220-9eba-4fde-9e8e-0bf24d1a8844",
+      "position": [
+        1760,
+        -1400
+      ]
+    },
+    {
+      "name": "Camp post ref",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/camp-post-ref",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify((() => { const t = $('Pick launch').first().json; return { sku: t.sku, fanpage: t.fanpage, run_no: t.run_no, dry_run: t.dry_run, tasks: $('Load tasks').all().map((r) => r.json).filter((r) => r.task_id && String(r.sku ?? '').toUpperCase() === t.sku), history: $('Load camp history').all().map((r) => r.json).filter((r) => r.post_id).map((r) => ({ sku: r.sku ?? null, fanpage: r.fanpage ?? null, post_id: String(r.post_id) })), ...(t.sku_pattern ? { sku_pattern: t.sku_pattern } : {}) }; })()) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "0d90b29f-fece-4806-802f-03f3c430188e",
+      "position": [
+        1980,
+        -1400
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
+    },
+    {
+      "name": "Check camp post",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// ADS-1 (P6 Task 12): the meta_ads input of the camp slot. host_bridge picked the post (post_history, never another post).\nconst t = $('Pick launch').first().json;\nconst res = $input.first().json ?? {};\nif (res.error || res.statusCode !== 200 || !res.body) {\n  return [{ json: { failed: true, message_vi: 'Lỗi gọi host_bridge /logic/camp-post-ref: ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '.', action_vi: 'Kiểm host_bridge đang chạy rồi gõ /retry ' + t.sku + ' ads ' + String(t.run_no).padStart(2, '0') + '.' } }];\n}\nif (!res.body.ok) return [{ json: { failed: true, message_vi: res.body.error?.message_vi || 'Lỗi không rõ.', action_vi: res.body.error?.action_vi || '' } }];\nreturn [{ json: { failed: false, sku: t.sku, fanpage: t.fanpage, run_no: t.run_no, video_file: t.video_file, ...(res.body.post_id ? { post_id: res.body.post_id } : {}), ...(res.body.video_id ? { video_id: res.body.video_id } : {}) } }];\n"
+      },
+      "id": "13ddec85-cafb-4b1d-b642-00d0ab73e9ef",
+      "position": [
+        2200,
+        -1400
+      ]
+    },
+    {
+      "id": "72b9b2fe-9a11-4864-ae7e-89fdabc6c931",
+      "name": "Camp post failed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2420,
+        -1400
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "0a5a3b97-926c-4fb7-a1b2-ebdb35db05f8",
+              "leftValue": "={{ $json.failed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Run meta_ads",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ydDqq5wAmcQwzYeO"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "44765c9d-52dd-45ed-8204-c0d9ed88a8ac",
+      "position": [
+        2640,
+        -1240
+      ]
+    },
+    {
+      "name": "Camp result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// meta_ads blocked its ads task and alerted on any failure (its own tail); here a failure only releases the lock, keeps the\n// slot reserved (the ads task's /retry runs it again) and stops with the task tag.\nconst res = $input.first().json ?? {};\nif (res.error || res.ok !== true) {\n  const why = (typeof res.error === 'object' && res.error !== null ? res.error.message : res.error) || 'meta_ads không trả kết quả.';\n  return [{ json: { failed: true, message_vi: 'meta_ads dừng: ' + String(why), action_vi: '' } }];\n}\nreturn [{ json: { failed: false, dry_run: res.dry_run === true } }];\n"
+      },
+      "id": "15c71be7-29c8-4e8c-b74b-309fe2a36c0e",
+      "position": [
+        2860,
+        -1240
+      ]
+    },
+    {
+      "id": "867402a4-e081-4eb0-895e-3d8878aee615",
+      "name": "Camp failed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3080,
+        -1240
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "de660892-b1ee-4a33-a341-01660f017428",
+              "leftValue": "={{ $json.failed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Camp finish",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/camp-finish",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify((() => { const t = $('Pick launch').first().json; return { sku: t.sku, fanpage: t.fanpage, run_no: t.run_no, dry_run: $json.dry_run === true, target: { slot_at: t.slot_at, run_at: t.run_at, late: t.late === true, late_minutes: t.late_minutes ?? 0 } }; })()) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "f6dea215-5144-4ad7-9958-1fead1b2db6a",
+      "position": [
+        3300,
+        -1080
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
+    },
+    {
+      "name": "Check camp finish",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const t = $('Pick launch').first().json;\nconst res = $input.first().json ?? {};\nif (res.error || res.statusCode !== 200 || !res.body?.ok) {\n  return [{ json: { failed: true, message_vi: 'Camp đã chạy nhưng không đánh dấu được ô camp (lỗi gọi host_bridge /logic/camp-finish: ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + ').', action_vi: 'Kiểm host_bridge rồi gõ /retry ' + t.sku + ' ads ' + String(t.run_no).padStart(2, '0') + ': các bước đã xong được bỏ qua, không tạo trùng.' } }];\n}\nreturn [{ json: { failed: false, slot: res.body.slot, notice_vi: res.body.notice_vi ?? null } }];\n"
+      },
+      "id": "7c496fc2-b237-4d3a-ae98-29ac507c7933",
+      "position": [
+        3520,
+        -1080
+      ]
+    },
+    {
+      "id": "36906809-f4d7-4d8e-94b2-b66323fa62bd",
+      "name": "Camp finish failed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3740,
+        -1080
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "d0dca55c-6281-48ef-be53-dbba722088bf",
+              "leftValue": "={{ $json.failed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Mark camp slot",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "TQBMGpleXYmO6VY6"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Pick launch').first().json.slot_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "state": "={{ $('Check camp finish').first().json.slot.state }}",
+            "used_at": "={{ $('Check camp finish').first().json.slot.used_at }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "aa3b375f-a3d4-4d94-a391-30ef8d16a108",
+      "position": [
+        3960,
+        -920
+      ]
+    },
+    {
+      "name": "Release lock (camp)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ypqrUvm6vQ2RuXtF"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "key",
+              "condition": "eq",
+              "keyValue": "launch_lock"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "key": "launch_lock",
+            "value": ""
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "4c3445e0-e457-4f78-af6c-42083e9f3996",
+      "position": [
+        4180,
+        -920
+      ]
+    },
+    {
+      "name": "Camp notice",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// meta_ads sent its own notice (camp, ad set, budget); only a late camp adds the catch-up warning.\nconst notice = $('Check camp finish').first().json.notice_vi;\nreturn notice ? [{ json: { chat_id: $('Pick launch').first().json.chat_id, text: notice } }] : [];\n"
+      },
+      "id": "151d67e6-b214-4783-bb05-537c505fc4d9",
+      "position": [
+        4400,
+        -920
+      ]
+    },
+    {
+      "name": "Send camp notice",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "credentials": {
+        "telegramApi": {
+          "name": "telegram_bot"
+        }
+      },
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "be0e5b15-2006-4de2-ac76-b4d1edf62f61",
+      "position": [
+        4620,
+        -920
+      ]
+    },
+    {
+      "name": "Camp failure",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const f = $input.first().json ?? {};\nreturn [{ json: { message_vi: f.message_vi || 'Lỗi không rõ.', action_vi: f.action_vi || '' } }];\n"
+      },
+      "id": "693aeee7-9d05-4b52-83dd-52345a53a54a",
+      "position": [
+        3960,
+        -1400
+      ]
+    },
+    {
+      "name": "Release lock (camp failed)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ypqrUvm6vQ2RuXtF"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "key",
+              "condition": "eq",
+              "keyValue": "launch_lock"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "key": "launch_lock",
+            "value": ""
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "fa1c5f34-ae81-4191-851e-2467a8e0c504",
+      "position": [
+        4180,
+        -1400
+      ]
+    },
+    {
+      "name": "Stop camp",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// The ads task tag makes error_handler block task ads NN (never the SKU row); the camp slot stays reserved for its /retry.\nconst t = $('Pick launch').first().json;\nconst f = $('Camp failure').first().json;\nthrow new Error('[sku=' + t.sku + '] [task=' + t.task_id + '] ' + [f.message_vi, f.action_vi].filter(Boolean).join(' '));\n"
+      },
+      "id": "e880f0d4-37fc-4928-a76e-d428f7903081",
+      "position": [
+        4400,
+        -1400
+      ]
+    },
+    {
+      "name": "Check video file",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "executeOnce": true,
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/check-video",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $('Pick launch').first().json.sku, path: $('Check inputs').first().json.video.path, sku_pattern: $('Pick launch').first().json.sku_pattern }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput",
+      "id": "57764bcd-2377-5371-9693-2cf0e07db2a1",
+      "position": [
+        5830,
+        380
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
+    },
+    {
+      "name": "Video file check",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const t = $('Pick launch').first().json;\n// LCH-1 (P6 Task 15): a broken .mp4 never reaches Meta. No outbound row of the upload exists yet, so the failure tail only\n// releases the lock and stops with the SKU tag (run NN >= 02: the task tag), like the other launch failures.\nconst fail = (error) => ({ failed: true, message_vi: error?.message_vi || 'Lỗi không rõ.', action_vi: error?.action_vi || '', fail_actions: [] });\nconst res = $input.first().json ?? {};\nif (res.error || res.statusCode !== 200 || !res.body) {\n  return [{ json: fail({ message_vi: 'Lỗi gọi host_bridge /files/check-video: ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '.', action_vi: 'Kiểm host_bridge đang chạy rồi gõ /retry ' + t.sku + '.' }) }];\n}\nconst b = res.body;\nif (b.ok) return [{ json: { failed: false } }];\n// /retry runs the same slot with the same file name: the re-exported video must replace the broken one.\nreturn [{ json: fail({ message_vi: b.message_vi, action_vi: 'Xuất lại video, lưu đè đúng tên ' + b.path + ' trong thư mục SKU.' }) }];\n"
+      },
+      "id": "746c0a85-19aa-505e-abe3-17f46422f2da",
+      "position": [
+        5830,
+        560
+      ]
+    },
+    {
+      "name": "Video file failed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "e8325239-24e7-531b-961a-73e3ec9d86a0",
+              "leftValue": "={{ $json.failed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "6640799e-7c24-5bd7-af3b-ba7dd9888a53",
+      "position": [
+        5830,
+        740
+      ]
     }
   ],
   "connections": {
@@ -3505,7 +4383,7 @@
       "main": [
         [
           {
-            "node": "Read fanpages",
+            "node": "Camp slot?",
             "type": "main",
             "index": 0
           }
@@ -3760,7 +4638,7 @@
         ],
         [
           {
-            "node": "Upload needs record?",
+            "node": "Check video file",
             "type": "main",
             "index": 0
           }
@@ -4306,7 +5184,7 @@
         ],
         [
           {
-            "node": "Upload needs record?",
+            "node": "Check video file",
             "type": "main",
             "index": 0
           }
@@ -4767,12 +5645,12 @@
       "main": [
         [
           {
-            "node": "Release lock",
+            "node": "Post task change",
             "type": "main",
             "index": 0
           },
           {
-            "node": "Post task change",
+            "node": "Camp request",
             "type": "main",
             "index": 0
           }
@@ -4896,12 +5774,409 @@
         ],
         [
           {
-            "node": "Release lock",
+            "node": "Post task change",
             "type": "main",
             "index": 0
           },
           {
-            "node": "Post task change",
+            "node": "Camp request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Camp request": {
+      "main": [
+        [
+          {
+            "node": "Camp after post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Camp after post": {
+      "main": [
+        [
+          {
+            "node": "Check camp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check camp": {
+      "main": [
+        [
+          {
+            "node": "Release camp slot?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Release camp slot?": {
+      "main": [
+        [
+          {
+            "node": "Released slots",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Insert camp slot?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Released slots": {
+      "main": [
+        [
+          {
+            "node": "Release camp slot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Release camp slot": {
+      "main": [
+        [
+          {
+            "node": "Insert camp slot?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert camp slot?": {
+      "main": [
+        [
+          {
+            "node": "Insert camp slot",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Camp task?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert camp slot": {
+      "main": [
+        [
+          {
+            "node": "Camp task?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Camp task?": {
+      "main": [
+        [
+          {
+            "node": "Camp task change",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Camp queued",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Camp task change": {
+      "main": [
+        [
+          {
+            "node": "Track camp task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Track camp task": {
+      "main": [
+        [
+          {
+            "node": "Camp queued",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Camp queued": {
+      "main": [
+        [
+          {
+            "node": "Release lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Camp slot?": {
+      "main": [
+        [
+          {
+            "node": "Load camp history",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read fanpages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load camp history": {
+      "main": [
+        [
+          {
+            "node": "Camp post ref",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Camp post ref": {
+      "main": [
+        [
+          {
+            "node": "Check camp post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check camp post": {
+      "main": [
+        [
+          {
+            "node": "Camp post failed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Camp post failed?": {
+      "main": [
+        [
+          {
+            "node": "Camp failure",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Run meta_ads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run meta_ads": {
+      "main": [
+        [
+          {
+            "node": "Camp result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Camp result": {
+      "main": [
+        [
+          {
+            "node": "Camp failed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Camp failed?": {
+      "main": [
+        [
+          {
+            "node": "Camp failure",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Camp finish",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Camp finish": {
+      "main": [
+        [
+          {
+            "node": "Check camp finish",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check camp finish": {
+      "main": [
+        [
+          {
+            "node": "Camp finish failed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Camp finish failed?": {
+      "main": [
+        [
+          {
+            "node": "Camp failure",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark camp slot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark camp slot": {
+      "main": [
+        [
+          {
+            "node": "Release lock (camp)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Release lock (camp)": {
+      "main": [
+        [
+          {
+            "node": "Camp notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Camp notice": {
+      "main": [
+        [
+          {
+            "node": "Send camp notice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Camp failure": {
+      "main": [
+        [
+          {
+            "node": "Release lock (camp failed)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Release lock (camp failed)": {
+      "main": [
+        [
+          {
+            "node": "Stop camp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check video file": {
+      "main": [
+        [
+          {
+            "node": "Video file check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Video file check": {
+      "main": [
+        [
+          {
+            "node": "Video file failed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Video file failed?": {
+      "main": [
+        [
+          {
+            "node": "Failure info",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Upload needs record?",
             "type": "main",
             "index": 0
           }

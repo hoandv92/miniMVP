@@ -78,11 +78,10 @@ describe("launchTarget (SCH-1, P5 Task 8)", () => {
     expect(out.target).toMatchObject({ sku: "H013", fanpage: "koko", slot_id: 12, sku_status: "launching" });
   });
 
-  it("keeps catch-up spacing from used slots and passes the late warning", () => {
+  it("keeps catch-up spacing from used slots; a post slot is never late (SCH-2)", () => {
     const used = slot("OLD1", "koko", "2026-11-27T23:50:00+07:00", "used", 9, "2026-11-28T00:00:00+07:00");
     const out = targetOk(launchTarget({ now: "2026-11-28T00:40:10+07:00", execution_id: EXEC, settings: baseSettings, slots: [used, ...slots], skus }));
-    expect(out.target).toMatchObject({ sku: "GF393", run_at: "2026-11-28T00:40:00+07:00", late: true, late_minutes: 35 });
-    expect(out.target.warning_vi).toMatch(/Đăng bù SKU GF393/);
+    expect(out.target).toMatchObject({ sku: "GF393", run_at: "2026-11-28T00:40:00+07:00", late: false, late_minutes: 35, warning_vi: null });
   });
 
   it("a real run no longer needs meta_app_id (chunked upload on the Page); unreadable switches are refused", () => {
@@ -107,19 +106,40 @@ describe("launchTarget (SCH-1, P5 Task 8)", () => {
     expect(next.target).toMatchObject({ sku: "H013", slot_id: 12, slot_state: "reserved" });
   });
 
-  it("real run: a dry_run slot is due again as a reserved one, with the catch-up warning when late", () => {
+  it("real run: a dry_run slot is due again as a reserved one (a post slot has no catch-up warning, SCH-2)", () => {
     const dry = slot("GF393", "steelman", "2026-11-28T00:05:00+07:00", "dry_run", 11, "2026-11-28T00:05:00+07:00");
     const real = { ...baseSettings, meta_dry_run: "false" };
     const out = targetOk(launchTarget({ now: "2026-11-28T09:00:10+07:00", execution_id: EXEC, settings: real, slots: [dry], skus }));
     expect(out.dry_run).toBe(false);
-    expect(out.target).toMatchObject({ sku: "GF393", fanpage: "steelman", slot_id: 11, slot_state: "dry_run", run_at: "2026-11-28T09:00:00+07:00", late: true, sku_status: "scheduled" });
-    expect(out.target.warning_vi).toMatch(/Đăng bù SKU GF393/);
+    expect(out.target).toMatchObject({ sku: "GF393", fanpage: "steelman", slot_id: 11, slot_state: "dry_run", run_at: "2026-11-28T09:00:00+07:00", late: false, warning_vi: null, sku_status: "scheduled" });
     const blocked = launchTarget({ now: "2026-11-28T09:00:10+07:00", execution_id: EXEC, settings: real, slots: [dry], skus: [sku("GF393", "blocked")] });
     expect(blocked).toMatchObject({ ok: true, run: false, reason: "idle" });
   });
 
   it("passes schedule errors through", () => {
     expect(launchTarget({ now: NOW, execution_id: EXEC, settings: { ...baseSettings, interval_min: "0" }, slots, skus })).toMatchObject({ ok: false, error: { code: "SCHEDULE_INTERVAL_INVALID" } });
+  });
+});
+
+describe("launchTarget: camp slots without a running ads task never run and never space posts (ADS-1, P6 Task 6, 12)", () => {
+  const skus = [sku("GF393"), sku("H013")];
+  const camp = (row: ReturnType<typeof slot>) => ({ ...row, kind: "ads" });
+
+  it("never picks a due camp slot without its running ads task and gives the next post slot, not that camp slot", () => {
+    const slots = [camp(slot("H013", "koko", "2026-11-28T00:05:00+07:00", "reserved", 21)), camp(slot("H013", "koko", "2026-11-28T00:08:00+07:00", "reserved", 22)), slot("GF393", "steelman", "2026-11-28T00:20:00+07:00", "reserved", 11)];
+    expect(launchTarget({ now: NOW, execution_id: EXEC, settings: baseSettings, slots, skus })).toMatchObject({ ok: true, run: false, reason: "idle", next_slot_at: "2026-11-28T00:20:00+07:00" });
+  });
+
+  it("a camp that just ran does not push the post back", () => {
+    const ran = camp(slot("H013", "koko", "2026-11-28T00:04:00+07:00", "used", 21, "2026-11-28T00:04:00+07:00"));
+    const out = targetOk(launchTarget({ now: NOW, execution_id: EXEC, settings: baseSettings, slots: [ran, slot("GF393", "steelman", "2026-11-28T00:05:00+07:00", "reserved", 11)], skus }));
+    expect(out.target).toMatchObject({ sku: "GF393", slot_id: 11, run_at: "2026-11-28T00:05:00+07:00" });
+  });
+
+  it("marks the post row, not a camp row of the same SKU, fanpage, time and run", () => {
+    const at = "2026-11-28T00:05:00+07:00";
+    const out = targetOk(launchTarget({ now: NOW, execution_id: EXEC, settings: baseSettings, slots: [camp(slot("GF393", "steelman", at, "reserved", 31)), slot("GF393", "steelman", at, "reserved", 11)], skus }));
+    expect(out.target).toMatchObject({ sku: "GF393", slot_id: 11, slot_state: "reserved" });
   });
 });
 
@@ -696,6 +716,15 @@ describe("launchFinish (SCH-1, LCH-1)", () => {
     expect(withSlots(finishBase, [thisSlot])).toMatchObject({ ok: true, post_done: true });
     // A dry run ends the task only when no slot of the SKU is still reserved; without slots it is not known.
     expect(withSlots(finishBase, [thisSlot, slot("koko", "reserved", "2026-11-28T09:00:00+07:00")])).toMatchObject({ post_done: false });
+  });
+
+  it("post_done ignores the camp slots of the SKU: a camp waiting for 0:05 tomorrow does not keep the post task open (ADS-1, P6 Task 6)", () => {
+    const real = { ...finishBase, dry_run: false, dry_run_path: null, post_id: "6159_111" };
+    const thisSlot = { sku: "GF393", fanpage: "steelman", slot_at: "2026-11-27T17:05:00.000Z", state: "reserved" };
+    const campSlot = { sku: "GF393", fanpage: "steelman", slot_at: "2026-11-29T00:05:00+07:00", state: "reserved", kind: "ads" };
+    expect(launchFinish({ ...real, target: { ...target, slots: [thisSlot, campSlot] } })).toMatchObject({ ok: true, post_done: true });
+    expect(launchFinish({ ...real, target: { ...target, slots: [thisSlot, { ...campSlot, kind: "" }] } })).toMatchObject({ ok: true, post_done: false });
+    expect(launchFinish({ ...real, target: { ...target, slots: [thisSlot, { ...campSlot, kind: "story" }] } })).toMatchObject({ ok: true, post_done: false });
   });
 
   it("a real finish needs the post id", () => {

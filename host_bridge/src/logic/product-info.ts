@@ -6,6 +6,23 @@ const KEY_PRICE = "sell_price_usd";
 const KEY_PROMO = "promo";
 const KEY_RESTOCK = "restock";
 const KEY_BUDGET = "budget_vnd";
+/** Ad targeting (the buyer, INT-3 / ADS-1 amend 2026-12-04), apart from the product user's age and gender of the brief. */
+const KEY_AD_AGE_MIN = "ad_age_min";
+const KEY_AD_AGE_MAX = "ad_age_max";
+const KEY_AD_GENDER = "ad_gender";
+/** Meta's age limits for an ad set. */
+export const AD_AGE_FLOOR = 18;
+export const AD_AGE_CEILING = 65;
+/** Words people type for the ad gender, to the values adPlan targets. */
+export const AD_GENDER_WORDS: Readonly<Record<string, "all" | "male" | "female">> = {
+  all: "all",
+  "tất cả": "all",
+  nam: "male",
+  male: "male",
+  nữ: "female",
+  nu: "female",
+  female: "female",
+};
 
 const KEY_PATTERN = /^[a-z][a-z0-9_]*$/;
 const FANPAGE_KEY_PATTERN = /^[a-z][a-z0-9_]*$/;
@@ -134,7 +151,31 @@ export function parseProductInfo(text: string, options: ProductInfoOptions = {})
     }
   }
 
-  const known = new Set([KEY_FANPAGES, KEY_PRICE, KEY_PROMO, KEY_RESTOCK, KEY_BUDGET]);
+  for (const key of [KEY_AD_AGE_MIN, KEY_AD_AGE_MAX]) {
+    const value = raw.get(key);
+    if (value === undefined) continue;
+    if (INTEGER_PATTERN.test(value) && Number(value) >= AD_AGE_FLOOR && Number(value) <= AD_AGE_CEILING) {
+      fields[key] = Number(value);
+    } else {
+      errors.push(issue("AD_AGE_INVALID", `${key} "${value}" không phải tuổi quảng cáo hợp lệ.`, `Ghi số nguyên từ ${AD_AGE_FLOOR} đến ${AD_AGE_CEILING}, ví dụ ${key}: 25.`));
+    }
+  }
+  const adMin = fields[KEY_AD_AGE_MIN];
+  const adMax = fields[KEY_AD_AGE_MAX];
+  if (typeof adMin === "number" && typeof adMax === "number" && adMin > adMax) {
+    errors.push(issue("AD_AGE_ORDER", `Tuổi quảng cáo ${adMin}–${adMax}: tuổi nhỏ lớn hơn tuổi lớn.`, "Sửa để ad_age_min không lớn hơn ad_age_max."));
+  }
+  const adGender = raw.get(KEY_AD_GENDER);
+  if (adGender !== undefined) {
+    const gender = AD_GENDER_WORDS[adGender.toLowerCase()];
+    if (gender) {
+      fields[KEY_AD_GENDER] = gender;
+    } else {
+      errors.push(issue("AD_GENDER_INVALID", `ad_gender "${adGender}" không hiểu được.`, "Ghi ad_gender: tất cả, nam hoặc nữ."));
+    }
+  }
+
+  const known = new Set([KEY_FANPAGES, KEY_PRICE, KEY_PROMO, KEY_RESTOCK, KEY_BUDGET, KEY_AD_AGE_MIN, KEY_AD_AGE_MAX, KEY_AD_GENDER]);
   for (const [key, value] of raw) {
     if (!known.has(key)) {
       fields[key] = value;

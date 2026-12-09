@@ -15,14 +15,14 @@ Thời gian lưu ISO 8601 có múi giờ. Giờ đăng tính theo `Asia/Phnom_Pe
 | `category` | string | |
 | `status` | string | Enum bên dưới |
 | `status_before_block` | string | Trạng thái trước khi `blocked`, để `/retry` quay về |
-| `schedule_mode` | string | `now` \| `next_day` \| rỗng |
+| `schedule_mode` | string | Từ P6 (SCH-2, ADS-1): lịch camp của lượt 01 mà `video_watch` ghi, `now` (Camp chạy ngay) \| `tomorrow` (Camp 0:05 ngày mai) \| rỗng. Hàng cũ có thể còn `now` \| `next_day` (lịch bài trước P6, không còn dùng cho bài) |
 | `image_round` | number | Vòng ảnh hiện tại, bắt đầu 1 |
 | `content_round` | number | Vòng viết bài hiện tại |
 | `scene_ids` | string | JSON mảng bối cảnh đã dùng cho SKU |
-| `created_at`, `launched_at`, `verdict_at`, `cleaned_at` | date | |
+| `created_at`, `launched_at`, `verdict_at`, `cleaned_at` | date | `launched_at`: `meta_ads` ghi khi camp thật đầu tiên của SKU xong (bất kỳ fanpage, bất kỳ lượt; 2026-12-03) (cùng lúc `status = live`); đã có thì giữ (P6 Task 11) |
 | `verdict` | string | `win` \| `failed` \| rỗng |
 | `verdict_reason` | string | |
-| `last_error` | string | Thông điệp tiếng Việt, kèm workflow và bước |
+| `last_error` | string | Thông điệp tiếng Việt, kèm workflow và bước. *(P6 Task 15)* `video_watch` ghi `[video_watch] <message_vi>` khi video vừa chọn bị hỏng (SKU giữ trạng thái, thường `waiting_video`) để lượt im lặng không báo lại cùng file; `Mark SKU ready` xoá |
 | `video_file` | string | Video sẽ đăng, đường dẫn tương đối trong thư mục SKU, ví dụ `video/clip.mp4`; `video_watch` ghi khi SKU sang `ready` (VID-1, P5 Task 4) |
 
 **Enum `status`:** `intake`, `analyzing`, `info_review`, `images`, `images_review`, `content`, `content_review`, `translating`, `waiting_video`, `ready`, `scheduled`, `launching`, `live`, `win`, `failed`, `cleaned`, `blocked`, `cancelled`.
@@ -36,7 +36,7 @@ Mỗi việc (bộ ảnh, viết bài, đăng bài; sau này quảng cáo) là m
 | --- | --- | --- |
 | `task_id` | string | Khóa, `<SKU>-<type>-<NN>`, ví dụ `GF393-images-02`. Duy nhất nhờ số lượt; đọc trước khi ghi |
 | `sku` | string | SKU in hoa |
-| `type` | string | `images` (bộ ảnh `02_images\set_NN\`; bộ 01 là `02_images\`), `write` (bài `03_content\post_NN\`; bài 01 là `03_content\`), `post` (một lượt đăng, khóa chống trùng `SKU:fanpage:post:NN`). `ads` để dành cho ADS-1, chưa dùng được |
+| `type` | string | `images` (bộ ảnh `02_images\set_NN\`; bộ 01 là `02_images\`), `write` (bài `03_content\post_NN\`; bài 01 là `03_content\`), `post` (một lượt đăng, khóa chống trùng `SKU:fanpage:post:NN`). `ads` (P6 Task 5, ADS-1, ADS-2): một lần tạo quảng cáo cho một bài trên một fanpage; luồng mặc định mở **một task mỗi fanpage của lượt đăng 01** sau khi bài lên (P6 Task 12: `NN` đếm theo SKU, fanpage đầu là 01, các fanpage sau 02, 03…; `input` `{"fanpage", "post_run": 1, "post_id", "video", "camp_schedule"}`, `post_id` trống khi bài mới chạy thử), các lượt khác qua `/ads SKU`; hàng chờ riêng theo SKU (không khóa `post`), task `ads` `queued` (mọi lượt, kể cả 01) tự chạy khi hàng trống; khóa chống trùng `SKU:fanpage:message_template`, `SKU:fanpage:campaign`, `SKU:fanpage:adset:NN`, `SKU:fanpage:ad:NN` |
 | `run_no` | number | Lượt `NN` (1..99) theo (SKU, loại): lượt cao nhất + 1. SKU cũ chưa có dòng nào mà đã có bộ ảnh / bài / bài đăng thì cái đã có là lượt 01, task mới là 02 (không chuyển file) |
 | `status` | string | `queued` → `running` ⇄ `waiting` (chờ Bắp Đại Ca duyệt hoặc chọn) → `done` \| `blocked` \| `cancelled`; `blocked` → (`/retry`) `running`, hoặc `queued` khi hàng cùng loại đang bận |
 | `step` | string | Bước đang làm trong task, cùng tên với `skus.status` (`images`, `images_review`, `content`, `content_review`, `translating`, `scheduled`, `launching`…); `/retry` chạy lại từ bước này. Rỗng khi task chưa chạy |
@@ -70,7 +70,7 @@ Mỗi việc (bộ ảnh, viết bài, đăng bài; sau này quảng cáo) là m
 
 SKU cũ (đã có hàng `skus`, chưa có dòng `tasks`): không ghi bù. Lần đầu luồng mặc định của SKU đó tới một bước ở trên thì dòng lượt 01 được tạo; riêng `blocked` không tạo dòng mới (SKU giữ `/retry` cũ theo `skus.status`). Task `cancelled` không bị luồng mặc định ghi đè.
 
-**Huỷ (TSK-2, amend 2026-12-02):** Huỷ hẳn trên tin chờ duyệt (`/logic/approval-cancel`, `telegram_poller`) ghi task của lượt duyệt đó thành `cancelled` (bước `images_review`, `content_review` hoặc `post_choice`; `last_error` "Bắp Đại Ca bấm Huỷ ở bước …"): `images_set_NN` → `images` NN, `content_post_NN` → `write` NN, `post_run_NN` → `post` NN (chỉ task đó dừng); `images` / `content` → lượt 01, và `skus.status` → `cancelled` khi SKU còn ở đúng bước đó. Task `cancelled` là đã đóng: không thêm vòng, không làm bước sau, `/retry` và `/status` không coi là kẹt.
+**Huỷ (TSK-2, amend 2026-12-02):** Huỷ hẳn trên tin chờ duyệt (`/logic/approval-cancel`, `telegram_poller`) ghi task của lượt duyệt đó thành `cancelled` (bước `images_review`, `content_review` hoặc `post_choice`; `last_error` "Bắp Đại Ca bấm Huỷ ở bước …"): `images_set_NN` → `images` NN, `content_post_NN` → `write` NN, `post_run_NN` → `post` NN (chỉ task đó dừng); `images` / `content` → lượt 01, và `skus.status` → `cancelled` khi SKU còn ở đúng bước đó. Task `cancelled` là đã đóng: không thêm vòng, không làm bước sau, `/retry` và `/status` không coi là kẹt. `ads_choice` (câu hỏi của `/ads`, P6 Task 14) chưa có task: Huỷ hẳn không ghi dòng `tasks` nào, chỉ dừng hộp thoại.
 
 **Bộ ảnh `/images` (Task 7, IMG-3):** task `images` lượt `NN ≥ 02`, `input` `{"set": NN, "idea": "..."}`; bộ `NN` = lượt `NN`, bộ 01 luôn là của luồng mặc định (kể cả SKU chưa có bộ 01). `telegram_poller` ghi dòng `queued`, `task_track` chạy ngay khi hàng rảnh. `image_generation` (tham số `set`) ghi task này thay vì `skus`: vòng bắt đầu `running` bước `images` (vòng N), album gửi xong `waiting` bước `images_review`, Duyệt → `running` (nâng 2K), nâng xong → `done`; trần vòng hoặc hết hạn duyệt → `blocked` bước `images_review`; lỗi workflow → `error_handler` đọc thẻ `[task=...]` → `blocked` (bước giữ nguyên). `skus.status`, `skus.image_round`, `skus.scene_ids` không bao giờ đổi vì bộ `NN ≥ 02`; bảng `scenes` (`uses`, `last_used_at`) vẫn cộng như mọi bộ.
 
@@ -100,12 +100,15 @@ Ghi dòng `tasks`: chỉ `telegram_poller` và các workflow của task ghi (qua
 
 8. **Theo lượt đăng (LCH-2, amend 2026-12-02, Task 9):** `video_upload` và `post` có khóa `...:NN` với `NN` = lượt của task `post` (lượt 01 = luồng mặc định; `/post` là 02 trở lên). Các quy tắc 1–7 áp dụng **trong một lượt**: thử lại cùng lượt không bao giờ sinh bài thứ hai; lượt mới trên cùng fanpage là bài mới, không bị bỏ qua vì lượt cũ đã `done`. Lượt 01 đọc cả hàng P5 không có `NN` lẫn hàng `:01` (Reel `2202886183639873` của GF393 vẫn là lượt 01 `done`, luồng mặc định không đăng lại). Khi đã có hàng, khóa trả về và mọi hàng ghi tiếp (repair, `started`) giữ **đúng khóa của hàng đó** (hàng P5 giữ khóa không có `NN`), để các node lọc theo khóa của `launch_runner` (`Upload started`, `Post done`, `Post found`, `Mark outbound failed`) vẫn trúng hàng; chưa có hàng nào thì ghi khóa `...:NN`. Hàng `DRY_RUN` của lượt `NN` không chặn lượt khác (khóa khác) và chạy thật bỏ qua chúng (quy tắc 7). Gửi `run` cho hành động khác `video_upload`/`post` bị từ chối (`OUTBOUND_RUN_UNSUPPORTED`); các hành động đó vẫn dùng `seq`.
 
+9. **Các bước camp (ADS-1, P6 Task 9; Bắp Đại Ca chốt 2026-12-03):** khóa `SKU:fanpage:message_template` và `SKU:fanpage:campaign` (dùng chung cho mọi lượt `ads`, không có `NN`), `SKU:fanpage:adset:NN` và `SKU:fanpage:ad:NN` (`NN` = lượt của task `ads`). Ngoài quy tắc 1–7: mẫu tin nhắn (tên = SKU) và camp (tên đúng `SKU | PAGE | Mess`) **luôn tra tên trên Meta trước khi tạo**, kể cả khi chưa có hàng hay hàng `failed`; thấy đúng một thì dùng lại và ghi `done` + mã, không tạo trùng. Nhóm và quảng cáo tra tên khi `started` không mã (quy tắc 2) **hoặc `failed`** (lần trước lỗi nhưng Meta có thể đã tạo xong; Bắp Đại Ca chốt 2a, 2026-12-03), và **bỏ qua các mã đã ghi ở hàng `done`/`started` của lượt khác** (hai `/ads` cùng bài cùng ngày cho cùng tên). So đúng tên, không theo tiền tố. Nhiều kết quả cùng tên → dừng, báo Bắp Đại Ca. Camp cùng tên chỉ còn bản đã lưu trữ hoặc đã xoá → dừng, báo, không tạo camp mới cùng tên. Nhóm hoặc quảng cáo cùng tên đã lưu trữ hoặc đã xoá → bỏ qua, tạo mới (1a). Chạy thử không bao giờ tra Meta. Luật ở `POST /logic/ad-step` (`decideAdStep` trong `host_bridge/src/logic/ads.ts`). Creative của quảng cáo **không có khóa riêng**: nó thuộc bước `ad` (hàng `SKU:fanpage:ad:NN` ghi `started` trước khi tạo creative, `done` + mã quảng cáo sau khi tạo quảng cáo); lỗi giữa hai lệnh để lại hàng `ad` chưa xong, lần sau tra quảng cáo theo tên trước nên không có hai quảng cáo, chỉ có thể dư creative không dùng (P6 Task 11).
+
 Luật nằm ở `POST /logic/decide-outbound` (`host_bridge/src/logic/outbound.ts`, P5 Task 5, LCH-2 Task 9); khóa: SKU in hoa, fanpage chữ thường, `seq` / lượt hai chữ số.
 
 ## schedule_slots — ô giờ đăng
 | Cột | Kiểu | Ghi chú |
 | --- | --- | --- |
-| `slot_at` | date | Giờ Campuchia, đúng mốc 15 phút |
+| `slot_at` | date | Giờ Campuchia, đúng mốc `interval_min` (3 phút từ 2026-12-03; trước 15) |
+| `kind` | string | `post` (trống = `post`, mọi hàng trước P6) hoặc `ads` (ô camp, ADS-1). Ô `post` luôn xếp `now` và không bao giờ có cảnh báo trễ (SCH-2); ô `ads` có lịch "chạy ngay" hoặc 0:05 ngày lịch kế tiếp và có cảnh báo trễ. **Hai hàng chờ riêng** (P6 Task 6): khoảng cách `interval_min`, ô trống sớm nhất và ô đã giữ của cặp chỉ xét hàng **cùng `kind`**; ô camp không chiếm, không chặn ô bài và ngược lại. Giá trị khác → `SCHEDULE_SLOT_KIND_INVALID` (kể cả hàng `used`; chỉ hàng `released` không bị kiểm). Cột có trong `n8n/data_tables/schedule_slots.json` từ P6 Task 6 (`create-tables.mjs` thêm cột còn thiếu). Workflow ghi ô bài (`video_watch`, `post_request` "Insert slots") để trống (= `post`); mọi workflow đọc bảng (`video_watch`, `post_request`, `launch_runner`) gửi `kind` cho host_bridge. *(P6 Task 12)* `launch_runner` ghi ô camp (`kind = ads`, `run_no` = lượt task `ads`, `post` = 1, `video_file` = video của bài) khi bài lượt 01 xong ("Insert camp slot", theo `/logic/camp-after-post`), đổi ô camp `dry_run` cũ sang `released` khi bài thật thay bài chạy thử, và đánh dấu ô camp `used`/`dry_run` theo `id` sau `meta_ads` |
 | `sku`, `fanpage` | string | |
 | `state` | string | `reserved` → `used` \| `released`; chạy thử: `reserved` → `dry_run` (→ `used` khi tắt chạy thử rồi đăng thật) |
 | `used_at` | date | `run_at` của lượt `launch_runner` đã dùng ô (ghi khi `state` thành `used` hoặc `dry_run`): là lúc lượt **bắt đầu**, không phải lúc bài lên trên Meta (bài lên sau vài phút tải và xử lý video). `/logic/due-slots` đo khoảng cách `interval_min` (15 phút) của đăng bù từ cột này, làm tròn xuống phút (P5 Task 3) |
@@ -113,7 +116,7 @@ Luật nằm ở `POST /logic/decide-outbound` (`host_bridge/src/logic/outbound.
 | `post` | number | Bài được đăng: 1 = `03_content\`, NN = `03_content\post_NN\`. Trống = bài 01 |
 | `video_file` | string | Video của lượt, ví dụ `video/GF393_05.mp4`. Trống = `skus.video_file` (chỉ cho lượt 01; ô lượt ≥ 02 thiếu video thì `LAUNCH_VIDEO_FILE_MISSING`) |
 
-**Lượt đăng trên ô (LCH-2, Task 9):** `/logic/plan-slots` (nhận `run_no`, `post`, `video_file`) giữ ô theo (sku, fanpage, **lượt**): lượt 02 trên một fanpage có ô riêng dù lượt 01 còn giữ ô ở đó; hàng chờ 15 phút vẫn chung mọi SKU, fanpage và lượt. `/logic/due-slots` và `/logic/launch-target` trả `run_no`, `post`, `video_file` của ô. Ô lượt ≥ 02 chỉ chạy khi task `post` NN đang `running` (khi bên gọi gửi `tasks`; `skus.status` không chặn nó); ô lượt 01 theo `skus.status` như cũ. Cột có giá trị nhưng không phải số 1..99 thì từ chối (`SCHEDULE_SLOT_RUN_INVALID`), không đoán. **Task 10 phải:** truyền ba cột này (và `tasks`) trong thân `launch-target` / `plan-slots` (`launch_runner`, `video_watch` hiện chỉ gửi `slot_at`, `sku`, `fanpage`, `state`, `used_at`), và cho `Mark slot used` lọc theo `id` của ô (`target.slot_id`) thay vì sku + fanpage + state, vì một cặp có thể có ô của hai lượt.
+**Lượt đăng trên ô (LCH-2, Task 9):** `/logic/plan-slots` (nhận `run_no`, `post`, `video_file`) giữ ô theo (sku, fanpage, **lượt**): lượt 02 trên một fanpage có ô riêng dù lượt 01 còn giữ ô ở đó; hàng chờ 15 phút vẫn chung mọi SKU, fanpage và lượt. *(ADS-1, P6 Task 6)* Ô giữ theo (sku, fanpage, `kind`, lượt): ô camp lượt 01 không phải ô bài lượt 01, hai lượt camp của cùng SKU + fanpage là hai ô; hàng chờ chung mọi SKU, fanpage và lượt **trong cùng `kind`**. `/logic/due-slots` và `/logic/launch-target` trả `run_no`, `post`, `video_file` của ô. Ô lượt ≥ 02 chỉ chạy khi task `post` NN đang `running` (khi bên gọi gửi `tasks`; `skus.status` không chặn nó); ô lượt 01 theo `skus.status` như cũ. Cột có giá trị nhưng không phải số 1..99 thì từ chối (`SCHEDULE_SLOT_RUN_INVALID`), không đoán. **Task 10 phải:** truyền ba cột này (và `tasks`) trong thân `launch-target` / `plan-slots` (`launch_runner`, `video_watch` hiện chỉ gửi `slot_at`, `sku`, `fanpage`, `state`, `used_at`), và cho `Mark slot used` lọc theo `id` của ô (`target.slot_id`) thay vì sku + fanpage + state, vì một cặp có thể có ô của hai lượt.
 
 **Trạng thái `dry_run` (P5 inspect 2026-11-27):** lượt chạy thử (`meta_dry_run = true`) không tiêu ô giờ và không đổi SKU: ô thành `dry_run` với `used_at` = `run_at` của lượt thử, SKU giữ `scheduled` (hoặc `launching` nếu là fanpage thứ hai sau một bài thật). Khi chạy thử còn bật, ô `dry_run` không bao giờ tới hạn lại (mỗi ô chạy thử đúng một lần, không lặp mỗi phút) nhưng vẫn giữ khoảng cách 15 phút cho các ô sau như một hàng `used`. Khi `meta_dry_run = false`, `/logic/launch-target` (và `/logic/due-slots` với `dry_run: false`) coi ô `dry_run` như `reserved`: tới hạn lại, đã qua giờ thì đăng bù với cảnh báo trễ như thường, và khoảng cách tính từ các hàng `used` thật. Lượt thật xong thì ô thành `used`. Các hàng `outbound_actions` `DRY_RUN` của lượt thử vẫn nằm đó; chạy thật bỏ qua chúng (quy tắc 7). `/logic/plan-slots` coi ô `dry_run` là ô đã giữ của cặp (sku, fanpage) đó và là ô bận với SKU khác.
 
@@ -121,9 +124,9 @@ Luật nằm ở `POST /logic/decide-outbound` (`host_bridge/src/logic/outbound.
 | Cột | Kiểu | Ghi chú |
 | --- | --- | --- |
 | `approval_id` | string | Ngắn, dùng trong `callback_data` |
-| `sku`, `stage` | string | `info`, `images` (bộ ảnh 01), `images_set_NN` (bộ ảnh `NN ≥ 02` của `/images`, ví dụ `images_set_02`; IMG-3, Task 7), `content` (bài 01), `content_post_NN` (bài `NN ≥ 02` của `/write`, ví dụ `content_post_02`; TXT-3, Task 8), `schedule`, `scene_suggestion`, `video_choice` |
+| `sku`, `stage` | string | `info`, `images` (bộ ảnh 01), `images_set_NN` (bộ ảnh `NN ≥ 02` của `/images`, ví dụ `images_set_02`; IMG-3, Task 7), `content` (bài 01), `content_post_NN` (bài `NN ≥ 02` của `/write`, ví dụ `content_post_02`; TXT-3, Task 8), `post_run_NN` (câu hỏi của `/post`, LCH-2), `ads_choice` (hai câu hỏi của `/ads`: bài, lịch camp; ADS-2, P6 Task 14; chưa có task nên hết hạn hay Huỷ không khóa SKU, không chặn task nào), `intake_info` (mọi câu hỏi và bảng tóm tắt của hộp thoại `/intake`, INT-3, P6 Task 18: chạy khi SKU còn trong `inbox`, chưa có hàng `skus`; hết hạn hay Huỷ không chuyển thư mục, không tạo gì, không khóa SKU; còn mở thì `/intake` lần hai trả lời "đang chờ"), `schedule`, `scene_suggestion`, `video_choice` |
 | `resume_url` | string | Địa chỉ tiếp tục của node Wait (chỉ gọi trong máy) |
-| `state` | string | (TSK-2: câu hỏi "Chắc chắn huỷ?" dùng chính lượt duyệt đang `waiting`, không thêm dòng; Huỷ hẳn → `answered`) `waiting` → `awaiting_text:<choice>:<update_id>` (`edit` hoặc `fb` và mã update Telegram của lần bấm, ví dụ `awaiting_text:fb:123456`; dòng cũ không có mã vẫn đọc được) → `answered` \| `expired` \| `resume_failed`. Tin chữ trả lời lượt chờ chữ được bấm sau cùng |
+| `state` | string | (TSK-2: câu hỏi "Chắc chắn huỷ?" dùng chính lượt duyệt đang `waiting`, không thêm dòng; Huỷ hẳn → `answered`) `waiting` → `awaiting_text:<choice>:<update_id>` (`edit` hoặc `fb`, hoặc với `intake_info` một trong `many`, `price`, `promo`, `agetext`, và mã update Telegram của lần bấm, ví dụ `awaiting_text:fb:123456`; dòng cũ không có mã vẫn đọc được) → `answered` \| `expired` \| `resume_failed`. Tin chữ trả lời lượt chờ chữ được bấm sau cùng |
 | `telegram_message_id` | number | Để sửa tin, gỡ nút sau khi bấm |
 | `created_at`, `reminded_at`, `expires_at` | date | |
 
@@ -144,9 +147,10 @@ Hai cột `key`, `value`, đều kiểu string (workflow tự đổi sang số h
 | `telegram_chat_id` | (Bắp Đại Ca nhập) | Chỉ nhận lệnh từ chat này |
 | `telegram_offset` | `0` | `telegram_poller` cập nhật |
 | `start_time` | `00:05` | |
-| `interval_min` | `15` | |
+| `interval_min` | `3` | Khoảng cách tối thiểu giữa hai lượt, dùng cho cả hàng chờ bài và hàng chờ camp (SCH-2, amend 2026-12-03; trước `15`). Bảng đang chạy đổi giá trị ở Task 3 |
 | `timezone` | `Asia/Phnom_Penh` | |
 | `images_per_set` | `6` | |
+| `image_aspect_ratio` | `1:1` | Tỉ lệ khung mọi ảnh Flow của SKU (IMG-2, FLW-9, amend 2026-12-04). `image_round` đặt cho `defaults.aspectRatio` và từng cảnh; thiếu hoặc rỗng thì job lỗi, không gửi sang Flow. AI viết kịch bản không chọn tỉ lệ. Dạng `rộng:cao`, ví dụ `1:1`. |
 | `quick_reply_images` | `6` | 5–6 ảnh đầu cho mẫu `/SKU` |
 | `max_image_rounds` | `10` | Trần an toàn số vòng duyệt ảnh (IMG-4, amend 2026-12-02): vòng chỉ kết thúc khi Bắp Đại Ca bấm Duyệt; tới trần thì dừng và báo cách tăng trần hoặc làm tay. Trước 2026-12-02 là chặn cứng 3 vòng |
 | `max_content_rounds` | `3` | |
@@ -155,7 +159,7 @@ Hai cột `key`, `value`, đều kiểu string (workflow tự đổi sang số h
 | `approval_expire_hours` | `48` | |
 | `budget_vnd_default` | `222222` | AD defaults |
 | `budget_vnd_cap` | (Bắp Đại Ca đặt) | Trần cứng; thiếu thì không tạo camp |
-| `age_min_default`, `age_max_default` | `18`, `40` | |
+| `age_min_default`, `age_max_default` | `18`, `45` | Tuổi nhắm quảng cáo (người mua). `meta_ads` dùng hai khóa này khi `product_info.txt` không có `ad_age_min`/`ad_age_max` (INT-3); không bao giờ đọc tuổi và giới tính người dùng trong brief (brief là người dùng sản phẩm, AI đoán; Bắp Đại Ca chốt 2026-12-04). Nhắm mọi giới tính. |
 | `explore_ratio` | `0.3` | |
 | `recent_scene_window` | `10` | |
 | `opening_history_days` | `60` | |
@@ -171,7 +175,7 @@ Hai cột `key`, `value`, đều kiểu string (workflow tự đổi sang số h
 | `meta_dry_run` | `true` | `true`: ghi lệnh định gọi vào nhật ký thay vì gọi Meta |
 | `pancake_dry_run` | `true` | Tương tự cho Pancake |
 | `launch_paused` | `false` | `/pause`, `/resume` |
-| `launch_lock` | (trống) | Chỉ `launch_runner` ghi (upsert, không cần có sẵn trong `settings.rows.json`): `<execution id>\|<hạn ISO>` khi bắt đầu một lượt có ô tới hạn, trống khi xong hoặc khi dừng vì lỗi đã biết. Lượt khác thấy khóa còn hạn thì bỏ qua phút đó. Hạn 65 phút, dài hơn `executionTimeout` 60 phút của workflow, nên lượt chết giữa chừng không giữ khóa mãi. Lượt `launch_runner` hỏng mà chưa tự nhả khóa (lỗi không bắt được, quá giờ) thì `error_handler` nhả: chỉ khi khóa là của chính execution hỏng (`execution.id` của Error Trigger trùng phần trước `\|`) hoặc đã hết hạn, và chỉ ghi trống nếu ô vẫn còn đúng giá trị đã đọc (update lọc `key` + `value`), nên khóa của lượt mới không bị xóa. Lỗi của `meta_page_post` không nhả (lượt `launch_runner` gọi nó vẫn đang chạy và tự nhả). Không sửa tay trừ khi chắc không có lượt nào đang chạy |
+| `launch_lock` | (trống) | Chỉ `launch_runner` ghi (upsert, không cần có sẵn trong `settings.rows.json`): `<execution id>\|<hạn ISO>` khi bắt đầu một lượt có ô tới hạn, trống khi xong hoặc khi dừng vì lỗi đã biết. Lượt khác thấy khóa còn hạn thì bỏ qua phút đó. Hạn 65 phút, dài hơn `executionTimeout` 60 phút của workflow, nên lượt chết giữa chừng không giữ khóa mãi. Một khóa cho cả ô bài và ô camp (P6 Task 12): mỗi lượt chạy đúng một ô, không bao giờ một bài và một camp song song. Lượt `launch_runner` hỏng mà chưa tự nhả khóa (lỗi không bắt được, quá giờ) thì `error_handler` nhả: chỉ khi khóa là của chính execution hỏng (`execution.id` của Error Trigger trùng phần trước `\|`) hoặc đã hết hạn, và chỉ ghi trống nếu ô vẫn còn đúng giá trị đã đọc (update lọc `key` + `value`), nên khóa của lượt mới không bị xóa. Lỗi của `meta_page_post` không nhả (lượt `launch_runner` gọi nó vẫn đang chạy và tự nhả). Không sửa tay trừ khi chắc không có lượt nào đang chạy |
 | `sku_pattern` | `^[A-Z][A-Z0-9]{2,15}$` | Giả định |
 
 ## Lượt đăng `/post` (LCH-2, Task 10, 2026-12-02)

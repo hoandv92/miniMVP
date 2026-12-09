@@ -41,7 +41,7 @@ const EDITABLE_FIELDS: Record<string, FieldKind> = {
 const AI_ONLY_FIELDS = ["reference_images"] as const;
 const BRIEF_FIELDS = [...Object.keys(EDITABLE_FIELDS), ...AI_ONLY_FIELDS];
 /** Facts that only come from product_info.txt; they are copied into the brief with source `user`. */
-const PRODUCT_FACTS = ["fanpages", "sell_price_usd", "promo", "restock", "budget_vnd"] as const;
+const PRODUCT_FACTS = ["fanpages", "sell_price_usd", "promo", "restock", "budget_vnd", "ad_age_min", "ad_age_max", "ad_gender"] as const;
 
 const LIST_SEPARATOR = /[,;\n]+/;
 const INTEGER_PATTERN = /^\d+$/;

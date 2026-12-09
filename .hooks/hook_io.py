@@ -34,6 +34,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "test_command_patterns": [],
     "max_state_lines_injected": 35,
     "code_extensions": [".py", ".ts", ".tsx", ".js", ".jsx", ".go", ".rs", ".java", ".cs", ".rb", ".php", ".sql"],
+    "clear_hint_tokens": 150000,
 }
 
 DEFAULT_RUNTIME_STATE: Dict[str, Any] = {
@@ -49,6 +50,7 @@ DEFAULT_RUNTIME_STATE: Dict[str, Any] = {
     "pending_switch": None,
     "override_active": False,
     "verified_head": "",
+    "clear_hint_head": "",
 }
 
 STRIKE_KEYS = ("consecutive_test_failures", "last_edited_kind", "last_failed_cmd",
@@ -141,6 +143,64 @@ def persona_reminder(kit_cfg: Dict[str, Any]) -> str:
     honesty = persona.get("honesty") or "Trả lời trung thực, không bịa đặt, không tô hồng, ưu tiên tính hiệu quả."
     return (f"[PERSONA — luôn áp dụng, mọi hoàn cảnh] Gọi người dùng là \"{user}\", tự xưng \"{agent}\". "
             f"Không dùng: {banned}. {honesty}")
+
+
+TRANSCRIPT_TAIL_BYTES = 512 * 1024
+
+
+def _usage_tokens(usage: Any) -> int:
+    if not isinstance(usage, dict):
+        return 0
+    keys = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+    return sum(int(usage.get(k) or 0) for k in keys)
+
+
+def context_tokens(payload: Dict[str, Any]) -> int:
+    """Tokens the main conversation sent on its latest model call (0 when unknown).
+
+    Uses the payload's context_window.current_usage when Claude Code sends it, otherwise the
+    last main-thread usage record in the tail of transcript_path. Runs locally: no model tokens.
+    """
+    window = payload.get("context_window") if isinstance(payload, dict) else None
+    if isinstance(window, dict):
+        tokens = _usage_tokens(window.get("current_usage"))
+        if tokens:
+            return tokens
+    path = str((payload or {}).get("transcript_path") or "")
+    if not path or not os.path.isfile(path):
+        return 0
+    try:
+        with open(path, "rb") as handle:
+            handle.seek(0, os.SEEK_END)
+            size = handle.tell()
+            handle.seek(max(0, size - TRANSCRIPT_TAIL_BYTES))
+            lines = handle.read().decode("utf-8", errors="replace").splitlines()
+    except OSError:
+        return 0
+    for line in reversed(lines):
+        if '"usage"' not in line:
+            continue
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        if entry.get("isSidechain"):
+            continue
+        message = entry.get("message")
+        tokens = _usage_tokens(message.get("usage") if isinstance(message, dict) else None)
+        if tokens:
+            return tokens
+    return 0
+
+
+def context_limit(payload: Dict[str, Any]) -> int:
+    window = payload.get("context_window") if isinstance(payload, dict) else None
+    if isinstance(window, dict):
+        try:
+            return int(window.get("context_window_size") or 0)
+        except (TypeError, ValueError):
+            return 0
+    return 0
 
 
 def load_runtime_state(root: str = PROJECT_ROOT) -> Tuple[Dict[str, Any], str]:

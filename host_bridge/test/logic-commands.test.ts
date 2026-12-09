@@ -22,6 +22,29 @@ describe("routeCommand: /intake", () => {
   it("a new SKU starts the intake", () => {
     expect(routeCommand({ command: "intake", arg: "gm300", sku_pattern: PATTERN })).toEqual({ kind: "intake", sku: "GM300" });
   });
+  it("a SKU whose /intake dialog still waits is told so instead of opening a second dialog (INT-3, P6 Task 18)", () => {
+    const dialog = (overrides: Record<string, unknown> = {}) => ({ approval_id: "in000001", sku: "H0414", stage: "intake_info", state: "waiting", created_at: "2026-12-04T10:00:00Z", ...overrides });
+    for (const state of ["waiting", "awaiting_text:price:123456", "awaiting_text:many"]) {
+      const route = routeCommand({ command: "intake", arg: "h0414", sku_pattern: PATTERN, approval_rows: [dialog({ state })] });
+      expect(route).toMatchObject({ kind: "reply", command: "intake_waiting", arg: "H0414", supported: true, known: true });
+      expect(route.text_vi).toBe("SKU H0414 đang chờ trả lời câu hỏi nhập SKU (hộp thoại /intake). Trả lời tin đang chờ, hoặc bấm Huỷ trên tin đó rồi gõ lại /intake H0414.");
+    }
+  });
+  it("a closed dialog, another SKU's dialog or another stage of the same SKU does not hold /intake back", () => {
+    const rows = [
+      { approval_id: "in000001", sku: "H0414", stage: "intake_info", state: "answered" },
+      { approval_id: "in000002", sku: "H0414", stage: "intake_info", state: "expired" },
+      { approval_id: "in000003", sku: "H0414", stage: "intake_info", state: "resume_failed" },
+      { approval_id: "in000004", sku: "GM300", stage: "intake_info", state: "waiting" },
+      { approval_id: "in000005", sku: "H0414", stage: "ads_choice", state: "waiting" },
+    ];
+    expect(routeCommand({ command: "intake", arg: "H0414", sku_pattern: PATTERN, approval_rows: rows })).toEqual({ kind: "intake", sku: "H0414" });
+    expect(routeCommand({ command: "intake", arg: "H0414", sku_pattern: PATTERN, approval_rows: null })).toEqual({ kind: "intake", sku: "H0414" });
+  });
+  it("an existing SKU row still wins over a waiting dialog (the dialog never starts for it)", () => {
+    const rows = [{ approval_id: "in000001", sku: "A0123", stage: "intake_info", state: "waiting" }];
+    expect(routeCommand({ command: "intake", arg: "A0123", sku_pattern: PATTERN, sku_row: row({ status: "content" }), approval_rows: rows })).toMatchObject({ command: "intake_exists" });
+  });
 });
 
 describe("routeCommand: Flow commands", () => {
@@ -244,9 +267,9 @@ describe("routeCommand: /retry per task (TSK-1, amend 2026-12-02)", () => {
     expect(retry("A0123 images 3", rows)).toMatchObject({ kind: "retry_task", task_id: "A0123-images-03" });
     expect(retry("A0123 images 03", rows)).toMatchObject({ kind: "retry_task", task_id: "A0123-images-03" });
   });
-  it("a bad type, the reserved ads type, a bad run or extra words get a usage reply", () => {
-    expect(retry("A0123 video", [])).toEqual({ kind: "reply", command: "retry_type_bad", arg: "A0123", type: "video", types: ["images", "write", "post"], supported: true, known: true });
-    expect(retry("A0123 ads", [])).toMatchObject({ command: "retry_type_bad", type: "ads" });
+  it("a bad type, a bad run or extra words get a usage reply; ads is a type (P6)", () => {
+    expect(retry("A0123 video", [])).toEqual({ kind: "reply", command: "retry_type_bad", arg: "A0123", type: "video", types: ["images", "write", "post", "ads"], supported: true, known: true });
+    expect(retry("A0123 ads", [taskRow({ task_id: "A0123-ads-02", type: "ads", run_no: 2 })])).toMatchObject({ kind: "retry_task", task_id: "A0123-ads-02", start_round: null });
     expect(retry("A0123 images 0", [])).toMatchObject({ command: "retry_bad", arg: "A0123 images 0" });
     expect(retry("A0123 images x", [])).toMatchObject({ command: "retry_bad" });
     expect(retry("A0123 images 02 more", [])).toMatchObject({ command: "retry_bad" });
@@ -351,6 +374,18 @@ describe("routeCommand: /post (LCH-2, Task 10)", () => {
   });
 });
 
+describe("routeCommand: /ads (ADS-2, P6 Task 14)", () => {
+  it("asks for the posted posts of the SKU; the posts themselves come from /logic/ads-choices", () => {
+    expect(routeCommand({ command: "ads", arg: "gf393", sku_pattern: PATTERN })).toEqual({ kind: "ads", sku: "GF393" });
+    expect(routeCommand({ command: "ads", arg: "  GF393 ", sku_pattern: PATTERN })).toEqual({ kind: "ads", sku: "GF393" });
+  });
+  it("a missing or bad SKU, or anything after the SKU, gets the usage reply", () => {
+    for (const arg of ["", "x", "GF393 steelman"]) {
+      expect(routeCommand({ command: "ads", arg, sku_pattern: PATTERN })).toMatchObject({ kind: "reply", command: "ads_bad", arg });
+    }
+  });
+});
+
 describe("routeCommand: /retry of a post run NN >= 02 (LCH-2, Task 10)", () => {
   const postRow = (overrides: Record<string, unknown> = {}) => ({
     task_id: "A0123-post-02",
@@ -392,5 +427,32 @@ describe("routeCommand: /retry of a post run NN >= 02 (LCH-2, Task 10)", () => {
 
   it("post run 01 keeps the legacy retry of the default flow", () => {
     expect(retry("A0123 post 01", [postRow({ task_id: "A0123-post-01", run_no: 1, step: "launching" })])).toMatchObject({ next: { kind: "retry_launch", restore_status: "launching" } });
+  });
+});
+
+describe("routeCommand: /retry of an ads task (ADS-1, P6 Task 5)", () => {
+  // 2026-12-04: H0807 ads 01 blocked at step plan (age check, fixed by e7b21c7); its camp slot is still reserved, but
+  // `/retry H0807 ads 01` answered "chưa hỗ trợ /retry tự động" because retryTaskNext had no branch for type ads.
+  const adsRow = (overrides: Record<string, unknown> = {}) => ({
+    task_id: "A0123-ads-01",
+    sku: "A0123",
+    type: "ads",
+    run_no: 1,
+    status: "blocked",
+    step: "plan",
+    round: 0,
+    input: '{"fanpage":"homehub","post_run":1,"post_id":"","video":"video/A0123_01.mp4","camp_schedule":"now"}',
+    status_before_block: "running",
+    ...overrides,
+  });
+  const retry = (arg: string, task_rows: Record<string, unknown>[]) => routeCommand({ command: "retry", arg, sku_pattern: PATTERN, sku_row: row({ status: "scheduled" }), task_rows });
+
+  it("a blocked ads task goes back to running, so launch_runner runs its reserved camp slot again", () => {
+    for (const run of [1, 2]) {
+      const task = adsRow({ task_id: `A0123-ads-0${run}`, run_no: run });
+      expect(retry(`A0123 ads 0${run}`, [task])).toMatchObject({ kind: "retry_task", task_id: `A0123-ads-0${run}`, restore_status: "running", track: true });
+      expect(retry(`A0123 ads 0${run}`, [task])).not.toMatchObject({ next: { command: "retry_task_unsupported" } });
+    }
+    expect(retry("A0123", [adsRow()])).toMatchObject({ kind: "retry_task", task_id: "A0123-ads-01", track: true });
   });
 });

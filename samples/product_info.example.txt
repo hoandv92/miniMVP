@@ -1,4 +1,12 @@
+# Mẫu product_info.txt. Mỗi dòng là "khóa: giá trị"; dòng bắt đầu bằng # là chú thích.
+# fanpages và sell_price_usd là bắt buộc.
+# ad_age_min, ad_age_max, ad_gender là khóa QUẢNG CÁO (người mua), khoảng tuổi 18–65, giới tính: tất cả, nam hoặc nữ.
+# age_min, age_max, gender (không có trong mẫu này) là người dùng sản phẩm; AI đề xuất cho nội dung và ảnh. Tách khỏi khóa quảng cáo.
+# /intake hỏi các giá trị này trên Telegram và tự ghi file này, nên điền tay là không bắt buộc.
 fanpages: golden_home
 sell_price_usd: 29
 promo: Giảm 30% cho 50 khách đầu tiên
 restock: no
+ad_age_min: 18
+ad_age_max: 45
+ad_gender: tất cả

@@ -480,7 +480,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const s = $('Start outcome').first().json;\nconst r = $('Run input').first().json;\n// Errors carry the SKU and the task: error_handler blocks task post NN (its /retry asks again), never the SKU row.\nconst TAG = '[sku=' + s.sku + '] [task=' + s.task_id + '] ';\nconst bridgeFail = (res, route) => new Error(TAG + 'Lỗi gọi ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n// The run ends here: cancelled (a refusal; a new /post opens a new run) or blocked (the buttons expired; /retry asks again).\nconst stop = (status, text, lastError) => [{ json: { kind: 'stop', sku: s.sku, chat_id: r.chat_id, text, changes: [{ type: 'post', run_no: s.post_run, status, step: 'post_choice', last_error: lastError }] } }];\nconst expired = (choice, question) => choice === 'expired'\n  ? stop('blocked', '', 'Hết hạn ' + question + ' của lượt đăng ' + s.run_no + '.')\n  : stop('blocked', 'Câu trả lời \"' + choice + '\" không có trong các nút của lượt đăng ' + s.run_no + ' (SKU ' + s.sku + '). Gõ /retry ' + s.sku + ' post ' + s.run_no + ' để hỏi lại.', 'Câu trả lời lạ: ' + choice + '.');\nconst res = $input.first().json ?? {};\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') throw bridgeFail(res, '/logic/post-run-choices');\nconst b = res.body;\nif (!b.ok) {\n  // Nothing to post yet (no post translated, no video in video\\): a new /post opens a new run once it is fixed.\n  return stop('cancelled', [b.error?.message_vi, b.error?.action_vi].filter(Boolean).join('\\n'), b.error?.message_vi ?? '');\n}\nconst head = [b.text_vi, s.message_vi].filter(Boolean).join('\\n');\nreturn [{ json: { kind: 'ask', sku: s.sku, stage: 'post_run_' + s.run_no, text: head + '\\n\\n1/3 · Chọn bài (lượt đăng ' + s.run_no + '):', buttons: b.post_buttons, cancellable: true } }];\n"
+        "jsCode": "const s = $('Start outcome').first().json;\nconst r = $('Run input').first().json;\n// Errors carry the SKU and the task: error_handler blocks task post NN (its /retry asks again), never the SKU row.\nconst TAG = '[sku=' + s.sku + '] [task=' + s.task_id + '] ';\nconst bridgeFail = (res, route) => new Error(TAG + 'Lỗi gọi ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n// The run ends here: cancelled (a refusal; a new /post opens a new run) or blocked (the buttons expired; /retry asks again).\nconst stop = (status, text, lastError) => [{ json: { kind: 'stop', sku: s.sku, chat_id: r.chat_id, text, changes: [{ type: 'post', run_no: s.post_run, status, step: 'post_choice', last_error: lastError }] } }];\nconst expired = (choice, question) => choice === 'expired'\n  ? stop('blocked', '', 'Hết hạn ' + question + ' của lượt đăng ' + s.run_no + '.')\n  : stop('blocked', 'Câu trả lời \"' + choice + '\" không có trong các nút của lượt đăng ' + s.run_no + ' (SKU ' + s.sku + '). Gõ /retry ' + s.sku + ' post ' + s.run_no + ' để hỏi lại.', 'Câu trả lời lạ: ' + choice + '.');\nconst res = $input.first().json ?? {};\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') throw bridgeFail(res, '/logic/post-run-choices');\nconst b = res.body;\nif (!b.ok) {\n  // Nothing to post yet (no post translated, no video in video\\): a new /post opens a new run once it is fixed.\n  return stop('cancelled', [b.error?.message_vi, b.error?.action_vi].filter(Boolean).join('\\n'), b.error?.message_vi ?? '');\n}\nconst head = [b.text_vi, s.message_vi].filter(Boolean).join('\\n');\nreturn [{ json: { kind: 'ask', sku: s.sku, stage: 'post_run_' + s.run_no, text: head + '\\n\\n1/2 · Chọn bài (lượt đăng ' + s.run_no + '):', buttons: b.post_buttons, cancellable: true } }];\n"
       }
     },
     {
@@ -580,7 +580,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const s = $('Start outcome').first().json;\nconst r = $('Run input').first().json;\n// Errors carry the SKU and the task: error_handler blocks task post NN (its /retry asks again), never the SKU row.\nconst TAG = '[sku=' + s.sku + '] [task=' + s.task_id + '] ';\nconst bridgeFail = (res, route) => new Error(TAG + 'Lỗi gọi ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n// The run ends here: cancelled (a refusal; a new /post opens a new run) or blocked (the buttons expired; /retry asks again).\nconst stop = (status, text, lastError) => [{ json: { kind: 'stop', sku: s.sku, chat_id: r.chat_id, text, changes: [{ type: 'post', run_no: s.post_run, status, step: 'post_choice', last_error: lastError }] } }];\nconst expired = (choice, question) => choice === 'expired'\n  ? stop('blocked', '', 'Hết hạn ' + question + ' của lượt đăng ' + s.run_no + '.')\n  : stop('blocked', 'Câu trả lời \"' + choice + '\" không có trong các nút của lượt đăng ' + s.run_no + ' (SKU ' + s.sku + '). Gõ /retry ' + s.sku + ' post ' + s.run_no + ' để hỏi lại.', 'Câu trả lời lạ: ' + choice + '.');\nconst c = $('Choices').first().json.body;\nconst choice = String($input.first().json?.choice ?? '');\n// TSK-2: Huỷ hẳn (telegram_poller already closed the task and edited its question): the run ends quietly.\nif (choice === 'cancel') return stop('cancelled', '', 'Bắp Đại Ca bấm Huỷ lượt đăng ' + s.run_no + '.');\nconst button = (c.post_buttons ?? []).find((b) => b.choice === choice);\nif (!button) return expired(choice, 'chọn bài');\nreturn [{ json: { kind: 'next', post: Number(choice.slice(1)), label: button.label, sku: s.sku, stage: 'post_run_' + s.run_no,\n  text: 'SKU ' + s.sku + ' · lượt đăng ' + s.run_no + ' · ' + button.label + '\\n2/3 · Chọn video (trong thư mục video):', buttons: c.video_buttons, cancellable: true } }];\n"
+        "jsCode": "const s = $('Start outcome').first().json;\nconst r = $('Run input').first().json;\n// Errors carry the SKU and the task: error_handler blocks task post NN (its /retry asks again), never the SKU row.\nconst TAG = '[sku=' + s.sku + '] [task=' + s.task_id + '] ';\nconst bridgeFail = (res, route) => new Error(TAG + 'Lỗi gọi ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n// The run ends here: cancelled (a refusal; a new /post opens a new run) or blocked (the buttons expired; /retry asks again).\nconst stop = (status, text, lastError) => [{ json: { kind: 'stop', sku: s.sku, chat_id: r.chat_id, text, changes: [{ type: 'post', run_no: s.post_run, status, step: 'post_choice', last_error: lastError }] } }];\nconst expired = (choice, question) => choice === 'expired'\n  ? stop('blocked', '', 'Hết hạn ' + question + ' của lượt đăng ' + s.run_no + '.')\n  : stop('blocked', 'Câu trả lời \"' + choice + '\" không có trong các nút của lượt đăng ' + s.run_no + ' (SKU ' + s.sku + '). Gõ /retry ' + s.sku + ' post ' + s.run_no + ' để hỏi lại.', 'Câu trả lời lạ: ' + choice + '.');\nconst c = $('Choices').first().json.body;\nconst choice = String($input.first().json?.choice ?? '');\n// TSK-2: Huỷ hẳn (telegram_poller already closed the task and edited its question): the run ends quietly.\nif (choice === 'cancel') return stop('cancelled', '', 'Bắp Đại Ca bấm Huỷ lượt đăng ' + s.run_no + '.');\nconst button = (c.post_buttons ?? []).find((b) => b.choice === choice);\nif (!button) return expired(choice, 'chọn bài');\nreturn [{ json: { kind: 'next', post: Number(choice.slice(1)), label: button.label, sku: s.sku, stage: 'post_run_' + s.run_no,\n  text: 'SKU ' + s.sku + ' · lượt đăng ' + s.run_no + ' · ' + button.label + '\\n2/2 · Chọn video (trong thư mục video):', buttons: c.video_buttons, cancellable: true } }];\n"
       }
     },
     {
@@ -680,7 +680,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const s = $('Start outcome').first().json;\nconst r = $('Run input').first().json;\n// Errors carry the SKU and the task: error_handler blocks task post NN (its /retry asks again), never the SKU row.\nconst TAG = '[sku=' + s.sku + '] [task=' + s.task_id + '] ';\nconst bridgeFail = (res, route) => new Error(TAG + 'Lỗi gọi ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n// The run ends here: cancelled (a refusal; a new /post opens a new run) or blocked (the buttons expired; /retry asks again).\nconst stop = (status, text, lastError) => [{ json: { kind: 'stop', sku: s.sku, chat_id: r.chat_id, text, changes: [{ type: 'post', run_no: s.post_run, status, step: 'post_choice', last_error: lastError }] } }];\nconst expired = (choice, question) => choice === 'expired'\n  ? stop('blocked', '', 'Hết hạn ' + question + ' của lượt đăng ' + s.run_no + '.')\n  : stop('blocked', 'Câu trả lời \"' + choice + '\" không có trong các nút của lượt đăng ' + s.run_no + ' (SKU ' + s.sku + '). Gõ /retry ' + s.sku + ' post ' + s.run_no + ' để hỏi lại.', 'Câu trả lời lạ: ' + choice + '.');\nconst c = $('Choices').first().json.body;\nconst p = $('Unpack post').first().json;\nconst choice = String($input.first().json?.choice ?? '');\n// TSK-2: Huỷ hẳn (telegram_poller already closed the task and edited its question): the run ends quietly.\nif (choice === 'cancel') return stop('cancelled', '', 'Bắp Đại Ca bấm Huỷ lượt đăng ' + s.run_no + '.');\n// host_bridge lists the videos in button order (v1 is the first).\nconst index = (c.video_buttons ?? []).findIndex((b) => b.choice === choice);\nconst video = index >= 0 ? (c.videos ?? [])[index] : null;\nif (!video) return expired(choice, 'chọn video');\nreturn [{ json: { kind: 'next', video_file: video.path, video_name: video.name, sku: s.sku, stage: 'post_run_' + s.run_no,\n  text: 'SKU ' + s.sku + ' · lượt đăng ' + s.run_no + ' · ' + p.label + ' · video ' + video.name + '\\n3/3 · Đăng lúc nào?', buttons: c.mode_buttons, cancellable: true } }];\n"
+        "jsCode": "const s = $('Start outcome').first().json;\nconst r = $('Run input').first().json;\n// Errors carry the SKU and the task: error_handler blocks task post NN (its /retry asks again), never the SKU row.\nconst TAG = '[sku=' + s.sku + '] [task=' + s.task_id + '] ';\nconst bridgeFail = (res, route) => new Error(TAG + 'Lỗi gọi ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n// The run ends here: cancelled (a refusal; a new /post opens a new run) or blocked (the buttons expired; /retry asks again).\nconst stop = (status, text, lastError) => [{ json: { kind: 'stop', sku: s.sku, chat_id: r.chat_id, text, changes: [{ type: 'post', run_no: s.post_run, status, step: 'post_choice', last_error: lastError }] } }];\nconst expired = (choice, question) => choice === 'expired'\n  ? stop('blocked', '', 'Hết hạn ' + question + ' của lượt đăng ' + s.run_no + '.')\n  : stop('blocked', 'Câu trả lời \"' + choice + '\" không có trong các nút của lượt đăng ' + s.run_no + ' (SKU ' + s.sku + '). Gõ /retry ' + s.sku + ' post ' + s.run_no + ' để hỏi lại.', 'Câu trả lời lạ: ' + choice + '.');\nconst c = $('Choices').first().json.body;\nconst p = $('Unpack post').first().json;\nconst choice = String($input.first().json?.choice ?? '');\n// TSK-2: Huỷ hẳn (telegram_poller already closed the task and edited its question): the run ends quietly.\nif (choice === 'cancel') return stop('cancelled', '', 'Bắp Đại Ca bấm Huỷ lượt đăng ' + s.run_no + '.');\n// host_bridge lists the videos in button order (v1 is the first).\nconst index = (c.video_buttons ?? []).findIndex((b) => b.choice === choice);\nconst video = index >= 0 ? (c.videos ?? [])[index] : null;\nif (!video) return expired(choice, 'chọn video');\n// SCH-2: no time question any more, the post goes out as soon as the queue lets it (3 minutes apart).\nreturn [{ json: { kind: 'next', video_file: video.path, video_name: video.name } }];\n"
       }
     },
     {
@@ -730,106 +730,6 @@
                 "conditions": [
                   {
                     "id": "72b2e92d-d646-58f6-977a-4557089f3fef",
-                    "leftValue": "={{ $json.kind }}",
-                    "rightValue": "next",
-                    "operator": {
-                      "type": "string",
-                      "operation": "equals"
-                    }
-                  }
-                ],
-                "combinator": "and"
-              },
-              "renamedOutput": true,
-              "outputKey": "next"
-            }
-          ]
-        },
-        "options": {}
-      }
-    },
-    {
-      "id": "275e7e05-281b-5c25-9103-dfba068d980e",
-      "name": "Ask mode",
-      "type": "n8n-nodes-base.executeWorkflow",
-      "typeVersion": 1.1,
-      "position": [
-        5060,
-        800
-      ],
-      "parameters": {
-        "workflowId": {
-          "__rl": true,
-          "mode": "id",
-          "value": "OVZFdOE0LEWdrbov"
-        },
-        "options": {
-          "waitForSubWorkflow": true
-        },
-        "mode": "each"
-      }
-    },
-    {
-      "id": "9de6dfbc-0be1-5039-9e8a-5bc7e9a9b17e",
-      "name": "Unpack mode",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        5280,
-        800
-      ],
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "const s = $('Start outcome').first().json;\nconst r = $('Run input').first().json;\n// Errors carry the SKU and the task: error_handler blocks task post NN (its /retry asks again), never the SKU row.\nconst TAG = '[sku=' + s.sku + '] [task=' + s.task_id + '] ';\nconst bridgeFail = (res, route) => new Error(TAG + 'Lỗi gọi ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n// The run ends here: cancelled (a refusal; a new /post opens a new run) or blocked (the buttons expired; /retry asks again).\nconst stop = (status, text, lastError) => [{ json: { kind: 'stop', sku: s.sku, chat_id: r.chat_id, text, changes: [{ type: 'post', run_no: s.post_run, status, step: 'post_choice', last_error: lastError }] } }];\nconst expired = (choice, question) => choice === 'expired'\n  ? stop('blocked', '', 'Hết hạn ' + question + ' của lượt đăng ' + s.run_no + '.')\n  : stop('blocked', 'Câu trả lời \"' + choice + '\" không có trong các nút của lượt đăng ' + s.run_no + ' (SKU ' + s.sku + '). Gõ /retry ' + s.sku + ' post ' + s.run_no + ' để hỏi lại.', 'Câu trả lời lạ: ' + choice + '.');\nconst c = $('Choices').first().json.body;\nconst choice = String($input.first().json?.choice ?? '');\n// TSK-2: Huỷ hẳn (telegram_poller already closed the task and edited its question): the run ends quietly.\nif (choice === 'cancel') return stop('cancelled', '', 'Bắp Đại Ca bấm Huỷ lượt đăng ' + s.run_no + '.');\nif (!(c.mode_buttons ?? []).some((b) => b.choice === choice)) return expired(choice, 'chọn giờ đăng');\nreturn [{ json: { kind: 'next', mode: choice } }];\n"
-      }
-    },
-    {
-      "id": "81769dd2-7373-5556-bac9-680c856c4f24",
-      "name": "Mode kind",
-      "type": "n8n-nodes-base.switch",
-      "typeVersion": 3.2,
-      "position": [
-        5500,
-        800
-      ],
-      "parameters": {
-        "rules": {
-          "values": [
-            {
-              "conditions": {
-                "options": {
-                  "caseSensitive": true,
-                  "leftValue": "",
-                  "typeValidation": "strict",
-                  "version": 2
-                },
-                "conditions": [
-                  {
-                    "id": "5a5a3142-475f-5b2f-ba90-fc3662603300",
-                    "leftValue": "={{ $json.kind }}",
-                    "rightValue": "stop",
-                    "operator": {
-                      "type": "string",
-                      "operation": "equals"
-                    }
-                  }
-                ],
-                "combinator": "and"
-              },
-              "renamedOutput": true,
-              "outputKey": "stop"
-            },
-            {
-              "conditions": {
-                "options": {
-                  "caseSensitive": true,
-                  "leftValue": "",
-                  "typeValidation": "strict",
-                  "version": 2
-                },
-                "conditions": [
-                  {
-                    "id": "f9b6d638-917a-52eb-8b49-ae58c63c980d",
                     "leftValue": "={{ $json.kind }}",
                     "rightValue": "next",
                     "operator": {
@@ -933,7 +833,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify((() => { const s = $('Start outcome').first().json; const r = $('Run input').first().json; const p = $('Unpack post').first().json; const v = $('Unpack video').first().json; const m = $('Unpack mode').first().json; const k = $('Split candidates').all().findIndex((i) => i.json.post === p.post); const checks = k >= 0 ? $('Read candidate checks').all().at(k)?.json : null; const text = k >= 0 ? $('Read candidate post').all().at(k)?.json : null; const vids = $('List videos').first().json; const iso = (value) => { const ms = Date.parse(value); return Number.isNaN(ms) ? null : new Date(ms).toISOString(); }; return { sku: s.sku, post_run: s.post_run, post: p.post, video_file: v.video_file, fanpages: s.fanpages, mode: m.mode, checks: checks?.statusCode === 200 ? (checks.body?.content ?? null) : null, post_vi: text?.statusCode === 200 ? (text.body?.text ?? null) : null, videos: vids.statusCode === 200 ? (vids.body ?? null) : null, dry_run: r.dry_run, history: $('Load history').all().map((i) => i.json).filter((h) => h.fanpage).map((h) => ({ fanpage: h.fanpage, sku: h.sku ?? null, opening_line: h.opening_line ?? null, post_id: h.post_id ?? null, posted_at: h.posted_at ? iso(h.posted_at) : null })), now: new Date().toISOString(), ...(Number.isInteger(r.opening_days) && r.opening_days > 0 ? { days: r.opening_days } : {}), task_rows: $('Reload tasks').all().map((i) => i.json).filter((x) => x.task_id), sku_pattern: r.sku_pattern }; })()) }}"
+        "jsonBody": "={{ JSON.stringify((() => { const s = $('Start outcome').first().json; const r = $('Run input').first().json; const p = $('Unpack post').first().json; const v = $('Unpack video').first().json; const k = $('Split candidates').all().findIndex((i) => i.json.post === p.post); const checks = k >= 0 ? $('Read candidate checks').all().at(k)?.json : null; const text = k >= 0 ? $('Read candidate post').all().at(k)?.json : null; const vids = $('List videos').first().json; const iso = (value) => { const ms = Date.parse(value); return Number.isNaN(ms) ? null : new Date(ms).toISOString(); }; return { sku: s.sku, post_run: s.post_run, post: p.post, video_file: v.video_file, fanpages: s.fanpages, checks: checks?.statusCode === 200 ? (checks.body?.content ?? null) : null, post_vi: text?.statusCode === 200 ? (text.body?.text ?? null) : null, videos: vids.statusCode === 200 ? (vids.body ?? null) : null, dry_run: r.dry_run, history: $('Load history').all().map((i) => i.json).filter((h) => h.fanpage).map((h) => ({ fanpage: h.fanpage, sku: h.sku ?? null, opening_line: h.opening_line ?? null, post_id: h.post_id ?? null, posted_at: h.posted_at ? iso(h.posted_at) : null })), now: new Date().toISOString(), ...(Number.isInteger(r.opening_days) && r.opening_days > 0 ? { days: r.opening_days } : {}), task_rows: $('Reload tasks').all().map((i) => i.json).filter((x) => x.task_id), sku_pattern: r.sku_pattern }; })()) }}"
       },
       "credentials": {
         "httpHeaderAuth": {
@@ -1102,7 +1002,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify((() => { const k = $('Check outcome').first().json; return { mode: k.mode, sku: k.sku, fanpages: k.fanpages, now: new Date().toISOString(), slots: $('Reload slots').all().map((i) => i.json).filter((x) => x.slot_at && x.sku).map((x) => ({ slot_at: new Date(x.slot_at).toISOString(), sku: x.sku, fanpage: x.fanpage, state: x.state, used_at: x.used_at ? new Date(x.used_at).toISOString() : null, run_no: x.run_no ?? null, post: x.post ?? null, video_file: x.video_file ?? null })), settings: Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value])), run_no: k.slot.run_no, post: k.slot.post, video_file: k.slot.video_file }; })()) }}"
+        "jsonBody": "={{ JSON.stringify((() => { const k = $('Check outcome').first().json; return { mode: k.mode, sku: k.sku, fanpages: k.fanpages, now: new Date().toISOString(), slots: $('Reload slots').all().map((i) => i.json).filter((x) => x.slot_at && x.sku).map((x) => ({ slot_at: new Date(x.slot_at).toISOString(), sku: x.sku, fanpage: x.fanpage, state: x.state, used_at: x.used_at ? new Date(x.used_at).toISOString() : null, run_no: x.run_no ?? null, post: x.post ?? null, video_file: x.video_file ?? null, kind: x.kind ?? null })), settings: Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value])), run_no: k.slot.run_no, post: k.slot.post, video_file: k.slot.video_file }; })()) }}"
       },
       "credentials": {
         "httpHeaderAuth": {
@@ -1582,51 +1482,6 @@
       ]
     },
     "Video kind": {
-      "main": [
-        [
-          {
-            "node": "Close run task",
-            "type": "main",
-            "index": 0
-          },
-          {
-            "node": "Escape reply",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Ask mode",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Ask mode": {
-      "main": [
-        [
-          {
-            "node": "Unpack mode",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Unpack mode": {
-      "main": [
-        [
-          {
-            "node": "Mode kind",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Mode kind": {
       "main": [
         [
           {

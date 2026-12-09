@@ -8,6 +8,7 @@
     { "name": "used_at", "type": "date" },
     { "name": "run_no", "type": "number" },
     { "name": "post", "type": "number" },
-    { "name": "video_file", "type": "string" }
+    { "name": "video_file", "type": "string" },
+    { "name": "kind", "type": "string" }
   ]
 }

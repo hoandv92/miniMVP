@@ -1,6 +1,6 @@
 /**
- * video_watch rules (VID-1, SCH-1; P5 Task 4): which SKUs a run looks at, the video choice buttons and the schedule choice
- * message. Pure; the workflow only gathers rows and calls the routes (decision 0008).
+ * video_watch rules (VID-1, SCH-2, ADS-1; P5 Task 4, P6 Task 2): which SKUs a run looks at, the video choice buttons and the
+ * camp schedule question (the post itself always goes out now). Pure; the workflow only gathers rows and calls the routes (decision 0008).
  */
 import type { LogicIssue } from "./issue.js";
 import { type ScheduleSettings, type ScheduleSlotRow, ScheduleMode, planSlots, scheduleLabel } from "./schedule.js";
@@ -19,6 +19,18 @@ const VIDEO_STAGES: readonly string[] = ["video_choice", "schedule"];
 const OPEN_STATES: readonly string[] = ["waiting", "awaiting_text"];
 const MAX_BUTTON_LABEL = 40;
 const ELLIPSIS = "…";
+
+/** When the camp of run 01 starts (ADS-1, amend 2026-12-03): with the post, or from 0:05 of the next calendar day. */
+export const CampSchedule = { Now: "now", Tomorrow: "tomorrow" } as const;
+export type CampSchedule = (typeof CampSchedule)[keyof typeof CampSchedule];
+/** Button choices of the camp question; `next` is the token the old schedule question used, so the workflow keeps it. */
+export const CampChoice = { Now: "now", Next: "next" } as const;
+const CAMP_SCHEDULE_BY_CHOICE: Readonly<Record<string, CampSchedule>> = {
+  [CampChoice.Now]: CampSchedule.Now,
+  [CampChoice.Next]: CampSchedule.Tomorrow,
+  [CampSchedule.Tomorrow]: CampSchedule.Tomorrow,
+};
+export const CAMP_SCHEDULE_LABEL_VI: Readonly<Record<CampSchedule, string>> = { now: "Camp chạy ngay", tomorrow: "Camp 0:05 ngày mai" };
 
 export interface WatchRow {
   sku?: string | null;
@@ -100,13 +112,10 @@ export interface ScheduleChoiceInput {
 
 export type ScheduleChoiceResult = { ok: true; text_vi: string; buttons: ChoiceButton[] } | { ok: false; error: LogicIssue };
 
-/** The schedule question with the planned time of both choices (nothing is reserved here). */
+/** The camp schedule question, with the time the post itself will go out (always now, SCH-2; nothing is reserved here). */
 export function scheduleChoice(input: ScheduleChoiceInput): ScheduleChoiceResult {
-  const plan = (mode: ScheduleMode) => planSlots({ mode, sku: input.sku, fanpages: input.fanpages, now: input.now, slots: input.slots, settings: input.settings });
-  const now = plan(ScheduleMode.Now);
+  const now = planSlots({ mode: ScheduleMode.Now, sku: input.sku, fanpages: input.fanpages, now: input.now, slots: input.slots, settings: input.settings });
   if (!now.ok) return now;
-  const next = plan(ScheduleMode.NextDay);
-  if (!next.ok) return next;
   const times = (slots: readonly { fanpage: string; slot_at: string }[]) => slots.map((slot) => `${scheduleLabel(Date.parse(slot.slot_at))} (${slot.fanpage})`).join(", ");
   const lines = [
     `🎬 SKU ${input.sku}${input.name ? ` · ${input.name}` : ""}`,
@@ -114,17 +123,31 @@ export function scheduleChoice(input: ScheduleChoiceInput): ScheduleChoiceResult
     `Video: ${input.video_name}`,
     `Giá trong mẫu /SKU: ${formatPrice(input.price) ?? "chưa có"}`,
     "",
-    `Đăng ngay: ${times(now.slots)}`,
-    `Đăng ngày hôm sau: ${times(next.slots)}`,
+    `Bài đăng ngay: ${times(now.slots)}`,
     "",
-    "Chọn giờ đăng:",
+    "Chọn lịch camp:",
   ];
   return {
     ok: true,
     text_vi: lines.join("\n"),
     buttons: [
-      { label: "Đăng ngay", choice: "now" },
-      { label: "Đăng ngày hôm sau", choice: "next" },
+      { label: CAMP_SCHEDULE_LABEL_VI.now, choice: CampChoice.Now },
+      { label: CAMP_SCHEDULE_LABEL_VI.tomorrow, choice: CampChoice.Next },
     ],
   };
+}
+
+export type CampScheduleResult = { ok: true; camp_schedule: CampSchedule; label_vi: string } | { ok: false; error: LogicIssue };
+
+/** The camp schedule of a button choice (`now`, `next`); anything else is refused, never guessed. */
+export function campScheduleOfChoice(choice: unknown): CampScheduleResult {
+  const key = String(choice ?? "").trim().toLowerCase();
+  const schedule = CAMP_SCHEDULE_BY_CHOICE[key];
+  if (!schedule) {
+    return {
+      ok: false,
+      error: { code: "CAMP_SCHEDULE_INVALID", message_vi: `Lịch camp "${key}" không có.`, action_vi: `Bấm ${CAMP_SCHEDULE_LABEL_VI.now} hoặc ${CAMP_SCHEDULE_LABEL_VI.tomorrow}.` },
+    };
+  }
+  return { ok: true, camp_schedule: schedule, label_vi: CAMP_SCHEDULE_LABEL_VI[schedule] };
 }

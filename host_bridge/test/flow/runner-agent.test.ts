@@ -264,7 +264,7 @@ function job(shotIds: string[] = ids(6), overrides: Partial<FlowJobInput> = {}, 
     sku: SKU,
     round: 1,
     projectKey: PROJECT_KEY,
-    defaults: { aspectRatio: "9:16", imagesPerShot: 1, model: MODEL, ...defaults },
+    defaults: { aspectRatio: "1:1", imagesPerShot: 1, model: MODEL, ...defaults },
     shots: shotIds.map((shotId) => ({ shotId, promptText: sceneOf(shotId), referenceImages: [REF_OK] })),
     ...overrides,
   };
@@ -440,7 +440,7 @@ describe("Agent mode happy path", () => {
     const batch = driver.batches[0];
     expect(batch?.projectKey).toBe(PROJECT_KEY);
     expect(batch?.projectUrl).toBeNull();
-    expect(batch?.settings).toEqual({ aspectRatio: "9:16", model: MODEL });
+    expect(batch?.settings).toEqual({ aspectRatio: "1:1", model: MODEL });
     expect(batch?.promptStyle).toBe("json");
     expect(batch?.references).toEqual([join(root, "sku", SKU, "01_analysis", "reference", "ref_1.png")]);
     expect(batch?.shots).toEqual([

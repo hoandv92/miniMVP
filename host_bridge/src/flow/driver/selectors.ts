@@ -47,6 +47,11 @@ export const FLOW_SELECTORS = {
   agentChatClose: 'button.header-action[aria-label="Close"]:visible',
   settingsTrigger: anyOf('button[aria-label="Settings trigger"]:visible', "button.settings-trigger-button:visible"),
   modelFamilyButton: 'button[aria-label="Select model family"]',
+  /**
+   * Flow UI of 2026-12-04 (probe, H0414): the aspect ratio is a menu trigger "Aspect ratio: 3:4" in the Settings
+   * overlay; its items are `menuitemradio` such as "3:4 Portrait". The older toggle row is still tried when it is absent.
+   */
+  aspectRatioMenuTrigger: anyOf("button.aspect-ratio-menu-trigger:visible", 'button[aria-label^="Aspect ratio"]:visible'),
   ingredientsButton: anyOf(
     'button[aria-label="Add ingredients to the prompt box"]:visible',
     'button.empty-chip:has-text("Start"):visible',
@@ -174,6 +179,8 @@ export const flowSelector = {
   /** Image-count toggle label for `n` images per shot. */
   imageCountLabel: (count: number): string => `x${count}`,
   modelMenuItem: (model: string): string => `[role="menuitem"]:has-text(${quoted(model)})`,
+  /** An item of the open Aspect ratio menu, e.g. "3:4" matches "3:4 Portrait". */
+  aspectRatioMenuItem: (ratio: string): string => `.cdk-overlay-container [role="menuitemradio"]:has-text(${quoted(ratio)})`,
   /** An asset tile in the Project library, found by its (content-hashed) file name. */
   assetByName: (fileName: string): string => `${FLOW_SELECTORS.assetCard}:has-text(${quoted(fileName)})`,
   /** One grid tile by its media id. The caller checks the id format first (no selector injection). */

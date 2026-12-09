@@ -44,7 +44,7 @@ Quy tắc chung:
   "scene_id": "id được chọn trong 5 ứng viên",
   "story_vi": "1–2 câu: ai dùng, lúc nào, vấn đề gì được giải",
   "shots": [
-    {"shot_no": 1, "purpose_vi": "ảnh chính toàn cảnh", "prompt_en": "≤ 480 ký tự, 1 dòng, không chữ trên ảnh", "aspect_ratio": "3:4"}
+    {"shot_no": 1, "purpose_vi": "ảnh chính toàn cảnh", "prompt_en": "≤ 480 ký tự, 1 dòng, không chữ trên ảnh"}
   ]
 }
 ```

@@ -1,8 +1,7 @@
-import { type ApprovalRow, promptKeyboard } from "./approvals.js";
+import { type ApprovalRow, INTAKE_INFO_STAGE, promptKeyboard } from "./approvals.js";
 import { STEP_POST_CHOICE } from "./post-run.js";
 import {
   DEFAULT_FLOW_RUN,
-  RESERVED_TASK_TYPES,
   RUN_MAX,
   RUN_MIN,
   SKU_STATUS_CANCELLED,
@@ -68,7 +67,10 @@ export interface RouteCommandInput {
   sku_row?: SkuRow | null;
   /** `/retry`: the `tasks` rows of the SKU (TSK-1, amend 2026-12-02); absent means none. */
   task_rows?: readonly TaskRow[] | null;
-  /** `/prompt`: the `approvals` rows of the SKU (TSK-2): the prompts repeat the keyboard of the one still waiting. */
+  /**
+   * `/prompt`: the `approvals` rows of the SKU (TSK-2): the prompts repeat the keyboard of the one still waiting.
+   * `/intake`: the same rows tell whether the SKU's /intake dialog (stage intake_info, INT-3) still waits for an answer.
+   */
   approval_rows?: readonly ApprovalRow[] | null;
 }
 
@@ -213,6 +215,12 @@ function retryTaskNext(sku: string, task: TaskRow, restoreStatus: TaskStatus, st
     const text_vi = `🔄 ${capitalize(label)} của ${sku} chạy lại từ bước ${step}: launch_runner (mỗi phút) đăng tiếp các ô giờ còn lại của lượt này.`;
     return { track: true, next: reply("retry_post_run", { arg: sku, task_id: taskIdText, step, text_vi }) };
   }
+  if (type === TaskType.Ads) {
+    // Camp NN (ADS-1/ADS-2): back to running is all launch_runner needs (the camp slot stays reserved and the outbound_actions
+    // keys of the camp keep a retry from creating anything twice); the poller only replies.
+    const text_vi = `🔄 ${capitalize(label)} của ${sku} chạy lại từ bước ${step || STATUS_UNKNOWN_VI}: launch_runner (mỗi phút) chạy ô camp đã giữ của lượt này.`;
+    return { track: true, next: reply("retry_ads_run", { arg: sku, task_id: taskIdText, step, text_vi }) };
+  }
   const text_vi = `${capitalize(label)} của ${sku} kẹt ở bước ${step || STATUS_UNKNOWN_VI}: chưa hỗ trợ /retry tự động cho lượt này (lệnh /images, /write, /post sẽ chạy lại được).`;
   return { track: false, next: reply("retry_task_unsupported", { arg: sku, task_id: taskIdText, step, text_vi }) };
 }
@@ -230,7 +238,7 @@ function routeTaskRetry(arg: string, pattern: RegExp, input: RouteCommandInput):
   let type: TaskType | null = null;
   if (rawType !== undefined) {
     const wanted = rawType.toLowerCase();
-    if (!(TASK_TYPES as readonly string[]).includes(wanted) || RESERVED_TASK_TYPES.includes(wanted)) {
+    if (!(TASK_TYPES as readonly string[]).includes(wanted)) {
       return reply("retry_type_bad", { arg: sku, type: rawType, types: [...TASK_TYPES] });
     }
     type = wanted as TaskType;
@@ -281,6 +289,15 @@ function routeTaskRetry(arg: string, pattern: RegExp, input: RouteCommandInput):
   return notBlocked();
 }
 
+/** Approval states that still wait for Bắp Đại Ca: a button (`waiting`) or a typed answer (`awaiting_text:<choice>[:<update_id>]`). */
+const OPEN_APPROVAL_STATE = /^(waiting|awaiting_text(:.*)?)$/;
+
+/** True while an /intake dialog question of this SKU (stage intake_info) is still open (INT-3, P6 Task 18). */
+function intakeDialogOpen(sku: string, rows: readonly ApprovalRow[]): boolean {
+  const field = (value: unknown): string => (value === undefined || value === null ? "" : String(value).trim());
+  return rows.some((row) => field(row.sku).toUpperCase() === sku && field(row.stage) === INTAKE_INFO_STAGE && OPEN_APPROVAL_STATE.test(field(row.state)));
+}
+
 /** Routes one slash command. The pattern comes from settings, so a bad pattern is the caller's configuration error and throws. */
 export function routeCommand(input: RouteCommandInput): RouteCommandResult {
   const pattern = new RegExp(input.sku_pattern);
@@ -292,6 +309,12 @@ export function routeCommand(input: RouteCommandInput): RouteCommandResult {
     }
     if (input.sku_row) {
       return reply("intake_exists", { arg: sku, existing_status: input.sku_row.status || STATUS_UNKNOWN_VI });
+    }
+    if (intakeDialogOpen(sku, input.approval_rows ?? [])) {
+      return reply("intake_waiting", {
+        arg: sku,
+        text_vi: `SKU ${sku} đang chờ trả lời câu hỏi nhập SKU (hộp thoại /intake). Trả lời tin đang chờ, hoặc bấm Huỷ trên tin đó rồi gõ lại /intake ${sku}.`,
+      });
     }
     return { kind: "intake", sku };
   }
@@ -331,6 +354,12 @@ export function routeCommand(input: RouteCommandInput): RouteCommandResult {
     const [rawSku = "", rawFanpage, ...rest] = arg.split(/\s+/).filter((part) => part !== "");
     const sku = rawSku.toUpperCase();
     return pattern.test(sku) && rest.length === 0 ? { kind: "post", sku, fanpage: rawFanpage ? rawFanpage.toLowerCase() : null } : reply("post_bad", { arg });
+  }
+  if (command === "ads") {
+    // `/ads SKU` advertises one posted post (ADS-2, P6 Task 14); the posts and the camp schedule are asked by ads_request.
+    const [rawSku = "", ...rest] = arg.split(/\s+/).filter((part) => part !== "");
+    const sku = rawSku.toUpperCase();
+    return pattern.test(sku) && rest.length === 0 ? { kind: "ads", sku } : reply("ads_bad", { arg });
   }
   if (command === "prompt") {
     // `/prompt SKU [image no]` sends the image prompts of the SKU's latest set (IMG-4, amend 2026-12-02).

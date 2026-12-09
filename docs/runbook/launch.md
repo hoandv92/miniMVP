@@ -5,7 +5,8 @@ Việc P5 làm: chọn video, xếp giờ, rồi tới giờ ô thì tải video
 ## Luồng
 1. SKU dịch Khmer xong → `waiting_video`. `video_watch` (mỗi 10 phút, hoặc `/video SKU`) tìm video trong `D:\camflow\sku\<SKU>\video\`.
 2. Có đúng một video thì dùng; nhiều video thì hỏi bằng nút `v1`…; chưa có thì chờ (Telegram bot nhận video ≤ 20 MB có chú thích là SKU).
-3. Bot hỏi giờ đăng: **Đăng ngay** (mốc 15 phút kế tiếp) hoặc **Đăng ngày hôm sau** (từ 0:05, mỗi ô cách 15 phút). SKU thành `scheduled`, ô ở `schedule_slots` là `reserved`.
+3. Bài luôn đăng ngay, mỗi bài cách nhau `interval_min` phút (3 phút, SCH-2). Bot chỉ hỏi lịch camp: **Camp chạy ngay** hoặc **Camp 0:05 ngày mai** (ghi vào `skus.schedule_mode`). SKU thành `scheduled`, ô ở `schedule_slots` là `reserved`.
+   - **Bảng `settings` đang chạy:** `create-tables` chỉ thêm khóa còn thiếu, không ghi đè giá trị có sẵn. Muốn đổi `interval_min` từ `15` sang `3`, Bắp Đại Ca sửa tay dòng `interval_min` trong Data Table `settings` trên giao diện n8n.
 4. `launch_runner` chạy mỗi phút. Ô tới hạn thì làm `video_upload` rồi `post` cho từng fanpage, qua `/logic/decide-outbound` (chống trùng). Xong: ô `used`, SKU `launching`, báo Telegram.
 5. Lỗi giữa chừng: SKU `blocked`, gõ `/retry SKU`, SKU quay về `scheduled`/`launching` và `launch_runner` làm tiếp từ bước lỗi.
 
@@ -52,3 +53,22 @@ Một SKU (GF393, fanpage steelman), `meta_dry_run = false` do Bắp Đại Ca �
 - Hệ thống chưa kiểm file video có mở được không trước khi tải lên (việc nên làm: `ffprobe`).
 - Page token chỉ nằm trong `meta_page_post`, không lưu dữ liệu chạy; token System User dùng được ở bước tải trong lần thử đầu.
 - Sau khi đăng thật xong, đặt `meta_dry_run` về `true` cho tới khi cần đăng tiếp.
+
+## Cổng chạy thử P6 (Task 23), 2026-12-09
+`meta_dry_run = true`, `pancake_dry_run = true`: không gửi gì lên Meta hay Pancake. Giờ ghi theo +07. Mọi file nằm ở `D:\camflow\sku\<SKU>\04_launch\`.
+
+| Việc kiểm | SKU | Kết quả thật | Đạt |
+| --- | --- | --- | --- |
+| `/intake` có Sửa (INT-3) | H0376 | 5 lượt hỏi `intake_info`, Sửa giá; file ghi `fanpages: koko`, `sell_price_usd: 12`, `promo:` trống, tuổi 18–45, giới tính tất cả; chạy tiếp tới `ads-01` xong | Đạt (mục bị hỏi lại chưa đối chiếu từng tin) |
+| Bài chạy thử ngay, cách 3 phút (SCH-2) | H0414 homehub 11:15 và steelman 11:18; H0807 `post-02` 14:09 và `post-03` 14:12 | Đúng 3 phút; `post-03` xếp hàng sau `post-02`, tự chạy khi tới lượt | Đạt |
+| Camp chạy ngay sau bài (ADS-1) | H0376 13:00 (`…130001_ads_01`), H0807 10:57 và 11:24 (`/ads`, `…112401_ads_02`) | Camp ngay sau bài / sau `/ads`, ô camp → `dry_run` | Đạt |
+| Camp "0:05 ngày mai", hai SKU cách 3 phút | H027 `…131501_ads_01`, H0414 `…131801_ads_03` | **Không chờ tới 0:05**: Bắp Đại Ca yêu cầu dời `slot_at` của ô 8 (H027) và ô 11 (H0414) sang 13:14:51 và 13:17:51 (cách nhau 3 phút) để thử trong ngày. Camp chạy 13:15:01 và 13:18:01. Luật 0:05 / 0:08 ngày kế tiếp chỉ có test đơn vị ở `host_bridge/src/logic/`, chưa có lần chạy thật qua đêm | Một phần |
+| `/ads` trên bài lượt NN (ADS-2) | H0807 | `ads-02` làm trên bài lượt 02; `/post` NN ≥ 02 không tự mở camp | Đạt |
+| Tên, thông số, ngân sách trong file camp | 7 file camp `…_ads_*.json` | Chiến dịch `<SKU> \| <HH/KK/SM> \| Mess`; nhóm và quảng cáo `<SKU> \| <fanpage> \| 091226 \| <video>`; `budget_vnd` 222.222 ≤ trần `budget_vnd_cap` 1.000.000; Facebook, di động; tuổi 18–45, riêng H0414 25–45 và giới tính `[1]` (theo `product_info` của SKU); camp lượt sau của cùng SKU `skip` bước mẫu tin và chiến dịch (dùng lại), chỉ chạy nhóm và quảng cáo | Đạt |
+
+**Phát hiện chưa xử lý**
+- Ô camp 8 (H027) và 11 (H0414) vẫn `reserved`, `used_at` trống, dù camp đã chạy và task ads `done`. Các ô camp khác (2, 12, 14) chuyển `dry_run` đúng. Chưa rõ nguyên nhân; nghi vấn: ô sửa tay bằng API (`slot_at` có giây lẻ) hoặc `Mark camp slot` không chạy. Cần `/bap-diagnose`.
+- `skus.schedule_mode` còn giá trị cũ: H0807 `now`, H0414 `now`, H027 `tomorrow`, H0376 `now`. H0387–H0417 trống.
+- Lỗi `error_handler` (Telegram 502 làm dừng giữa chừng): `H0417` kẹt `images_review`, `H0807-post-04` kẹt không câu hỏi (đã chuyển `cancelled`).
+
+**Lời duyệt của Bắp Đại Ca (2026-12-09):** "Duyệt - chấp nhận - lỗi ô reserved xử lý riêng". Cổng chạy thử P6 đạt; camp 0:05 thử bằng dời giờ được chấp nhận; lỗi ô camp `reserved` xử lý riêng (`/bap-diagnose`).

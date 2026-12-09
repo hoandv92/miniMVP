@@ -121,6 +121,11 @@
             "type": "command",
             "command": "python \"$CLAUDE_PROJECT_DIR/.hooks/stop_gate.py\"",
             "timeout": 900
+          },
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/.hooks/clear_hint.py\"",
+            "timeout": 30
           }
         ]
       }

@@ -234,6 +234,7 @@ let taint: TaintStore;
 let guard: ErrorGuard;
 let runnerNow: number;
 let intervalSleeps: number[];
+const collectorSpecs: CollectorSpec[] = [];
 let collectorTimeoutMs: number | undefined;
 let listenerErrors: unknown[];
 
@@ -242,7 +243,7 @@ const jobStore = () => new FlowJobStore(root, { now: () => FIXED_NOW });
 
 /** Direct Canvas jobs: this file covers the Direct Canvas path; Agent mode lives in runner-agent.test.ts. */
 function job(shotIds: string[] = ["S1", "S2", "S3"], overrides: Partial<FlowJobInput> = {}): FlowJobInput {
-  const { defaults = { aspectRatio: "3:4", imagesPerShot: 1, model: "model-x" }, ...rest } = overrides;
+  const { defaults = { aspectRatio: "1:1", imagesPerShot: 1, model: "model-x" }, ...rest } = overrides;
   return {
     jobId: JOB_ID,
     sku: SKU,
@@ -272,6 +273,7 @@ function makeRunner(overrides: Partial<JobRunnerOptions> = {}): JobRunner {
     observer,
     createCollector: (spec: CollectorSpec) => {
       log.push(`collector:create:${spec.shotId}`);
+      collectorSpecs.push(spec);
       const collector = new ImageCollector({
         ...spec,
         claims,
@@ -430,13 +432,13 @@ describe("JobRunner happy path", () => {
 
   it("keeps the jitter inside [0.75, 1.25] × sendIntervalMs from the job", async () => {
     const low = makeRunner({ clock: { now: () => runnerNow, sleep: async (ms) => void intervalSleeps.push(ms), random: () => 0 } });
-    await low.run(job(["S1", "S2"], { defaults: { aspectRatio: "3:4", imagesPerShot: 1, sendIntervalMs: 2000 } }));
+    await low.run(job(["S1", "S2"], { defaults: { aspectRatio: "1:1", imagesPerShot: 1, sendIntervalMs: 2000 } }));
     expect(intervalSleeps).toEqual([1500]);
 
     intervalSleeps = [];
     rmSync(jobStore().jobDir(JOB_ID), { recursive: true, force: true });
     const high = makeRunner({ clock: { now: () => runnerNow, sleep: async (ms) => void intervalSleeps.push(ms), random: () => 0.999 } });
-    await high.run(job(["S1", "S2"], { defaults: { aspectRatio: "3:4", imagesPerShot: 1, sendIntervalMs: 2000 } }));
+    await high.run(job(["S1", "S2"], { defaults: { aspectRatio: "1:1", imagesPerShot: 1, sendIntervalMs: 2000 } }));
     expect(intervalSleeps).toHaveLength(1);
     expect(intervalSleeps[0]).toBeGreaterThanOrEqual(1500);
     expect(intervalSleeps[0]).toBeLessThanOrEqual(2500);
@@ -490,7 +492,7 @@ describe("JobRunner happy path", () => {
     const low = makeRunner({ clock: { now: () => runnerNow, sleep: async (ms) => void intervalSleeps.push(ms), random: () => 0 } });
     await low.run(job(["S1"], { jobId: "job-jit-1" }));
     await low.run(
-      job(["S1"], { jobId: "job-jit-2", projectKey: "B0456", defaults: { aspectRatio: "3:4", imagesPerShot: 1, projectSwitchRestMs: 40_000 } }),
+      job(["S1"], { jobId: "job-jit-2", projectKey: "B0456", defaults: { aspectRatio: "1:1", imagesPerShot: 1, projectSwitchRestMs: 40_000 } }),
     );
     expect(intervalSleeps.reduce((sum, ms) => sum + ms, 0)).toBe(30_000);
   });
@@ -499,7 +501,7 @@ describe("JobRunner happy path", () => {
     const runner = makeRunner();
     await runner.run(job(["S1"], { jobId: "job-zero-1" }));
     await runner.run(
-      job(["S1"], { jobId: "job-zero-2", projectKey: "B0456", defaults: { aspectRatio: "3:4", imagesPerShot: 1, projectSwitchRestMs: 0 } }),
+      job(["S1"], { jobId: "job-zero-2", projectKey: "B0456", defaults: { aspectRatio: "1:1", imagesPerShot: 1, projectSwitchRestMs: 0 } }),
     );
     expect(intervalSleeps).toEqual([DEFAULT_SEND_INTERVAL_MS]);
   });
@@ -508,7 +510,7 @@ describe("JobRunner happy path", () => {
     const runner = makeRunner();
     await runner.run(job(["S1"], { jobId: "job-short-1" }));
     await runner.run(
-      job(["S1"], { jobId: "job-short-2", projectKey: "B0456", defaults: { aspectRatio: "3:4", imagesPerShot: 1, projectSwitchRestMs: 1_000 } }),
+      job(["S1"], { jobId: "job-short-2", projectKey: "B0456", defaults: { aspectRatio: "1:1", imagesPerShot: 1, projectSwitchRestMs: 1_000 } }),
     );
     expect(intervalSleeps).toEqual([DEFAULT_SEND_INTERVAL_MS]);
   });
@@ -548,7 +550,7 @@ describe("JobRunner happy path", () => {
     const runner = makeRunner();
     await runner.run(job(["S1"]));
     const submission = driver.submissions[0];
-    expect(submission?.settings).toEqual({ aspectRatio: "3:4", imagesPerShot: 1, model: "model-x" });
+    expect(submission?.settings).toEqual({ aspectRatio: "1:1", imagesPerShot: 1, model: "model-x" });
     expect(submission?.projectKey).toBe(PROJECT_KEY);
     expect(submission?.referencePaths).toEqual([join(root, "sku", SKU, "01_analysis", "reference", "ref_1.png")]);
   });
@@ -626,7 +628,7 @@ describe("JobRunner browser restart on Project switch", () => {
       job(["S1"], {
         jobId: "job-rs-off-2",
         projectKey: OTHER_KEY,
-        defaults: { aspectRatio: "3:4", imagesPerShot: 1, restartBrowserOnProjectSwitch: false },
+        defaults: { aspectRatio: "1:1", imagesPerShot: 1, restartBrowserOnProjectSwitch: false },
       }),
     );
     expect(restarts).toBe(0);
@@ -667,7 +669,7 @@ describe("JobRunner browser restart on Project switch", () => {
 
   it.each([1, "true", null])("rejects defaults.restartBrowserOnProjectSwitch %j that is not a boolean", async (value) => {
     const error = await restartingRunner()
-      .run(job(["S1"], { defaults: { aspectRatio: "3:4", imagesPerShot: 1, restartBrowserOnProjectSwitch: value as unknown as boolean } }))
+      .run(job(["S1"], { defaults: { aspectRatio: "1:1", imagesPerShot: 1, restartBrowserOnProjectSwitch: value as unknown as boolean } }))
       .catch((caught: unknown) => caught);
     expect((error as FlowRunnerError).issues.map((issue) => issue.code)).toContain("RESTART_BROWSER_FLAG_INVALID");
   });
@@ -723,7 +725,7 @@ describe("JobRunner shot failures (fail_shot)", () => {
     collectorTimeoutMs = 4000;
     driver.behaviours.set("S1", { afterSend: (obs) => obs.emitRecords([record()]) });
     const runner = makeRunner();
-    await runner.run(job(["S1"], { defaults: { aspectRatio: "3:4", imagesPerShot: 2 } }));
+    await runner.run(job(["S1"], { defaults: { aspectRatio: "1:1", imagesPerShot: 2 } }));
     const s1 = shotOf(readManifest(), "S1");
     expect(s1.status).toBe(ShotStatus.ERROR);
     expect(s1.error?.code).toBe("FLOW_IMAGES_INCOMPLETE");
@@ -889,20 +891,20 @@ describe("JobRunner validation before Flow", () => {
 
   it("rejects a negative or non-numeric send interval", async () => {
     const error = await makeRunner()
-      .run(job(["S1"], { defaults: { aspectRatio: "3:4", imagesPerShot: 1, sendIntervalMs: -1 } }))
+      .run(job(["S1"], { defaults: { aspectRatio: "1:1", imagesPerShot: 1, sendIntervalMs: -1 } }))
       .catch((caught: unknown) => caught);
     expect((error as FlowRunnerError).issues.map((issue) => issue.code)).toContain("SEND_INTERVAL_INVALID");
   });
 
   it.each([-1, 3_600_001, Number.NaN, "600000"])("rejects projectSwitchRestMs %j outside 0…3 600 000", async (value) => {
     const error = await makeRunner()
-      .run(job(["S1"], { defaults: { aspectRatio: "3:4", imagesPerShot: 1, projectSwitchRestMs: value as number } }))
+      .run(job(["S1"], { defaults: { aspectRatio: "1:1", imagesPerShot: 1, projectSwitchRestMs: value as number } }))
       .catch((caught: unknown) => caught);
     expect((error as FlowRunnerError).issues.map((issue) => issue.code)).toContain("PROJECT_SWITCH_REST_INVALID");
   });
 
   it.each([0, 3_600_000])("accepts projectSwitchRestMs %j at the bounds", async (value) => {
-    const outcome = await makeRunner().run(job(["S1"], { defaults: { aspectRatio: "3:4", imagesPerShot: 1, projectSwitchRestMs: value } }));
+    const outcome = await makeRunner().run(job(["S1"], { defaults: { aspectRatio: "1:1", imagesPerShot: 1, projectSwitchRestMs: value } }));
     expect(outcome.status).toBe(JobStatus.COMPLETED);
   });
 
@@ -911,6 +913,19 @@ describe("JobRunner validation before Flow", () => {
     await runner.run(job(["S1", "S2"], { defaults: { imagesPerShot: 1 } }));
     expect(shotOf(readManifest(), "S1").error?.code).toBe("ASPECT_RATIO_MISSING");
     expect(driver.submissions).toHaveLength(0);
+  });
+
+  it("a shot whose aspect ratio is not W:H errors before Flow (FLW-9)", async () => {
+    const runner = makeRunner();
+    await runner.run(job(["S1"], { defaults: { aspectRatio: "square", imagesPerShot: 1 } }));
+    expect(shotOf(readManifest(), "S1").error).toMatchObject({ code: "ASPECT_RATIO_INVALID", message_vi: expect.stringContaining("square") });
+    expect(driver.submissions).toHaveLength(0);
+  });
+
+  it("hands the shot's aspect ratio to the image collector (FLW-9)", async () => {
+    const runner = makeRunner();
+    await runner.run(job(["S1"]));
+    expect(collectorSpecs.at(-1)).toMatchObject({ shotId: "S1", aspectRatio: "1:1" });
   });
 });
 

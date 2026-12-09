@@ -290,6 +290,23 @@ describe("AgentBatchCollector: what it accepts", () => {
   });
 });
 
+describe("AgentBatchCollector: aspect ratio (FLW-9)", () => {
+  it("refuses an image in the wrong ratio: the shot stays without an image and the error says ra 16:9, cần 1:1", async () => {
+    const files = Object.fromEntries([served(1, 1024, 1024), served(2, 1376, 768)]);
+    const { collector, clock } = harness({ shots: SHOTS.slice(0, 2), aspectRatio: "1:1" }, files);
+    collector.accept([agentRecord(1, tagged("AG01")), agentRecord(2, tagged("AG02"))]);
+    await collector.whenIdle();
+    clock.advance(AGENT_COLLECT_TIMEOUT_MS);
+    const result = await collector.wait();
+
+    expect(result.rejections).toEqual([expect.objectContaining({ mediaId: mediaId(2), reason: AgentRejectReason.WRONG_ASPECT, width: 1376, height: 768 })]);
+    const [first, second] = result.shots;
+    expect(first?.image).not.toBeNull();
+    expect(second?.image).toBeNull();
+    expect(second?.error?.message_vi).toContain("ra 16:9, cần 1:1");
+  });
+});
+
 describe("AgentBatchCollector: no FIFO", () => {
   it("a shot no image maps to is error FLOW_AGENT_SHOT_UNMAPPED, the image stays extra and is never saved", async () => {
     const { collector, clock } = harness({}, Object.fromEntries([served(1), served(2), served(3)]));

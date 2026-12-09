@@ -429,3 +429,30 @@ describe("routeCommand: /retry of a post run NN >= 02 (LCH-2, Task 10)", () => {
     expect(retry("A0123 post 01", [postRow({ task_id: "A0123-post-01", run_no: 1, step: "launching" })])).toMatchObject({ next: { kind: "retry_launch", restore_status: "launching" } });
   });
 });
+
+describe("routeCommand: /retry of an ads task (ADS-1, P6 Task 5)", () => {
+  // 2026-12-04: H0807 ads 01 blocked at step plan (age check, fixed by e7b21c7); its camp slot is still reserved, but
+  // `/retry H0807 ads 01` answered "chưa hỗ trợ /retry tự động" because retryTaskNext had no branch for type ads.
+  const adsRow = (overrides: Record<string, unknown> = {}) => ({
+    task_id: "A0123-ads-01",
+    sku: "A0123",
+    type: "ads",
+    run_no: 1,
+    status: "blocked",
+    step: "plan",
+    round: 0,
+    input: '{"fanpage":"homehub","post_run":1,"post_id":"","video":"video/A0123_01.mp4","camp_schedule":"now"}',
+    status_before_block: "running",
+    ...overrides,
+  });
+  const retry = (arg: string, task_rows: Record<string, unknown>[]) => routeCommand({ command: "retry", arg, sku_pattern: PATTERN, sku_row: row({ status: "scheduled" }), task_rows });
+
+  it("a blocked ads task goes back to running, so launch_runner runs its reserved camp slot again", () => {
+    for (const run of [1, 2]) {
+      const task = adsRow({ task_id: `A0123-ads-0${run}`, run_no: run });
+      expect(retry(`A0123 ads 0${run}`, [task])).toMatchObject({ kind: "retry_task", task_id: `A0123-ads-0${run}`, restore_status: "running", track: true });
+      expect(retry(`A0123 ads 0${run}`, [task])).not.toMatchObject({ next: { command: "retry_task_unsupported" } });
+    }
+    expect(retry("A0123", [adsRow()])).toMatchObject({ kind: "retry_task", task_id: "A0123-ads-01", track: true });
+  });
+});

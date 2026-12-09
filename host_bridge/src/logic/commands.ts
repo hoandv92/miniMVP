@@ -215,6 +215,12 @@ function retryTaskNext(sku: string, task: TaskRow, restoreStatus: TaskStatus, st
     const text_vi = `🔄 ${capitalize(label)} của ${sku} chạy lại từ bước ${step}: launch_runner (mỗi phút) đăng tiếp các ô giờ còn lại của lượt này.`;
     return { track: true, next: reply("retry_post_run", { arg: sku, task_id: taskIdText, step, text_vi }) };
   }
+  if (type === TaskType.Ads) {
+    // Camp NN (ADS-1/ADS-2): back to running is all launch_runner needs (the camp slot stays reserved and the outbound_actions
+    // keys of the camp keep a retry from creating anything twice); the poller only replies.
+    const text_vi = `🔄 ${capitalize(label)} của ${sku} chạy lại từ bước ${step || STATUS_UNKNOWN_VI}: launch_runner (mỗi phút) chạy ô camp đã giữ của lượt này.`;
+    return { track: true, next: reply("retry_ads_run", { arg: sku, task_id: taskIdText, step, text_vi }) };
+  }
   const text_vi = `${capitalize(label)} của ${sku} kẹt ở bước ${step || STATUS_UNKNOWN_VI}: chưa hỗ trợ /retry tự động cho lượt này (lệnh /images, /write, /post sẽ chạy lại được).`;
   return { track: false, next: reply("retry_task_unsupported", { arg: sku, task_id: taskIdText, step, text_vi }) };
 }

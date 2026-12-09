@@ -1,16 +1,16 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-09 14:35` (`/bap-code`)
+- **Updated At:** `2026-12-09 15:00` (`/bap-fix`)
 - **Active Branch:** `feat/p6-ads`
 - **Current Phase:** `BUILDING_P6` (Task 23 done; Task 24 real gate waits on Bắp Đại Ca)
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-12-04: FLW-3, IMG-2, FLW-9 added; INT-3)
 - **Active Plan File:** `docs/plans/2026-11-27-p6-ads-plan.md` (P6, 24 tasks; Phần F = Task 20–22 done, Task 23–24 gates)
 - **Task Progress:** `23/24` (Task 23 dry-run gate approved 2026-12-09; Task 24 real gate not started)
-- **Last Commit:** `5dfff00 docs(runbook): record the p6 dry-run gate` (kit `302a77d`; code gần nhất `23065a0`)
+- **Last Commit:** `a5cea8e fix(logic): match a camp slot row when slot_at has milliseconds` (code gần nhất)
 
 ## Next Action
-- Lỗi riêng trước Task 24: `/bap-diagnose` ô camp 8 (H027) và 11 (H0414) vẫn `reserved` sau khi camp chạy thử (biên bản `docs/runbook/launch.md`); `/bap-fix` error_handler phải block task cả khi `Send alert` lỗi (H0417 kẹt `images_review`). Task 24 chỉ khi Bắp Đại Ca tự đặt `meta_dry_run = false`.
+- `/bap-fix` error_handler phải block task cả khi `Send alert` lỗi (H0417 kẹt `images_review`). Ô camp 8 và 11 (n8n) vẫn `reserved`, vô hại; Bắp Đại Ca có thể đặt `dry_run`. Task 24 chỉ khi Bắp Đại Ca tự đặt `meta_dry_run = false`.
 
 ## Open items
 - `skus.schedule_mode` còn giá trị cũ: H0807, H0414, H0376 `now`; H027 `tomorrow` (Bắp Đại Ca chưa quyết xoá hay giữ).

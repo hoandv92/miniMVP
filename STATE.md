@@ -1,16 +1,16 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-09 15:55` (`/bap-fix`)
-- **Active Branch:** `feat/p6-ads`
-- **Current Phase:** `BUILDING_P6` (Task 23 done; Task 24 real gate waits on Bắp Đại Ca)
+- **Updated At:** `2026-12-09 15:40` (`/bap-ship`)
+- **Active Branch:** `main`
+- **Current Phase:** `IDLE` (P6 merged into main 2026-12-09; Task 24 real gate waits on Bắp Đại Ca)
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-12-04: FLW-3, IMG-2, FLW-9 added; INT-3)
 - **Active Plan File:** `docs/plans/2026-11-27-p6-ads-plan.md` (P6, 24 tasks; Phần F = Task 20–22 done, Task 23–24 gates)
 - **Task Progress:** `23/24` (Task 23 dry-run gate approved 2026-12-09; Task 24 real gate not started)
-- **Last Commit:** `fix(flow): ignore upscale sources overwritten by a later job` (code gần nhất)
+- **Last Commit:** `6c42d4b chore(release): merge feat/p6-ads`
 
 ## Next Action
-- Bắp Đại Ca khởi động lại host_bridge (bản sửa upscale), rồi gõ `/retry H0417` để chạy lại bước nâng 2K. Task 24 chỉ khi Bắp Đại Ca tự đặt `meta_dry_run = false`.
+- Bắp Đại Ca quyết `skus.schedule_mode` cũ; khi sẵn sàng tự đặt `meta_dry_run = false` rồi làm Task 24 (cổng thật, ngân sách thấp, `docs/plans/2026-11-27-p6-ads-plan.md`) trên nhánh mới. Ô camp 8 và 11 vẫn `reserved`, vô hại.
 
 ## Open items
 - `skus.schedule_mode` còn giá trị cũ: H0807, H0414, H0376 `now`; H027 `tomorrow` (Bắp Đại Ca chưa quyết xoá hay giữ).

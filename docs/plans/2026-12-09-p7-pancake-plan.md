@@ -7,7 +7,7 @@
 ## Tasks
 Each task is small enough for one focused commit. `Tier` decides which model runs it: `light` (Haiku), `standard` (Sonnet), `deep` (Opus). `Check` is `TDD` (logic, API, query, bug) or `Verify` (scaffolding, wiring, DDL, static UI).
 
-### [ ] Task 1: Contract check for Pancake from the sample command
+### [x] Task 1: Contract check for Pancake from the sample command
 - **Criteria:** `PCK-1`
 - **Tier:** deep
 - **Check:** Verify

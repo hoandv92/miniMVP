@@ -40,7 +40,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được (test đạt).
 - **Planned commit:** `feat(logic): read pancake answers without guessing`
 
-### [ ] Task 4: pancake_quick_reply sub-workflow with dry run
+### [x] Task 4: pancake_quick_reply sub-workflow with dry run
 - **Criteria:** `PCK-1`
 - **Tier:** deep
 - **Check:** Verify

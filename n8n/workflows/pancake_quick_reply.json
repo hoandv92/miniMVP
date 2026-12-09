@@ -1,0 +1,4135 @@
+{
+  "id": "4OA6hihfD4R2NbQd",
+  "name": "pancake_quick_reply",
+  "nodes": [
+    {
+      "id": "ba2a4104-8ec9-51f3-ad36-d32bca6faf3b",
+      "name": "When called",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "9a463a6e-6052-53fe-b869-3da4394a1fe2",
+      "name": "Load settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ypqrUvm6vQ2RuXtF"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "72f97b4e-212c-5e28-a841-cbbf6978afea",
+      "name": "Pancake input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// pancake_quick_reply (PCK-1, P7 Task 4): the /SKU quick reply of one SKU on one fanpage, made once at post run 01.\n// Input { sku, fanpage, run_no, dry_run? }. dry_run comes from settings.pancake_dry_run: anything but \"false\" is a dry run (the\n// safe default). The caller's dry_run can only force a dry run, never turn it off; nothing here switches the setting.\nconst i = $('When called').first().json ?? {};\nconst settings = Object.fromEntries($('Load settings').all().map((r) => [r.json.key, r.json.value]));\nconst text = (value) => (value === undefined || value === null ? '' : String(value).trim());\nconst sku = text(i.sku).toUpperCase();\nconst fanpage = text(i.fanpage).toLowerCase();\nconst runValue = Number(i.run_no);\nconst run_no = Number.isInteger(runValue) && runValue >= 1 && runValue <= 99 ? runValue : null;\nconst forced = i.dry_run === true || text(i.dry_run).toLowerCase() === 'true';\nconst base = { sku, fanpage, run_no, dry_run: forced || text(settings.pancake_dry_run).toLowerCase() !== 'false', quick_reply_images: text(settings.quick_reply_images), sku_pattern: text(settings.sku_pattern), timezone: text(settings.timezone), now: new Date().toISOString() };\nconst missing = [['sku', sku], ['fanpage', fanpage], ['run_no', run_no === null ? '' : 'ok']].filter(([, value]) => value === '').map(([key]) => key);\nif (missing.length > 0) return [{ json: { ...base, failed: true, stage: 'input', error_code: 'PANCAKE_INPUT_INVALID', message_vi: 'pancake_quick_reply nhận thiếu hoặc sai ' + missing.join(', ') + '.', action_vi: 'Báo người phụ trách kỹ thuật: bên gọi phải gửi sku, fanpage, run_no (1..99).' } }];\nreturn [{ json: { ...base, failed: false } }];"
+      }
+    },
+    {
+      "id": "45702110-0b52-5f5e-8013-3ab4e50412d0",
+      "name": "Input failed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "ada0a84b-5532-5a30-b6f4-b05cfae5a82d",
+              "leftValue": "={{ $json.failed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "6ffab044-c354-5e2d-a54d-9fb52c8b0f76",
+      "name": "Read fanpages",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/read-sop",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ path: 'fanpages.json' }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500,
+      "executeOnce": true
+    },
+    {
+      "id": "20683c36-1084-52d2-9197-82e713d14969",
+      "name": "Read checks",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/read-json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $('Pancake input').first().json.sku, path: '03_content/checks.json', ...($('Pancake input').first().json.sku_pattern ? { sku_pattern: $('Pancake input').first().json.sku_pattern } : {}) }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500,
+      "executeOnce": true
+    },
+    {
+      "id": "bc7bf408-c393-55a5-8b48-d00ce9c9e983",
+      "name": "Text paths",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        100
+      ],
+      "parameters": {
+        "jsCode": "// The final Khmer quick reply texts of this fanpage for post 01, where khmer_translation wrote them: 03_content/checks.json\n// lists the files of each fanpage (one fanpage: 03_content/, several: 03_content/<fanpage>/), only when every check passed.\nconst INTRO_FILE = 'quick_reply_1_km.txt';\nconst OFFER_FILE = 'quick_reply_2_km.txt';\nconst a = $('Pancake input').first().json;\nconst res = $('Read checks').first().json ?? {};\nconst checks = res.statusCode === 200 && res.body && res.body.content && typeof res.body.content === 'object' ? res.body.content : null;\nconst entry = checks && Array.isArray(checks.fanpages) ? checks.fanpages.find((page) => page && String(page.fanpage ?? '').toLowerCase() === a.fanpage) : null;\nconst files = entry && Array.isArray(entry.files) ? entry.files.map(String) : [];\nconst pick = (name) => files.find((file) => file.endsWith('/' + name)) ?? '';\nconst intro_path = pick(INTRO_FILE);\nconst offer_path = pick(OFFER_FILE);\nconst note_vi = intro_path !== '' && offer_path !== '' ? '' : '03_content/checks.json chưa có văn bản Khmer đã kiểm của ' + a.fanpage;\nreturn [{ json: { intro_path, offer_path, note_vi } }];"
+      }
+    },
+    {
+      "id": "e05d479d-d5d2-5aa4-be8d-bc422a331043",
+      "name": "Read intro",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/read-text",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $('Pancake input').first().json.sku, path: $json.intro_path, ...($('Pancake input').first().json.sku_pattern ? { sku_pattern: $('Pancake input').first().json.sku_pattern } : {}) }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500,
+      "executeOnce": true
+    },
+    {
+      "id": "ee364ecf-1e6c-5a70-8164-87c0c8ca7c15",
+      "name": "Read offer",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/read-text",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $('Pancake input').first().json.sku, path: $('Text paths').first().json.offer_path, ...($('Pancake input').first().json.sku_pattern ? { sku_pattern: $('Pancake input').first().json.sku_pattern } : {}) }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500,
+      "executeOnce": true
+    },
+    {
+      "id": "c67f5604-e388-5986-976e-2d5f5ddcb00b",
+      "name": "List approved",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/check-approved",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $('Pancake input').first().json.sku, ...($('Pancake input').first().json.sku_pattern ? { sku_pattern: $('Pancake input').first().json.sku_pattern } : {}) }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500,
+      "executeOnce": true
+    },
+    {
+      "id": "bc36ddbf-fc1c-5689-bf3f-7008bd42bd39",
+      "name": "Load outbound",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        2200,
+        100
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "eo7xGuILjX3x10oM"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sku",
+              "condition": "eq",
+              "keyValue": "={{ $('Pancake input').first().json.sku }}"
+            },
+            {
+              "keyName": "fanpage",
+              "condition": "eq",
+              "keyValue": "={{ $('Pancake input').first().json.fanpage }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "bc15f574-44b6-5698-acb2-ebeb43ba5738",
+      "name": "Plan request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        100
+      ],
+      "parameters": {
+        "jsCode": "// Body of /logic/pancake-plan. Every rule (first post run only, the first N approved images, the 3 parts, dedupe) is host_bridge's:\n// an unreadable text or image list goes on empty, so host_bridge answers (a later run is skipped, run 01 gets a clear error).\nconst a = $('Pancake input').first().json;\nconst t = $('Text paths').first().json;\nconst text = (value) => (value === undefined || value === null ? '' : String(value));\nconst failed = (message_vi, action_vi) => [{ json: { failed: true, route: 'failed', stage: 'plan', error_code: 'PANCAKE_FANPAGE_UNKNOWN', message_vi, action_vi } }];\nconst sop = $('Read fanpages').first().json ?? {};\nlet pages = null;\ntry {\n  pages = sop.statusCode === 200 ? JSON.parse(String(sop.body?.text ?? '')) : null;\n} catch {\n  pages = null;\n}\nif (!pages || typeof pages !== 'object') return failed('Không đọc được sop/fanpages.json.', 'Kiểm host_bridge và file sop/fanpages.json rồi /retry.');\nconst page = pages[a.fanpage];\nif (!page || typeof page !== 'object') return failed('Fanpage ' + a.fanpage + ' không có trong sop/fanpages.json.', 'Thêm fanpage đó (kèm pancake_page_id) vào sop/fanpages.json rồi /retry.');\nconst notes = t.note_vi ? [t.note_vi] : [];\nconst read = (res, path) => {\n  if (res && res.statusCode === 200 && res.body && typeof res.body.text === 'string') return res.body.text;\n  if (path) notes.push('không đọc được ' + path);\n  return '';\n};\nconst intro_km = read($('Read intro').first().json, t.intro_path);\nconst offer_km = read($('Read offer').first().json, t.offer_path);\nconst listed = $('List approved').first().json ?? {};\nconst images = listed.statusCode === 200 && Array.isArray(listed.body?.approved_names) ? listed.body.approved_names.map(String) : [];\nif (listed.statusCode !== 200) notes.push('không đọc được 02_images/approved');\nconst rows = $('Load outbound').all().map((r) => r.json).filter((r) => r && r.idempotency_key);\nconst body = { sku: a.sku, fanpage: a.fanpage, run_no: a.run_no, images, quick_reply_images: a.quick_reply_images, intro_km, offer_km, rows, dry_run: a.dry_run === true };\nif (a.sku_pattern) body.sku_pattern = a.sku_pattern;\nreturn [{ json: { failed: false, page_id: text(page.pancake_page_id).trim(), note_vi: notes.join('; '), body } }];"
+      }
+    },
+    {
+      "id": "c41d3e43-146d-5543-89c8-e152cb1a115f",
+      "name": "Plan request failed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2640,
+        100
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "50e9e215-525d-54be-ac1d-9755aafd104e",
+              "leftValue": "={{ $json.failed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "c8e688a0-b544-518b-9352-7c032f7980d4",
+      "name": "Pancake plan",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2860,
+        200
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/pancake-plan",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500,
+      "executeOnce": true
+    },
+    {
+      "id": "1754b2a8-4418-5fdd-ad4b-e3848e137b7e",
+      "name": "Check plan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3080,
+        200
+      ],
+      "parameters": {
+        "jsCode": "// A failed host_bridge call or a refused rule becomes a failure item; a later post run is skipped (the reply is made at run 01).\nconst fail = (stage, error) => ({ failed: true, route: 'failed', stage, error_code: error?.code || 'PANCAKE_FAILED', message_vi: error?.message_vi || 'Lỗi không rõ.', action_vi: error?.action_vi || '' });\nconst bridgeFail = (stage, res, route) => (res.error || res.statusCode !== 200 || !res.body)\n  ? fail(stage, { code: res.body?.error?.code || 'BRIDGE_CALL_FAILED', message_vi: 'Lỗi gọi host_bridge ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '.', action_vi: res.body?.error?.action_vi || 'Kiểm host_bridge đang chạy rồi /retry.' })\n  : null;\nconst a = $('Pancake input').first().json;\nconst note = $('Plan request').first().json.note_vi;\nconst res = $input.first().json ?? {};\nconst bad = bridgeFail('plan', res, '/logic/pancake-plan');\nif (bad) return [{ json: bad }];\nconst b = res.body;\nif (!b.ok) {\n  const refused = fail('plan', b.error);\n  if (note) refused.message_vi += ' (' + note + ')';\n  return [{ json: refused }];\n}\nif (b.run === false) return [{ json: { failed: false, route: 'skipped', message_vi: b.message_vi || '' } }];\nreturn [{ json: { failed: false, route: a.dry_run === true ? 'dry' : 'real', plan: b } }];"
+      }
+    },
+    {
+      "id": "97d22e48-7e80-5e75-9b43-9f6d89e481e9",
+      "name": "Plan route",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        3300,
+        200
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "957b037a-ce5f-5f04-aef5-988ff949ad6a",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "failed",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "failed"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "51734864-2a37-59eb-803d-887e10abd256",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "skipped",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "skipped"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "bc800607-07aa-5351-bc99-50967e29b4d0",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "dry",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "dry"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "f9d0f589-7e8b-541a-9da6-1502ecd79b21",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "real",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "real"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "bbba784b-16ba-551c-b6b6-b4ff7b2ea222",
+      "name": "Skipped result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3520,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// What the caller (launch_runner) reads back: post run NN >= 02 never makes the reply again.\nconst a = $('Pancake input').first().json;\nconst c = $input.first().json ?? {};\nreturn [{ json: { ok: true, stage: 'skipped', sku: a.sku, fanpage: a.fanpage, run_no: a.run_no, dry_run: a.dry_run, message_vi: c.message_vi || '' } }];"
+      }
+    },
+    {
+      "id": "374f3148-136c-5210-a87f-ba915093fd72",
+      "name": "Dry decide",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3520,
+        -600
+      ],
+      "parameters": {
+        "jsCode": "// Dry run (rule 7 of data_tables): nothing goes to Pancake. A new dry run writes 04_launch/dry_run_<YYYYMMDD_HHmmss>_pancake.json\n// (time in settings.timezone, like the other dry-run files) with what a real run would send; the same slot again finds both rows\n// done (DRY_RUN) and writes nothing more. The TEST tag is put by hand on Pancake: no tag call exists.\nconst STEPS = [['pancake_photos', 'photos_decision'], ['pancake_quick_reply', 'quick_reply_decision']];\nconst a = $('Pancake input').first().json;\nconst plan = $('Check plan').first().json.plan;\nconst p = $('Plan request').first().json;\nconst fail = (message_vi, action_vi) => [{ json: { failed: true, route: 'failed', stage: 'dry_run', error_code: 'PANCAKE_DRY_RUN_INVALID', message_vi, action_vi } }];\nconst steps = STEPS.map(([action, field]) => ({ action, key: plan[field].key, decision: plan[field].decision, external_id: plan[field].external_id ?? null }));\nconst odd = steps.find((s) => s.decision !== 'create' && s.decision !== 'skip');\nif (odd) return fail('Chạy thử nhưng host_bridge trả quyết định ' + odd.decision + ' cho ' + odd.key + ' (một lần chạy thật dừng giữa chừng); không gửi gì cho Pancake.', 'Báo người phụ trách kỹ thuật kiểm dòng outbound_actions đó.');\nif (!steps.some((s) => s.decision === 'create')) return [{ json: { failed: false, route: 'records', path: null, content: null } }];\nlet stamp = '';\ntry {\n  const format = new Intl.DateTimeFormat('en-GB', { timeZone: a.timezone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });\n  const t = Object.fromEntries(format.formatToParts(new Date(a.now)).map((part) => [part.type, part.value]));\n  stamp = t.year + t.month + t.day + '_' + t.hour + t.minute + t.second;\n} catch {\n  stamp = '';\n}\nif (!/^\\d{8}_\\d{6}$/.test(stamp)) return fail('settings.timezone \"' + a.timezone + '\" không phải múi giờ hợp lệ để đặt tên file chạy thử.', 'Sửa settings.timezone (múi giờ của lịch đăng) rồi /retry.');\nconst pid = p.page_id || '<pancake_page_id>';\nconst warnings_vi = p.page_id ? [] : ['sop/fanpages.json chưa có pancake_page_id của ' + a.fanpage + ': chạy thật sẽ dừng ở bước này.'];\nconst texts = plan.parts.filter((part) => part.kind === 'text').map((part) => part.text);\nconst content = {\n  sku: a.sku,\n  fanpage: a.fanpage,\n  run_no: a.run_no,\n  dry_run: true,\n  created_at: a.now,\n  pancake_page_id: p.page_id || null,\n  shortcut: plan.shortcut,\n  tag: plan.tag,\n  photos: plan.photos,\n  parts: plan.parts,\n  tag_vi: 'Thẻ ' + plan.tag + ' gắn bằng tay trên Pancake; hệ thống không gửi lệnh gắn thẻ.',\n  requests: [\n    { method: 'GET', path: 'pages/' + pid + '/settings', note_vi: 'Tìm phím tắt /' + plan.shortcut + '; có rồi (do ai tạo cũng vậy) thì dừng, không ghi đè.' },\n    ...plan.photos.map((file) => ({ method: 'POST', path: 'pages/' + pid + '/contents', form: { file }, note_vi: 'Tải một ảnh lên kho ảnh Pancake.' })),\n    { method: 'GET', path: 'pages/' + pid + '/settings', note_vi: 'Đọc lại ngay trước khi lưu (current_settings_key mới, phím tắt vẫn chưa có).' },\n    {\n      method: 'POST',\n      path: 'pages/' + pid + '/settings',\n      form: { changes: { quick_replies: ['<các mẫu đang có, giữ nguyên>', { shortcut: plan.shortcut, messages: [{ message: texts[0] ?? '', photos: plan.photos }, { message: texts[1] ?? '', photos: [] }] }] }, current_settings_key: '<khoá vừa đọc>' },\n      note_vi: 'Lưu mẫu mới: ảnh và intro_km ở tin 1, offer_km ở tin 2.',\n    },\n  ],\n  steps,\n  warnings_vi,\n};\nreturn [{ json: { failed: false, route: 'file', path: '04_launch/dry_run_' + stamp + '_pancake.json', content } }];"
+      }
+    },
+    {
+      "id": "fbf6091a-223a-5590-bb48-6fe190116efe",
+      "name": "Dry route",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        3740,
+        -600
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "4e888540-d9e6-5f7f-bb71-b7c4b8cab061",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "failed",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "failed"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "9129f0fd-5260-553e-b676-a41243059cd5",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "file",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "file"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "190b2296-1166-55aa-8b00-a7c00aae9fad",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "records",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "records"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "d27de13d-624a-5185-8403-3b932dc17dae",
+      "name": "Write dry run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3960,
+        -700
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/write-json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $('Pancake input').first().json.sku, path: $json.path, content: $json.content, ...($('Pancake input').first().json.sku_pattern ? { sku_pattern: $('Pancake input').first().json.sku_pattern } : {}) }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true
+    },
+    {
+      "id": "417d6bf3-b8d1-577e-bf7c-e91e9673b512",
+      "name": "Dry written",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4180,
+        -700
+      ],
+      "parameters": {
+        "jsCode": "const fail = (stage, error) => ({ failed: true, route: 'failed', stage, error_code: error?.code || 'PANCAKE_FAILED', message_vi: error?.message_vi || 'Lỗi không rõ.', action_vi: error?.action_vi || '' });\nconst bridgeFail = (stage, res, route) => (res.error || res.statusCode !== 200 || !res.body)\n  ? fail(stage, { code: res.body?.error?.code || 'BRIDGE_CALL_FAILED', message_vi: 'Lỗi gọi host_bridge ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '.', action_vi: res.body?.error?.action_vi || 'Kiểm host_bridge đang chạy rồi /retry.' })\n  : null;\nconst bad = bridgeFail('dry_run', $input.first().json ?? {}, '/files/write-json (' + $('Dry decide').first().json.path + ')');\nif (bad) return [{ json: bad }];\nreturn [{ json: { failed: false } }];"
+      }
+    },
+    {
+      "id": "cb367f10-0f9c-50ad-9439-ed962bd406d4",
+      "name": "Dry written failed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4400,
+        -700
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "1a122da7-dbd8-505f-8f4c-12858549928f",
+              "leftValue": "={{ $json.failed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "f847e9a9-f360-509f-98e4-394db35f5d9f",
+      "name": "Dry photos write",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4620,
+        -600
+      ],
+      "parameters": {
+        "jsCode": "// The outbound_actions row host_bridge decided for pancake_photos (done + DRY_RUN, or a repair): insert, or update the row it came from.\nconst plan = $('Check plan').first().json.plan;\nconst d = plan.photos_decision;\nconst rowId = d.row && d.row.id !== undefined && d.row.id !== null ? d.row.id : null;\nif (!d.record) return [{ json: { op: 'none' } }];\nconst now = new Date().toISOString();\nreturn [{ json: { op: rowId === null ? 'insert' : 'update', row_id: rowId, ...d.record, payload_summary: 'chạy thử · /' + plan.shortcut + ' · ' + plan.photos.length + ' ảnh', created_at: now, updated_at: now } }];"
+      }
+    },
+    {
+      "id": "4643a387-8621-567b-a11b-5fd2e6248e79",
+      "name": "Dry photos op",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        4840,
+        -600
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "8bda05ed-beb3-5e3d-848a-9751cac88b44",
+                    "leftValue": "={{ $json.op }}",
+                    "rightValue": "insert",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "insert"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "58741bd3-c3be-596b-a08b-d4aaa9e73853",
+                    "leftValue": "={{ $json.op }}",
+                    "rightValue": "update",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "update"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "ea1ab9ee-0689-5597-ab23-107ea36dea7f",
+                    "leftValue": "={{ $json.op }}",
+                    "rightValue": "none",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "none"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "f245263f-195f-5c20-a39f-2f2dd2baa129",
+      "name": "Insert dry photos",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        5060,
+        -700
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "eo7xGuILjX3x10oM"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "idempotency_key": "={{ $json.idempotency_key }}",
+            "sku": "={{ $json.sku }}",
+            "fanpage": "={{ $json.fanpage }}",
+            "action": "={{ $json.action }}",
+            "state": "={{ $json.state }}",
+            "external_id": "={{ $json.external_id }}",
+            "payload_summary": "={{ $json.payload_summary }}",
+            "created_at": "={{ $json.created_at }}",
+            "updated_at": "={{ $json.updated_at }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "f1c09dac-a3f9-5881-beb8-8b2e04e40710",
+      "name": "Update dry photos",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        5060,
+        -550
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "eo7xGuILjX3x10oM"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.row_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "state": "={{ $json.state }}",
+            "external_id": "={{ $json.external_id }}",
+            "payload_summary": "={{ $json.payload_summary }}",
+            "updated_at": "={{ $json.updated_at }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "ba6f3b01-0f69-5092-a2d9-5d298e83bf6c",
+      "name": "Dry reply write",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5280,
+        -600
+      ],
+      "parameters": {
+        "jsCode": "// The outbound_actions row host_bridge decided for pancake_quick_reply (done + DRY_RUN, or a repair): insert, or update the row it came from.\nconst plan = $('Check plan').first().json.plan;\nconst d = plan.quick_reply_decision;\nconst rowId = d.row && d.row.id !== undefined && d.row.id !== null ? d.row.id : null;\nif (!d.record) return [{ json: { op: 'none' } }];\nconst now = new Date().toISOString();\nreturn [{ json: { op: rowId === null ? 'insert' : 'update', row_id: rowId, ...d.record, payload_summary: 'chạy thử · /' + plan.shortcut + ' · ' + plan.parts.length + ' phần', created_at: now, updated_at: now } }];"
+      }
+    },
+    {
+      "id": "9c2be9fd-a4d9-55ba-aabd-1d85a77c5e35",
+      "name": "Dry reply op",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        5500,
+        -600
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c596fc64-50f2-5ab6-9acb-2e75f2802627",
+                    "leftValue": "={{ $json.op }}",
+                    "rightValue": "insert",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "insert"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "4ade2fa4-5fcc-594d-b158-f1401005b312",
+                    "leftValue": "={{ $json.op }}",
+                    "rightValue": "update",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "update"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c7afb876-a1b3-55b8-841c-a89b5f05645f",
+                    "leftValue": "={{ $json.op }}",
+                    "rightValue": "none",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "none"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "ecd17eb4-9762-506a-82d3-7d4333f51711",
+      "name": "Insert dry reply",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        5720,
+        -700
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "eo7xGuILjX3x10oM"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "idempotency_key": "={{ $json.idempotency_key }}",
+            "sku": "={{ $json.sku }}",
+            "fanpage": "={{ $json.fanpage }}",
+            "action": "={{ $json.action }}",
+            "state": "={{ $json.state }}",
+            "external_id": "={{ $json.external_id }}",
+            "payload_summary": "={{ $json.payload_summary }}",
+            "created_at": "={{ $json.created_at }}",
+            "updated_at": "={{ $json.updated_at }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "64c0a813-3bbf-5c4e-8e57-d830c1b4c50a",
+      "name": "Update dry reply",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        5720,
+        -550
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "eo7xGuILjX3x10oM"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.row_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "state": "={{ $json.state }}",
+            "external_id": "={{ $json.external_id }}",
+            "payload_summary": "={{ $json.payload_summary }}",
+            "updated_at": "={{ $json.updated_at }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "48542b30-6fda-567d-a32b-9be9e6e1e544",
+      "name": "Dry result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5940,
+        -600
+      ],
+      "parameters": {
+        "jsCode": "// What the caller (launch_runner) reads back after a dry run: the file to review, or that the same slot was already dry-run.\nconst a = $('Pancake input').first().json;\nconst d = $('Dry decide').first().json;\nconst warnings = d.content && Array.isArray(d.content.warnings_vi) ? d.content.warnings_vi : [];\nconst head = 'Pancake /' + a.sku + ' (' + a.fanpage + '): ';\nconst message_vi = d.route === 'file'\n  ? head + 'chạy thử, đã ghi ' + d.path + ' (phím tắt, ảnh, 3 phần sẽ gửi), không gọi Pancake. Khi chạy thật, nhớ gắn thẻ TEST bằng tay trên Pancake.' + (warnings.length > 0 ? ' ⚠️ ' + warnings.join(' ') : '')\n  : head + 'chạy thử đã làm ở lần trước, không ghi thêm file hay dòng nào.';\nreturn [{ json: { ok: true, stage: 'dry_run', sku: a.sku, fanpage: a.fanpage, run_no: a.run_no, dry_run: true, dry_run_path: d.route === 'file' ? d.path : null, message_vi } }];"
+      }
+    },
+    {
+      "id": "c82fb7d2-dd2d-5223-af5e-a5401b4b4858",
+      "name": "Real decide",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3520,
+        400
+      ],
+      "parameters": {
+        "jsCode": "// Real run: the Pancake Page id (pages.fm id, NOT the Facebook id) comes from sop/fanpages.json only, never guessed.\n// A template already done (or started with its id) is not made again.\nconst ASSETS_DIR = '04_launch';\nconst a = $('Pancake input').first().json;\nconst plan = $('Check plan').first().json.plan;\nconst pid = String($('Plan request').first().json.page_id ?? '').trim();\nif (!/^[A-Za-z0-9_-]+$/.test(pid)) return [{ json: { failed: true, route: 'failed', stage: 'plan', error_code: 'PANCAKE_PAGE_ID_MISSING', message_vi: 'Fanpage ' + a.fanpage + ' chưa có pancake_page_id hợp lệ trong sop/fanpages.json.', action_vi: 'Điền pancake_page_id (mã Page của Pancake, không phải mã Facebook) vào sop/fanpages.json rồi /retry.' } }];\nif (plan.quick_reply_decision.decision === 'skip') return [{ json: { failed: false, route: 'done', page_id: pid } }];\nreturn [{ json: { failed: false, route: 'find', page_id: pid, assets_path: ASSETS_DIR + '/pancake_assets_' + a.fanpage + '.json' } }];"
+      }
+    },
+    {
+      "id": "25b13d86-76a1-57c5-8237-cce2951358ba",
+      "name": "Real route",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        3740,
+        400
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "5ff592a7-4dda-58a4-902a-fef3ceaab5d0",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "failed",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "failed"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "2d539961-8503-53c3-979d-36e9312e5932",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "done",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "done"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "28a3d3b1-085c-533b-a457-aaf9842bf1e3",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "find",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "find"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "c291a03e-f4aa-5956-b475-5e04e9761328",
+      "name": "Done repair write",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3960,
+        250
+      ],
+      "parameters": {
+        "jsCode": "// Rule 5 of data_tables: a pancake_quick_reply row started with its id is done; host_bridge gives the repaired record.\nconst plan = $('Check plan').first().json.plan;\nconst d = plan.quick_reply_decision;\nconst rowId = d.row && d.row.id !== undefined && d.row.id !== null ? d.row.id : null;\nif (!d.record || rowId === null) return [{ json: { op: 'none' } }];\nreturn [{ json: { op: 'update', row_id: rowId, ...d.record, payload_summary: 'pancake · /' + plan.shortcut + ' · sửa thành done', updated_at: new Date().toISOString() } }];"
+      }
+    },
+    {
+      "id": "45c58b34-32b6-524a-b74b-b26bab8057bf",
+      "name": "Done repair op",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        4180,
+        250
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "4ad4ca96-29da-5836-b330-dea1374a4978",
+                    "leftValue": "={{ $json.op }}",
+                    "rightValue": "update",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "update"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "8c4efe3c-950b-5466-81c3-707cb8909196",
+                    "leftValue": "={{ $json.op }}",
+                    "rightValue": "none",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "none"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "d3e6fee0-f483-51ff-9e82-db8f9587afa4",
+      "name": "Repair done row",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        4400,
+        200
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "eo7xGuILjX3x10oM"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.row_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "state": "={{ $json.state }}",
+            "external_id": "={{ $json.external_id }}",
+            "payload_summary": "={{ $json.payload_summary }}",
+            "updated_at": "={{ $json.updated_at }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "de3fb66f-c5f8-50eb-bf31-07f4bbc8f60d",
+      "name": "Already done result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4620,
+        250
+      ],
+      "parameters": {
+        "jsCode": "// What the caller reads back when the template was made before: nothing is sent to Pancake again.\nconst a = $('Pancake input').first().json;\nconst plan = $('Check plan').first().json.plan;\nconst id = plan.quick_reply_decision.external_id ?? null;\nreturn [{ json: { ok: true, stage: 'already_done', sku: a.sku, fanpage: a.fanpage, run_no: a.run_no, dry_run: a.dry_run, template_id: id, message_vi: 'Pancake /' + plan.shortcut + ' (' + a.fanpage + '): mẫu đã tạo ở lần trước (mã ' + (id || 'không rõ') + '), không làm lại.' } }];"
+      }
+    },
+    {
+      "id": "8c428716-2dfc-5fc0-a3a7-db4f138146eb",
+      "name": "Find shortcut",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3960,
+        500
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://pages.fm/api/v1/pages/{{ $('Real decide').first().json.page_id }}/settings",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "wJbWHafVb89MeTE6",
+          "name": "pancake_access"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true
+    },
+    {
+      "id": "eb6ad764-d076-5a84-b0bb-d0fc452b1aec",
+      "name": "Find reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4180,
+        500
+      ],
+      "parameters": {
+        "jsCode": "// Pancake's answer cut down to what /logic/pancake-reply reads (contract P3-P5): no headers, no other fields, no request echo.\n// A lost connection keeps only its error code: an n8n error can carry the request URL, whose query holds the token.\nconst FIELDS = [\"success\"];\nconst clean = (value) => String(value ?? '').replace(/(?:https?:)?\\/\\/[^\\s)'\"]+/gi, '[đường dẫn ẩn]').replace(/\\b[\\w-]*token[\\w-]*=[^\\s&)'\"]*/gi, '[ẩn]').slice(0, 500);\nconst r = $input.first().json ?? {};\nconst statusCode = typeof r.statusCode === 'number' ? r.statusCode : null;\nconst answer = (body) => [{ json: { response: { statusCode, body } } }];\nif (r.error || statusCode === null) {\n  const code = String(r.error?.code ?? r.error?.name ?? '').replace(/[^A-Za-z0-9_]/g, '').slice(0, 40);\n  return answer({ success: false, message: 'không kết nối được Pancake' + (code ? ' (' + code + ')' : '') });\n}\nconst b = r.body && typeof r.body === 'object' && !Array.isArray(r.body) ? r.body : null;\nif (!b) return answer({ success: false, message: 'Pancake trả về không phải JSON (HTTP ' + statusCode + ')' });\nconst body = {};\nfor (const field of FIELDS) if (b[field] !== undefined) body[field] = b[field];\nfor (const field of ['message', 'error']) if (typeof b[field] === 'string') body[field] = clean(b[field]);\nif (b.settings && typeof b.settings === 'object') body.settings = Object.fromEntries(['current_settings_key', 'quick_replies'].filter((f) => b.settings[f] !== undefined).map((f) => [f, b.settings[f]]));\nreturn answer(body);"
+      }
+    },
+    {
+      "id": "84e25693-1ff4-53af-baf0-b4a4f22e7ae5",
+      "name": "Read find",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4400,
+        500
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/pancake-reply",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ op: 'find', shortcut: $('Check plan').first().json.plan.shortcut, response: $json.response }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500,
+      "executeOnce": true
+    },
+    {
+      "id": "716fde32-3a7c-5e5a-a409-02e2bf909155",
+      "name": "Check find",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4620,
+        500
+      ],
+      "parameters": {
+        "jsCode": "// host_bridge read the settings: the shortcut exists (whoever made it) → stop, never overwrite; else create.\nconst fail = (stage, error) => ({ failed: true, route: 'failed', stage, error_code: error?.code || 'PANCAKE_FAILED', message_vi: error?.message_vi || 'Lỗi không rõ.', action_vi: error?.action_vi || '' });\nconst bridgeFail = (stage, res, route) => (res.error || res.statusCode !== 200 || !res.body)\n  ? fail(stage, { code: res.body?.error?.code || 'BRIDGE_CALL_FAILED', message_vi: 'Lỗi gọi host_bridge ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '.', action_vi: res.body?.error?.action_vi || 'Kiểm host_bridge đang chạy rồi /retry.' })\n  : null;\nconst plan = $('Check plan').first().json.plan;\nconst res = $input.first().json ?? {};\nconst bad = bridgeFail('find', res, '/logic/pancake-reply');\nif (bad) return [{ json: bad }];\nconst b = res.body;\nif (!b.ok) return [{ json: fail('find', b.error) }];\nif (b.decision === 'stop') {\n  // Rule 2 of data_tables: our pancake_quick_reply stopped after started (no id) and the shortcut is there: it is recorded done.\n  const ours = plan.quick_reply_decision.decision === 'lookup';\n  return [{ json: { failed: false, route: ours ? 'found' : 'exists', existing_id: b.existing_id || '', message_vi: b.message_vi || '' } }];\n}\nif (b.decision === 'create') return [{ json: { failed: false, route: 'create' } }];\nreturn [{ json: fail('find', { code: 'PANCAKE_DECISION_UNKNOWN', message_vi: 'Quyết định lạ \"' + b.decision + '\" khi tìm phím tắt.', action_vi: 'Báo người phụ trách kỹ thuật.' }) }];"
+      }
+    },
+    {
+      "id": "8528fc3f-f4ba-5d9d-9409-c5b62fc8059a",
+      "name": "Find route",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        4840,
+        500
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e1a3b5e9-4896-5caf-90b9-dae3a0df151e",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "failed",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "failed"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "f428c8b0-70d3-513c-aa81-050a1b4b9f76",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "exists",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "exists"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "1be68868-a03c-520d-8cfb-6e77595011e5",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "found",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "found"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "5ac92cb4-403d-5714-a0e0-b0e2a6e2d108",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "create",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "create"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "1b88fb88-1a2e-524c-8e2b-bba88c5f6570",
+      "name": "Mark reply found",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        5060,
+        400
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "eo7xGuILjX3x10oM"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "idempotency_key",
+              "condition": "eq",
+              "keyValue": "={{ $('Check plan').first().json.plan.quick_reply_decision.key }}"
+            },
+            {
+              "keyName": "state",
+              "condition": "eq",
+              "keyValue": "started"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "state": "done",
+            "external_id": "={{ $('Check find').first().json.existing_id }}",
+            "payload_summary": "={{ 'pancake · phím tắt đã có, ghi nhận xong' }}",
+            "updated_at": "={{ new Date().toISOString() }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "58467c44-69b5-5469-bf34-2b26c75ba6aa",
+      "name": "Exists result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5280,
+        300
+      ],
+      "parameters": {
+        "jsCode": "// What the caller reads back when the shortcut is already on Pancake: nothing uploaded, nothing written, a warning.\nconst a = $('Pancake input').first().json;\nconst i = $input.first().json ?? {};\nconst c = i.route === 'exists' || i.route === 'found' ? i : $('Check find').first().json;\nconst recorded = c.route === 'found' ? ' Lần trước dừng giữa chừng: đã ghi nhận mẫu đó là xong.' : '';\nconst said = c.message_vi || 'Phím tắt /' + a.sku + ' đã có trên Pancake: dừng, không ghi đè.';\nreturn [{ json: { ok: true, stage: 'exists', sku: a.sku, fanpage: a.fanpage, run_no: a.run_no, dry_run: a.dry_run, existing_id: c.existing_id || null, message_vi: '⚠️ Pancake ' + a.fanpage + ': ' + said + recorded } }];"
+      }
+    },
+    {
+      "id": "1102d434-58c8-591a-91ec-83b8098cb8d3",
+      "name": "Photos write",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5060,
+        600
+      ],
+      "parameters": {
+        "jsCode": "// pancake_photos by host_bridge's decision: create → started first (insert, or update the failed row it came from); lookup\n// (started without ids: Pancake has no call that lists uploaded files) → upload again under that started row; skip → the assets\n// kept by the run that uploaded them (04_launch/pancake_assets_<fanpage>.json), plus the repair of a row started with its ids.\nconst plan = $('Check plan').first().json.plan;\nconst d = plan.photos_decision;\nconst rowId = d.row && d.row.id !== undefined && d.row.id !== null ? d.row.id : null;\nconst next = d.decision === 'skip' ? 'saved' : 'upload';\nif (!d.record || d.decision === 'lookup' || (d.decision === 'skip' && rowId === null)) return [{ json: { op: 'none', next } }];\nconst now = new Date().toISOString();\nreturn [{ json: { op: rowId === null ? 'insert' : 'update', next, row_id: rowId, ...d.record, payload_summary: 'pancake · /' + plan.shortcut + ' · ' + plan.photos.length + ' ảnh', created_at: now, updated_at: now } }];"
+      }
+    },
+    {
+      "id": "eb3a7c6d-aa76-563f-b654-dcaf7404efc6",
+      "name": "Photos op",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        5280,
+        600
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "bb6224ca-a9c9-59ac-ba26-5c0209cfcaae",
+                    "leftValue": "={{ $json.op }}",
+                    "rightValue": "insert",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "insert"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "1fa0e7ce-f2be-58b2-aee6-27c3e30117e7",
+                    "leftValue": "={{ $json.op }}",
+                    "rightValue": "update",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "update"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "4af375fd-b65a-501f-a403-9df178655c84",
+                    "leftValue": "={{ $json.op }}",
+                    "rightValue": "none",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "none"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "ac0dcd63-9f17-52ff-8d11-ee1157b0fb66",
+      "name": "Insert photos started",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        5500,
+        500
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "eo7xGuILjX3x10oM"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "idempotency_key": "={{ $json.idempotency_key }}",
+            "sku": "={{ $json.sku }}",
+            "fanpage": "={{ $json.fanpage }}",
+            "action": "={{ $json.action }}",
+            "state": "={{ $json.state }}",
+            "external_id": "={{ $json.external_id }}",
+            "payload_summary": "={{ $json.payload_summary }}",
+            "created_at": "={{ $json.created_at }}",
+            "updated_at": "={{ $json.updated_at }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "ddcb0a9a-992f-5ddf-a8cc-f97b376afa02",
+      "name": "Update photos row",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        5500,
+        650
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "eo7xGuILjX3x10oM"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.row_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "state": "={{ $json.state }}",
+            "external_id": "={{ $json.external_id }}",
+            "payload_summary": "={{ $json.payload_summary }}",
+            "updated_at": "={{ $json.updated_at }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "7f72b3f0-5f81-54d0-9ba5-14aff2479fa6",
+      "name": "Photos next",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        5720,
+        600
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "e87d205c-9272-5241-9645-03969f3fbdc2",
+              "leftValue": "={{ $('Photos write').first().json.next === 'upload' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "8f67f43c-12ce-5b5f-9624-b31917da2118",
+      "name": "Photo request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5940,
+        700
+      ],
+      "parameters": {
+        "jsCode": "// One approved image per round of the loop, in host_bridge's order (plan.photos); the state { index, assets } rides on the items.\nconst plan = $('Check plan').first().json.plan;\nconst listed = $('List approved').first().json.body ?? {};\nconst input = $input.first().json ?? {};\nconst state = input.state && typeof input.state === 'object' && Array.isArray(input.state.assets) ? input.state : { index: 0, assets: [] };\nif (state.index >= plan.photos.length) {\n  return [{ json: { done: true, state, assets: state.assets, photo_ids: state.assets.map((asset) => asset.id || asset.content_id).join(',') } }];\n}\nconst file = plan.photos[state.index];\nconst path = (Array.isArray(listed.files) ? listed.files : []).map(String).find((entry) => entry.split('/').pop() === file) || '';\nreturn [{ json: { done: false, state, file, path } }];"
+      }
+    },
+    {
+      "id": "ab14dff9-ee1e-5a5a-b747-1cb668ab1d17",
+      "name": "Photos left?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        6160,
+        700
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "50c5c7b4-bfe3-5707-9ffe-65ca7201e43a",
+              "leftValue": "={{ $json.done !== true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "7a43cf20-72fd-59a0-8a39-1cb643ee897c",
+      "name": "Read photo",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        6380,
+        800
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/read-images",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $('Pancake input').first().json.sku, paths: [$json.path], ...($('Pancake input').first().json.sku_pattern ? { sku_pattern: $('Pancake input').first().json.sku_pattern } : {}) }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "e902ba2c-6cdb-59d4-be4a-4e4e8d2cabfc",
+      "name": "Photo file",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6600,
+        800
+      ],
+      "parameters": {
+        "jsCode": "// The image bytes host_bridge read, as the binary field `file` of the upload (contract P4: one file per call).\nconst s = $('Photo request').first().json;\nconst res = $input.first().json ?? {};\nconst image = res.statusCode === 200 && res.body && Array.isArray(res.body.images) ? res.body.images[0] : null;\nif (!image || typeof image.data_base64 !== 'string' || image.data_base64 === '') {\n  const why = res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'));\n  return [{ json: { failed: true, route: 'failed', stage: 'upload', error_code: 'PANCAKE_PHOTO_UNREADABLE', message_vi: 'Không đọc được ảnh ' + s.file + ' qua host_bridge (' + why + '); chưa ghi mẫu nào lên Pancake.', action_vi: 'Kiểm 02_images/approved rồi /retry.' } }];\n}\nreturn [{ json: { failed: false, file: s.file, state: s.state }, binary: { file: { data: image.data_base64, mimeType: image.mime_type, fileName: s.file } } }];"
+      }
+    },
+    {
+      "id": "c143224c-a782-569a-8ede-6803d7e408f5",
+      "name": "Photo file failed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        6820,
+        800
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "10cd57cf-a5d2-580c-a8c5-8baeda5d69c1",
+              "leftValue": "={{ $json.failed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "651691cf-4e56-5c48-9f23-8b12a0fe84c5",
+      "name": "Upload photo",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        7040,
+        900
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://pages.fm/api/v1/pages/{{ $('Real decide').first().json.page_id }}/contents",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "file"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "wJbWHafVb89MeTE6",
+          "name": "pancake_access"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "724727be-0e1b-57ff-a758-b1655dcccb72",
+      "name": "Upload reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7260,
+        900
+      ],
+      "parameters": {
+        "jsCode": "// Pancake's answer cut down to what /logic/pancake-reply reads (contract P3-P5): no headers, no other fields, no request echo.\n// A lost connection keeps only its error code: an n8n error can carry the request URL, whose query holds the token.\nconst FIELDS = [\"success\",\"id\",\"content_id\",\"fb_id\",\"content_url\",\"url\",\"path\",\"content_preview_url\",\"preview_url\",\"image_data\",\"mime_type\",\"name\"];\nconst clean = (value) => String(value ?? '').replace(/(?:https?:)?\\/\\/[^\\s)'\"]+/gi, '[đường dẫn ẩn]').replace(/\\b[\\w-]*token[\\w-]*=[^\\s&)'\"]*/gi, '[ẩn]').slice(0, 500);\nconst r = $input.first().json ?? {};\nconst statusCode = typeof r.statusCode === 'number' ? r.statusCode : null;\nconst file = $('Photo file').first().json.file;\nconst answer = (body) => [{ json: { file, response: { statusCode, body } } }];\nif (r.error || statusCode === null) {\n  const code = String(r.error?.code ?? r.error?.name ?? '').replace(/[^A-Za-z0-9_]/g, '').slice(0, 40);\n  return answer({ success: false, message: 'không kết nối được Pancake' + (code ? ' (' + code + ')' : '') });\n}\nconst b = r.body && typeof r.body === 'object' && !Array.isArray(r.body) ? r.body : null;\nif (!b) return answer({ success: false, message: 'Pancake trả về không phải JSON (HTTP ' + statusCode + ')' });\nconst body = {};\nfor (const field of FIELDS) if (b[field] !== undefined) body[field] = b[field];\nfor (const field of ['message', 'error']) if (typeof b[field] === 'string') body[field] = clean(b[field]);\nreturn answer(body);"
+      }
+    },
+    {
+      "id": "ca1e4723-ed09-5a76-95ad-0e14ff568e15",
+      "name": "Read upload",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        7480,
+        900
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/pancake-reply",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ op: 'upload', file: $json.file, response: $json.response }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "87e05409-4e41-5c8e-99de-8eeab07a9163",
+      "name": "Check upload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7700,
+        900
+      ],
+      "parameters": {
+        "jsCode": "// host_bridge read one upload: an asset with its url, or a stop that names the file (no settings write follows).\nconst fail = (stage, error) => ({ failed: true, route: 'failed', stage, error_code: error?.code || 'PANCAKE_FAILED', message_vi: error?.message_vi || 'Lỗi không rõ.', action_vi: error?.action_vi || '' });\nconst bridgeFail = (stage, res, route) => (res.error || res.statusCode !== 200 || !res.body)\n  ? fail(stage, { code: res.body?.error?.code || 'BRIDGE_CALL_FAILED', message_vi: 'Lỗi gọi host_bridge ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '.', action_vi: res.body?.error?.action_vi || 'Kiểm host_bridge đang chạy rồi /retry.' })\n  : null;\nconst s = $('Photo request').first().json;\nconst res = $input.first().json ?? {};\nconst bad = bridgeFail('upload', res, '/logic/pancake-reply');\nif (bad) {\n  bad.message_vi += ' Ảnh đang tải: ' + s.file + '.';\n  return [{ json: bad }];\n}\nconst b = res.body;\nif (!b.ok) return [{ json: fail('upload', b.error) }];\nreturn [{ json: { failed: false, state: { index: s.state.index + 1, assets: [...s.state.assets, b.asset] } } }];"
+      }
+    },
+    {
+      "id": "fcb1992c-7b9b-5674-aafc-03aa179689c6",
+      "name": "Upload failed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        7920,
+        900
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "a88a8dbb-5c68-5289-ad61-fedde25f3781",
+              "leftValue": "={{ $json.failed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "3566c090-1e01-5c26-aeec-3f1eee9621fb",
+      "name": "Save assets",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        6380,
+        600
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/write-json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $('Pancake input').first().json.sku, path: $('Real decide').first().json.assets_path, content: { sku: $('Pancake input').first().json.sku, fanpage: $('Pancake input').first().json.fanpage, photo_ids: $json.photo_ids, assets: $json.assets, saved_at: new Date().toISOString() }, ...($('Pancake input').first().json.sku_pattern ? { sku_pattern: $('Pancake input').first().json.sku_pattern } : {}) }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true
+    },
+    {
+      "id": "c20bab6e-84f1-534f-a52a-e7643de3bd4e",
+      "name": "Assets saved",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6600,
+        600
+      ],
+      "parameters": {
+        "jsCode": "// The uploaded assets are kept before the row is done: a /retry after a later failure builds the template from them.\nconst fail = (stage, error) => ({ failed: true, route: 'failed', stage, error_code: error?.code || 'PANCAKE_FAILED', message_vi: error?.message_vi || 'Lỗi không rõ.', action_vi: error?.action_vi || '' });\nconst bridgeFail = (stage, res, route) => (res.error || res.statusCode !== 200 || !res.body)\n  ? fail(stage, { code: res.body?.error?.code || 'BRIDGE_CALL_FAILED', message_vi: 'Lỗi gọi host_bridge ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '.', action_vi: res.body?.error?.action_vi || 'Kiểm host_bridge đang chạy rồi /retry.' })\n  : null;\nconst bad = bridgeFail('photos', $input.first().json ?? {}, '/files/write-json (' + $('Real decide').first().json.assets_path + ')');\nif (bad) {\n  bad.action_vi = 'Ảnh đã lên kho Pancake nhưng chưa lưu được danh sách; kiểm ổ đĩa rồi /retry (ảnh được tải lại).';\n  return [{ json: bad }];\n}\nreturn [{ json: { failed: false } }];"
+      }
+    },
+    {
+      "id": "0738735e-d854-5e3f-972f-eeb88f8376e3",
+      "name": "Assets saved failed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        6820,
+        600
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "aa6c6b2f-011f-5974-bf2d-b3de88907fc2",
+              "leftValue": "={{ $json.failed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "cd0afb8a-ae38-567b-b81d-ac2f8eeb8a79",
+      "name": "Mark photos done",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        7040,
+        600
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "eo7xGuILjX3x10oM"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "idempotency_key",
+              "condition": "eq",
+              "keyValue": "={{ $('Check plan').first().json.plan.photos_decision.key }}"
+            },
+            {
+              "keyName": "state",
+              "condition": "eq",
+              "keyValue": "started"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "state": "done",
+            "external_id": "={{ $('Photo request').first().json.photo_ids }}",
+            "payload_summary": "={{ 'pancake · ' + $('Photo request').first().json.assets.length + ' ảnh đã tải' }}",
+            "updated_at": "={{ new Date().toISOString() }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "0c4342fc-a5bc-5deb-a2ee-aa4c2543211b",
+      "name": "Read saved assets",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5940,
+        450
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/read-json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $('Pancake input').first().json.sku, path: $('Real decide').first().json.assets_path, ...($('Pancake input').first().json.sku_pattern ? { sku_pattern: $('Pancake input').first().json.sku_pattern } : {}) }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500,
+      "executeOnce": true
+    },
+    {
+      "id": "649e511b-33d0-588c-9e67-5b48b5dcc265",
+      "name": "Check saved assets",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6160,
+        450
+      ],
+      "parameters": {
+        "jsCode": "// The assets kept by the run that uploaded the photos (pancake_photos done): used only when they are exactly the ids of that row.\nconst d = $('Check plan').first().json.plan.photos_decision;\nconst res = $input.first().json ?? {};\nconst ids = String(d.external_id ?? '');\nconst content = res.statusCode === 200 && res.body && res.body.content && typeof res.body.content === 'object' ? res.body.content : null;\nconst assets = content && Array.isArray(content.assets) ? content.assets : [];\nconst kept = assets.map((asset) => (asset && (asset.id || asset.content_id)) || '').join(',');\nif (!content || assets.length === 0 || kept !== ids || String(content.photo_ids ?? kept) !== ids) {\n  return [{ json: { failed: true, route: 'failed', stage: 'photos', error_code: 'PANCAKE_ASSETS_MISSING', message_vi: 'Ảnh đã lên kho Pancake ở lần trước (mã ' + ids + ') nhưng danh sách ảnh đã lưu (04_launch/pancake_assets_<fanpage>.json) thiếu hoặc không khớp; hệ thống không đoán đường dẫn ảnh.', action_vi: 'Đổi state dòng outbound_actions ' + d.key + ' thành failed để tải lại ảnh, rồi /retry.' } }];\n}\nreturn [{ json: { failed: false, assets } }];"
+      }
+    },
+    {
+      "id": "0042ede6-d2da-553b-b076-2009475351a0",
+      "name": "Saved assets failed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        6380,
+        450
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "68f45153-b193-5a72-b33f-20a97e522fc2",
+              "leftValue": "={{ $json.failed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "d15edfb3-de1a-57cb-a687-4dc9dec76005",
+      "name": "Refind shortcut",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        7260,
+        500
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://pages.fm/api/v1/pages/{{ $('Real decide').first().json.page_id }}/settings",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "wJbWHafVb89MeTE6",
+          "name": "pancake_access"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true
+    },
+    {
+      "id": "da924c36-f90b-5419-b6ea-4ef0d2b4350d",
+      "name": "Refind reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7480,
+        500
+      ],
+      "parameters": {
+        "jsCode": "// Pancake's answer cut down to what /logic/pancake-reply reads (contract P3-P5): no headers, no other fields, no request echo.\n// A lost connection keeps only its error code: an n8n error can carry the request URL, whose query holds the token.\nconst FIELDS = [\"success\"];\nconst clean = (value) => String(value ?? '').replace(/(?:https?:)?\\/\\/[^\\s)'\"]+/gi, '[đường dẫn ẩn]').replace(/\\b[\\w-]*token[\\w-]*=[^\\s&)'\"]*/gi, '[ẩn]').slice(0, 500);\nconst r = $input.first().json ?? {};\nconst statusCode = typeof r.statusCode === 'number' ? r.statusCode : null;\nconst answer = (body) => [{ json: { response: { statusCode, body } } }];\nif (r.error || statusCode === null) {\n  const code = String(r.error?.code ?? r.error?.name ?? '').replace(/[^A-Za-z0-9_]/g, '').slice(0, 40);\n  return answer({ success: false, message: 'không kết nối được Pancake' + (code ? ' (' + code + ')' : '') });\n}\nconst b = r.body && typeof r.body === 'object' && !Array.isArray(r.body) ? r.body : null;\nif (!b) return answer({ success: false, message: 'Pancake trả về không phải JSON (HTTP ' + statusCode + ')' });\nconst body = {};\nfor (const field of FIELDS) if (b[field] !== undefined) body[field] = b[field];\nfor (const field of ['message', 'error']) if (typeof b[field] === 'string') body[field] = clean(b[field]);\nif (b.settings && typeof b.settings === 'object') body.settings = Object.fromEntries(['current_settings_key', 'quick_replies'].filter((f) => b.settings[f] !== undefined).map((f) => [f, b.settings[f]]));\nreturn answer(body);"
+      }
+    },
+    {
+      "id": "820eef39-70ae-5670-bcbe-b62827672ce4",
+      "name": "Read refind",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        7700,
+        500
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/pancake-reply",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ op: 'find', shortcut: $('Check plan').first().json.plan.shortcut, response: $json.response }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500,
+      "executeOnce": true
+    },
+    {
+      "id": "05cfdc95-1903-551b-9c2d-556398d02077",
+      "name": "Check refind",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7920,
+        500
+      ],
+      "parameters": {
+        "jsCode": "// The settings read again right before the save: the whole quick_replies list goes back (P5), with this current_settings_key.\n// A shortcut that appeared meanwhile stops here: never overwritten.\nconst fail = (stage, error) => ({ failed: true, route: 'failed', stage, error_code: error?.code || 'PANCAKE_FAILED', message_vi: error?.message_vi || 'Lỗi không rõ.', action_vi: error?.action_vi || '' });\nconst bridgeFail = (stage, res, route) => (res.error || res.statusCode !== 200 || !res.body)\n  ? fail(stage, { code: res.body?.error?.code || 'BRIDGE_CALL_FAILED', message_vi: 'Lỗi gọi host_bridge ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '.', action_vi: res.body?.error?.action_vi || 'Kiểm host_bridge đang chạy rồi /retry.' })\n  : null;\nconst res = $input.first().json ?? {};\nconst bad = bridgeFail('find', res, '/logic/pancake-reply');\nif (bad) return [{ json: bad }];\nconst b = res.body;\nif (!b.ok) return [{ json: fail('find', b.error) }];\nif (b.decision === 'stop') return [{ json: { failed: false, route: 'exists', existing_id: b.existing_id || '', message_vi: (b.message_vi || '') + ' (đọc lại ngay trước khi lưu)' } }];\nif (b.decision === 'create') return [{ json: { failed: false, route: 'create', current_settings_key: b.current_settings_key, quick_replies: b.quick_replies } }];\nreturn [{ json: fail('find', { code: 'PANCAKE_DECISION_UNKNOWN', message_vi: 'Quyết định lạ \"' + b.decision + '\" khi đọc lại phím tắt.', action_vi: 'Báo người phụ trách kỹ thuật.' }) }];"
+      }
+    },
+    {
+      "id": "266c863a-eaef-5def-942b-0376d29f3d34",
+      "name": "Refind route",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        8140,
+        500
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "6751ad46-4758-5d53-85d0-5aa89e98ee94",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "failed",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "failed"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "50fe3bb7-8694-5e7d-9bac-2b1d8b9f6e99",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "exists",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "exists"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "f14a98af-8631-5346-9908-7f65198df0eb",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "create",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "create"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "5f22dafd-b6cf-5677-9731-372ac7e735dc",
+      "name": "Reply write",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8360,
+        600
+      ],
+      "parameters": {
+        "jsCode": "// pancake_quick_reply started before the save (rule 3): insert, or update the failed row it came from; a started row stays.\nconst plan = $('Check plan').first().json.plan;\nconst d = plan.quick_reply_decision;\nconst rowId = d.row && d.row.id !== undefined && d.row.id !== null ? d.row.id : null;\nif (d.decision !== 'create' || !d.record) return [{ json: { op: 'none' } }];\nconst now = new Date().toISOString();\nreturn [{ json: { op: rowId === null ? 'insert' : 'update', row_id: rowId, ...d.record, payload_summary: 'pancake · /' + plan.shortcut + ' · ' + plan.parts.length + ' phần', created_at: now, updated_at: now } }];"
+      }
+    },
+    {
+      "id": "38d6e52b-d88e-5f6b-a689-9837ca606bfc",
+      "name": "Reply op",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        8580,
+        600
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "f65f5666-1b85-59d0-a096-14bc180cc089",
+                    "leftValue": "={{ $json.op }}",
+                    "rightValue": "insert",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "insert"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "56b36de4-0ad9-5428-80cb-295b7b8cb1b1",
+                    "leftValue": "={{ $json.op }}",
+                    "rightValue": "update",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "update"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "b3d6bab1-30dd-5ba8-ba09-9e57946f1a4a",
+                    "leftValue": "={{ $json.op }}",
+                    "rightValue": "none",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "none"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "329d45ed-78cf-5dae-9431-a7be08132d72",
+      "name": "Insert reply started",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        8800,
+        500
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "eo7xGuILjX3x10oM"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "idempotency_key": "={{ $json.idempotency_key }}",
+            "sku": "={{ $json.sku }}",
+            "fanpage": "={{ $json.fanpage }}",
+            "action": "={{ $json.action }}",
+            "state": "={{ $json.state }}",
+            "external_id": "={{ $json.external_id }}",
+            "payload_summary": "={{ $json.payload_summary }}",
+            "created_at": "={{ $json.created_at }}",
+            "updated_at": "={{ $json.updated_at }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "019f8f68-ad6d-5d14-9ab8-07d77d45affc",
+      "name": "Update reply row",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        8800,
+        650
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "eo7xGuILjX3x10oM"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.row_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "state": "={{ $json.state }}",
+            "external_id": "={{ $json.external_id }}",
+            "payload_summary": "={{ $json.payload_summary }}",
+            "updated_at": "={{ $json.updated_at }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "a558dbc1-0787-595c-ac9f-8e50a74e28ee",
+      "name": "Build request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        9020,
+        600
+      ],
+      "parameters": {
+        "jsCode": "// Body of /logic/pancake-reply build: the settings just read again, the photos (uploaded now, or kept from the run that uploaded\n// them), host_bridge's texts and a fresh template id. No tag: TEST is put by hand on Pancake (type / type_id stay null).\nconst plan = $('Check plan').first().json.plan;\nconst c = $('Check refind').first().json;\nconst uploaded = $('Photos write').first().json.next === 'upload';\nconst assets = uploaded ? $('Photo request').first().json.assets : $('Check saved assets').first().json.assets;\nconst texts = plan.parts.filter((part) => part.kind === 'text').map((part) => part.text);\nconst hex = (from, span) => (from + Math.floor(Math.random() * span)).toString(16);\nconst new_id = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'\n  ? crypto.randomUUID()\n  : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (ch) => (ch === 'x' ? hex(0, 16) : hex(8, 4)));\nreturn [{ json: { body: { op: 'build', shortcut: plan.shortcut, intro_km: texts[0] ?? '', offer_km: texts[1] ?? '', assets, quick_replies: c.quick_replies, current_settings_key: c.current_settings_key, new_id } } }];"
+      }
+    },
+    {
+      "id": "f65377a4-a893-5a20-99af-d6da644598cc",
+      "name": "Build template",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        9240,
+        600
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/pancake-reply",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500,
+      "executeOnce": true
+    },
+    {
+      "id": "2869fa10-a0f2-5a73-8915-548050d2169e",
+      "name": "Check build",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        9460,
+        600
+      ],
+      "parameters": {
+        "jsCode": "const fail = (stage, error) => ({ failed: true, route: 'failed', stage, error_code: error?.code || 'PANCAKE_FAILED', message_vi: error?.message_vi || 'Lỗi không rõ.', action_vi: error?.action_vi || '' });\nconst bridgeFail = (stage, res, route) => (res.error || res.statusCode !== 200 || !res.body)\n  ? fail(stage, { code: res.body?.error?.code || 'BRIDGE_CALL_FAILED', message_vi: 'Lỗi gọi host_bridge ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '.', action_vi: res.body?.error?.action_vi || 'Kiểm host_bridge đang chạy rồi /retry.' })\n  : null;\nconst res = $input.first().json ?? {};\nconst bad = bridgeFail('build', res, '/logic/pancake-reply');\nif (bad) return [{ json: bad }];\nconst b = res.body;\nif (!b.ok) return [{ json: fail('build', b.error) }];\nreturn [{ json: { failed: false, changes: b.changes, current_settings_key: b.current_settings_key } }];"
+      }
+    },
+    {
+      "id": "daab8cc7-47f9-5851-be14-00da335254a7",
+      "name": "Build failed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        9680,
+        600
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "57c5ada8-8324-54af-a50c-d9bcc3340b03",
+              "leftValue": "={{ $json.failed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "06e4c5f3-9722-5610-8268-f1842aa1d751",
+      "name": "Save template",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        9900,
+        700
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://pages.fm/api/v1/pages/{{ $('Real decide').first().json.page_id }}/settings",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "changes",
+              "value": "={{ $json.changes }}"
+            },
+            {
+              "name": "current_settings_key",
+              "value": "={{ $json.current_settings_key }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "wJbWHafVb89MeTE6",
+          "name": "pancake_access"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true
+    },
+    {
+      "id": "df8921b8-2c3f-5a74-b532-532b4cd8248a",
+      "name": "Save reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        10120,
+        700
+      ],
+      "parameters": {
+        "jsCode": "// Pancake's answer cut down to what /logic/pancake-reply reads (contract P3-P5): no headers, no other fields, no request echo.\n// A lost connection keeps only its error code: an n8n error can carry the request URL, whose query holds the token.\nconst FIELDS = [\"success\"];\nconst clean = (value) => String(value ?? '').replace(/(?:https?:)?\\/\\/[^\\s)'\"]+/gi, '[đường dẫn ẩn]').replace(/\\b[\\w-]*token[\\w-]*=[^\\s&)'\"]*/gi, '[ẩn]').slice(0, 500);\nconst r = $input.first().json ?? {};\nconst statusCode = typeof r.statusCode === 'number' ? r.statusCode : null;\nconst answer = (body) => [{ json: { response: { statusCode, body } } }];\nif (r.error || statusCode === null) {\n  const code = String(r.error?.code ?? r.error?.name ?? '').replace(/[^A-Za-z0-9_]/g, '').slice(0, 40);\n  return answer({ success: false, message: 'không kết nối được Pancake' + (code ? ' (' + code + ')' : '') });\n}\nconst b = r.body && typeof r.body === 'object' && !Array.isArray(r.body) ? r.body : null;\nif (!b) return answer({ success: false, message: 'Pancake trả về không phải JSON (HTTP ' + statusCode + ')' });\nconst body = {};\nfor (const field of FIELDS) if (b[field] !== undefined) body[field] = b[field];\nfor (const field of ['message', 'error']) if (typeof b[field] === 'string') body[field] = clean(b[field]);\nreturn answer(body);"
+      }
+    },
+    {
+      "id": "646b3e38-9869-5463-aae7-8da5e430565a",
+      "name": "Read save",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        10340,
+        700
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/pancake-reply",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ op: 'save', response: $json.response }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500,
+      "executeOnce": true
+    },
+    {
+      "id": "e34d409e-3ff9-588b-a476-f967dc2d6fd2",
+      "name": "Check save",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        10560,
+        700
+      ],
+      "parameters": {
+        "jsCode": "// Saved only when Pancake answered success: true; otherwise the row stays started and the next run reads the shortcut first.\nconst fail = (stage, error) => ({ failed: true, route: 'failed', stage, error_code: error?.code || 'PANCAKE_FAILED', message_vi: error?.message_vi || 'Lỗi không rõ.', action_vi: error?.action_vi || '' });\nconst bridgeFail = (stage, res, route) => (res.error || res.statusCode !== 200 || !res.body)\n  ? fail(stage, { code: res.body?.error?.code || 'BRIDGE_CALL_FAILED', message_vi: 'Lỗi gọi host_bridge ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '.', action_vi: res.body?.error?.action_vi || 'Kiểm host_bridge đang chạy rồi /retry.' })\n  : null;\nconst res = $input.first().json ?? {};\nconst bad = bridgeFail('save', res, '/logic/pancake-reply');\nif (bad) return [{ json: bad }];\nconst b = res.body;\nif (!b.ok) return [{ json: fail('save', b.error) }];\nreturn [{ json: { failed: false } }];"
+      }
+    },
+    {
+      "id": "8e39bf37-b002-5a87-868d-6883c1ff6b34",
+      "name": "Save failed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        10780,
+        700
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "f62af233-9e4d-58ad-b059-3e17dbfd1d0d",
+              "leftValue": "={{ $json.failed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "4b032bc6-28d3-5488-b3dc-c337a6c98bf3",
+      "name": "Mark reply done",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        11000,
+        800
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "eo7xGuILjX3x10oM"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "idempotency_key",
+              "condition": "eq",
+              "keyValue": "={{ $('Check plan').first().json.plan.quick_reply_decision.key }}"
+            },
+            {
+              "keyName": "state",
+              "condition": "eq",
+              "keyValue": "started"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "state": "done",
+            "external_id": "={{ $('Build request').first().json.body.new_id }}",
+            "payload_summary": "={{ 'pancake · /' + $('Check plan').first().json.plan.shortcut + ' · mẫu đã tạo' }}",
+            "updated_at": "={{ new Date().toISOString() }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "c1380ebd-01a8-5266-b248-7445fef42789",
+      "name": "Done result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        11220,
+        800
+      ],
+      "parameters": {
+        "jsCode": "// What the caller (launch_runner) reads back after the template was made. The TEST tag is put by hand on Pancake.\nconst a = $('Pancake input').first().json;\nconst plan = $('Check plan').first().json.plan;\nconst uploaded = $('Photos write').first().json.next === 'upload';\nconst photo_ids = uploaded ? $('Photo request').first().json.photo_ids : String(plan.photos_decision.external_id ?? '');\nconst template_id = $('Build request').first().json.body.new_id;\nreturn [{ json: { ok: true, stage: 'created', sku: a.sku, fanpage: a.fanpage, run_no: a.run_no, dry_run: false, template_id, photo_ids, message_vi: 'Pancake /' + plan.shortcut + ' (' + a.fanpage + '): đã tạo mẫu trả lời nhanh (' + plan.photos.length + ' ảnh, ' + plan.parts.length + ' phần). Nhớ gắn thẻ TEST bằng tay trên Pancake.' } }];"
+      }
+    },
+    {
+      "id": "09417ef2-a7f7-59b9-b4e0-49326e7f6cb9",
+      "name": "Failure result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3740,
+        1200
+      ],
+      "parameters": {
+        "jsCode": "// What the caller (launch_runner, Task 5) reads back on any failure; it decides to block the task and release the lock.\n// Nothing is thrown here. No URL and no token ever reaches a message (an error can carry the Pancake URL with its query).\nconst clean = (value) => String(value ?? '').replace(/(?:https?:)?\\/\\/[^\\s)'\"]+/gi, '[đường dẫn ẩn]').replace(/\\b[\\w-]*token[\\w-]*=[^\\s&)'\"]*/gi, '[ẩn]').slice(0, 500);\nconst a = $('Pancake input').first().json;\nconst f = $input.first().json ?? {};\nreturn [{ json: { ok: false, stage: f.stage || 'pancake', sku: a.sku, fanpage: a.fanpage, run_no: a.run_no, dry_run: a.dry_run, error_code: f.error_code || 'PANCAKE_FAILED', message_vi: clean(f.message_vi || 'Lỗi không rõ.'), action_vi: clean(f.action_vi) } }];"
+      }
+    }
+  ],
+  "connections": {
+    "When called": {
+      "main": [
+        [
+          {
+            "node": "Load settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load settings": {
+      "main": [
+        [
+          {
+            "node": "Pancake input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pancake input": {
+      "main": [
+        [
+          {
+            "node": "Input failed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Input failed?": {
+      "main": [
+        [
+          {
+            "node": "Failure result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read fanpages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read fanpages": {
+      "main": [
+        [
+          {
+            "node": "Read checks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read checks": {
+      "main": [
+        [
+          {
+            "node": "Text paths",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Text paths": {
+      "main": [
+        [
+          {
+            "node": "Read intro",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read intro": {
+      "main": [
+        [
+          {
+            "node": "Read offer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read offer": {
+      "main": [
+        [
+          {
+            "node": "List approved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List approved": {
+      "main": [
+        [
+          {
+            "node": "Load outbound",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load outbound": {
+      "main": [
+        [
+          {
+            "node": "Plan request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan request": {
+      "main": [
+        [
+          {
+            "node": "Plan request failed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan request failed?": {
+      "main": [
+        [
+          {
+            "node": "Failure result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Pancake plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pancake plan": {
+      "main": [
+        [
+          {
+            "node": "Check plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check plan": {
+      "main": [
+        [
+          {
+            "node": "Plan route",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan route": {
+      "main": [
+        [
+          {
+            "node": "Failure result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Skipped result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Dry decide",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Real decide",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dry decide": {
+      "main": [
+        [
+          {
+            "node": "Dry route",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dry route": {
+      "main": [
+        [
+          {
+            "node": "Failure result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write dry run",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Dry photos write",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write dry run": {
+      "main": [
+        [
+          {
+            "node": "Dry written",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dry written": {
+      "main": [
+        [
+          {
+            "node": "Dry written failed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dry written failed?": {
+      "main": [
+        [
+          {
+            "node": "Failure result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Dry photos write",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dry photos write": {
+      "main": [
+        [
+          {
+            "node": "Dry photos op",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dry photos op": {
+      "main": [
+        [
+          {
+            "node": "Insert dry photos",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update dry photos",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Dry reply write",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert dry photos": {
+      "main": [
+        [
+          {
+            "node": "Dry reply write",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update dry photos": {
+      "main": [
+        [
+          {
+            "node": "Dry reply write",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dry reply write": {
+      "main": [
+        [
+          {
+            "node": "Dry reply op",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dry reply op": {
+      "main": [
+        [
+          {
+            "node": "Insert dry reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update dry reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Dry result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert dry reply": {
+      "main": [
+        [
+          {
+            "node": "Dry result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update dry reply": {
+      "main": [
+        [
+          {
+            "node": "Dry result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Real decide": {
+      "main": [
+        [
+          {
+            "node": "Real route",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Real route": {
+      "main": [
+        [
+          {
+            "node": "Failure result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Done repair write",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Find shortcut",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Done repair write": {
+      "main": [
+        [
+          {
+            "node": "Done repair op",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Done repair op": {
+      "main": [
+        [
+          {
+            "node": "Repair done row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Already done result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Repair done row": {
+      "main": [
+        [
+          {
+            "node": "Already done result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find shortcut": {
+      "main": [
+        [
+          {
+            "node": "Find reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find reply": {
+      "main": [
+        [
+          {
+            "node": "Read find",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read find": {
+      "main": [
+        [
+          {
+            "node": "Check find",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check find": {
+      "main": [
+        [
+          {
+            "node": "Find route",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find route": {
+      "main": [
+        [
+          {
+            "node": "Failure result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Exists result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark reply found",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Photos write",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark reply found": {
+      "main": [
+        [
+          {
+            "node": "Exists result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Photos write": {
+      "main": [
+        [
+          {
+            "node": "Photos op",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Photos op": {
+      "main": [
+        [
+          {
+            "node": "Insert photos started",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update photos row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Photos next",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert photos started": {
+      "main": [
+        [
+          {
+            "node": "Photos next",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update photos row": {
+      "main": [
+        [
+          {
+            "node": "Photos next",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Photos next": {
+      "main": [
+        [
+          {
+            "node": "Photo request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read saved assets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Photo request": {
+      "main": [
+        [
+          {
+            "node": "Photos left?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Photos left?": {
+      "main": [
+        [
+          {
+            "node": "Read photo",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Save assets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read photo": {
+      "main": [
+        [
+          {
+            "node": "Photo file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Photo file": {
+      "main": [
+        [
+          {
+            "node": "Photo file failed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Photo file failed?": {
+      "main": [
+        [
+          {
+            "node": "Failure result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Upload photo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload photo": {
+      "main": [
+        [
+          {
+            "node": "Upload reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload reply": {
+      "main": [
+        [
+          {
+            "node": "Read upload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read upload": {
+      "main": [
+        [
+          {
+            "node": "Check upload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check upload": {
+      "main": [
+        [
+          {
+            "node": "Upload failed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload failed?": {
+      "main": [
+        [
+          {
+            "node": "Failure result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Photo request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save assets": {
+      "main": [
+        [
+          {
+            "node": "Assets saved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assets saved": {
+      "main": [
+        [
+          {
+            "node": "Assets saved failed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assets saved failed?": {
+      "main": [
+        [
+          {
+            "node": "Failure result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark photos done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark photos done": {
+      "main": [
+        [
+          {
+            "node": "Refind shortcut",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read saved assets": {
+      "main": [
+        [
+          {
+            "node": "Check saved assets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check saved assets": {
+      "main": [
+        [
+          {
+            "node": "Saved assets failed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Saved assets failed?": {
+      "main": [
+        [
+          {
+            "node": "Failure result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Refind shortcut",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Refind shortcut": {
+      "main": [
+        [
+          {
+            "node": "Refind reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Refind reply": {
+      "main": [
+        [
+          {
+            "node": "Read refind",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read refind": {
+      "main": [
+        [
+          {
+            "node": "Check refind",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check refind": {
+      "main": [
+        [
+          {
+            "node": "Refind route",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Refind route": {
+      "main": [
+        [
+          {
+            "node": "Failure result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Exists result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply write",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply write": {
+      "main": [
+        [
+          {
+            "node": "Reply op",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply op": {
+      "main": [
+        [
+          {
+            "node": "Insert reply started",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update reply row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert reply started": {
+      "main": [
+        [
+          {
+            "node": "Build request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update reply row": {
+      "main": [
+        [
+          {
+            "node": "Build request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build request": {
+      "main": [
+        [
+          {
+            "node": "Build template",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build template": {
+      "main": [
+        [
+          {
+            "node": "Check build",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check build": {
+      "main": [
+        [
+          {
+            "node": "Build failed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build failed?": {
+      "main": [
+        [
+          {
+            "node": "Failure result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Save template",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save template": {
+      "main": [
+        [
+          {
+            "node": "Save reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save reply": {
+      "main": [
+        [
+          {
+            "node": "Read save",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read save": {
+      "main": [
+        [
+          {
+            "node": "Check save",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check save": {
+      "main": [
+        [
+          {
+            "node": "Save failed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save failed?": {
+      "main": [
+        [
+          {
+            "node": "Failure result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark reply done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark reply done": {
+      "main": [
+        [
+          {
+            "node": "Done result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "y6By28m847mwyJwJ",
+    "executionTimeout": 1800,
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  }
+}

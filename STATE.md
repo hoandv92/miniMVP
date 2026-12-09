@@ -10,7 +10,7 @@
 - **Last Commit:** `c87916c fix(n8n): read skus and approvals once per telegram poll` (code gần nhất `f942e41 fix(logic): drop emoji variation selectors when comparing openings`)
 
 ## Next Action
-- Bắp Đại Ca: Publish `telegram_poller` nếu n8n chưa dùng bản mới (c87916c); thử `/retry H0807 ads 01` (bot báo kẹt ở bước plan, chưa tìm nguyên nhân); H0414 đã scheduled, H027 đã waiting_video. Sau đó `/bap-start` và tiếp Task 23.
+- Bắp Đại Ca: gõ `/retry H0807 ads 01` (đã sửa, camp chạy thử); `/ping` để xác nhận bot hết gửi lặp (c87916c). Sau đó `/bap-code` cho Task 23.
 
 ## Open items
 - `meta_dry_run` and `pancake_dry_run` are `true` in n8n. Only Bắp Đại Ca changes them. Nothing has posted live since 2026-11-27.

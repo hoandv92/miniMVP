@@ -68,7 +68,7 @@ Một SKU (GF393, fanpage steelman), `meta_dry_run = false` do Bắp Đại Ca �
 
 **Phát hiện chưa xử lý**
 - Ô camp 8 (H027) và 11 (H0414) vẫn `reserved`, `used_at` trống, dù camp đã chạy và task ads `done`. Các ô camp khác (2, 12, 14) chuyển `dry_run` đúng. Chưa rõ nguyên nhân; nghi vấn: ô sửa tay bằng API (`slot_at` có giây lẻ) hoặc `Mark camp slot` không chạy. Cần `/bap-diagnose`.
-- `skus.schedule_mode` còn giá trị cũ: H0807 `now`, H0414 `now`, H027 `tomorrow`, H0376 `now`. H0387–H0417 trống.
+- `skus.schedule_mode` cũ của H0807, H0414, H027, H0376 đã xoá (2026-12-09). H0417 đang `now` do lượt chạy thật, giữ nguyên.
 - Lỗi `error_handler` (Telegram 502 làm dừng giữa chừng): `H0417` kẹt `images_review`, `H0807-post-04` kẹt không câu hỏi (đã chuyển `cancelled`).
 
 **Lời duyệt của Bắp Đại Ca (2026-12-09):** "Duyệt - chấp nhận - lỗi ô reserved xử lý riêng". Cổng chạy thử P6 đạt; camp 0:05 thử bằng dời giờ được chấp nhận; lỗi ô camp `reserved` xử lý riêng (`/bap-diagnose`).

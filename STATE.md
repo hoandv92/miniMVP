@@ -7,13 +7,13 @@
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-12-04: FLW-3, IMG-2, FLW-9 added; INT-3)
 - **Active Plan File:** `docs/plans/2026-11-27-p6-ads-plan.md` (P6, 24 tasks; Phần F = Task 20–22 done, Task 23–24 gates)
 - **Task Progress:** `23/24` (Task 23 dry-run gate approved 2026-12-09; Task 24 real gate not started)
-- **Last Commit:** `f7ca1bd docs(state): record the p6 merge into main` (merge `6c42d4b`)
+- **Last Commit:** `69dc47f docs(state): pause after the p6 merge` (trước đó: `f7ca1bd`, merge `6c42d4b`)
 
 ## Next Action
-- `/bap-start` rồi quyết `skus.schedule_mode` cũ (H0807, H0414, H0376 `now`; H027 `tomorrow`). Task 24 chỉ khi Bắp Đại Ca tự đặt `meta_dry_run = false`; sau đó tạo nhánh `feat/p6-task24` từ `main`.
+- Task 24 chỉ khi Bắp Đại Ca tự đặt `meta_dry_run = false`; sau đó tạo nhánh `feat/p6-task24` từ `main`.
 
 ## Open items
-- `skus.schedule_mode` còn giá trị cũ: H0807, H0414, H0376 `now`; H027 `tomorrow` (Bắp Đại Ca chưa quyết xoá hay giữ).
+- `skus.schedule_mode`: đã xoá giá trị cũ của H0807, H0414, H0376, H027 (2026-12-09). H0417 đang `now` (lượt chạy thật), giữ nguyên.
 - `meta_dry_run` and `pancake_dry_run` are `true` in n8n. Only Bắp Đại Ca changes them. Nothing has posted live since 2026-11-27.
 - SKU H0372 waits at `post-01` for a video. GF393 is `launching`; H018, GM300, H013 are `ready`.
 - Cổng P4 Khmer: a Cambodian reader checks 5 posts + 5 quick replies (`docs/runbook/khmer-review.md`). Night translation falls back to `flash-lite` and can garble.

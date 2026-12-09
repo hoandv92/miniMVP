@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-09 23:05` (`/bap-plan`)
+- **Updated At:** `2026-12-09 23:12` (`/bap-plan`)
 - **Active Branch:** `feat/p7-pancake`
 - **Current Phase:** `READY_TO_BUILD` (P7 Pancake; P6 Task 24 real gate vẫn chờ Bắp Đại Ca)
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-12-04: FLW-3, IMG-2, FLW-9 added; INT-3)
 - **Active Plan File:** `docs/plans/2026-12-09-p7-pancake-plan.md` (P7, 8 task; Task 1 cần M9 của Bắp Đại Ca)
-- **Task Progress:** `4/8` (P6 dừng ở 23/24: Task 24 cổng thật chưa làm, plan `docs/plans/2026-11-27-p6-ads-plan.md`)
-- **Last Commit:** `feat(n8n): add the pancake quick reply sub-workflow (Task 4)` (`main` = `2df7023`)
+- **Task Progress:** `5/8` (P6 dừng ở 23/24: Task 24 cổng thật chưa làm, plan `docs/plans/2026-11-27-p6-ads-plan.md`)
+- **Last Commit:** `feat(n8n): run the pancake quick reply after the first post (Task 5)` (`main` = `2df7023`)
 
 ## Next Action
 - Bắp Đại Ca gửi M9 (lệnh mẫu Pancake đã xoá token) rồi `/bap-code`; chưa có M9 thì `/bap-code 2`, `/bap-code 3` làm trước. P6 Task 24 chỉ khi Bắp Đại Ca tự đặt `meta_dry_run = false`.
@@ -33,3 +33,4 @@
 - Gate: quick = `python .hooks/kit.py check`; full adds `validate-workflows.mjs` and validator tests. Kit commands use the `bap-` prefix.
 - `D:\camflow` is runtime data, outside the repo; never commit it.
 - 2026-12-04: Agent không mở Settings (FLW-3); ảnh kiểm tỉ lệ `settings.image_aspect_ratio` = `1:1` (FLW-9), ảnh cũ 3:4 giữ nguyên; cột `key` settings không có khoảng trắng thừa.
+<!-- PreCompact Checkpoint: 2026-12-09 23:12:16 | Branch: feat/p7-pancake | Commit: 632348e -->

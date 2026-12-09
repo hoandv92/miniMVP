@@ -2121,15 +2121,19 @@ describe("launch_runner workflow (P5 Task 8, SCH-1, LCH-1; chunked upload, decis
     assert.ok(!text.includes("/uploads") && !text.includes("upload:") && !text.includes("graph-video"), "the old resumable upload is gone");
     const subId = (await loadSub()).id;
     // Track task (TSK-1, Task 5) and Track camp task (P6 Task 12) write tasks rows through task_track; Run meta_ads (P6 Task 12)
-    // runs the camp of a camp slot. Those are the only other sub-workflow calls.
+    // runs the camp of a camp slot; Run pancake_quick_reply (P7 Task 5) makes the /SKU quick reply after the first post.
+    // Those are the only other sub-workflow calls.
     const { readFileSync } = await import("node:fs");
     const taskTrackId = JSON.parse(readFileSync(new URL("../../workflows/task_track.json", import.meta.url), "utf8")).id;
     const metaAdsId = JSON.parse(readFileSync(new URL("../../workflows/meta_ads.json", import.meta.url), "utf8")).id;
+    const pancakeId = JSON.parse(readFileSync(new URL("../../workflows/pancake_quick_reply.json", import.meta.url), "utf8")).id;
     const tracks = wf.nodes.filter((n) => n.type === "n8n-nodes-base.executeWorkflow" && n.parameters.workflowId?.value === taskTrackId);
     assert.deepEqual(tracks.map((n) => n.name), ["Track task", "Track camp task"]);
     const camps = wf.nodes.filter((n) => n.type === "n8n-nodes-base.executeWorkflow" && n.parameters.workflowId?.value === metaAdsId);
     assert.deepEqual(camps.map((n) => n.name), ["Run meta_ads"]);
-    const calls = wf.nodes.filter((n) => n.type === "n8n-nodes-base.executeWorkflow" && !tracks.includes(n) && !camps.includes(n));
+    const pancakes = wf.nodes.filter((n) => n.type === "n8n-nodes-base.executeWorkflow" && n.parameters.workflowId?.value === pancakeId);
+    assert.deepEqual(pancakes.map((n) => n.name), ["Run pancake_quick_reply"]);
+    const calls = wf.nodes.filter((n) => n.type === "n8n-nodes-base.executeWorkflow" && !tracks.includes(n) && !camps.includes(n) && !pancakes.includes(n));
     assert.deepEqual(calls.map((n) => n.name).sort(), SUB_CALLS);
     for (const node of calls) {
       assert.deepEqual(node.parameters.workflowId, { __rl: true, mode: "id", value: subId }, node.name);
@@ -2172,10 +2176,15 @@ describe("launch_runner workflow (P5 Task 8, SCH-1, LCH-1; chunked upload, decis
       for (const out of targets(wf, name)) queue.push(...out);
     }
     assert.ok(seen.has("Write dry run") && seen.has("Send notice") && seen.has("Stop launch"));
-    // Track task (TSK-1, Task 5) calls task_track (the tasks table), never Meta.
-    const taskTrackId = JSON.parse((await import("node:fs")).readFileSync(new URL("../../workflows/task_track.json", import.meta.url), "utf8")).id;
-    const subCall = (name) => nodeOf(wf, name).type === "n8n-nodes-base.executeWorkflow" && nodeOf(wf, name).parameters.workflowId?.value !== taskTrackId;
+    // Track task (TSK-1, Task 5) calls task_track (the tasks table), never Meta. P7 Task 5: a dry run of run 01 also runs
+    // pancake_quick_reply (forced into its own dry run), which has no Meta node and no meta_page_post call either.
+    const { readFileSync } = await import("node:fs");
+    const taskTrackId = JSON.parse(readFileSync(new URL("../../workflows/task_track.json", import.meta.url), "utf8")).id;
+    const pancake = JSON.parse(readFileSync(new URL("../../workflows/pancake_quick_reply.json", import.meta.url), "utf8"));
+    const subCall = (name) => nodeOf(wf, name).type === "n8n-nodes-base.executeWorkflow" && ![taskTrackId, pancake.id].includes(nodeOf(wf, name).parameters.workflowId?.value);
     assert.deepEqual([...seen].filter((name) => isMeta(nodeOf(wf, name)) || subCall(name)), []);
+    assert.ok(seen.has("Run pancake_quick_reply"));
+    assert.deepEqual(pancake.nodes.filter((n) => isMeta(n) || n.type === "n8n-nodes-base.executeWorkflow").map((n) => n.name), []);
   });
 
   it("Launch step sends each plan step to its branch; every failure goes through the tail that releases the lock", async () => {
@@ -6676,5 +6685,160 @@ describe("pancake_quick_reply sub-workflow: the /SKU quick reply of the first po
     assert.doesNotMatch(failure.message_vi + failure.action_vi, new RegExp(TOKEN));
     assert.doesNotMatch(failure.message_vi + failure.action_vi, /access_token|pages\.fm/);
     for (const node of wf.nodes.filter((n) => n.type === "n8n-nodes-base.code")) assert.doesNotMatch(node.parameters.jsCode, /\bthrow\b/, `${node.name}: the caller (launch_runner) decides; nothing is thrown here`);
+  });
+});
+
+describe("launch_runner runs pancake_quick_reply after the first post (PCK-1, P7 Task 5)", () => {
+  async function load(name) {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    return JSON.parse(readFileSync(fileURLToPath(new URL(`../../workflows/${name}.json`, import.meta.url)), "utf8"));
+  }
+  const nodeOf = (wf, name) => {
+    const found = wf.nodes.find((n) => n.name === name);
+    assert.ok(found, `node ${name} exists`);
+    return found;
+  };
+  const fake = (refs) => (name) => {
+    if (!(name in refs)) throw new Error(`unexpected $('${name}')`);
+    const list = Array.isArray(refs[name]) ? refs[name] : [refs[name]];
+    return { first: () => ({ json: list[0] }), all: () => list.map((json) => ({ json })) };
+  };
+  const runAll = (node, refs, items = [{}]) => new Function("$", "$input", node.parameters.jsCode)(fake(refs), { first: () => ({ json: items[0] }), all: () => items.map((json) => ({ json })) });
+  const run = (node, refs, item) => runAll(node, refs, [item])[0].json;
+  const expr = (value, refs, json = {}) => new Function("$", "$json", `return (${value.slice(3, -2)});`)(fake(refs), json);
+  const targets = (wf, name) => (wf.connections[name]?.main ?? []).map((out) => out.map((t) => t.node));
+  // Nodes reachable from `from`, never entering a node of `blocked` (a path that must go through it is cut there).
+  const reach = (wf, from, blocked = []) => {
+    const seen = new Set();
+    const queue = from.filter((name) => !blocked.includes(name));
+    while (queue.length > 0) {
+      const name = queue.shift();
+      if (seen.has(name)) continue;
+      seen.add(name);
+      for (const out of wf.connections[name]?.main ?? []) for (const t of out) if (!blocked.includes(t.node)) queue.push(t.node);
+    }
+    return seen;
+  };
+  const post = { kind: "post", sku: "H0382", fanpage: "steelman", slot_id: 12, run_no: 1, post: 1, task_id: null, dry_run: false, chat_id: "77" };
+  const answer = (stage, extra = {}) => ({ ok: true, stage, sku: "H0382", fanpage: "steelman", run_no: 1, dry_run: stage === "dry_run", message_vi: "", ...extra });
+
+  it("Run pancake_quick_reply is a waited sub-workflow call whose failure still goes on (the lock is released)", async () => {
+    const wf = await load("launch_runner");
+    const sub = await load("pancake_quick_reply");
+    assert.equal(sub.id, "4OA6hihfD4R2NbQd");
+    const call = nodeOf(wf, "Run pancake_quick_reply");
+    assert.equal(call.type, "n8n-nodes-base.executeWorkflow");
+    assert.equal(call.typeVersion, 1.1);
+    assert.deepEqual(call.parameters, { workflowId: { __rl: true, mode: "id", value: sub.id }, options: { waitForSubWorkflow: true } });
+    assert.equal(call.onError, "continueRegularOutput");
+    assert.equal(call.alwaysOutputData, true);
+    assert.deepEqual(targets(wf, "Pancake request"), [["Run pancake_quick_reply"]]);
+    assert.deepEqual(targets(wf, "Run pancake_quick_reply"), [["Check pancake"]]);
+    assert.deepEqual(targets(wf, "Check pancake"), [["Pancake failed?"]]);
+    assert.deepEqual(targets(wf, "Pancake failed?"), [["Failure info"], ["Mark slot used"]]);
+  });
+
+  it("sits after post_history and before the slot is marked: every way from Check finish to Mark slot used passes Pancake run?", async () => {
+    const wf = await load("launch_runner");
+    // Changed from History row? → [Save post history | Mark slot used] and Save post history → Mark slot used (P7 Task 5).
+    assert.deepEqual(targets(wf, "History row?"), [["Save post history"], ["Pancake run?"]]);
+    assert.deepEqual(targets(wf, "Save post history"), [["Pancake run?"]]);
+    assert.deepEqual(targets(wf, "Pancake run?"), [["Pancake request"], ["Mark slot used"]]);
+    const into = Object.entries(wf.connections).filter(([, c]) => c.main.flat().some((t) => t.node === "Mark slot used")).map(([name]) => name).sort();
+    assert.deepEqual(into, ["Pancake failed?", "Pancake run?"]);
+    assert.equal(reach(wf, ["Check finish"], ["Pancake run?"]).has("Mark slot used"), false, "the slot is never marked before the Pancake gate");
+    assert.ok(reach(wf, ["Save post history"]).has("Run pancake_quick_reply"));
+    for (const name of ["Mark slot used", "Check slot mark", "Update SKU?", "Mark SKU launching", "Camp request", "Release lock", "Build notice"]) {
+      assert.equal(reach(wf, [name]).has("Run pancake_quick_reply"), false, `${name} comes after Pancake`);
+    }
+  });
+
+  it("only a post slot of run 01 goes to Pancake; a camp slot never reaches it and run NN >= 02 skips it", async () => {
+    const wf = await load("launch_runner");
+    const cond = nodeOf(wf, "Pancake run?").parameters.conditions.conditions;
+    assert.equal(cond.length, 1);
+    const gate = (target) => expr(cond[0].leftValue, { "Pick launch": target });
+    assert.equal(gate(post), true);
+    assert.equal(gate({ ...post, run_no: "1" }), true);
+    assert.equal(gate({ ...post, kind: undefined }), true, "a post slot of an older host_bridge has no kind");
+    assert.equal(gate({ ...post, run_no: 2, task_id: "H0382-post-02" }), false);
+    assert.equal(gate({ ...post, run_no: 12 }), false);
+    assert.equal(gate({ ...post, kind: "ads" }), false);
+    assert.equal(gate({ ...post, kind: "ads", run_no: 2 }), false);
+    const campPath = reach(wf, targets(wf, "Camp slot?")[0]);
+    assert.ok(campPath.has("Run meta_ads"));
+    for (const name of ["Pancake run?", "Pancake request", "Run pancake_quick_reply", "Check pancake"]) assert.equal(campPath.has(name), false, name);
+  });
+
+  it("Pancake request sends sku, fanpage, run_no and a dry run that only forces Pancake's dry run", async () => {
+    const wf = await load("launch_runner");
+    const request = nodeOf(wf, "Pancake request");
+    assert.deepEqual(run(request, { "Pick launch": post }, {}), { sku: "H0382", fanpage: "steelman", run_no: 1, dry_run: false });
+    assert.deepEqual(run(request, { "Pick launch": { ...post, dry_run: true, run_no: "1" } }, {}), { sku: "H0382", fanpage: "steelman", run_no: 1, dry_run: true });
+    assert.equal(run(request, { "Pick launch": { ...post, dry_run: undefined } }, {}).dry_run, false, "an unknown launch dry run leaves Pancake to pancake_dry_run");
+  });
+
+  it("Check pancake keeps the post on created, dry run, already done, skipped and an existing shortcut, with the notice line", async () => {
+    const wf = await load("launch_runner");
+    const check = nodeOf(wf, "Check pancake");
+    const refs = { "Pick launch": post };
+    const created = run(check, refs, answer("created", { message_vi: "Pancake /H0382 (steelman): đã tạo mẫu trả lời nhanh (6 ảnh, 3 phần). Nhớ gắn thẻ TEST bằng tay trên Pancake." }));
+    assert.deepEqual(created, { failed: false, stage: "created", notice_vi: "Pancake /H0382 (steelman): đã tạo mẫu trả lời nhanh (6 ảnh, 3 phần). Nhớ gắn thẻ TEST bằng tay trên Pancake." });
+    assert.equal(run(check, refs, answer("created")).notice_vi, "Pancake /H0382: đã tạo mẫu, gắn thẻ TEST bằng tay trên Pancake.");
+    const dry = run(check, { "Pick launch": { ...post, dry_run: true } }, answer("dry_run", { message_vi: "Pancake /H0382 (steelman): chạy thử, đã ghi 04_launch/dry_run_x_pancake.json." }));
+    assert.deepEqual(dry, { failed: false, stage: "dry_run", notice_vi: "Pancake /H0382 (steelman): chạy thử, đã ghi 04_launch/dry_run_x_pancake.json." });
+    assert.equal(run(check, refs, answer("dry_run")).notice_vi, "Pancake /H0382: chạy thử.");
+    assert.equal(run(check, refs, answer("already_done", { message_vi: "Pancake /H0382 (steelman): mẫu đã tạo ở lần trước (mã t1), không làm lại." })).notice_vi, "Pancake /H0382 (steelman): mẫu đã tạo ở lần trước (mã t1), không làm lại.");
+    assert.equal(run(check, refs, answer("already_done")).notice_vi, "Pancake /H0382: đã có.");
+    assert.deepEqual(run(check, refs, answer("skipped", { message_vi: "Lượt 02 không làm mẫu." })), { failed: false, stage: "skipped", notice_vi: null });
+    // The shortcut is already on Pancake: the post is still done, the notice warns (never overwritten).
+    const exists = run(check, refs, answer("exists", { message_vi: "⚠️ Pancake steelman: Phím tắt /H0382 đã có trên Pancake: dừng, không ghi đè." }));
+    assert.deepEqual(exists, { failed: false, stage: "exists", notice_vi: "⚠️ Pancake steelman: Phím tắt /H0382 đã có trên Pancake: dừng, không ghi đè." });
+    assert.equal(run(check, refs, answer("exists", { message_vi: "Phím tắt đã có." })).notice_vi, "⚠️ Phím tắt đã có.");
+    assert.equal(run(check, refs, answer("exists")).notice_vi, "⚠️ Pancake /H0382: đã có mẫu, không ghi đè.");
+  });
+
+  it("a Pancake failure, an error of the call, no answer or an unknown stage go to the failure tail with /retry and no new post", async () => {
+    const wf = await load("launch_runner");
+    const check = nodeOf(wf, "Check pancake");
+    const refs = { "Pick launch": post };
+    const failed = run(check, refs, { ok: false, stage: "upload", sku: "H0382", fanpage: "steelman", run_no: 1, dry_run: false, error_code: "PANCAKE_UPLOAD_FAILED", message_vi: "Pancake từ chối ảnh 03.png.", action_vi: "Kiểm ảnh 03.png." });
+    assert.equal(failed.failed, true);
+    assert.deepEqual(failed.fail_actions, [], "the launch rows (video_upload, post) are done: nothing is marked failed");
+    assert.match(failed.message_vi, /đã đăng lên steelman/);
+    assert.match(failed.message_vi, /Pancake \/H0382/);
+    assert.match(failed.message_vi, /Pancake từ chối ảnh 03\.png\./);
+    assert.match(failed.action_vi, /^Kiểm ảnh 03\.png\. /);
+    assert.match(failed.action_vi, /\/retry H0382/);
+    assert.match(failed.action_vi, /không đăng lại bài/);
+    for (const item of [{ error: { message: "Workflow does not exist." } }, { error: "Timeout" }, {}, undefined, answer("strange")]) {
+      const out = run(check, refs, item);
+      assert.equal(out.failed, true, JSON.stringify(item));
+      assert.match(out.action_vi, /\/retry H0382/);
+    }
+    assert.match(run(check, refs, { error: { message: "Workflow does not exist." } }).message_vi, /Workflow does not exist\./);
+    assert.match(run(check, refs, {}).message_vi, /không trả kết quả/);
+    const dry = run(check, { "Pick launch": { ...post, dry_run: true } }, { ok: false, message_vi: "Lỗi ghi file." });
+    assert.match(dry.message_vi, /chạy thử/);
+    assert.match(dry.action_vi, /\/retry H0382/);
+    // The tail releases the lock and stops with the SKU tag (run 01 has no task): error_handler blocks the SKU, so the slot that
+    // stays reserved is not picked every minute; /retry gives the old status back and launch-plan skips the done post.
+    assert.ok(reach(wf, ["Failure info"]).has("Release lock (failed)"));
+    assert.equal(reach(wf, ["Failure info"]).has("Mark slot used"), false);
+    assert.equal(nodeOf(wf, "Release lock (failed)").parameters.columns.value.value, "");
+    assert.throws(
+      () => runAll(nodeOf(wf, "Stop launch"), { "Pick launch": post, "Failure info": failed }),
+      (error) => error.message.startsWith("[sku=H0382] ") && !error.message.includes("[task=") && /\/retry H0382/.test(error.message) && /Pancake/.test(error.message),
+    );
+  });
+
+  it("the post notice carries the Pancake line before the camp line; no line when Pancake did not run", async () => {
+    const wf = await load("launch_runner");
+    const notice = nodeOf(wf, "Build notice");
+    const finish = { notice_vi: "✅ Đã đăng." };
+    assert.deepEqual(run(notice, { "Pick launch": post, "Check finish": finish, "Check pancake": { notice_vi: "⚠️ Pancake steelman: đã có." }, "Check camp": { notice_vi: "📣 camp" } }, {}), { chat_id: "77", text: "✅ Đã đăng.\n⚠️ Pancake steelman: đã có.\n📣 camp" });
+    assert.equal(run(notice, { "Pick launch": post, "Check finish": finish, "Check pancake": { notice_vi: null } }, {}).text, "✅ Đã đăng.");
+    assert.equal(run(notice, { "Pick launch": { ...post, run_no: 2 }, "Check finish": finish }, {}).text, "✅ Đã đăng.");
   });
 });

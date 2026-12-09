@@ -51,7 +51,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** n8n UI → workflow `pancake_quick_reply` có trong danh sách, chưa ai gọi.
 - **Planned commit:** `feat(n8n): add the pancake quick reply sub-workflow`
 
-### [ ] Task 5: launch_runner step 3 calls Pancake after the first post
+### [x] Task 5: launch_runner step 3 calls Pancake after the first post
 - **Criteria:** `PCK-1`
 - **Tier:** deep
 - **Check:** Verify

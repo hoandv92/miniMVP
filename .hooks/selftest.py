@@ -273,6 +273,38 @@ def test_stop_gate(root):
            "stop: đạt thì ghi commit đã qua cổng")
 
 
+def test_context_hint(root):
+    transcript = os.path.join(root, "transcript.jsonl")
+    big = {"input_tokens": 10, "cache_creation_input_tokens": 1000, "cache_read_input_tokens": 199000}
+    lines = [{"message": {"usage": big}},
+             {"isSidechain": True, "message": {"usage": {"input_tokens": 5}}}]
+    write(root, "transcript.jsonl", "\n".join(json.dumps(x) for x in lines) + "\n")
+    _, out, _ = run_hook(root, "statusline.py", {"model": {"display_name": "Opus"}, "transcript_path": transcript})
+    record("ctx 200k" in out and "/clear" in out, "statusline: hiện ngữ cảnh từ transcript, bỏ agent phụ", out)
+    _, out, _ = run_hook(root, "statusline.py", {"model": {"display_name": "Opus"}, "context_window": {
+        "context_window_size": 400000, "current_usage": {"input_tokens": 100000}}})
+    record("ctx 100k/400k 25%" in out and "/clear" not in out, "statusline: dùng context_window khi có", out)
+    payload = {"hook_event_name": "Stop", "transcript_path": transcript}
+    set_state(root, clear_hint_head="")
+    _, _, data = run_hook(root, "clear_hint.py", payload)
+    record(data == {}, "clear_hint: lần đầu chỉ ghi nhớ HEAD", str(data))
+    _, _, data = run_hook(root, "clear_hint.py", payload)
+    record(data == {}, "clear_hint: chưa có commit mới thì im lặng", str(data))
+    write(root, "src/hint.py", "Y = 1\n")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "feat: y")
+    _, _, data = run_hook(root, "clear_hint.py", payload)
+    record("/clear" in data.get("systemMessage", ""), "clear_hint: commit mới + ngữ cảnh lớn thì nhắc", str(data))
+    _, _, data = run_hook(root, "clear_hint.py", payload)
+    record(data == {}, "clear_hint: chỉ nhắc một lần mỗi commit", str(data))
+    write(root, "transcript.jsonl", json.dumps({"message": {"usage": {"input_tokens": 50000}}}) + "\n")
+    write(root, "src/hint.py", "Y = 2\n")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "feat: y2")
+    _, _, data = run_hook(root, "clear_hint.py", payload)
+    record(data == {}, "clear_hint: ngữ cảnh nhỏ thì không nhắc", str(data))
+
+
 def test_commit(root):
     write(root, "docs/plans/p.md", "# Plan\n\n### [ ] Task 1: Add thing\n- **Planned commit:** `feat(core): add thing`\n\n"
                                    "### [ ] Task 2: More\n- **Planned commit:** `feat(core): more`\n")
@@ -452,7 +484,7 @@ def main():
     tmp = tempfile.mkdtemp(prefix="superkit_selftest_")
     try:
         setup(tmp)
-        for test in (test_sync, test_guard, test_rule_2b, test_models, test_stop_gate, test_commit, test_database,
+        for test in (test_sync, test_guard, test_rule_2b, test_models, test_stop_gate, test_context_hint, test_commit, test_database,
                      test_model_summary, test_precompact, test_persona):
             before = len(results)
             test(tmp)

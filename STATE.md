@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-09 16:00` (`/bap-pause`)
+- **Updated At:** `2026-12-09 17:00` (`/bap-ship`)
 - **Active Branch:** `main`
 - **Current Phase:** `IDLE` (P6 merged into main 2026-12-09; Task 24 real gate waits on Bắp Đại Ca)
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-12-04: FLW-3, IMG-2, FLW-9 added; INT-3)
 - **Active Plan File:** `docs/plans/2026-11-27-p6-ads-plan.md` (P6, 24 tasks; Phần F = Task 20–22 done, Task 23–24 gates)
 - **Task Progress:** `23/24` (Task 23 dry-run gate approved 2026-12-09; Task 24 real gate not started)
-- **Last Commit:** `69dc47f docs(state): pause after the p6 merge` (trước đó: `f7ca1bd`, merge `6c42d4b`)
+- **Last Commit:** `fac5746 chore(release): merge chore/clear-schedule-mode`
 
 ## Next Action
 - Task 24 chỉ khi Bắp Đại Ca tự đặt `meta_dry_run = false`; sau đó tạo nhánh `feat/p6-task24` từ `main`.

@@ -2064,6 +2064,34 @@ describe("launch_runner workflow (P5 Task 8, SCH-1, LCH-1; chunked upload, decis
   const keys = { video_upload: "GF393:steelman:video_upload", post: "GF393:steelman:post" };
   const plan = { keys, upload: { path: "video/clip.mp4", file_size: 5000000 }, upload_session: null, transfer: null, records: {} };
 
+  // alwaysOutputData turns a data table update that matched no row into one empty item; a checker node must not let it pass.
+  describe("a slot update that changes 0 rows is an error, not a silent success", () => {
+    const row = { id: 8, state: "dry_run", used_at: "2026-12-09T06:15:00.000Z" };
+    const t = { sku: "H027", task_id: "H027-ads-01", run_no: 1, slot_id: 8 };
+
+    it("Mark slot used is followed by a check that throws a [sku=] error when no row came back", async () => {
+      const wf = await load();
+      assert.deepEqual(targets(wf, "Mark slot used"), [["Check slot mark"]]);
+      const check = nodeOf(wf, "Check slot mark");
+      assert.deepEqual(targets(wf, "Check slot mark"), [["Update SKU?"]]);
+      assert.deepEqual(run(check, { "Pick launch": t }, row), [{ json: row }]);
+      assert.throws(() => run(check, { "Pick launch": t }, {}), /\[sku=H027\].*8/);
+    });
+
+    it("Mark camp slot is followed by a check that sends an empty result to the camp failure tail", async () => {
+      const wf = await load();
+      assert.deepEqual(targets(wf, "Mark camp slot"), [["Check camp slot mark"]]);
+      const check = nodeOf(wf, "Check camp slot mark");
+      assert.deepEqual(targets(wf, "Check camp slot mark"), [["Camp mark failed?"]]);
+      assert.deepEqual(targets(wf, "Camp mark failed?"), [["Camp failure"], ["Release lock (camp)"]]);
+      assert.equal(run(check, { "Pick launch": t }, row)[0].json.failed, false);
+      const failed = run(check, { "Pick launch": t }, {})[0].json;
+      assert.equal(failed.failed, true);
+      assert.match(failed.message_vi, /ô camp|schedule_slots/);
+      assert.ok(failed.action_vi.length > 0);
+    });
+  });
+
   it("runs every minute, one run at a time, keeps no data of successful runs and reports errors to error_handler", async () => {
     const wf = await load();
     assert.equal(wf.name, "launch_runner");
@@ -2165,7 +2193,7 @@ describe("launch_runner workflow (P5 Task 8, SCH-1, LCH-1; chunked upload, decis
     assert.deepEqual(targets(wf, "Mark failed?"), [["Mark outbound failed"], ["Release lock (failed)"]]);
     assert.deepEqual(targets(wf, "Release lock (failed)"), [["Stop launch"]]);
     // Task 10: a post run NN >= 02 never writes skus.status (launch-finish update_sku false): Update SKU? skips Mark SKU launching.
-    assert.deepEqual(targets(wf, "Mark slot used"), [["Update SKU?"]]);
+    assert.deepEqual(targets(wf, "Mark slot used"), [["Check slot mark"]]);
     // P6 Task 12: after the post task side branch, the camp of run 01 (Camp request ... Camp queued) runs before the lock is released.
     assert.deepEqual(targets(wf, "Update SKU?"), [["Mark SKU launching"], ["Post task change", "Camp request"]]);
     assert.equal(nodeOf(wf, "Update SKU?").parameters.conditions.conditions[0].leftValue, "={{ $('Check finish').first().json.update_sku !== false }}");
@@ -5198,7 +5226,7 @@ describe("launch_runner runs camp slots and queues the camp of run 01 (ADS-1, P6
     const mark = nodeOf(wf, "Mark camp slot");
     assert.deepEqual(mark.parameters.filters.conditions, [{ keyName: "id", condition: "eq", keyValue: "={{ $('Pick launch').first().json.slot_id }}" }]);
     assert.deepEqual(mark.parameters.columns.value, { state: "={{ $('Check camp finish').first().json.slot.state }}", used_at: "={{ $('Check camp finish').first().json.slot.used_at }}" });
-    assert.deepEqual(targets(wf, "Mark camp slot"), [["Release lock (camp)"]]);
+    assert.deepEqual(targets(wf, "Mark camp slot"), [["Check camp slot mark"]]);
     assert.equal(nodeOf(wf, "Release lock (camp)").parameters.columns.value.value, "");
     assert.deepEqual(targets(wf, "Release lock (camp)"), [["Camp notice"]]);
     const notice = nodeOf(wf, "Camp notice");

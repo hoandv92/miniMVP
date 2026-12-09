@@ -1,35 +1,35 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-09 21:00` (`/bap-start`)
-- **Active Branch:** `main`
-- **Current Phase:** `IDLE` (P6 merged into main 2026-12-09; Task 24 real gate waits on Bắp Đại Ca)
+- Bắp Đại Ca gửi M9 (lệnh mẫu Pancake đã xoá token) rồi `/bap-code`; chưa có M9 thì `/bap-code 2` và `/bap-code 3` làm trước.
+- **Active Branch:** `feat/p7-pancake`
+- Bắp Đại Ca gửi M9 (lệnh mẫu Pancake đã xoá token) rồi `/bap-code`; chưa có M9 thì `/bap-code 2` và `/bap-code 3` làm trước.
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-12-04: FLW-3, IMG-2, FLW-9 added; INT-3)
-- **Active Plan File:** `docs/plans/2026-11-27-p6-ads-plan.md` (P6, 24 tasks; Phần F = Task 20–22 done, Task 23–24 gates)
-- **Task Progress:** `23/24` (Task 23 dry-run gate approved 2026-12-09; Task 24 real gate not started)
-- **Last Commit:** `29ee3a6 docs(state): keep STATE under 35 lines` (sau `b580086` pause, `fd6a215` merge)
+- Bắp Đại Ca gửi M9 (lệnh mẫu Pancake đã xoá token) rồi `/bap-code`; chưa có M9 thì `/bap-code 2` và `/bap-code 3` làm trước.
+- **Task Progress:** `0/8` (P6 dừng ở 23/24: Task 24 cổng thật chưa làm)
+- Bắp Đại Ca gửi M9 (lệnh mẫu Pancake đã xoá token) rồi `/bap-code`; chưa có M9 thì `/bap-code 2` và `/bap-code 3` làm trước.
 
 ## Next Action
 - `/bap-start`; Task 24 chỉ khi Bắp Đại Ca tự đặt `meta_dry_run = false`, sau đó tạo nhánh `feat/p6-task24` từ `main`.
 
 ## Open items
-- Ô camp 8 (H027) và 11 (H0414) kẹt `reserved` lúc 13:15/13:18 chưa rõ nguyên nhân; lần chạy thử sau đó đúng. Đã dọn về `dry_run`. Mark camp slot giờ báo lỗi khi 0 dòng (`launch_runner`, nhánh `fix/slot-mark-zero-rows`).
+- Bắp Đại Ca gửi M9 (lệnh mẫu Pancake đã xoá token) rồi `/bap-code`; chưa có M9 thì `/bap-code 2` và `/bap-code 3` làm trước.
 - `skus.schedule_mode`: đã xoá giá trị cũ của H0807, H0414, H0376, H027 (2026-12-09). H0417 đang `now` (lượt chạy thật), giữ nguyên.
-- `meta_dry_run` and `pancake_dry_run` are `true` in n8n. Only Bắp Đại Ca changes them. Nothing has posted live since 2026-11-27.
+- Bắp Đại Ca gửi M9 (lệnh mẫu Pancake đã xoá token) rồi `/bap-code`; chưa có M9 thì `/bap-code 2` và `/bap-code 3` làm trước.
 - SKU H0372 waits at `post-01` for a video. GF393 is `launching`; H018, GM300, H013 are `ready`.
-- Cổng P4 Khmer: a Cambodian reader checks 5 posts + 5 quick replies (`docs/runbook/khmer-review.md`). Night translation falls back to `flash-lite` and can garble.
+- Bắp Đại Ca gửi M9 (lệnh mẫu Pancake đã xoá token) rồi `/bap-code`; chưa có M9 thì `/bap-code 2` và `/bap-code 3` làm trước.
 - From `/bap-review` 2026-12-03: `/images` idea regex misses "2 đông" and "250k"; `/telegram/send-message` accepts any `chat_id`; four `/logic/task-*` routes have no caller; Huỷ hẳn on the default flow is unit-tested only.
-- P5: `ffprobe` before upload (GF393_03.mp4 corrupt); `.mov` refused for real runs; `/status` lacks slot time and post id.
+- Bắp Đại Ca gửi M9 (lệnh mẫu Pancake đã xoá token) rồi `/bap-code`; chưa có M9 thì `/bap-code 2` và `/bap-code 3` làm trước.
 - Meta: token System User ở credential `meta_system_user`; token Page chỉ ở `meta_page_post`.
-- H0414: 4 file dry run ở `D:\camflow\sku\H0414\04_launch\`; chưa gửi gì lên Meta/Pancake (P7).
+- Bắp Đại Ca gửi M9 (lệnh mẫu Pancake đã xoá token) rồi `/bap-code`; chưa có M9 thì `/bap-code 2` và `/bap-code 3` làm trước.
 - Chrome: profile `D:\camflow-chrome-2`, port 9555; không đụng Chrome cổng 9229.
 
 ## Locked Decisions & Context Notes
-- Amend 2026-12-03 (spec change log, merged): posts always go out at once, 3 min apart, no "next day" for posts (`SCH-2` replaces `SCH-1`); camps have their own queue: "Camp chạy ngay" (earliest camp slot after the post id) or "Camp 0:05 ngày mai" (next calendar day, 3 min apart); run 01 queues its camp automatically, `/post` runs NN >= 02 only via `/ads SKU` (`ADS-2`); one post = one ad set = one ad; mobile only; ad set names as ecom-flow; `contextual_multi_ads` off; no 23:59. P6 plan rewritten to 17 tasks.
+- Bắp Đại Ca gửi M9 (lệnh mẫu Pancake đã xoá token) rồi `/bap-code`; chưa có M9 thì `/bap-code 2` và `/bap-code 3` làm trước.
 - Persona & language: user is **`Bắp Đại Ca`**, agent is **`MeoHuHong`**; chat/docs in Vietnamese; code, identifiers, branches and commits in English.
-- Read `docs/HANDOFF.md` first. Project rules: `.claude/rules/camflow-mini.md`.
+- Bắp Đại Ca gửi M9 (lệnh mẫu Pancake đã xoá token) rồi `/bap-code`; chưa có M9 thì `/bap-code 2` và `/bap-code 3` làm trước.
 - Business rules live in `host_bridge/src/logic/` (pure, tested); n8n Code nodes only reshape data (decision 0008).
-- Stack (decisions 0001–0007): n8n 3.2.2 in Docker + `host_bridge` Node/TypeScript on Windows, loopback only; **no PostgreSQL**.
+- Bắp Đại Ca gửi M9 (lệnh mẫu Pancake đã xoá token) rồi `/bap-code`; chưa có M9 thì `/bap-code 2` và `/bap-code 3` làm trước.
 - Gate: quick = `python .hooks/kit.py check`; full adds `validate-workflows.mjs` and validator tests. Kit commands use the `bap-` prefix.
-- `D:\camflow` is runtime data, outside the repo; never commit it.
+- Bắp Đại Ca gửi M9 (lệnh mẫu Pancake đã xoá token) rồi `/bap-code`; chưa có M9 thì `/bap-code 2` và `/bap-code 3` làm trước.
 - 2026-12-04: Agent không mở Settings (FLW-3); ảnh kiểm tỉ lệ `settings.image_aspect_ratio` = `1:1` (FLW-9), ảnh cũ 3:4 giữ nguyên; cột `key` settings không có khoảng trắng thừa.

@@ -258,3 +258,20 @@ describe("campFinish: the camp slot after meta_ads (ADS-1)", () => {
     expect(out.notice_vi).toContain("quảng cáo 02");
   });
 });
+
+describe("launchTarget names the row of a slot whose slot_at carries milliseconds (diagnose 2026-12-09)", () => {
+  // schedule_slots ids 8 (H027) and 11 (H0414): slot_at written with milliseconds stayed `reserved` after the camp ran,
+  // because the target slot_at lost them and no row matched, so launch_runner updated `id = null`.
+  it("returns the slot id when slot_at has milliseconds", () => {
+    const slot = campSlot({ slot_at: "2026-12-04T03:08:51.435Z" });
+    const out = runOk(launchTarget({ now: "2026-12-04T10:09:20+07:00", execution_id: EXEC, settings, slots: [slot], skus, tasks: [adsTask(1, "running")] }));
+    expect(out.target).toMatchObject({ kind: "ads", sku: "GF393", slot_id: 31 });
+  });
+});
+
+describe("launchTarget refuses a due slot it cannot match to a row (diagnose 2026-12-09)", () => {
+  it("camp slot: unmatched row stops with a tagged error instead of running and marking nothing", () => {
+    const out = launchTarget({ now: "2026-12-04T10:09:20+07:00", execution_id: EXEC, settings, slots: [campSlot({ id: null })], skus, tasks: [adsTask(1, "running")] });
+    expect(out.ok).toBe(false);
+  });
+});

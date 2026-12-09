@@ -133,7 +133,8 @@ function readFlag(settings: Settings, key: string, fallback: boolean): boolean |
 
 const isFailure = (value: unknown): value is LaunchFailure => typeof value === "object" && value !== null && (value as LaunchFailure).ok === false;
 
-const sameInstant = (a: string, b: string) => Date.parse(a) === Date.parse(b);
+/** Same second: slot times are written to the second, so a hand-edited value with milliseconds still names its row. */
+const sameInstant = (a: string, b: string) => Math.floor(Date.parse(a) / MS_PER_SECOND) === Math.floor(Date.parse(b) / MS_PER_SECOND);
 
 // ---------------------------------------------------------------------------------------------------------------------
 // launch-target: is there a slot to post now?
@@ -293,6 +294,13 @@ export function launchTarget(input: LaunchTargetInput): LaunchTargetResult {
       sameInstant(slot.slot_at, first.slot_at) &&
       runOfRow(slot) === first.run_no,
   );
+  if (camp && (slotRow === undefined || slotRow.id === null || slotRow.id === undefined)) {
+    // Never run a camp whose slot row cannot be marked afterwards (it would run again every minute while the task stays running).
+    return {
+      ...fail(first.sku, "LAUNCH_CAMP_SLOT_ROW_MISSING", `Ô camp quảng cáo ${versionLabel(first.run_no)} của SKU ${first.sku} trên ${first.fanpage} tới giờ nhưng không tìm được dòng ô trong schedule_slots để đánh dấu.`, `Kiểm schedule_slots (id, slot_at) rồi gõ /retry ${first.sku} ads ${String(first.run_no).padStart(2, "0")}.`),
+      task_id: runTaskId as string,
+    };
+  }
   const nextSlot = due.next_slot_at;
   return {
     ok: true,

@@ -4310,6 +4310,65 @@
         5830,
         740
       ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const t = $('Pick launch').first().json;\nconst row = $input.first().json ?? {};\n// alwaysOutputData turns an update that matched no row into one empty item: the slot would stay reserved without anyone knowing.\nif (row.id === undefined || row.id === null) {\n  throw new Error('[sku=' + t.sku + '] Bài đã đăng nhưng không đánh dấu được ô giờ ' + String(t.slot_id) + ' trong schedule_slots (cập nhật 0 dòng). Kiểm schedule_slots rồi đánh dấu ô bằng tay; SKU bị chặn để không đăng trùng.');\n}\nreturn [{ json: row }];\n"
+      },
+      "id": "dfc9eb25-aa90-4dd6-9b05-743919658b4d",
+      "name": "Check slot mark",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        10120,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const t = $('Pick launch').first().json;\nconst row = $input.first().json ?? {};\n// alwaysOutputData turns an update that matched no row into one empty item: the camp slot would stay reserved without anyone knowing.\nif (row.id === undefined || row.id === null) {\n  return [{ json: { failed: true, message_vi: 'Camp đã chạy nhưng không đánh dấu được ô camp ' + String(t.slot_id) + ' trong schedule_slots (cập nhật 0 dòng).', action_vi: 'Kiểm schedule_slots (id, slot_at) rồi đánh dấu ô bằng tay. Task ads đã xong nên camp không tự chạy lại.' } }];\n}\nreturn [{ json: { failed: false } }];\n"
+      },
+      "id": "e441fa55-7abe-4b42-8260-76c27b8ac2da",
+      "name": "Check camp slot mark",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4180,
+        -920
+      ]
+    },
+    {
+      "id": "ab70d463-eb42-441e-bd8a-7e34a3ed8ca0",
+      "name": "Camp mark failed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4400,
+        -920
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "b0c77d55-26be-47b6-9289-d2ea32f07edf",
+              "leftValue": "={{ $json.failed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
     }
   ],
   "connections": {
@@ -5634,7 +5693,7 @@
       "main": [
         [
           {
-            "node": "Update SKU?",
+            "node": "Check slot mark",
             "type": "main",
             "index": 0
           }
@@ -6092,7 +6151,7 @@
       "main": [
         [
           {
-            "node": "Release lock (camp)",
+            "node": "Check camp slot mark",
             "type": "main",
             "index": 0
           }
@@ -6177,6 +6236,46 @@
         [
           {
             "node": "Upload needs record?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check slot mark": {
+      "main": [
+        [
+          {
+            "node": "Update SKU?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check camp slot mark": {
+      "main": [
+        [
+          {
+            "node": "Camp mark failed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Camp mark failed?": {
+      "main": [
+        [
+          {
+            "node": "Camp failure",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Release lock (camp)",
             "type": "main",
             "index": 0
           }

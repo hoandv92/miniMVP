@@ -2888,6 +2888,17 @@ describe("tasks rows of the default flow and /retry, /status per task (TSK-1, Ta
     assert.deepEqual(change({ sku_status: "scheduled" }).changes[0], { type: "post", status: "running", step: "scheduled" }, "a dry run (or an old host_bridge) never ends it");
   });
 
+  it("telegram_poller reads each table once per poll: a read node runs once per input item, so a chain multiplies the rows", async () => {
+    // 2026-12-09: Load settings (35 rows) -> Load skus ran 35 times (420 rows) -> Load approvals ran 420 times (32,760 rows),
+    // 5 s of reads against the 9 s executionTimeout; the poll was cancelled after sending and before saving the offset.
+    const wf = await load("telegram_poller");
+    const reads = wf.nodes.filter((n) => n.type === "n8n-nodes-base.dataTable" && n.parameters.operation === "get" && n.parameters.returnAll === true);
+    assert.deepEqual(reads.map((n) => n.name).sort(), ["Load approvals", "Load scenes", "Load settings", "Load skus", "Load tasks"]);
+    for (const node of reads.filter((n) => n.name !== "Load settings")) {
+      assert.equal(node.executeOnce, true, `${node.name} reads its table once per poll, whatever the number of rows before it`);
+    }
+  });
+
   it("telegram_poller sends the SKU's tasks rows to /logic/route-command; the SKU is the first word of the argument", async () => {
     const wf = await load("telegram_poller");
     assert.deepEqual(targets(wf, "Load approvals"), [["Load tasks"]]);

@@ -71,6 +71,7 @@
         },
         "options": {}
       },
+      "executeOnce": true,
       "alwaysOutputData": true
     },
     {
@@ -97,6 +98,7 @@
         },
         "options": {}
       },
+      "executeOnce": true,
       "alwaysOutputData": true
     },
     {

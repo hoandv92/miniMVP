@@ -1,16 +1,16 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-09 08:10` (`/bap-start`)
+- **Updated At:** `2026-12-09 10:50` (`/bap-fix`)
 - **Active Branch:** `feat/p6-ads`
 - **Current Phase:** `BUILDING_P6` (Task 23 gate waiting on Bắp Đại Ca)
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-12-04: FLW-3, IMG-2, FLW-9 added; INT-3)
 - **Active Plan File:** `docs/plans/2026-11-27-p6-ads-plan.md` (P6, 24 tasks; Phần F = Task 20–22 done, Task 23–24 gates)
 - **Task Progress:** `22/24` (Task 23 dry-run gate in progress, Task 24 real gate not started)
-- **Last Commit:** `63d7773 docs(state): sync the last commit after the session start` (code gần nhất `f942e41 fix(logic): drop emoji variation selectors when comparing openings`)
+- **Last Commit:** `c87916c fix(n8n): read skus and approvals once per telegram poll` (code gần nhất `f942e41 fix(logic): drop emoji variation selectors when comparing openings`)
 
 ## Next Action
-- Bắp Đại Ca: gõ `/retry H0414` (bài viết đã sửa `f942e41`), rồi `/intake H027` (thử giá `abc` → bot hỏi lại, rồi Xác nhận) và `/retry H0807 ads 01`. Sau đó `/bap-start` và tiếp Task 23.
+- Bắp Đại Ca: Publish `telegram_poller` nếu n8n chưa dùng bản mới (c87916c); thử `/retry H0807 ads 01` (bot báo kẹt ở bước plan, chưa tìm nguyên nhân); H0414 đã scheduled, H027 đã waiting_video. Sau đó `/bap-start` và tiếp Task 23.
 
 ## Open items
 - `meta_dry_run` and `pancake_dry_run` are `true` in n8n. Only Bắp Đại Ca changes them. Nothing has posted live since 2026-11-27.

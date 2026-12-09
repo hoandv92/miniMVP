@@ -6147,3 +6147,13 @@ describe("/intake asks the product facts before the folder moves (INT-1, INT-3, 
     assert.equal(out[1].text, "⏰ Nhắc: GM300 · /intake đang chờ duyệt 5 giờ.");
   });
 });
+
+describe("error_handler still blocks the SKU, the task and the lock when the Telegram alert fails (diagnose 2026-12-09)", () => {
+  it("Send alert continues on error, so a Telegram 502 never stops the branches that block and release", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const wf = JSON.parse(readFileSync(fileURLToPath(new URL("../../workflows/error_handler.json", import.meta.url)), "utf8"));
+    const send = wf.nodes.find((n) => n.name === "Send alert");
+    assert.equal(send.onError, "continueRegularOutput");
+  });
+});

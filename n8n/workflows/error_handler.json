@@ -131,6 +131,7 @@
           "parse_mode": "HTML"
         }
       },
+      "onError": "continueRegularOutput",
       "credentials": {
         "telegramApi": {
           "name": "telegram_bot"

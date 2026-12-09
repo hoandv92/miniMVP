@@ -18,7 +18,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** mục "Đã kiểm" có dòng Pancake đủ endpoint, tham số, nguồn (lệnh mẫu M9) và ngày tra.
 - **Planned commit:** `docs(contracts): verify pancake quick reply endpoints`
 
-### [ ] Task 2: Pure plan for the /SKU quick reply
+### [x] Task 2: Pure plan for the /SKU quick reply
 - **Criteria:** `PCK-1`
 - **Tier:** standard
 - **Check:** TDD

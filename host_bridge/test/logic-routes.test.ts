@@ -795,6 +795,27 @@ describe("logic routes", () => {
     expect(await (await post("/logic/launch-target", real)).json()).toMatchObject({ ok: true, run: true, dry_run: false, target: { slot_id: 11, slot_state: "dry_run", late: false } });
   });
 
+  it("pancake-plan answers 200 with the quick reply plan and refuses bad bodies (PCK-1, P7 Task 2)", async () => {
+    const body = {
+      sku: "H013",
+      fanpage: "koko",
+      run_no: 1,
+      images: ["01.png", "02.png", "03.png", "04.png", "05.png", "06.png", "07.png"],
+      quick_reply_images: "6",
+      intro_km: "សួស្តី",
+      offer_km: "តម្លៃ",
+      rows: [],
+      dry_run: "true",
+    };
+    const ok = await post("/logic/pancake-plan", body);
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({ ok: true, run: true, shortcut: "H013", tag: "TEST", photos_decision: { decision: "create", external_id: "DRY_RUN" } });
+    expect(await (await post("/logic/pancake-plan", { ...body, run_no: 2 })).json()).toMatchObject({ ok: true, run: false, reason: "not_first_run" });
+    expect(await (await post("/logic/pancake-plan", { ...body, images: ["01.png"] })).json()).toMatchObject({ ok: false, error: { code: "PANCAKE_IMAGES_TOO_FEW" } });
+    expect((await post("/logic/pancake-plan", { ...body, extra: 1 })).status).toBe(400);
+    expect((await post("/logic/pancake-plan", { ...body, images: "01.png" })).status).toBe(400);
+  });
+
   it("camp-after-post, camp-post-ref and camp-finish answer 200 and refuse bad bodies (ADS-1, P6 Task 12)", async () => {
     const after = {
       sku: "GF393",

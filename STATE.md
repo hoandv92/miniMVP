@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-09 21:15` (`/bap-plan`)
+- **Updated At:** `2026-12-09 22:17` (`/bap-plan`)
 - **Active Branch:** `feat/p7-pancake`
 - **Current Phase:** `READY_TO_BUILD` (P7 Pancake; P6 Task 24 real gate vẫn chờ Bắp Đại Ca)
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-12-04: FLW-3, IMG-2, FLW-9 added; INT-3)
 - **Active Plan File:** `docs/plans/2026-12-09-p7-pancake-plan.md` (P7, 8 task; Task 1 cần M9 của Bắp Đại Ca)
-- **Task Progress:** `0/8` (P6 dừng ở 23/24: Task 24 cổng thật chưa làm, plan `docs/plans/2026-11-27-p6-ads-plan.md`)
-- **Last Commit:** `68b5793 docs(plans): plan p7 pancake quick reply` (`main` = `2df7023`)
+- **Task Progress:** `1/8` (P6 dừng ở 23/24: Task 24 cổng thật chưa làm, plan `docs/plans/2026-11-27-p6-ads-plan.md`)
+- **Last Commit:** `feat(logic): plan the pancake quick reply per sku and fanpage (Task 2)` (`main` = `2df7023`)
 
 ## Next Action
 - Bắp Đại Ca gửi M9 (lệnh mẫu Pancake đã xoá token) rồi `/bap-code`; chưa có M9 thì `/bap-code 2`, `/bap-code 3` làm trước. P6 Task 24 chỉ khi Bắp Đại Ca tự đặt `meta_dry_run = false`.

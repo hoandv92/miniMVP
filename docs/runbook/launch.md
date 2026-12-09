@@ -13,6 +13,17 @@ Việc P5 làm: chọn video, xếp giờ, rồi tới giờ ô thì tải video
 ## Chế độ chạy thử (`meta_dry_run = true`, mặc định)
 Không gọi Meta. Ghi `D:\camflow\sku\<SKU>\04_launch\dry_run_<thời điểm>.json` (trang, nội dung, video, lệnh định gửi), ghi `outbound_actions` với `external_id = DRY_RUN`, báo Telegram "🧪 CHẠY THỬ". Chỉ Bắp Đại Ca đổi `meta_dry_run` sang `false`.
 
+## Pancake /SKU (P7)
+Mục này nói về mẫu trả lời nhanh `/SKU` trên Pancake, làm sau bài đăng đầu tiên của mỗi SKU trên mỗi fanpage.
+
+- **Khi nào làm:** chỉ một lần cho mỗi SKU và fanpage, ngay sau khi bài lượt 01 (`post` NN = 01) được lưu. Bài lượt 02 trở đi và ô camp không làm mẫu này.
+- **Tên mẫu:** đúng là SKU viết hoa (ví dụ `/ABC123`). Mẫu có ba phần: 5–6 ảnh đầu đã duyệt trong `02_images\approved\` kèm lời giới thiệu `intro_km`, rồi phần ưu đãi `offer_km`. Không làm mẫu `/fbSKU`.
+- **Chạy thử** (`pancake_dry_run = true`, mặc định): không gửi gì lên Pancake. Hệ thống ghi file `D:\camflow\sku\<SKU>\04_launch\dry_run_<thời điểm>_pancake.json` để xem trước những gì sẽ gửi. Chỉ Bắp Đại Ca đổi `pancake_dry_run` sang `false`.
+- **Phím tắt đã có trên Pancake** (dù do ai tạo): hệ thống dừng bước này, không ghi đè. Bài vẫn xong, tin Telegram có dòng ⚠️. Nhân viên tự xử lý mẫu cũ trên Pancake.
+- **Sau khi tạo:** hệ thống không sửa mẫu nữa. Thẻ TEST do Bắp Đại Ca gắn bằng tay trên Pancake. Đổi thẻ khi win/failed cũng làm bằng tay.
+- **Khi bước Pancake lỗi:** bài đã đăng rồi nên không đăng lại. Lượt dừng và gửi cảnh báo có gắn mã SKU. Sửa nguyên nhân (credential `pancake_access`, `pancake_page_id` trong `sop/fanpages.json`, thiếu ảnh đã duyệt hoặc thiếu text Khmer), rồi gõ `/retry SKU`. Lệnh này chạy tiếp từ bước Pancake, không đăng lại bài.
+- **Credential:** token nằm trong credential `pancake_access` (Query Auth) của n8n. Không ghi token vào file, tin nhắn hay tài liệu nào khác.
+
 ## Kết quả cổng chạy thử (Task 9), 2026-11-27
 Ba SKU thật, `meta_dry_run = true`. Dùng **Đăng ngay** (ô trong ngày) thay cho "Đăng ngày hôm sau" để xong trong một buổi; luật xếp giờ của hai nút là một (có test đơn vị).
 

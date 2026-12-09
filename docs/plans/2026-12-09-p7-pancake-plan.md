@@ -62,7 +62,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** Telegram: tin đăng bài lượt 01 có dòng "Pancake /SKU: chạy thử" (dry run) hoặc "đã có mẫu, không ghi đè".
 - **Planned commit:** `feat(n8n): run the pancake quick reply after the first post`
 
-### [ ] Task 6: Runbook for the Pancake step
+### [x] Task 6: Runbook for the Pancake step
 - **Criteria:** `PCK-1`
 - **Tier:** light
 - **Check:** Verify

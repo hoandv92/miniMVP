@@ -29,7 +29,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được (test `logic-pancake.test.ts` đạt).
 - **Planned commit:** `feat(logic): plan the pancake quick reply per sku and fanpage`
 
-### [ ] Task 3: Read Pancake answers as decisions
+### [x] Task 3: Read Pancake answers as decisions
 - **Criteria:** `PCK-1`
 - **Tier:** standard
 - **Check:** TDD

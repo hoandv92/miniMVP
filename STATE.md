@@ -1,18 +1,19 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-09 14:15` (`/bap-fix`)
+- **Updated At:** `2026-12-09 14:35` (`/bap-code`)
 - **Active Branch:** `feat/p6-ads`
-- **Current Phase:** `BUILDING_P6` (Task 23 gate waiting on Bắp Đại Ca)
+- **Current Phase:** `BUILDING_P6` (Task 23 done; Task 24 real gate waits on Bắp Đại Ca)
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-12-04: FLW-3, IMG-2, FLW-9 added; INT-3)
 - **Active Plan File:** `docs/plans/2026-11-27-p6-ads-plan.md` (P6, 24 tasks; Phần F = Task 20–22 done, Task 23–24 gates)
-- **Task Progress:** `23/24` (Task 23 dry-run gate in progress, Task 24 real gate not started)
-- **Last Commit:** `docs(runbook): record the p6 dry-run gate (Task 23)` (code gần nhất `f942e41 fix(logic): drop emoji variation selectors when comparing openings`)
+- **Task Progress:** `23/24` (Task 23 dry-run gate approved 2026-12-09; Task 24 real gate not started)
+- **Last Commit:** `5dfff00 docs(runbook): record the p6 dry-run gate` (kit `302a77d`; code gần nhất `23065a0`)
 
 ## Next Action
-- Bắp Đại Ca: gõ `/retry H0807 ads 01` (đã sửa, camp chạy thử); `/ping` để xác nhận bot hết gửi lặp (c87916c). Sau đó `/bap-code` cho Task 23.
+- Lỗi riêng trước Task 24: `/bap-diagnose` ô camp 8 (H027) và 11 (H0414) vẫn `reserved` sau khi camp chạy thử (biên bản `docs/runbook/launch.md`); `/bap-fix` error_handler phải block task cả khi `Send alert` lỗi (H0417 kẹt `images_review`). Task 24 chỉ khi Bắp Đại Ca tự đặt `meta_dry_run = false`.
 
 ## Open items
+- `skus.schedule_mode` còn giá trị cũ: H0807, H0414, H0376 `now`; H027 `tomorrow` (Bắp Đại Ca chưa quyết xoá hay giữ).
 - `meta_dry_run` and `pancake_dry_run` are `true` in n8n. Only Bắp Đại Ca changes them. Nothing has posted live since 2026-11-27.
 - SKU H0372 waits at `post-01` for a video. GF393 is `launching`; H018, GM300, H013 are `ready`.
 - Cổng P4 Khmer: a Cambodian reader checks 5 posts + 5 quick replies (`docs/runbook/khmer-review.md`). Night translation falls back to `flash-lite` and can garble.

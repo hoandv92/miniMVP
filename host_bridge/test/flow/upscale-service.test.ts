@@ -164,6 +164,19 @@ describe("FlowUpscaler maps approved files to their Flow images", () => {
     expect(laneCalls).toBe(0);
   });
 
+  it("two jobs that wrote the same round file: only the newest job's image is on disk, so it is the source (H0417 round 2 retry)", async () => {
+    // The old job's file was overwritten by the retry: its manifest still names the path, but its media id is not the bytes on disk.
+    write(`sku/${SKU}/02_images/round_2/image_S1.jpg`, "bytes-aj12");
+    storeJob("H0358-r2-old", SKU, "H0358", [{ shotId: "S1", file: "02_images/round_2/image_S1.jpg", mediaId: MEDIA_3 }]);
+    storeJob("H0358-r2-new", SKU, "H0358", [{ shotId: "S1", file: "02_images/round_2/image_S1.jpg", mediaId: MEDIA_1 }]);
+    const manifestOf = (id: string) => join(FLOW_STATE_DIR, "jobs", id, "manifest.json");
+    for (const [id, at] of [["H0358-r2-old", "2026-12-07T01:14:29.708Z"], ["H0358-r2-new", "2026-12-09T07:38:26.145Z"]] as const) {
+      write(manifestOf(id), JSON.stringify({ schemaVersion: 1, jobId: id, createdAt: at, updatedAt: at, shots: [{ shotId: "S1", status: "completed", files: ["02_images/round_2/image_S1.jpg"], flowMediaIds: [id.endsWith("old") ? MEDIA_3 : MEDIA_1], seeds: [1] }] }));
+    }
+    await upscaler().upscale({ sku: SKU, files: ["image_1.jpg"] });
+    expect(driverCalls[0]).toMatchObject({ mediaId: MEDIA_1 });
+  });
+
   it("a Project key missing from projects.json fails PROJECT_UNKNOWN; a tainted Project fails PROJECT_TAINTED", async () => {
     projects({ H0359: OTHER_PROJECT });
     expect(await expectError(upscaler().upscale({ sku: SKU, files: ["image_1.jpg"] }))).toMatchObject({ code: FlowUpscaleErrorCode.PROJECT_UNKNOWN });

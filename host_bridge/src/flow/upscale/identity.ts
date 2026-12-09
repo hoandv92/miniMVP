@@ -30,6 +30,8 @@ export type SourceMatches = Map<string, ImageSource[]>;
 
 const jobFileSchema = z.looseObject({ job: z.looseObject({ jobId: z.string(), sku: z.string(), projectKey: z.string() }) });
 const manifestSchema = z.looseObject({
+  updatedAt: z.string().optional(),
+  createdAt: z.string().optional(),
   shots: z.array(z.looseObject({ files: z.array(z.string()).optional(), flowMediaIds: z.array(z.string()).optional() })),
 });
 
@@ -73,11 +75,23 @@ export async function findImageSources(options: FindSourcesOptions, targets: rea
   const matches: SourceMatches = new Map(targets.map((target) => [target.file, []]));
   const hashCache = new Map<string, string>();
 
+  // A retry of a round writes the same `round_<n>\image_<shot>` paths again: only the job that wrote a path last owns the bytes now on disk.
+  interface Candidate {
+    path: string;
+    mediaId: string;
+    projectKey: string;
+    jobId: string;
+    writtenAt: number;
+  }
+  const candidates: Candidate[] = [];
+  const newestWrite = new Map<string, number>();
   for (const jobId of await options.store.listJobIds()) {
     const jobFile = await readJson(options.store.jobFilePath(jobId), jobFileSchema);
     if (jobFile === null || jobFile.job.sku !== options.sku) continue;
     const manifest = await readJson(options.store.manifestPath(jobId), manifestSchema);
     if (manifest === null) continue;
+    const parsedAt = Date.parse(manifest.updatedAt ?? manifest.createdAt ?? "");
+    const writtenAt = Number.isNaN(parsedAt) ? 0 : parsedAt;
     for (const shot of manifest.shots) {
       const files = shot.files ?? [];
       const mediaIds = shot.flowMediaIds ?? [];
@@ -91,23 +105,28 @@ export async function findImageSources(options: FindSourcesOptions, targets: rea
         } catch {
           continue;
         }
-        const size = await sizeOf(path);
-        if (size === null || !sizes.has(size)) continue;
-        let hash = hashCache.get(path);
-        if (hash === undefined) {
-          hash = await sha256(path);
-          hashCache.set(path, hash);
-        }
-        for (const entry of wanted.values()) {
-          if (entry.size !== size || entry.hash !== hash) continue;
-          const found = matches.get(entry.file) ?? [];
-          const source = { mediaId, projectKey: jobFile.job.projectKey, jobId };
-          if (!found.some((known) => known.mediaId === source.mediaId && known.projectKey === source.projectKey)) {
-            found.push(source);
-          }
-          matches.set(entry.file, found);
-        }
+        candidates.push({ path, mediaId, projectKey: jobFile.job.projectKey, jobId, writtenAt });
+        newestWrite.set(path, Math.max(newestWrite.get(path) ?? 0, writtenAt));
       }
+    }
+  }
+  for (const candidate of candidates) {
+    if (candidate.writtenAt < (newestWrite.get(candidate.path) ?? 0)) continue;
+    const size = await sizeOf(candidate.path);
+    if (size === null || !sizes.has(size)) continue;
+    let hash = hashCache.get(candidate.path);
+    if (hash === undefined) {
+      hash = await sha256(candidate.path);
+      hashCache.set(candidate.path, hash);
+    }
+    for (const entry of wanted.values()) {
+      if (entry.size !== size || entry.hash !== hash) continue;
+      const found = matches.get(entry.file) ?? [];
+      const source = { mediaId: candidate.mediaId, projectKey: candidate.projectKey, jobId: candidate.jobId };
+      if (!found.some((known) => known.mediaId === source.mediaId && known.projectKey === source.projectKey)) {
+        found.push(source);
+      }
+      matches.set(entry.file, found);
     }
   }
   return matches;

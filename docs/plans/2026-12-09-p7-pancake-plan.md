@@ -73,7 +73,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** mở `docs/runbook/launch.md`, mục "Pancake /SKU".
 - **Planned commit:** `docs(runbook): explain the pancake quick reply step`
 
-### [ ] Task 7: Dry-run gate
+### [x] Task 7: Dry-run gate
 - **Criteria:** `PCK-1`
 - **Tier:** standard
 - **Check:** Verify
@@ -84,7 +84,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** Telegram và `D:\camflow\sku\<SKU>\04_launch\dry_run_*_pancake.json`; runbook ghi giờ thực tế và lời duyệt.
 - **Planned commit:** `docs(runbook): record the p7 dry-run gate`
 
-### [ ] Task 8: Real gate
+### [x] Task 8: Real gate
 - **Criteria:** `PCK-1`
 - **Tier:** standard
 - **Check:** Verify

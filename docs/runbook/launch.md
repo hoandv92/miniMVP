@@ -20,7 +20,7 @@ Mục này nói về mẫu trả lời nhanh `/SKU` trên Pancake, làm sau bài
 - **Tên mẫu:** đúng là SKU viết hoa (ví dụ `/ABC123`). Mẫu có ba tin: tin 1 chỉ có 5–6 ảnh đầu đã duyệt trong `02_imagespproved\` (không có chữ), tin 2 là lời giới thiệu `intro_km`, tin 3 là phần ưu đãi `offer_km`. Không làm mẫu `/fbSKU`.
 - **Chạy thử** (`pancake_dry_run = true`, mặc định): không gửi gì lên Pancake. Hệ thống ghi file `D:\camflow\sku\<SKU>\04_launch\dry_run_<thời điểm>_pancake.json` để xem trước những gì sẽ gửi. Chỉ Bắp Đại Ca đổi `pancake_dry_run` sang `false`.
 - **Phím tắt đã có trên Pancake** (dù do ai tạo): hệ thống dừng bước này, không ghi đè. Bài vẫn xong, tin Telegram có dòng ⚠️. Nhân viên tự xử lý mẫu cũ trên Pancake.
-- **Sau khi tạo:** hệ thống không sửa mẫu nữa. Thẻ TEST do Bắp Đại Ca gắn bằng tay trên Pancake. Đổi thẻ khi win/failed cũng làm bằng tay.
+- **Sau khi tạo:** hệ thống không sửa mẫu nữa. Thẻ TEST được gắn tự động (từ 2026-12-10): hệ thống đọc `quick_reply_types` của chính trang đó, lấy mã thẻ tên `TEST` đặt vào `type_id` của mẫu. Trang không có thẻ TEST thì mẫu để trống thẻ và tin báo nhắc gắn tay. Đổi thẻ khi win/failed vẫn làm bằng tay.
 - **Khi bước Pancake lỗi:** bài đã đăng rồi nên không đăng lại. Lượt dừng và gửi cảnh báo có gắn mã SKU. Sửa nguyên nhân (credential `pancake_access`, `pancake_page_id` trong `sop/fanpages.json`, thiếu ảnh đã duyệt hoặc thiếu text Khmer), rồi gõ `/retry SKU`. Lệnh này chạy tiếp từ bước Pancake, không đăng lại bài.
 - **Credential:** token nằm trong credential `pancake_access` (Query Auth) của n8n. Không ghi token vào file, tin nhắn hay tài liệu nào khác.
 
@@ -83,3 +83,17 @@ Một SKU (GF393, fanpage steelman), `meta_dry_run = false` do Bắp Đại Ca �
 - Lỗi `error_handler` (Telegram 502 làm dừng giữa chừng): `H0417` kẹt `images_review`, `H0807-post-04` kẹt không câu hỏi (đã chuyển `cancelled`).
 
 **Lời duyệt của Bắp Đại Ca (2026-12-09):** "Duyệt - chấp nhận - lỗi ô reserved xử lý riêng". Cổng chạy thử P6 đạt; camp 0:05 thử bằng dời giờ được chấp nhận; lỗi ô camp `reserved` xử lý riêng (`/bap-diagnose`).
+
+## Cổng chạy thử P7 (Task 7), 2026-12-09
+- Ô dry run H0414: HomeHub 23:53 (`dry_run_20261209_235301_pancake.json`), SteelMan 23:56 (`dry_run_20261209_235601_pancake.json`). Mỗi fanpage một file, đúng phím tắt `/H0414`, ảnh đầu đã duyệt, các phần theo thứ tự. Bắp Đại Ca đã đọc file ("Hãy triển khai đẩy lên pancake tôi kiểm chứng" là bước sang cổng thật).
+- Hai dòng `DRY_RUN` mỗi fanpage nằm trong `outbound_actions` và không chặn lượt thật (lượt thật bỏ qua dòng `DRY_RUN`).
+- Chưa có bằng chứng chạy thật cho "lượt 02 không tạo file Pancake": chỉ có test của `launch_runner` (cổng Pancake chỉ chạy khi `kind` không phải `ads` và đang ở lượt 01).
+
+## Cổng thật P7 (Task 8), 2026-12-10
+Cờ `meta_dry_run = false` và `pancake_dry_run = false` do Bắp Đại Ca đặt. SKU H0414.
+- **Mẫu đủ 3 phần, thẻ TEST:** SteelMan 13:57, template `ba6899dd-1dbb-4e47-9d43-5913828b1aac`. Hệ thống đọc lại cài đặt Pancake: `/H0414` có `type_id = 00ff291789552112555` (thẻ TEST của trang), `type = null`. Bắp Đại Ca xem mẫu trên Pancake: đạt ("Mẫu câu đạt"). Cấu trúc: tin 1 chỉ 6 ảnh, tin 2 `intro_km`, tin 3 `offer_km`.
+- **Chạy lại cùng ô:** 14:0x chạy lại `pancake_quick_reply` SteelMan, kết quả `already_done`, vẫn 46 mẫu, dòng `pancake_photos` và `pancake_quick_reply` giữ `done`, không thêm ảnh hay mẫu.
+- **Phím tắt đã có tạo tay trước:** lượt thật H027 báo "đã có", dừng, không ghi đè; lần chạy SteelMan khi mẫu cũ còn cũng dừng.
+- **Sai sót đã sửa trong cổng:** (1) cấu trúc 2 tin sai, sửa thành 3 tin (commit `726cc78`); (2) thẻ TEST từng để tay, giờ tự động (`8eab114`, `c7ac1a4`, và giữ `quick_reply_types` ở bước thu gọn). HomeHub không chạy lại sau sửa (Bắp Đại Ca bỏ qua).
+- **Camp thật cùng đợt (P6):** nút "Gửi tin nhắn" gắn vào bài trước khi tạo quảng cáo (op `video_cta`); HomeHub camp `120250700291590173` Bắp Đại Ca xác nhận có nút. Camp đã được Bắp Đại Ca tắt.
+- **Cờ:** Bắp Đại Ca để nguyên `false` hiện tại; trả `true` khi nào quyết định là của Bắp Đại Ca.

@@ -23,7 +23,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được (tài liệu).
 - **Planned commit:** `docs(decisions): record the telegram long-poll and internal webhook`
 
-### [ ] Task 2: Pure callback routing
+### [x] Task 2: Pure callback routing
 - **Criteria:** `TGL-4`, `TGL-5`, `TGL-6`
 - **Tier:** standard
 - **Check:** TDD

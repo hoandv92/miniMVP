@@ -220,7 +220,7 @@ Mở cửa sổ Chrome của hồ sơ module tại `https://flow.google.com/` đ
 ## telegram/* (relay, token từ `.env`)
 | Đường dẫn | Vào | Ra | Tiêu chí |
 | --- | --- | --- | --- |
-| `POST /telegram/get-updates` | `{"offset"}` (số nguyên ≥ 0) | `{"updates": [...]}`; 503 `TELEGRAM_UNAVAILABLE` khi thiếu `TELEGRAM_BOT_TOKEN`; 502 khi Telegram từ chối | TG-1, TG-3 |
+| `POST /telegram/get-updates` | `{"offset"}` (số nguyên ≥ 0) | `{"updates": [...]}`; 503 `TELEGRAM_UNAVAILABLE` khi thiếu `TELEGRAM_BOT_TOKEN`; 502 khi Telegram từ chối; 409 `TELEGRAM_INBOX_RUNNING` khi vòng nhận của host_bridge đang chạy (chỉ gọi được khi chạy với `--no-telegram-inbox`) | TG-1, TG-3, TGL-11 |
 | `POST /telegram/delete-webhook` | `{}` | `{"ok": true}` | TG-3 |
 | `POST /telegram/send-media-group` | `{"chat_id", "sku", "files": [...] (2..10 đường dẫn tương đối trong sku/<SKU>/), "caption"? (≤ 1024 ký tự), "sku_pattern"?}` | `{"ok": true, "sku", "message_ids": [...]}`; kiểm `.jpg/.jpeg/.png/.webp`, tồn tại file, tổng ≤ 45 MB (`400 BODY_TOO_LARGE`); gửi multipart tới `sendMediaGroup` (chú thích ở ảnh đầu) | IMG-2, TG-3 |
 | `POST /telegram/send-message` | `{"chat_id", "text" (1..16384 ký tự thô; Telegram tự kiểm 4096 ký tự sau khi đọc HTML), "parse_mode"?: "HTML", "buttons"?: [[{"text" (1..64), "callback_data" (1..64 byte)}]] (tối đa 10 hàng, mỗi hàng 1..8 nút; mảng rỗng = không nút)}`; trường lạ → 400 | `{"ok": true, "message_id"}`; gửi `sendMessage` kèm `reply_markup.inline_keyboard`; 503 `TELEGRAM_UNAVAILABLE`, 502 khi Telegram từ chối (kể cả tin quá 4096 ký tự); token không bao giờ có trong phản hồi, lỗi hay nhật ký | TSK-2 |

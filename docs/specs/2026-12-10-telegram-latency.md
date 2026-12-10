@@ -1,7 +1,7 @@
 # Feature Spec: Telegram phản hồi ngay (long-poll + đẩy sang n8n)
 - **Spec ID:** `TGL`
 - **Date:** 2026-12-10
-- **Status:** `APPROVED` (Bắp Đại Ca chốt 2026-12-10: phạm vi chỉ Telegram, cách A1, trả "Đã nhận" ngay)
+- **Status:** `AMENDED (2026-12-10)` (gốc: Bắp Đại Ca chốt 2026-12-10: phạm vi chỉ Telegram, cách A1, trả "Đã nhận" ngay)
 
 ## 1. Goal & scope (YAGNI)
 - **Problem:** bấm nút trên Telegram thì nút xoay lâu rồi mới có phản hồi. Nguyên nhân (đọc từ code, chưa đo): `telegram_poller` chạy mỗi 10 giây, `timeout=0` (`host_bridge/src/telegram/client.ts:9`), mỗi lượt tải 4 bảng (`settings`, `skus`, `approvals`, `tasks`) trước `Get updates`, và `Answer callback` nằm sau `Route updates` (`n8n/workflows/telegram_poller.json`). Chờ trung bình khoảng 5 giây, tệ nhất hơn 10 giây, chưa kể thời gian tải bảng.
@@ -40,18 +40,20 @@
 - [ ] `TGL-5` Bấm hai lần cùng một nút liên tiếp: `Resume approval` chạy đúng một lần; lần hai nhận tin "đã xử lý". Test: hai update `callback_query` cùng `approval_id` liên tiếp qua hàm định tuyến thuần và qua bản giả n8n.
 - [ ] `TGL-6` Định tuyến `callback_query` (resume, ask, cancel_ask, cancel_back, cancel, prompt, stale) là hàm thuần trong `host_bridge/src/logic/` có test; Code node `Route updates` không còn chứa quyết định cho `callback_query`, chỉ đổi dạng dữ liệu. Test: bộ test cho hàm thuần cùng các trường hợp mà `Route updates` hiện xử lý (`telegram_poller.json:144`).
 - [ ] `TGL-7` Mỗi update ghi một dòng nhật ký JSONL: `update_id`, `kind`, `received_at`, `answered_at`, `forwarded_at`, `n8n_status`; không ghi nội dung tin, không ghi token. Xem: Bắp Đại Ca đọc nhật ký sau vài lần bấm thật, thấy `answered_at − received_at` dưới 1 giây.
-- [ ] `TGL-8` Vòng long-poll khởi động và dừng êm cùng `host_bridge`; lỗi 409 (có lệnh `getUpdates` khác, hoặc còn webhook) và lỗi mạng đều dừng chờ rồi thử lại có giãn cách, báo qua `/health` (trường trạng thái long-poll) và `error_handler`/Telegram nếu kéo dài; token không lọt vào nhật ký hay phản hồi. Test: client giả trả 409, 502, ngắt mạng.
+- [ ] `TGL-8` Vòng long-poll khởi động và dừng êm cùng `host_bridge`; lỗi 409 (có lệnh `getUpdates` khác, hoặc còn webhook) và lỗi mạng đều dừng chờ rồi thử lại có giãn cách, báo qua `/health` (trường trạng thái long-poll) và, khi lỗi liên tiếp đủ ngưỡng, `host_bridge` tự gửi một tin Telegram tới chat đã biết (không qua `error_handler`, vì lúc đó chính n8n có thể đang hỏng; amend 2026-12-10); token không lọt vào nhật ký hay phản hồi. Test: client giả trả 409, 502, ngắt mạng.
 - [ ] `TGL-9` Không có chỗ nào gọi `setWebhook`; Webhook n8n chỉ nghe `127.0.0.1` và từ chối khi thiếu hoặc sai `X-Bridge-Secret`. Test: yêu cầu thiếu bí mật nhận 401/403; kiểm `infra/docker-compose.yml` vẫn bind `127.0.0.1:5678`.
 - [ ] `TGL-10` Mọi lệnh gạch chéo và luồng nút hiện có chạy y như cũ qua đường mới (ít nhất `/ping`, `/intake`, nút duyệt ảnh, Góp ý rồi gõ chữ, Huỷ hẳn, Lấy prompt, `/retry`, gửi video). Cổng đầy đủ xanh: `python .hooks/kit.py check --full`. Xem: Bắp Đại Ca chạy bảng kiểm tay trong `docs/runbook/telegram.md` (mục kiểm mới).
+- [ ] `TGL-11` (amend 2026-12-10) Khi vòng nhận của `host_bridge` đang chạy, `POST /telegram/get-updates` trả 409 `TELEGRAM_INBOX_RUNNING` và không gọi Telegram (tránh 409 từ Telegram hoặc đẩy offset vượt các update chưa sang n8n); khi chạy với `--no-telegram-inbox` route hoạt động như cũ. Test: route với trạng thái giả `running` true/false.
 
 ## 5. Edge cases
 - n8n đang khởi động lại hoặc workflow `telegram_inbox` chưa active: update không mất; `host_bridge` thử lại có giãn cách và `/health` báo n8n không nhận.
 - `host_bridge` khởi động lại giữa lúc đẩy: có thể gửi lại một update đã đẩy nhưng chưa xác nhận offset; xử lý idempotent như hiện nay. Mất file offset thì Telegram gửi lại các update chưa xác nhận (không quá 24 giờ theo Telegram), chấp nhận.
 - Hai tiến trình cùng `getUpdates` cùng token (409): không nhảy offset, báo `TELEGRAM_POLL_CONFLICT` như hợp đồng hiện có.
-- Một update xử lý lâu (video 120 giây, `Track task` chờ): execution của update đó chạy riêng, `host_bridge` chỉ chờ n8n nhận (2xx tức thì từ Webhook "trả lời ngay") chứ không chờ xử lý xong. Khoá cho khoảng giữa nhận và "claim" approval nằm trong TGL-5; nếu cần, plan chọn cách khoá.
+- Một update xử lý lâu (video 120 giây, `Track task` chờ): execution của update đó chạy riêng, `host_bridge` chỉ chờ n8n nhận (2xx tức thì từ Webhook "trả lời ngay") chứ không chờ xử lý xong. Ngoại lệ (amend 2026-12-10): nút duyệt và câu trả lời gõ chữ thì n8n chỉ trả lời sau khi ghi bảng approvals (giữ thứ tự cho TGL-5), nên `host_bridge` chờ lâu hơn; thời hạn chờ là `executionTimeout` của `telegram_poller` cộng 30 giây, để không gửi lại update trong lúc lượt đầu còn chạy. Khoá cho khoảng giữa nhận và "claim" approval nằm trong TGL-5; nếu cần, plan chọn cách khoá.
 - Tin từ chat khác `settings.telegram_chat_id`: bỏ qua như cũ, không `answerCallbackQuery` cho nút của chat lạ (tránh làm lộ bot đang chạy).
-- Nút bấm khi cầu dao/Flow đang bận hoặc n8n chậm: nút vẫn ngừng xoay (TGL-1), việc thật làm sau.
+- Nút bấm khi cầu dao/Flow đang bận: nút vẫn ngừng xoay (TGL-1), việc thật làm sau. Khi n8n chậm (amend 2026-12-10): các update xử lý tuần tự, nên nếu một lượt duyệt trước đó đang chờ n8n (đo được p95 2,5 giây, một lần 16,6 giây do mạng tới Telegram treo) thì nút bấm sau chờ tới khi lượt đó xong mới ngừng xoay. Chấp nhận, không làm "ghi đã nhận trước" (YAGNI).
 - Quay lại cách cũ khi lỗi: giữ nhánh git cũ; runbook ghi cách bật lại Schedule và tắt vòng long-poll. Hai đường không được chạy cùng lúc (sẽ 409).
 
 ## 6. Change log
 - 2026-12-10: created. Phạm vi chỉ Telegram; các phần khác của app (review, refactor, tốc độ) làm ở đợt sau.
+- 2026-12-10 (amend, sau `/bap-review`): `TGL-8` báo lỗi kéo dài bằng tin Telegram do `host_bridge` gửi; thêm `TGL-11` (chặn `/telegram/get-updates` khi vòng nhận chạy); sửa hai edge case (update chậm, n8n chậm) cho đúng cách đang chạy.

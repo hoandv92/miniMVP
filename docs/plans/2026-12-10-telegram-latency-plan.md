@@ -144,6 +144,17 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** bấm một nút duyệt → nút ngừng xoay gần như tức thì; nhật ký cho thấy dưới 1 giây.
 - **Planned commit:** `docs(runbook): record the telegram latency check`
 
+### [x] Task 13: Refuse /telegram/get-updates while the inbox loop runs
+- **Criteria:** `TGL-11`
+- **Tier:** standard
+- **Check:** TDD
+- **Files:** `host_bridge/src/routes/telegram.ts`, `host_bridge/src/http/errors.ts`, `host_bridge/test/telegram-routes.test.ts`, `docs/contracts/host_bridge_api.md`
+- **Config / constants:** mã lỗi `TELEGRAM_INBOX_RUNNING` (enum `ErrorCode`).
+- **Red / verification step:** route trả 409 khi trạng thái vòng nhận `running` là true; vẫn 200 khi false.
+- **Green implementation:** `handleTelegramRoute` đọc `deps.telegramInbox?.status().running` và ném `telegramInboxRunningError()` trước khi gọi Telegram.
+- **How to see:** gọi `/telegram/get-updates` khi host_bridge đang chạy bình thường → 409.
+- **Planned commit:** `feat(telegram): refuse get-updates while the inbox loop runs`
+
 ## Phủ tiêu chí
 | Tiêu chí | Task |
 | --- | --- |
@@ -157,3 +168,4 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 | `TGL-8` | 6, 7 |
 | `TGL-9` | 1, 5, 8, 9 |
 | `TGL-10` | 11, 12 |
+| `TGL-11` | 13 |

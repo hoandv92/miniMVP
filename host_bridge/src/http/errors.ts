@@ -68,6 +68,7 @@ export enum ErrorCode {
   VideoOffsetInvalid = "VIDEO_OFFSET_INVALID",
   VideoLengthInvalid = "VIDEO_LENGTH_INVALID",
   TelegramUnavailable = "TELEGRAM_UNAVAILABLE",
+  TelegramInboxRunning = "TELEGRAM_INBOX_RUNNING",
   GeminiUnavailable = "GEMINI_UNAVAILABLE",
 }
 
@@ -195,6 +196,15 @@ export function flowUnavailableError(): ApiError {
     ErrorCode.FlowUnavailable,
     "host_bridge đang chạy mà chưa bật module Flow, nên không mở được Chrome.",
     "Khởi động lại host_bridge bằng lệnh chuẩn (npm start) để nó dựng phiên Chrome từ CHROME_PROFILE_DIR và CHROME_CDP_PORT.",
+  );
+}
+
+export function telegramInboxRunningError(): ApiError {
+  return new ApiError(
+    HttpStatus.Conflict,
+    ErrorCode.TelegramInboxRunning,
+    "Vòng nhận Telegram của host_bridge đang chạy; gọi getUpdates thêm sẽ gây lỗi 409 hoặc làm mất tin chưa chuyển sang n8n.",
+    "Đừng gọi /telegram/get-updates. Muốn dùng lại cách cũ, khởi động host_bridge với cờ --no-telegram-inbox (xem docs/runbook/telegram.md).",
   );
 }
 

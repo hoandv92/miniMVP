@@ -2743,7 +2743,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ step: 'video_node', stage: $json.stage, relay: $json.relay, now: new Date().toISOString(), page_id: String($('Check inputs').first().json.page_id), video_id: $('Video state').first().json.video_id, status_readable: $('Status result').first().json.kind === 'ready' }) }}",
+        "jsonBody": "={{ JSON.stringify({ step: 'video_node', stage: $json.stage, relay: $json.relay, now: new Date().toISOString(), started_at: $('Video state').first().json.started_at, page_id: String($('Check inputs').first().json.page_id), video_id: $('Video state').first().json.video_id, status_readable: $('Status result').first().json.kind === 'ready' }) }}",
         "options": {
           "timeout": 30000,
           "response": {
@@ -2769,7 +2769,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "const t = $('Pick launch').first().json;\n// A failed host_bridge call or a refused rule becomes a failure item: the failure tail marks rows, releases the lock, then stops.\nconst fail = (error, actions) => ({ failed: true, message_vi: error?.message_vi || 'Lỗi không rõ.', action_vi: error?.action_vi || '', fail_actions: actions ?? [] });\nconst bridgeFail = (res, route) => (res.error || res.statusCode !== 200 || !res.body)\n  ? fail({ message_vi: 'Lỗi gọi host_bridge ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '.', action_vi: 'Kiểm host_bridge đang chạy rồi gõ /retry ' + t.sku + '.' })\n  : null;\nconst res = $input.first().json ?? {};\nconst bad = bridgeFail(res, '/logic/meta-reply');\nif (bad) return [{ json: { ...bad, kind: 'failed' } }];\nconst b = res.body;\nif (!b.ok) return [{ json: { ...fail(b.error, b.fail_actions), kind: 'failed' } }];\nreturn [{ json: { failed: false, kind: 'found', post_id: b.post_id, video_id: b.video_id, posted_at: b.posted_at, post_kind: b.post_kind } }];\n"
+        "jsCode": "const t = $('Pick launch').first().json;\n// A failed host_bridge call or a refused rule becomes a failure item: the failure tail marks rows, releases the lock, then stops.\nconst fail = (error, actions) => ({ failed: true, message_vi: error?.message_vi || 'Lỗi không rõ.', action_vi: error?.action_vi || '', fail_actions: actions ?? [] });\nconst bridgeFail = (res, route) => (res.error || res.statusCode !== 200 || !res.body)\n  ? fail({ message_vi: 'Lỗi gọi host_bridge ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '.', action_vi: 'Kiểm host_bridge đang chạy rồi gõ /retry ' + t.sku + '.' })\n  : null;\nconst res = $input.first().json ?? {};\nconst bad = bridgeFail(res, '/logic/meta-reply');\nif (bad) return [{ json: { ...bad, kind: 'failed' } }];\nconst b = res.body;\nif (!b.ok) return [{ json: { ...fail(b.error, b.fail_actions), kind: 'failed' } }];\n// LCH-3: no post link yet and the video still young: wait 20 s, then the next round (host_bridge ends the wait).\nif (b.found === false) return [{ json: { failed: false, kind: 'wait' } }];\nreturn [{ json: { failed: false, kind: 'found', post_id: b.post_id, video_id: b.video_id, posted_at: b.posted_at, post_kind: b.post_kind } }];\n"
       },
       "id": "990706f3-bb80-56b4-b0e6-bb11c564b93e",
       "position": [
@@ -2807,6 +2807,30 @@
               },
               "renamedOutput": true,
               "outputKey": "found"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "e2c3b735-065f-5c4f-bbdd-dda45e7325ff",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "wait",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "wait"
             },
             {
               "conditions": {
@@ -2862,7 +2886,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "const pick = (name, field) => { try { return $(name).first().json[field] ?? null; } catch { return null; } };\n// The status warning (video not readable after the bound) goes to the notice; the post itself was found on /feed.\nconst warning = pick('Status result', 'warning_vi');\nreturn [{ json: {\n  failed: false,\n  post_id: pick('Video result', 'post_id') || pick('Found result', 'post_id') || pick('Feed result', 'post_id') || pick('Video state', 'post_id'),\n  video_id: pick('Video state', 'video_id') || pick('Feed result', 'video_id'),\n  posted_at: pick('Video result', 'posted_at') || pick('Found result', 'posted_at') || pick('Feed result', 'posted_at'),\n  // post (feed), reel (id = video id) or video (post id still unknown): post_history has no column for it, the notice says it.\n  post_kind: pick('Video result', 'post_kind') || pick('Found result', 'post_kind') || pick('Feed result', 'post_kind'),\n  dry_run_path: null,\n  warnings_vi: warning ? [warning] : [],\n} }];\n"
+        "jsCode": "const pick = (name, field) => { try { return $(name).first().json[field] ?? null; } catch { return null; } };\n// The status warning (video not readable after the bound) goes to the notice; the post itself was found on /feed.\nconst warning = pick('Status result', 'warning_vi');\nreturn [{ json: {\n  failed: false,\n  post_id: pick('Video result', 'post_id') || pick('Found result', 'post_id') || pick('Feed result', 'post_id') || pick('Video state', 'post_id'),\n  video_id: pick('Video state', 'video_id') || pick('Feed result', 'video_id'),\n  posted_at: pick('Video result', 'posted_at') || pick('Found result', 'posted_at') || pick('Feed result', 'posted_at'),\n  // post (feed), reel (id = video id) or video (post id still unknown): post_history has no column for it, the notice says it.\n  post_kind: pick('Video result', 'post_kind') || pick('Found result', 'post_kind') || pick('Feed result', 'post_kind'),\n  dry_run_path: null,\n  warnings_vi: warning ? [warning] : [],\n  // LCH-3: the confirmation time; Build notice counts the seconds from Video state's started_at.\n  confirmed_at: new Date().toISOString(),\n} }];\n"
       },
       "id": "e120d1b7-5398-5001-b369-59ea3a6be08f",
       "position": [
@@ -3149,7 +3173,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "// PCK-1 (P7 Task 5): the Pancake line of the post slot of run 01 (Check pancake did not run: no line).\nconst pancake = (() => { try { return $('Check pancake').first().json.notice_vi ?? null; } catch { return null; } })();\n// The button line (Check button did not run: no line).\nconst button = (() => { try { return $('Check button').first().json.notice_vi ?? null; } catch { return null; } })();\nconst camp = (() => { try { return $('Check camp').first().json.notice_vi ?? null; } catch { return null; } })();\nreturn [{ json: { chat_id: $('Pick launch').first().json.chat_id, text: [$('Check finish').first().json.notice_vi, button, pancake, camp].filter(Boolean).join('\\n') } }];\n"
+        "jsCode": "// PCK-1 (P7 Task 5): the Pancake line of the post slot of run 01 (Check pancake did not run: no line).\nconst pancake = (() => { try { return $('Check pancake').first().json.notice_vi ?? null; } catch { return null; } })();\n// The button line (Check button did not run: no line).\nconst button = (() => { try { return $('Check button').first().json.notice_vi ?? null; } catch { return null; } })();\nconst camp = (() => { try { return $('Check camp').first().json.notice_vi ?? null; } catch { return null; } })();\n// LCH-3: seconds from the post call (or the post time read back) to the confirmation; no line on the dry run (no Real outcome).\nconst confirm = (() => {\n  try {\n    const startedMs = Date.parse($('Video state').first().json.started_at);\n    const confirmedMs = Date.parse($('Real outcome').first().json.confirmed_at);\n    if (Number.isNaN(startedMs) || Number.isNaN(confirmedMs) || confirmedMs < startedMs) return null;\n    return 'Xác nhận bài sau ' + Math.round((confirmedMs - startedMs) / 1000) + ' giây.';\n  } catch { return null; }\n})();\nreturn [{ json: { chat_id: $('Pick launch').first().json.chat_id, text: [$('Check finish').first().json.notice_vi, confirm, button, pancake, camp].filter(Boolean).join('\\n') } }];\n"
       },
       "id": "c400e914-bea2-5432-9c7e-8e847bf887d6",
       "position": [
@@ -5762,6 +5786,13 @@
         [
           {
             "node": "Real outcome",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait for Meta",
             "type": "main",
             "index": 0
           }

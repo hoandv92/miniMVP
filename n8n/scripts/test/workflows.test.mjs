@@ -2800,7 +2800,8 @@ describe("launch_runner workflow (P5 Task 8, SCH-1, LCH-1; chunked upload, decis
     assert.deepEqual(r({ ok: true, ready: false, video_status: "unreadable", proceed: true, warning_vi: "kiểm trang" }), { failed: false, kind: "unreadable", warning_vi: "kiểm trang" });
     assert.equal(r({ ok: false, fail_actions: [], error: { message_vi: "x" } }).kind, "failed");
     const outcome = nodeOf(wf, "Real outcome");
-    const withWarning = run(outcome, { "Status result": { warning_vi: "trạng thái xử lý chưa đọc được, kiểm trang" }, "Found result": { post_id: "615_1", posted_at: "t" }, "Video state": { video_id: "v1" } }, {})[0].json;
+    const { confirmed_at: confirmedAt, ...withWarning } = run(outcome, { "Status result": { warning_vi: "trạng thái xử lý chưa đọc được, kiểm trang" }, "Found result": { post_id: "615_1", posted_at: "t" }, "Video state": { video_id: "v1" } }, {})[0].json;
+    assert.ok(!Number.isNaN(Date.parse(confirmedAt)), "Real outcome stamps the confirmation time");
     assert.deepEqual(withWarning, { failed: false, post_id: "615_1", video_id: "v1", posted_at: "t", post_kind: null, dry_run_path: null, warnings_vi: ["trạng thái xử lý chưa đọc được, kiểm trang"] });
     const plain = run(outcome, { "Status result": { warning_vi: null }, "Found result": { post_id: "615_1" }, "Video state": { video_id: "v1" } }, {})[0].json;
     assert.deepEqual(plain.warnings_vi, []);
@@ -2835,7 +2836,8 @@ describe("launch_runner workflow (P5 Task 8, SCH-1, LCH-1; chunked upload, decis
     const wf = await load();
     assert.deepEqual(nodeOf(wf, "Found kind").parameters.rules.values.map((r) => r.outputKey), ["found", "wait", "video", "failed"]);
     assert.deepEqual(targets(wf, "Found kind"), [["Real outcome"], ["Wait for Meta"], ["Video request"], ["Failure info"]]);
-    assert.deepEqual(targets(wf, "Video kind"), [["Real outcome"], ["Failure info"]]);
+    assert.deepEqual(nodeOf(wf, "Video kind").parameters.rules.values.map((r) => r.outputKey), ["found", "wait", "failed"]);
+    assert.deepEqual(targets(wf, "Video kind"), [["Real outcome"], ["Wait for Meta"], ["Failure info"]]);
     const found = nodeOf(wf, "Found result");
     assert.equal(run(found, { "Pick launch": pick }, ok({ ok: true, found: false, next: "video" }))[0].json.kind, "video");
     assert.equal(run(found, { "Pick launch": pick }, ok({ ok: true, found: false, next: "wait" }))[0].json.kind, "wait");
@@ -2845,9 +2847,74 @@ describe("launch_runner workflow (P5 Task 8, SCH-1, LCH-1; chunked upload, decis
     assert.equal(body(nodeOf(wf, "Read video node"), { "Check inputs": checkInputs, "Video state": { video_id: "220" }, "Status result": { kind: "unreadable" } }, {}).status_readable, false);
     const result = run(nodeOf(wf, "Video result"), { "Pick launch": pick }, ok({ ok: true, found: true, post_id: "220", video_id: "220", posted_at: "t", post_kind: "reel", warning_vi: null }))[0].json;
     assert.deepEqual(result, { failed: false, kind: "found", post_id: "220", video_id: "220", posted_at: "t", post_kind: "reel" });
-    const outcome = run(nodeOf(wf, "Real outcome"), { "Video result": result, "Status result": { warning_vi: null }, "Video state": { video_id: "220" } }, {})[0].json;
+    const { confirmed_at: confirmedAt, ...outcome } = run(nodeOf(wf, "Real outcome"), { "Video result": result, "Status result": { warning_vi: null }, "Video state": { video_id: "220" } }, {})[0].json;
     assert.deepEqual(outcome, { failed: false, post_id: "220", video_id: "220", posted_at: "t", post_kind: "reel", dry_run_path: null, warnings_vi: [] });
+    assert.ok(!Number.isNaN(Date.parse(confirmedAt)), "Real outcome stamps the confirmation time");
     assert.match(nodeOf(wf, "Finish plan").parameters.jsonBody, /post_kind: \$json\.post_kind \?\? null/);
+  });
+
+  describe("LCH-3: the post confirmation stops at the first hit (P6 Task 26)", () => {
+    const STARTED = "2026-12-10T01:00:00.000Z";
+    const refs = { "Check inputs": checkInputs, "Check texts": { post_km: "ប្រកាស" }, "Video state": { video_id: "220", started_at: STARTED }, "Status result": { kind: "ready" } };
+    const reply = { stage: "meta", relay: { statusCode: 200, body: { id: "220" } } };
+    // Every node reachable from `from` without passing through `skip`.
+    const reach = (wf, from, skip) => {
+      const seen = new Set();
+      const queue = (wf.connections[from]?.main ?? []).flat().map((t) => t.node);
+      while (queue.length > 0) {
+        const name = queue.shift();
+        if (name === skip || seen.has(name)) continue;
+        seen.add(name);
+        queue.push(...(wf.connections[name]?.main ?? []).flat().map((t) => t.node));
+      }
+      return seen;
+    };
+
+    it("a /feed miss reads the video in the same round; a found post or video goes straight on, never through Wait for Meta", async () => {
+      const wf = await load();
+      const foundKeys = nodeOf(wf, "Found kind").parameters.rules.values.map((r) => r.outputKey);
+      assert.deepEqual(targets(wf, "Found kind")[foundKeys.indexOf("video")], ["Video request"]);
+      assert.deepEqual(targets(wf, "Found kind")[foundKeys.indexOf("found")], ["Real outcome"]);
+      const videoKeys = nodeOf(wf, "Video kind").parameters.rules.values.map((r) => r.outputKey);
+      assert.deepEqual(targets(wf, "Video kind")[videoKeys.indexOf("found")], ["Real outcome"]);
+      assert.ok(!reach(wf, "Real outcome").has("Wait for Meta"), "after the first hit no path goes back to the wait");
+    });
+
+    it("a young video with no post link yet waits 20 s and starts the next round with the status poll", async () => {
+      const wf = await load();
+      const videoKeys = nodeOf(wf, "Video kind").parameters.rules.values.map((r) => r.outputKey);
+      assert.deepEqual(targets(wf, "Video kind")[videoKeys.indexOf("wait")], ["Wait for Meta"]);
+      assert.deepEqual(targets(wf, "Wait for Meta"), [["Status request"]]);
+      assert.deepEqual([nodeOf(wf, "Wait for Meta").parameters.amount, nodeOf(wf, "Wait for Meta").parameters.unit], [20, "seconds"]);
+      const result = nodeOf(wf, "Video result");
+      assert.deepEqual(run(result, { "Pick launch": pick }, ok({ ok: true, found: false, next: "wait" }))[0].json, { failed: false, kind: "wait" });
+      // The end of the wait is decided by host_bridge only: every round back to the wait reads the status (META_VIDEO_TIMEOUT)
+      // and a round through Video kind reads the video node (found or META_POST_NOT_FOUND after VIDEO_PROCESSING_MAX_MIN).
+      assert.ok(!reach(wf, "Wait for Meta", "Read video status").has("Wait for Meta"), "no loop skips the status poll");
+      assert.ok(!reach(wf, "Video kind", "Read video status").has("Video kind"), "no loop skips the status poll");
+    });
+
+    it("the video read sends the same started_at as the /feed confirm, and now", async () => {
+      const wf = await load();
+      const video = body(nodeOf(wf, "Read video node"), refs, reply);
+      const feed = body(nodeOf(wf, "Read found post"), refs, reply);
+      assert.equal(video.started_at, STARTED);
+      assert.equal(feed.started_at, STARTED);
+      assert.ok(!Number.isNaN(Date.parse(video.now)));
+      assert.deepEqual([video.step, feed.step, feed.purpose], ["video_node", "feed", "confirm"]);
+    });
+
+    it("the post notice says how many seconds the confirmation took; the dry run has no such line", async () => {
+      const wf = await load();
+      const notice = nodeOf(wf, "Build notice");
+      const posted = { "Pick launch": { chat_id: "9" }, "Check finish": { notice_vi: "✅ Đã đăng." }, "Video state": { started_at: STARTED }, "Real outcome": { confirmed_at: "2026-12-10T01:00:42.400Z" } };
+      assert.equal(run(notice, posted)[0].json.text, "✅ Đã đăng.\nXác nhận bài sau 42 giây.");
+      assert.equal(run(notice, { "Pick launch": { chat_id: "9" }, "Check finish": { notice_vi: "🧪 Chạy thử." } })[0].json.text, "🧪 Chạy thử.");
+      const unknown = { ...posted, "Video state": { started_at: null } };
+      assert.equal(run(notice, unknown)[0].json.text, "✅ Đã đăng.", "no start time: no line");
+      const backwards = { ...posted, "Real outcome": { confirmed_at: "2026-12-10T00:59:00.000Z" } };
+      assert.equal(run(notice, backwards)[0].json.text, "✅ Đã đăng.", "a confirmation before the post is not shown");
+    });
   });
 
   it("the failure tail marks the rows host_bridge named and stops with the SKU tag", async () => {

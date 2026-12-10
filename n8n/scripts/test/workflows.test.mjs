@@ -6723,6 +6723,10 @@ describe("pancake_quick_reply sub-workflow: the /SKU quick reply of the first po
     const leak = `https://pages.fm/api/v1/pages/1/settings?access_token=${TOKEN}`;
     const find = run(nodeOf(wf, "Find reply"), {}, { statusCode: 200, headers: { "set-cookie": "x" }, body: { success: true, settings: { current_settings_key: "k", quick_replies: [{ id: "q", shortcut: "A1" }], page_access_token: TOKEN, other: 1 } } });
     assert.deepEqual(find, { response: { statusCode: 200, body: { success: true, settings: { current_settings_key: "k", quick_replies: [{ id: "q", shortcut: "A1" }] } } } });
+    for (const name of ["Find reply", "Refind reply"]) {
+      const withTypes = run(nodeOf(wf, name), {}, { statusCode: 200, body: { success: true, settings: { current_settings_key: "k", quick_replies: [], quick_reply_types: [{ id: "t-9", text: "TEST" }], page_access_token: TOKEN } } });
+      assert.deepEqual(withTypes.response.body.settings, { current_settings_key: "k", quick_replies: [], quick_reply_types: [{ id: "t-9", text: "TEST" }] }, name);
+    }
     const lost = run(nodeOf(wf, "Find reply"), {}, { error: { message: `getaddrinfo ENOTFOUND ${leak}`, code: "ENOTFOUND" } });
     assert.equal(lost.response.statusCode, null);
     assert.doesNotMatch(JSON.stringify(lost), new RegExp(TOKEN));

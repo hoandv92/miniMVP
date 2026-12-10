@@ -3,7 +3,7 @@
   "golden_home": {
     "display_name": "Golden Home",
     "shop_name_km": "",
-    "page_code": "GH",
+    "page_code": "GOLDENHOME",
     "facebook_page_id": "",
     "ad_account_id": "",
     "pancake_page_id": ""
@@ -11,7 +11,7 @@
   "homehub": {
     "display_name": "HomeHub",
     "shop_name_km": "",
-    "page_code": "HH",
+    "page_code": "HOMEHUB",
     "facebook_page_id": "",
     "ad_account_id": "",
     "pancake_page_id": ""
@@ -19,7 +19,7 @@
   "steelman": {
     "display_name": "SteelMan",
     "shop_name_km": "",
-    "page_code": "SM",
+    "page_code": "STEELMAN",
     "facebook_page_id": "",
     "ad_account_id": "",
     "pancake_page_id": ""
@@ -27,7 +27,7 @@
   "koko": {
     "display_name": "Koko",
     "shop_name_km": "",
-    "page_code": "KK",
+    "page_code": "KOKO",
     "facebook_page_id": "",
     "ad_account_id": "",
     "pancake_page_id": ""

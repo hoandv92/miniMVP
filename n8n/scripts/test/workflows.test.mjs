@@ -4804,7 +4804,9 @@ describe("meta_ads sub-workflow: post check, message template and camp of one ad
     assert.equal(query.get("limit"), "100");
     assert.equal(query.get("after"), "QVFI");
     const statuses = JSON.parse(query.get("effective_status"));
-    assert.ok(statuses.includes("ARCHIVED") && statuses.includes("DELETED") && statuses.includes("ACTIVE") && statuses.includes("PAUSED"));
+    assert.ok(statuses.includes("ARCHIVED") && statuses.includes("ACTIVE") && statuses.includes("PAUSED"));
+    // Meta refuses DELETED on this edge (real run 2026-12-10: #100/1815001 "Không thể yêu cầu các đối tượng đã xóa").
+    assert.ok(!statuses.includes("DELETED"));
     assert.deepEqual(targets(wf, "Lookup target"), [["Templates on page"], ["List campaigns"], ["List adsets"], ["List ads"], ["Failure info"]]);
     assert.equal(nodeOf(wf, "List campaigns").parameters.url, `=${GRAPH}{{ $json.ad_account }}/campaigns?{{ $json.query }}`);
     assert.deepEqual(targets(wf, "Templates reply"), [["Read lookup"]]);

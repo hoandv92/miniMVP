@@ -2,15 +2,15 @@
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
 - **Updated At:** `2026-12-10 20:49` (`/bap-code all`)
-- **Active Branch:** `main`
-- **Current Phase:** `IDLE` (telegram-latency đã gộp vào main 2026-12-10; nợ kiểm tay: bấm hai lần, /retry, video, tắt/bật n8n, secret sai → 401/403)
+- **Active Branch:** `feat/post-confirm-fast`
+- **Current Phase:** `PLANNED` (amend `LCH-3`: plan P6 Phần G, Task 25–27, chưa làm)
 - **Active Spec File:** `docs/specs/2026-12-10-telegram-latency.md` (TGL, APPROVED 2026-12-10)
 - **Active Plan File:** `docs/plans/2026-12-10-telegram-latency-plan.md` (12 task)
 - **Task Progress:** `13/13` (P7 11/11 xong; P6 dừng ở 23/24)
 - **Last Commit:** `chore(release): merge feat/telegram-latency`
 
 ## Next Action
-- Chọn việc kế: `/bap-spec` mới, hoặc dọn việc dở (P6 Task 24, H0316 kẹt `images_review`, thử lại gửi tin của n8n).
+- `/bap-code` Task 25 (plan `docs/plans/2026-11-27-p6-ads-plan.md`, Phần G): đọc video trước `/feed` để camp không chờ 20 phút.
 
 ## Open items
 - Telegram latency (2026-12-10): mạng từ máy tới Telegram thỉnh thoảng đứng vài giây đến vài chục giây; node Telegram của n8n gửi hỏng 2 lần trong buổi thử (H0316 tin duyệt vòng 2, `/intake H0377` câu hỏi). Chưa bật thử lại cho các node gửi tin. H0316 đang `images_review` không có lượt duyệt mở. `n8n/data_tables/settings.rows.json` còn dòng `telegram_offset` không ai đọc. Rollback qua Scheduled Task cần Bắp Đại Ca tự thêm `-- --no-telegram-inbox` vào `run-host-bridge.ps1`.

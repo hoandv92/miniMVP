@@ -6801,6 +6801,15 @@ describe("launch_runner runs pancake_quick_reply after the first post (PCK-1, P7
     const gate = nodeOf(wf, "Button post?").parameters.conditions.conditions[0].leftValue;
     assert.match(gate, /kind !== 'ads'/);
     assert.match(gate, /history_row/);
+    // The expression itself, run: a numeric video id passes, a dry run, an ads task or a missing id does not.
+    const open = (pick, finish) => new Function("$", "return " + gate.replace(/^=\{\{/, "").replace(/\}\}$/, ""))((name) => ({ first: () => ({ json: name === "Pick launch" ? pick : finish }) }));
+    const post = { kind: "post", dry_run: false };
+    assert.equal(open(post, { history_row: { post_id: "2202886183639873" } }), true);
+    assert.equal(open({ ...post, dry_run: true }, { history_row: { post_id: "2202886183639873" } }), false);
+    assert.equal(open({ ...post, kind: "ads" }, { history_row: { post_id: "2202886183639873" } }), false);
+    assert.equal(open(post, { history_row: { post_id: "" } }), false);
+    assert.equal(open(post, { history_row: { post_id: "abc" } }), false);
+    assert.equal(open(post, {}), false);
     const input = run(nodeOf(wf, "Button input"), { "Check inputs": { page_id: 1001 }, "Check finish": { history_row: { post_id: "2202886183639873" } } });
     assert.deepEqual(input, { op: "video_cta", page_id: "1001", video_id: "2202886183639873" });
     const check = nodeOf(wf, "Check button");

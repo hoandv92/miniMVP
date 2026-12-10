@@ -4498,7 +4498,7 @@
           "conditions": [
             {
               "id": "60762b3b-28f0-505d-8c80-9d332b9cc0f7",
-              "leftValue": "={{ $('Pick launch').first().json.kind !== 'ads' && $('Pick launch').first().json.dry_run !== true && /^d+$/.test(String(($('Check finish').first().json.history_row || {}).post_id || '')) }}",
+              "leftValue": "={{ $('Pick launch').first().json.kind !== 'ads' && $('Pick launch').first().json.dry_run !== true && /^\\d+$/.test(String(($('Check finish').first().json.history_row || {}).post_id || '')) }}",
               "rightValue": "",
               "operator": {
                 "type": "boolean",

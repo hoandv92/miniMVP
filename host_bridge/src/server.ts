@@ -14,11 +14,18 @@ import { geminiHealth, handleGeminiRoute } from "./routes/gemini.js";
 import { handleLogicRoute } from "./routes/logic.js";
 import { handleTelegramRoute } from "./routes/telegram.js";
 import { createTelegramClient, type TelegramApi } from "./telegram/client.js";
+import { createN8nForwarder } from "./telegram/forwarder.js";
+import { buildFailureAlertText, createInboxLogWriter, createInboxLoop, type InboxLoop, type InboxStatus } from "./telegram/inbox-loop.js";
+import { createOffsetStore } from "./telegram/offset-store.js";
 import { type FlowJobsApi, type FlowLoginSession, type FlowRouteDeps, type FlowUpscaleApi, flowHealth, handleFlowRoute } from "./routes/flow.js";
 
 export type { FlowJobsApi, FlowLoginSession, FlowUpscaleApi } from "./routes/flow.js";
 
 const ROUTE_HEALTH = "/health";
+/** Start argument that leaves the Telegram inbox loop off (rollback to the n8n schedule, ADR 0014). */
+export const NO_TELEGRAM_INBOX_ARG = "--no-telegram-inbox";
+/** What `/health` reports when no inbox loop runs (no bot token, or switched off). */
+const INBOX_STOPPED: InboxStatus = { running: false, last_ok_at: null, last_error_code: null, consecutive_failures: 0, n8n_reachable: null };
 const URL_BASE = "http://localhost";
 const FLOW_UNAVAILABLE_PREFIX_VI = "Module Flow không khởi động được nên không nhận job";
 const ENV_FILE_URL = new URL("../../.env", import.meta.url);
@@ -45,11 +52,13 @@ export interface ServerOptions extends Pick<Config, "secret" | "dataRoot"> {
   telegram?: TelegramApi;
   /** Gemini multi-key rotation relay (AI-1). Without it, /gemini/* answers GEMINI_UNAVAILABLE. */
   gemini?: GeminiApi;
+  /** The Telegram inbox loop whose status `/health` reports (TGL-8). The caller starts and stops it. */
+  telegramInbox?: Pick<InboxLoop, "status">;
   /** Optional SOP folder override for tests; defaults to repo `sop/`. */
   sopRoot?: string;
 }
 
-type RouteDeps = FlowRouteDeps & { telegram?: TelegramApi; gemini?: GeminiApi; dataRoot: string; sopRoot?: string };
+type RouteDeps = FlowRouteDeps & { telegram?: TelegramApi; gemini?: GeminiApi; telegramInbox?: Pick<InboxLoop, "status">; dataRoot: string; sopRoot?: string };
 
 /** Per-request state handlers may fill in (for example the SKU) so it lands in the request log. */
 interface RequestContext {
@@ -64,7 +73,7 @@ interface RequestContext {
 
 async function route(req: IncomingMessage, ctx: RequestContext, res: ServerResponse, deps: RouteDeps): Promise<void> {
   if (ctx.method === "GET" && ctx.path === ROUTE_HEALTH) {
-    sendJson(res, HttpStatus.Ok, { ok: true, version: VERSION, flow: flowHealth(deps), gemini: geminiHealth(deps) });
+    sendJson(res, HttpStatus.Ok, { ok: true, version: VERSION, flow: flowHealth(deps), gemini: geminiHealth(deps), telegram_inbox: deps.telegramInbox?.status() ?? INBOX_STOPPED });
     return;
   }
   if (await handleFlowRoute(req, res, ctx, deps)) {
@@ -117,6 +126,7 @@ export function createServer(options: ServerOptions): Server {
     flowUnavailableReason_vi: options.flowUnavailableReason_vi,
     telegram: options.telegram,
     gemini: options.gemini,
+    telegramInbox: options.telegramInbox,
     dataRoot,
     sopRoot: options.sopRoot,
   };
@@ -205,9 +215,36 @@ async function main(): Promise<void> {
   const telegram = config.telegramBotToken ? createTelegramClient({ token: config.telegramBotToken }) : undefined;
   const geminiSettings = createGeminiSettingsSource(fileURLToPath(GEMINI_SETTINGS_FILE_URL));
   const gemini = config.geminiApiKeys.length > 0 ? createGeminiKeyPool({ keys: config.geminiApiKeys, settings: geminiSettings.get }) : undefined;
-  createServer({ ...config, ...flow, telegram, gemini }).listen(config.port, config.bind, () => {
+  const inbox: InboxLoop | undefined =
+    telegram && !process.argv.includes(NO_TELEGRAM_INBOX_ARG)
+      ? createInboxLoop({
+          telegram,
+          forwarder: createN8nForwarder({ baseUrl: config.n8nBaseUrl, secret: config.secret }),
+          offsetStore: createOffsetStore({ dataRoot: config.dataRoot }),
+          log: createInboxLogWriter({ dataRoot: config.dataRoot }),
+          // TGL-8: a failure streak (n8n down, workflow inactive) is told to Bắp Đại Ca; it needs the chat n8n has reported.
+          onFailureAlert: (status) => {
+            const chatId = inbox?.chatId();
+            if (chatId) void telegram.sendMessage({ chatId, text: buildFailureAlertText(status) }).catch(() => undefined);
+          },
+        })
+      : undefined;
+  const server = createServer({ ...config, ...flow, telegram, gemini, telegramInbox: inbox });
+  server.listen(config.port, config.bind, () => {
     console.log(`host_bridge ${VERSION} listening on http://${config.bind}:${config.port}`);
+    inbox?.start();
   });
+  if (inbox) {
+    server.once("close", () => {
+      void inbox.stop();
+    });
+    // A signal listener stops Node from exiting by itself, so exit once the loop has stopped (Ctrl+C of `npm start`).
+    const exitAfterStop = (): void => {
+      void inbox.stop().finally(() => process.exit(0));
+    };
+    process.once("SIGINT", exitAfterStop);
+    process.once("SIGTERM", exitAfterStop);
+  }
 }
 
 const entry = process.argv[1];

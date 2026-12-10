@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { RequestLogger } from "../src/http/log.js";
 import { createServer } from "../src/server.js";
+import type { InboxStatus } from "../src/telegram/inbox-loop.js";
 import {
   type SendMediaGroupInput,
   type SendMediaGroupResult,
@@ -31,6 +32,11 @@ class FakeTelegram implements TelegramApi {
     this.offsets.push(offset);
     if (this.failure) throw this.failure;
     return this.updates;
+  }
+
+  answers: { id: string; text: string }[] = [];
+  async answerCallbackQuery(id: string, text: string): Promise<void> {
+    this.answers.push({ id, text });
   }
 
   async deleteWebhook(): Promise<void> {
@@ -66,8 +72,8 @@ beforeEach(() => {
   dataRoot = mkdtempSync(join(tmpdir(), "camflow-tg-routes-"));
 });
 
-async function start(telegram?: TelegramApi): Promise<string> {
-  server = createServer({ secret: SECRET, dataRoot, logger: silentLogger, telegram });
+async function start(telegram?: TelegramApi, telegramInbox?: { status(): InboxStatus }): Promise<string> {
+  server = createServer({ secret: SECRET, dataRoot, logger: silentLogger, telegram, telegramInbox });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
@@ -82,7 +88,26 @@ afterEach(async () => {
 const post = (base: string, path: string, body: unknown, headers: Record<string, string> = AUTH) =>
   fetch(`${base}${path}`, { method: "POST", headers, body: JSON.stringify(body) });
 
+const INBOX_RUNNING: InboxStatus = { running: true, last_ok_at: null, last_error_code: null, consecutive_failures: 0, n8n_reachable: true };
+
 describe("telegram routes", () => {
+  it("get-updates is refused with 409 TELEGRAM_INBOX_RUNNING while the inbox loop runs (TGL-11)", async () => {
+    const fake = new FakeTelegram();
+    const base = await start(fake, { status: () => INBOX_RUNNING });
+    const res = await post(base, "/telegram/get-updates", { offset: 12 });
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("TELEGRAM_INBOX_RUNNING");
+    expect(fake.offsets).toEqual([]);
+  });
+
+  it("get-updates still works when the inbox loop is stopped (rollback with --no-telegram-inbox)", async () => {
+    const fake = new FakeTelegram();
+    const base = await start(fake, { status: () => ({ ...INBOX_RUNNING, running: false }) });
+    const res = await post(base, "/telegram/get-updates", { offset: 3 });
+    expect(res.status).toBe(200);
+    expect(fake.offsets).toEqual([3]);
+  });
+
   it("get-updates forwards the offset and returns the updates", async () => {
     const fake = new FakeTelegram();
     const base = await start(fake);

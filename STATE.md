@@ -1,18 +1,19 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-10 16:30` (`/bap-ship`)
-- **Active Branch:** `main`
-- **Current Phase:** `IDLE` (P7 và nhánh kit `chore/report-format-commands` đã gộp `main` 2026-12-10)
-- **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-12-10: PCK-1, ADS-1 sửa, ADS-3 thêm; trước đó 2026-12-04: FLW-3, IMG-2, FLW-9, INT-3)
-- **Active Plan File:** `docs/plans/2026-12-09-p7-pancake-plan.md` (P7, 11 task: Task 9–11 ghi lại phần đã làm ngoài plan, amend 2026-12-10)
-- **Task Progress:** `P7 11/11` (P6 dừng ở 23/24)
-- **Last Commit:** `chore(release): merge chore/report-format-commands` (`9ed342c`, đã push)
+- **Updated At:** `2026-12-10 20:49` (`/bap-code all`)
+- **Active Branch:** `feat/telegram-latency`
+- **Current Phase:** `READY_TO_SHIP` (12/12 task xong; còn nợ: bấm hai lần, /retry, video, tắt/bật n8n chưa kiểm trên máy thật)
+- **Active Spec File:** `docs/specs/2026-12-10-telegram-latency.md` (TGL, APPROVED 2026-12-10)
+- **Active Plan File:** `docs/plans/2026-12-10-telegram-latency-plan.md` (12 task)
+- **Task Progress:** `13/13` (P7 11/11 xong; P6 dừng ở 23/24)
+- **Last Commit:** `feat(telegram): refuse get-updates while the inbox loop runs (Task 13)` (chưa gộp)
 
 ## Next Action
-- P6 Task 24 cổng thật khi Bắp Đại Ca sẵn sàng, hoặc `/bap-start` cho việc mới.
+- `/bap-review` rồi `/bap-ship` cho `feat/telegram-latency`. Việc dở: P6 Task 24; H0316 kẹt `images_review` không có lượt duyệt (tin gửi hỏng lúc 12:11 UTC, mạng tới Telegram chập chờn); thử lại gửi tin của n8n chưa làm.
 
 ## Open items
+- Telegram latency (2026-12-10): mạng từ máy tới Telegram thỉnh thoảng đứng vài giây đến vài chục giây; node Telegram của n8n gửi hỏng 2 lần trong buổi thử (H0316 tin duyệt vòng 2, `/intake H0377` câu hỏi). Chưa bật thử lại cho các node gửi tin. H0316 đang `images_review` không có lượt duyệt mở. `n8n/data_tables/settings.rows.json` còn dòng `telegram_offset` không ai đọc. Rollback qua Scheduled Task cần Bắp Đại Ca tự thêm `-- --no-telegram-inbox` vào `run-host-bridge.ps1`.
 - Ô camp 8 (H027) và 11 (H0414) kẹt `reserved` lúc 13:15/13:18 chưa rõ nguyên nhân; lần chạy thử sau đó đúng. Đã dọn về `dry_run`. Mark camp slot giờ báo lỗi khi 0 dòng (`launch_runner`, nhánh `fix/slot-mark-zero-rows`).
 - `skus.schedule_mode`: đã xoá giá trị cũ của H0807, H0414, H0376, H027 (2026-12-09). H0417 đang `now` (lượt chạy thật), giữ nguyên.
 - `meta_dry_run` và `pancake_dry_run` đang là **`false`** trong n8n (Bắp Đại Ca đặt cho cổng thật 2026-12-10, để nguyên). Mọi SKU tới giờ ô sẽ đăng và tạo camp thật. Chỉ Bắp Đại Ca đổi.
@@ -32,3 +33,4 @@
 - Gate: quick = `python .hooks/kit.py check`; full adds `validate-workflows.mjs` and validator tests. Kit commands use the `bap-` prefix.
 - `D:\camflow` is runtime data, outside the repo; never commit it.
 - 2026-12-04: Agent không mở Settings (FLW-3); ảnh kiểm tỉ lệ `settings.image_aspect_ratio` = `1:1` (FLW-9), ảnh cũ 3:4 giữ nguyên; cột `key` settings không có khoảng trắng thừa.
+<!-- PreCompact Checkpoint: 2026-12-10 19:34:23 | Branch: feat/telegram-latency | Commit: a6d96a1 -->

@@ -3,22 +3,26 @@
   "name": "telegram_poller",
   "nodes": [
     {
-      "id": "5f86190b-ddaf-fe63-4153-c40721b15444",
-      "name": "Every 10 seconds",
-      "type": "n8n-nodes-base.scheduleTrigger",
-      "typeVersion": 1.2,
+      "id": "1dbbe7d7-7a57-5176-9e02-0fb3879e95bb",
+      "name": "Telegram update",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
       "position": [
         0,
         0
       ],
+      "webhookId": "dcf8b7fd-49e5-55c3-bf45-c180b9ba3568",
       "parameters": {
-        "rule": {
-          "interval": [
-            {
-              "field": "seconds",
-              "secondsInterval": 10
-            }
-          ]
+        "httpMethod": "POST",
+        "path": "telegram-update",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
         }
       }
     },
@@ -102,35 +106,6 @@
       "alwaysOutputData": true
     },
     {
-      "id": "6935f7e5-878d-867c-ef79-7f4f814b063e",
-      "name": "Get updates",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        880,
-        0
-      ],
-      "parameters": {
-        "method": "POST",
-        "url": "http://host.docker.internal:8790/telegram/get-updates",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ offset: Number($('Load settings').all().find((i) => i.json.key === 'telegram_offset').json.value) }) }}",
-        "options": {
-          "timeout": 7000
-        }
-      },
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "bTxQuMBtuUO8EsYr",
-          "name": "host_bridge_secret"
-        }
-      },
-      "executeOnce": true
-    },
-    {
       "id": "3f1e3737-8af2-243a-da38-abc748ac0717",
       "name": "Route updates",
       "type": "n8n-nodes-base.code",
@@ -141,7 +116,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const PROMPT_CHOICE = 'prompt';\n// TSK-2: Huỷ asks once; the confirm buttons carry cancelok / cancelno of the same approval (no new approvals row).\nconst CANCEL_CHOICE = 'cancel';\nconst CANCEL_OK = 'cancelok';\nconst CANCEL_BACK = 'cancelno';\n// Shapes the Telegram updates into one item each. Hard business rules live in host_bridge, not here.\nconst CALLBACK_PATTERN = /^a:([a-z0-9]{1,16}):([a-z0-9]{1,16})$/;\nconst STATE_WAITING = 'waiting';\nconst STATE_AWAITING_TEXT = 'awaiting_text';\nconst STATE_ANSWERED = 'answered';\nconst STATE_EXPIRED = 'expired';\nconst N8N_LOCAL_ORIGIN = 'http://localhost:5678';\nconst NEEDS_TEXT = {\n  edit: 'Gõ nội dung cần sửa, ví dụ:\\ncolors: đen, bạc',\n  fb: 'Gõ góp ý theo từng ảnh, ví dụ:\\n2,4: tay méo; 4: sai màu nắp',\n};\n// The content stage asks for rewrite notes instead of per-image notes (\"Viết lại\" uses the fb choice).\nconst NEEDS_TEXT_BY_STAGE = {\n  content: { fb: 'Gõ góp ý cho lần viết lại, ví dụ:\\nmở đầu bằng câu hỏi, nhấn mạnh da mềm' },\n  // INT-3 (P6 Task 18): the /intake dialog (sku_intake) asks its typed answers through these buttons.\n  intake_info: {\n    many: 'Gõ các khóa fanpage (đúng như trên các nút), cách nhau bằng dấu phẩy.',\n    price: 'Gõ giá bán bằng USD, chỉ số, ví dụ 17 hoặc 19.5.',\n    promo: 'Gõ khuyến mãi, chỉ % và số lượng (không ghi số tiền), ví dụ:\\nGiảm 30% cho 50 khách đầu tiên',\n    agetext: 'Gõ khoảng tuổi quảng cáo dạng 25-40 (từ 18 đến 65, tuổi nhỏ trước).',\n  },\n};\nconst INTAKE_INFO_STAGE = 'intake_info';\n// Image set NN >= 02 (IMG-3, Task 7): its approvals have stage images_set_NN.\nconst setOfStage = (stage) => {\n  const found = /^images_set_(\\d{2})$/.exec(String(stage ?? ''));\n  return found ? Number(found[1]) : null;\n};\n// Post NN >= 02 (TXT-3, Task 8): its draft reviews have stage content_post_NN.\nconst postOfStage = (stage) => {\n  const found = /^content_post_(\\d{2})$/.exec(String(stage ?? ''));\n  return found ? Number(found[1]) : null;\n};\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n// TSK-2: the last prompt message repeats the keyboard of the pressed message (callback buttons only; link buttons are dropped).\nconst keyboardOf = (msg) => (msg?.reply_markup?.inline_keyboard ?? [])\n  .map((row) => (Array.isArray(row) ? row : []).filter((b) => typeof b?.text === 'string' && typeof b?.callback_data === 'string').map((b) => ({ text: b.text, callback_data: b.callback_data })))\n  .filter((row) => row.length > 0);\n// Telegram refuses an edited text over 4096 characters (counted after HTML parsing): a long prompt message is shortened.\nconst MAX_MESSAGE_CHARS = 4096;\nconst ELLIPSIS = '…';\nconst editedText = (original, label) => {\n  const tail = '\\n\\nĐã chọn: ' + label;\n  const room = MAX_MESSAGE_CHARS - tail.length - ELLIPSIS.length;\n  const text = String(original ?? '');\n  return escape(text.length > room ? text.slice(0, room) + ELLIPSIS : text) + '\\n\\n<i>Đã chọn: ' + escape(label) + '</i>';\n};\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst allowedChat = String(settings.telegram_chat_id ?? '').trim();\nconst skuPattern = new RegExp(String(settings.sku_pattern || '^[A-Z][A-Z0-9]{2,15}$'));\nconst skus = $('Load skus').all().map((i) => i.json).filter((row) => row.sku);\n// TSK-1: the SKU's tasks rows go to /logic/route-command (/retry per task, /status summary).\nconst tasks = $('Load tasks').all().map((i) => i.json).filter((row) => row.task_id);\n// Working copy of the approvals so that two updates in one batch cannot both resume the same approval.\nconst live = new Map($('Load approvals').all().map((i) => i.json).filter((row) => row.approval_id).map((row) => [row.approval_id, { ...row }]));\n// Only the origin is rewritten; path and signature query stay as n8n produced them.\nconst localResumeUrl = (url) => {\n  const parsed = /^https?:\\/\\/[^\\/?#]+(\\/webhook-waiting\\/[^\\s#]+)$/.exec(String(url));\n  return parsed ? N8N_LOCAL_ORIGIN + parsed[1] : null;\n};\nconst updates = $input.first()?.json?.updates ?? [];\nif (updates.length === 0) return [];\nconst nextOffset = Math.max(...updates.map((u) => u.update_id)) + 1;\nconst out = [];\n// INT-3 (P6 Task 18): SKUs whose /intake came earlier in this poll; their dialog has no approvals row yet.\nconst intakeStarted = new Set();\nfor (const update of updates) {\n  const message = update.message;\n  const query = update.callback_query;\n  const chatId = String(message?.chat?.id ?? query?.message?.chat?.id ?? '');\n  const base = { update_id: update.update_id, next_offset: nextOffset };\n  if (allowedChat === '' || chatId !== allowedChat) {\n    console.warn('telegram_poller: update ' + update.update_id + ' from a chat that is not telegram_chat_id was ignored');\n    out.push({ json: { ...base, kind: 'noop' } });\n    continue;\n  }\n  if (query) {\n    const match = CALLBACK_PATTERN.exec(String(query.data ?? ''));\n    const row = match ? live.get(match[1]) : undefined;\n    const stale = (answerText) => out.push({ json: { ...base, kind: 'callback', action: 'stale', callback_query_id: query.id, answer_text: answerText } });\n    if (!match) { stale('Nút không hợp lệ'); continue; }\n    if (!row) { stale('Không tìm thấy lượt duyệt'); continue; }\n    if (row.state === STATE_EXPIRED) { stale('Đã hết hạn'); continue; }\n    if (row.state !== STATE_WAITING) { stale('Đã xử lý'); continue; }\n    const resumeUrl = localResumeUrl(row.resume_url);\n    if (resumeUrl === null) { console.warn('telegram_poller: approval ' + row.approval_id + ' has an unusable resume_url'); stale('Lỗi địa chỉ tiếp tục, báo MeoHuHong'); continue; }\n    const choice = match[2];\n    if (choice === PROMPT_CHOICE) {\n      // IMG-4: send the prompts of the set; the approval stays waiting for Duyệt / Góp ý.\n      const set = setOfStage(row.stage);\n      out.push({ json: { ...base, kind: 'prompt', sku: String(row.sku ?? ''), image_no: null, ...(set ? { set } : {}), chat_id: allowedChat, callback_query_id: query.id, buttons: keyboardOf(query.message) } });\n      continue;\n    }\n    if (choice === CANCEL_CHOICE || choice === CANCEL_OK || choice === CANCEL_BACK) {\n      // Display only: what the question names. What Huỷ hẳn closes is decided by host_bridge (/logic/approval-cancel).\n      const runOfStage = /^(images_set|content_post|post_run)_(\\d{2})$/.exec(String(row.stage ?? ''));\n      const RUN_LABELS = { images_set: 'bộ ảnh ', content_post: 'bài ', post_run: 'lượt đăng ' };\n      const defaultFlow = row.stage === 'images' || row.stage === 'content';\n      // ADS-2 (P6 Task 14): both /ads questions share stage ads_choice; no task exists before both answers.\n      const adsChoice = row.stage === 'ads_choice';\n      // INT-3 (P6 Task 18): the /intake dialog runs before any skus row or task (host_bridge closes nothing but the dialog).\n      const intakeInfo = row.stage === INTAKE_INFO_STAGE;\n      const what = intakeInfo ? 'nhập SKU ' + String(row.sku ?? '') + ' (/intake)' : adsChoice ? '/ads ' + String(row.sku ?? '') : (runOfStage ? RUN_LABELS[runOfStage[1]] + runOfStage[2] : row.stage === 'images' ? 'bộ ảnh 01' : row.stage === 'content' ? 'bài 01' : String(row.stage ?? '')) + ' của ' + String(row.sku ?? '');\n      const common = { ...base, kind: 'callback', callback_query_id: query.id, approval_id: row.approval_id, chat_id: allowedChat, message_id: query.message?.message_id };\n      if (choice === CANCEL_CHOICE) {\n        const effect = intakeInfo ? 'Huỷ hẳn: thư mục vẫn ở inbox, chưa ghi product_info.txt, chưa tạo SKU.' : adsChoice ? 'Huỷ hẳn: không mở task quảng cáo, không giữ ô camp.' : defaultFlow ? 'Huỷ hẳn: đóng task, luồng chính của SKU dừng ở bước này (không tự làm bước sau).' : 'Huỷ hẳn: đóng task, không làm thêm vòng, không làm bước sau.';\n        out.push({ json: { ...common, action: 'cancel_ask', answer_text: 'Xác nhận huỷ?', confirm_text: escape('Chắc chắn huỷ ' + what + '?\\n' + effect + '\\nQuay lại: lượt duyệt vẫn chờ.'), confirm_ok: 'a:' + row.approval_id + ':' + CANCEL_OK, confirm_no: 'a:' + row.approval_id + ':' + CANCEL_BACK } });\n      } else if (choice === CANCEL_BACK) {\n        out.push({ json: { ...common, action: 'cancel_back', answer_text: 'Lượt duyệt vẫn chờ', edited_text: editedText(query.message?.text, 'Quay lại (lượt duyệt vẫn chờ)') } });\n      } else {\n        row.state = STATE_ANSWERED;\n        const sku = String(row.sku ?? '').toUpperCase();\n        out.push({ json: { ...common, action: 'cancel', answer_text: 'Đang huỷ', sku, stage: String(row.stage ?? ''), resume_url: resumeUrl, sku_row: skus.find((r) => r.sku === sku) ?? null, sku_pattern: skuPattern.source } });\n      }\n      continue;\n    }\n    const buttons = (query.message?.reply_markup?.inline_keyboard ?? []).flat();\n    const label = buttons.find((b) => b.callback_data === query.data)?.text ?? choice;\n    const set = setOfStage(row.stage);\n    const post = postOfStage(row.stage);\n    const baseQuestion = NEEDS_TEXT_BY_STAGE[post ? 'content' : row.stage]?.[choice] ?? NEEDS_TEXT[choice];\n    // The question names the set or the post, so the next text clearly belongs to it.\n    const runLabel = set ? ' · bộ ảnh ' + String(set).padStart(2, '0') : post ? ' · bài ' + String(post).padStart(2, '0') : row.stage === INTAKE_INFO_STAGE ? ' · nhập SKU' : '';\n    const question = baseQuestion && runLabel ? String(row.sku ?? '') + runLabel + ': ' + baseQuestion : baseQuestion;\n    // awaiting_text:<choice>:<update_id>: when several approvals wait for a text, the text goes to the one pressed last.\n    row.state = question ? STATE_AWAITING_TEXT + ':' + choice + ':' + update.update_id : STATE_ANSWERED;\n    out.push({ json: { ...base, kind: 'callback', action: question ? 'ask' : 'resume', callback_query_id: query.id, answer_text: question ? 'Đang chờ nội dung' : 'Đã nhận', approval_id: row.approval_id, choice, resume_url: resumeUrl, chat_id: allowedChat, message_id: query.message?.message_id, edited_text: editedText(query.message?.text, label), question: escape(question ?? ''), new_state: row.state } });\n    continue;\n  }\n  // A video (or a video sent as a file) goes to host_bridge POST /telegram/save-video, which checks the caption (VID-1).\n  const media = message?.video ?? (/^video\\//.test(String(message?.document?.mime_type ?? '')) ? message.document : null);\n  if (media) {\n    out.push({ json: { ...base, kind: 'video', chat_id: allowedChat, caption: message.caption ?? '', file_id: media.file_id, file_name: media.file_name ?? null, mime_type: media.mime_type ?? null, file_size: media.file_size ?? null, sku_pattern: skuPattern.source } });\n    continue;\n  }\n  const text = (message?.text ?? '').trim();\n  const match = /^\\/([a-zA-Z_]+)(?:@\\w+)?(?:\\s+([\\s\\S]*))?$/.exec(text);\n  if (!match) {\n    // The approval whose Góp ý / Sửa was pressed last (update id in the state); rows written before that rank by creation time.\n    const askedAt = (r) => Number(String(r.state).split(':')[2] ?? 0) || 0;\n    const awaiting = [...live.values()]\n      .filter((r) => String(r.state).startsWith(STATE_AWAITING_TEXT + ':'))\n      .sort((a, b) => askedAt(b) - askedAt(a) || String(b.created_at).localeCompare(String(a.created_at)))[0];\n    const resumeUrl = awaiting ? localResumeUrl(awaiting.resume_url) : null;\n    if (text !== '' && awaiting && resumeUrl !== null) {\n      const choiceOfAwaiting = String(awaiting.state).split(':')[1] ?? '';\n      awaiting.state = STATE_ANSWERED;\n      out.push({ json: { ...base, kind: 'text_answer', approval_id: awaiting.approval_id, choice: choiceOfAwaiting, resume_url: resumeUrl, text } });\n      continue;\n    }\n    out.push({ json: { ...base, kind: 'noop' } });\n    continue;\n  }\n  const command = match[1].toLowerCase();\n  const arg = (match[2] ?? '').trim();\n  // Command rules (intake, retry, flow commands, unknown) live in host_bridge: POST /logic/route-command.\n  // The SKU is the first word (/retry A0123 images 02).\n  const skuArg = (arg.split(/\\s+/)[0] ?? '').toUpperCase();\n  // A second /intake of the same SKU in this poll sees the first one's dialog as an open question (host_bridge: intake_waiting).\n  const startingDialog = command === 'intake' && intakeStarted.has(skuArg) ? [{ approval_id: null, sku: skuArg, stage: INTAKE_INFO_STAGE, state: 'waiting', created_at: null }] : [];\n  if (command === 'intake') intakeStarted.add(skuArg);\n  out.push({ json: { ...base, kind: 'command', chat_id: allowedChat, command, arg, sku_pattern: skuPattern.source, sku_row: skus.find((r) => r.sku === skuArg) ?? null, task_rows: tasks.filter((r) => String(r.sku ?? '').toUpperCase() === skuArg),\n    // TSK-2: /prompt repeats the buttons of the SKU's approval still waiting (host_bridge picks it and rebuilds its keyboard).\n    // INT-3 (P6 Task 18): /intake gets them too, so a SKU whose /intake dialog still waits is told so (host_bridge decides).\n    ...(command === 'prompt' || command === 'intake' ? { approval_rows: [...live.values()].filter((r) => String(r.sku ?? '').toUpperCase() === skuArg).map((r) => ({ approval_id: r.approval_id, sku: r.sku, stage: r.stage, state: r.state, created_at: r.created_at })).concat(startingDialog) } : {}) } });\n}\nreturn out;"
+        "jsCode": "// Shapes the one Telegram update host_bridge forwarded (TGL-3: one update per execution) into one item.\n// Hard business rules live in host_bridge, not here: a button press goes to POST /logic/route-callback (TGL-6), a command\n// to POST /logic/route-command.\nconst CALLBACK_PATTERN = /^a:([a-z0-9]{1,16}):([a-z0-9]{1,16})$/;\nconst STATE_AWAITING_TEXT = 'awaiting_text';\nconst STATE_ANSWERED = 'answered';\nconst N8N_LOCAL_ORIGIN = 'http://localhost:5678';\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst allowedChat = String(settings.telegram_chat_id ?? '').trim();\nconst skuPattern = new RegExp(String(settings.sku_pattern || '^[A-Z][A-Z0-9]{2,15}$'));\nconst skus = $('Load skus').all().map((i) => i.json).filter((row) => row.sku);\n// TSK-1: the SKU's tasks rows go to /logic/route-command (/retry per task, /status summary).\nconst tasks = $('Load tasks').all().map((i) => i.json).filter((row) => row.task_id);\n// The approvals rows by id. A second press of a button reaches n8n only after the webhook answered, i.e. after the\n// first press wrote its state (TGL-5), so it reads that state here.\nconst live = new Map($('Load approvals').all().map((i) => i.json).filter((row) => row.approval_id).map((row) => [row.approval_id, { ...row }]));\n// Only the origin is rewritten; path and signature query stay as n8n produced them.\nconst localResumeUrl = (url) => {\n  const parsed = /^https?:\\/\\/[^\\/?#]+(\\/webhook-waiting\\/[^\\s#]+)$/.exec(String(url));\n  return parsed ? N8N_LOCAL_ORIGIN + parsed[1] : null;\n};\n// TGL-3: host_bridge posts one update per execution to the Telegram update webhook (body = the update) and waits for\n// the answer before the next one. A body that is not an update object is answered as a noop.\nconst received = $('Telegram update').first().json.body;\nconst update = received && typeof received === 'object' && !Array.isArray(received) ? received : {};\nconst out = [];\nconst message = update.message;\nconst query = update.callback_query;\nconst chatId = String(message?.chat?.id ?? query?.message?.chat?.id ?? '');\nconst base = { update_id: update.update_id };\nif (allowedChat === '' || chatId !== allowedChat) {\n  console.warn('telegram_poller: update ' + update.update_id + ' from a chat that is not telegram_chat_id was ignored');\n  out.push({ json: { ...base, kind: 'noop' } });\n  return out;\n}\nif (query) {\n  // TGL-6: what the press means (stale, resume, ask, Huỷ, Lấy prompt) is decided by POST /logic/route-callback.\n  // Only the pressed approval's row goes with it (none when the button data is not a:<approval_id>:<choice>).\n  const pressed = live.get(CALLBACK_PATTERN.exec(String(query.data ?? ''))?.[1]);\n  out.push({ json: { ...base, kind: 'callback_raw', chat_id: allowedChat,\n    query: { id: query.id, data: query.data, message: { message_id: query.message?.message_id, text: query.message?.text, reply_markup: query.message?.reply_markup } },\n    approvals: pressed ? [pressed] : [], skus, sku_pattern: skuPattern.source } });\n  return out;\n}\n// A video (or a video sent as a file) goes to host_bridge POST /telegram/save-video, which checks the caption (VID-1).\nconst media = message?.video ?? (/^video\\//.test(String(message?.document?.mime_type ?? '')) ? message.document : null);\nif (media) {\n  out.push({ json: { ...base, kind: 'video', chat_id: allowedChat, caption: message.caption ?? '', file_id: media.file_id, file_name: media.file_name ?? null, mime_type: media.mime_type ?? null, file_size: media.file_size ?? null, sku_pattern: skuPattern.source } });\n  return out;\n}\nconst text = (message?.text ?? '').trim();\nconst match = /^\\/([a-zA-Z_]+)(?:@\\w+)?(?:\\s+([\\s\\S]*))?$/.exec(text);\nif (!match) {\n  // The approval whose Góp ý / Sửa was pressed last (update id in the state); rows written before that rank by creation time.\n  const askedAt = (r) => Number(String(r.state).split(':')[2] ?? 0) || 0;\n  const awaiting = [...live.values()]\n    .filter((r) => String(r.state).startsWith(STATE_AWAITING_TEXT + ':'))\n    .sort((a, b) => askedAt(b) - askedAt(a) || String(b.created_at).localeCompare(String(a.created_at)))[0];\n  const resumeUrl = awaiting ? localResumeUrl(awaiting.resume_url) : null;\n  if (text !== '' && awaiting && resumeUrl !== null) {\n    const choiceOfAwaiting = String(awaiting.state).split(':')[1] ?? '';\n    awaiting.state = STATE_ANSWERED;\n    out.push({ json: { ...base, kind: 'text_answer', approval_id: awaiting.approval_id, choice: choiceOfAwaiting, resume_url: resumeUrl, text } });\n    return out;\n  }\n  out.push({ json: { ...base, kind: 'noop' } });\n  return out;\n}\nconst command = match[1].toLowerCase();\nconst arg = (match[2] ?? '').trim();\n// Command rules (intake, retry, flow commands, unknown) live in host_bridge: POST /logic/route-command.\n// The SKU is the first word (/retry A0123 images 02).\nconst skuArg = (arg.split(/\\s+/)[0] ?? '').toUpperCase();\nout.push({ json: { ...base, kind: 'command', chat_id: allowedChat, command, arg, sku_pattern: skuPattern.source, sku_row: skus.find((r) => r.sku === skuArg) ?? null, task_rows: tasks.filter((r) => String(r.sku ?? '').toUpperCase() === skuArg),\n  // TSK-2: /prompt repeats the buttons of the SKU's approval still waiting (host_bridge picks it and rebuilds its keyboard).\n  // INT-3 (P6 Task 18): /intake gets them too, so a SKU whose /intake dialog still waits is told so (host_bridge decides).\n  ...(command === 'prompt' || command === 'intake' ? { approval_rows: [...live.values()].filter((r) => String(r.sku ?? '').toUpperCase() === skuArg).map((r) => ({ approval_id: r.approval_id, sku: r.sku, stage: r.stage, state: r.state, created_at: r.created_at })) } : {}) } });\nreturn out;"
       }
     },
     {
@@ -150,7 +125,7 @@
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.2,
       "position": [
-        1320,
+        1980,
         0
       ],
       "parameters": {
@@ -577,7 +552,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1560,
+        2220,
         -400
       ],
       "parameters": {
@@ -595,7 +570,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1780,
+        2440,
         -400
       ],
       "parameters": {
@@ -609,7 +584,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2000,
+        2660,
         -400
       ],
       "parameters": {
@@ -627,36 +602,12 @@
       }
     },
     {
-      "id": "56fe6b63-7ff5-3522-8f7e-9fddfb567b14",
-      "name": "Answer callback",
-      "type": "n8n-nodes-base.telegram",
-      "typeVersion": 1.2,
-      "position": [
-        1560,
-        0
-      ],
-      "parameters": {
-        "resource": "callback",
-        "operation": "answerQuery",
-        "queryId": "={{ $json.callback_query_id }}",
-        "additionalFields": {
-          "text": "={{ $json.answer_text }}"
-        }
-      },
-      "credentials": {
-        "telegramApi": {
-          "name": "telegram_bot"
-        }
-      },
-      "onError": "continueRegularOutput"
-    },
-    {
       "id": "f1e1a1e5-3b29-5a37-158a-96c2d4006f89",
       "name": "Callback action",
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.2,
       "position": [
-        1780,
+        2440,
         0
       ],
       "parameters": {
@@ -673,7 +624,7 @@
                 "conditions": [
                   {
                     "id": "3edc321c-38d8-74f7-2ed7-d99aab764424",
-                    "leftValue": "={{ $('Route updates').item.json.action }}",
+                    "leftValue": "={{ $json.action }}",
                     "rightValue": "stale",
                     "operator": {
                       "type": "string",
@@ -697,7 +648,7 @@
                 "conditions": [
                   {
                     "id": "35dfe195-82da-475c-62d9-de126cc85f66",
-                    "leftValue": "={{ $('Route updates').item.json.action }}",
+                    "leftValue": "={{ $json.action }}",
                     "rightValue": "resume",
                     "operator": {
                       "type": "string",
@@ -721,7 +672,7 @@
                 "conditions": [
                   {
                     "id": "e808f58d-17ed-2efb-f442-8ccd32f2353b",
-                    "leftValue": "={{ $('Route updates').item.json.action }}",
+                    "leftValue": "={{ $json.action }}",
                     "rightValue": "ask",
                     "operator": {
                       "type": "string",
@@ -744,7 +695,7 @@
                 },
                 "conditions": [
                   {
-                    "leftValue": "={{ $('Route updates').item.json.action }}",
+                    "leftValue": "={{ $json.action }}",
                     "rightValue": "cancel_ask",
                     "operator": {
                       "type": "string",
@@ -768,7 +719,7 @@
                 },
                 "conditions": [
                   {
-                    "leftValue": "={{ $('Route updates').item.json.action }}",
+                    "leftValue": "={{ $json.action }}",
                     "rightValue": "cancel_back",
                     "operator": {
                       "type": "string",
@@ -792,7 +743,7 @@
                 },
                 "conditions": [
                   {
-                    "leftValue": "={{ $('Route updates').item.json.action }}",
+                    "leftValue": "={{ $json.action }}",
                     "rightValue": "cancel",
                     "operator": {
                       "type": "string",
@@ -819,15 +770,15 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2000,
+        2660,
         0
       ],
       "parameters": {
         "resource": "message",
         "operation": "editMessageText",
-        "chatId": "={{ $('Route updates').item.json.chat_id }}",
-        "messageId": "={{ $('Route updates').item.json.message_id }}",
-        "text": "={{ $('Route updates').item.json.edited_text }}",
+        "chatId": "={{ $('Merge callback route').item.json.chat_id }}",
+        "messageId": "={{ $('Merge callback route').item.json.message_id }}",
+        "text": "={{ $('Merge callback route').item.json.edited_text }}",
         "replyMarkup": "none",
         "additionalFields": {
           "parse_mode": "HTML"
@@ -846,15 +797,15 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2220,
+        2880,
         0
       ],
       "parameters": {
         "method": "POST",
-        "url": "={{ $('Route updates').item.json.resume_url }}",
+        "url": "={{ $('Merge callback route').item.json.resume_url }}",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ choice: $('Route updates').item.json.choice, text: '' }) }}",
+        "jsonBody": "={{ JSON.stringify({ choice: $('Merge callback route').item.json.choice, text: '' }) }}",
         "options": {
           "timeout": 15000
         }
@@ -867,7 +818,7 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1,
       "position": [
-        2440,
+        3100,
         0
       ],
       "parameters": {
@@ -884,7 +835,7 @@
             {
               "keyName": "approval_id",
               "condition": "eq",
-              "keyValue": "={{ $('Route updates').item.json.approval_id }}"
+              "keyValue": "={{ $('Merge callback route').item.json.approval_id }}"
             }
           ]
         },
@@ -897,7 +848,8 @@
           "schema": []
         },
         "options": {}
-      }
+      },
+      "alwaysOutputData": true
     },
     {
       "id": "e647558e-fe82-423a-6588-be32d78efe0a",
@@ -905,15 +857,15 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2000,
+        2660,
         200
       ],
       "parameters": {
         "resource": "message",
         "operation": "editMessageText",
-        "chatId": "={{ $('Route updates').item.json.chat_id }}",
-        "messageId": "={{ $('Route updates').item.json.message_id }}",
-        "text": "={{ $('Route updates').item.json.edited_text }}",
+        "chatId": "={{ $('Merge callback route').item.json.chat_id }}",
+        "messageId": "={{ $('Merge callback route').item.json.message_id }}",
+        "text": "={{ $('Merge callback route').item.json.edited_text }}",
         "replyMarkup": "none",
         "additionalFields": {
           "parse_mode": "HTML"
@@ -932,12 +884,12 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2220,
+        2880,
         200
       ],
       "parameters": {
-        "chatId": "={{ $('Route updates').item.json.chat_id }}",
-        "text": "={{ $('Route updates').item.json.question }}",
+        "chatId": "={{ $('Merge callback route').item.json.chat_id }}",
+        "text": "={{ $('Merge callback route').item.json.question }}",
         "additionalFields": {
           "appendAttribution": false,
           "parse_mode": "HTML"
@@ -955,7 +907,7 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1,
       "position": [
-        2440,
+        3100,
         200
       ],
       "parameters": {
@@ -972,20 +924,21 @@
             {
               "keyName": "approval_id",
               "condition": "eq",
-              "keyValue": "={{ $('Route updates').item.json.approval_id }}"
+              "keyValue": "={{ $('Merge callback route').item.json.approval_id }}"
             }
           ]
         },
         "columns": {
           "mappingMode": "defineBelow",
           "value": {
-            "state": "={{ $('Route updates').item.json.new_state }}"
+            "state": "={{ $('Merge callback route').item.json.new_state }}"
           },
           "matchingColumns": [],
           "schema": []
         },
         "options": {}
-      }
+      },
+      "alwaysOutputData": true
     },
     {
       "id": "aeb76dd0-0fd5-8736-b008-ef3b41713426",
@@ -993,7 +946,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1560,
+        2220,
         400
       ],
       "parameters": {
@@ -1014,7 +967,7 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1,
       "position": [
-        1780,
+        2440,
         400
       ],
       "parameters": {
@@ -1044,7 +997,8 @@
           "schema": []
         },
         "options": {}
-      }
+      },
+      "alwaysOutputData": true
     },
     {
       "id": "524fb336-f46b-4172-bea3-ece8b4bc5ab8",
@@ -1052,7 +1006,7 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.1,
       "position": [
-        1560,
+        2220,
         560
       ],
       "parameters": {
@@ -1073,7 +1027,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1560,
+        2220,
         740
       ],
       "parameters": {
@@ -1108,7 +1062,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1780,
+        2440,
         740
       ],
       "parameters": {
@@ -1122,7 +1076,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2000,
+        2660,
         740
       ],
       "parameters": {
@@ -1146,7 +1100,7 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1,
       "position": [
-        1560,
+        2220,
         920
       ],
       "parameters": {
@@ -1185,7 +1139,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1780,
+        2440,
         920
       ],
       "parameters": {
@@ -1199,7 +1153,7 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.1,
       "position": [
-        2000,
+        2660,
         920
       ],
       "parameters": {
@@ -1220,7 +1174,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2220,
+        2880,
         920
       ],
       "parameters": {
@@ -1239,78 +1193,12 @@
       "onError": "continueRegularOutput"
     },
     {
-      "id": "924a6e23-d5a3-3425-d5b2-983c5838c4e5",
-      "name": "All processed",
-      "type": "n8n-nodes-base.merge",
-      "typeVersion": 3,
-      "position": [
-        2700,
-        0
-      ],
-      "parameters": {
-        "mode": "append",
-        "numberInputs": 29
-      }
-    },
-    {
-      "id": "60a79822-0d07-451e-a44c-f665ad30109e",
-      "name": "Next offset",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        2920,
-        0
-      ],
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "const next = $('Route updates').first().json.next_offset;\nreturn [{ json: { value: String(next) } }];"
-      }
-    },
-    {
-      "id": "c254df57-061e-ea3c-e88f-0a2d84f7ccb5",
-      "name": "Save offset",
-      "type": "n8n-nodes-base.dataTable",
-      "typeVersion": 1,
-      "position": [
-        3140,
-        0
-      ],
-      "parameters": {
-        "resource": "row",
-        "operation": "update",
-        "dataTableId": {
-          "__rl": true,
-          "mode": "id",
-          "value": "ypqrUvm6vQ2RuXtF"
-        },
-        "matchType": "allConditions",
-        "filters": {
-          "conditions": [
-            {
-              "keyName": "key",
-              "condition": "eq",
-              "keyValue": "telegram_offset"
-            }
-          ]
-        },
-        "columns": {
-          "mappingMode": "defineBelow",
-          "value": {
-            "value": "={{ $json.value }}"
-          },
-          "matchingColumns": [],
-          "schema": []
-        },
-        "options": {}
-      }
-    },
-    {
       "id": "8b0a1b84-6b57-4a0d-9e5c-0d1a2f3c4001",
       "name": "Is command",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        1210,
+        1870,
         0
       ],
       "parameters": {
@@ -1342,7 +1230,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1430,
+        2090,
         -120
       ],
       "parameters": {
@@ -1379,11 +1267,11 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1650,
+        2310,
         -120
       ],
       "parameters": {
-        "jsCode": "// Puts the host_bridge routing answer back into the update item. A failed call becomes a plain reply so the update is never lost.\nconst src = $('Route updates').item.json;\nconst res = $input.item.json ?? {};\nconst item = res.body?.item;\nconst base = { update_id: src.update_id, next_offset: src.next_offset, chat_id: src.chat_id };\nif (res.error || res.statusCode !== 200 || !item || typeof item.kind !== 'string') {\n  console.warn('telegram_poller: /logic/route-command failed for /' + src.command + ' (HTTP ' + (res.statusCode ?? 'ERR') + ')');\n  return { json: { ...base, kind: 'reply', command: src.command, arg: src.arg, supported: false, known: false } };\n}\nreturn { json: { ...base, ...item } };\n",
+        "jsCode": "// Puts the host_bridge routing answer back into the update item. A failed call becomes a plain reply so the update is never lost.\nconst src = $('Route updates').item.json;\nconst res = $input.item.json ?? {};\nconst item = res.body?.item;\nconst base = { update_id: src.update_id, chat_id: src.chat_id };\nif (res.error || res.statusCode !== 200 || !item || typeof item.kind !== 'string') {\n  console.warn('telegram_poller: /logic/route-command failed for /' + src.command + ' (HTTP ' + (res.statusCode ?? 'ERR') + ')');\n  return { json: { ...base, kind: 'reply', command: src.command, arg: src.arg, supported: false, known: false } };\n}\nreturn { json: { ...base, ...item } };\n",
         "mode": "runOnceForEachItem"
       }
     },
@@ -1422,7 +1310,7 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1,
       "position": [
-        1560,
+        2220,
         1100
       ]
     },
@@ -1436,7 +1324,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1780,
+        2440,
         1100
       ]
     },
@@ -1457,7 +1345,7 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.1,
       "position": [
-        2000,
+        2660,
         1100
       ]
     },
@@ -1475,7 +1363,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2220,
+        2880,
         1100
       ],
       "credentials": {
@@ -1520,7 +1408,7 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1,
       "position": [
-        1560,
+        2220,
         1280
       ]
     },
@@ -1534,7 +1422,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1780,
+        2440,
         1280
       ]
     },
@@ -1555,7 +1443,7 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.1,
       "position": [
-        2000,
+        2660,
         1280
       ]
     },
@@ -1573,7 +1461,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2220,
+        2880,
         1280
       ],
       "credentials": {
@@ -1607,7 +1495,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1560,
+        2220,
         1400
       ],
       "credentials": {
@@ -1627,7 +1515,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1780,
+        2440,
         1400
       ]
     },
@@ -1637,7 +1525,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2000,
+        2660,
         1400
       ],
       "parameters": {
@@ -1660,7 +1548,7 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.1,
       "position": [
-        1560,
+        2220,
         1600
       ],
       "parameters": {
@@ -1710,7 +1598,7 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1,
       "position": [
-        1560,
+        2220,
         1440
       ]
     },
@@ -1724,7 +1612,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1780,
+        2440,
         1440
       ]
     },
@@ -1742,7 +1630,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2000,
+        2660,
         1440
       ],
       "credentials": {
@@ -1758,7 +1646,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        1560,
+        2220,
         1760
       ],
       "parameters": {
@@ -1786,30 +1674,6 @@
       }
     },
     {
-      "id": "57d08d56-f039-5368-8ee1-04687158fc03",
-      "name": "Answer prompt button",
-      "type": "n8n-nodes-base.telegram",
-      "typeVersion": 1.2,
-      "position": [
-        1780,
-        1660
-      ],
-      "parameters": {
-        "resource": "callback",
-        "operation": "answerQuery",
-        "queryId": "={{ $json.callback_query_id }}",
-        "additionalFields": {
-          "text": "Đang gửi prompt"
-        }
-      },
-      "credentials": {
-        "telegramApi": {
-          "name": "telegram_bot"
-        }
-      },
-      "onError": "continueRegularOutput"
-    },
-    {
       "parameters": {
         "method": "POST",
         "url": "http://host.docker.internal:8790/files/image-prompts",
@@ -1833,7 +1697,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2000,
+        2660,
         1760
       ],
       "credentials": {
@@ -1855,7 +1719,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2220,
+        2880,
         1760
       ]
     },
@@ -1865,7 +1729,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2880,
+        3540,
         1880
       ],
       "parameters": {
@@ -1914,7 +1778,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1560,
+        2220,
         1920
       ],
       "parameters": {
@@ -1928,7 +1792,7 @@
       "typeVersion": 1.1,
       "onError": "continueRegularOutput",
       "position": [
-        1780,
+        2440,
         1920
       ],
       "parameters": {
@@ -1949,11 +1813,11 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1560,
+        2220,
         2100
       ],
       "parameters": {
-        "jsCode": "// TSK-1: the next step host_bridge chose for a retried task: the legacy retry of its step (run 01 = default flow), or a reply.\nconst item = $input.item.json;\nreturn { json: { update_id: item.update_id, next_offset: item.next_offset, chat_id: item.chat_id, ...(item.next ?? { kind: 'reply' }) } };\n",
+        "jsCode": "// TSK-1: the next step host_bridge chose for a retried task: the legacy retry of its step (run 01 = default flow), or a reply.\nconst item = $input.item.json;\nreturn { json: { update_id: item.update_id, chat_id: item.chat_id, ...(item.next ?? { kind: 'reply' }) } };\n",
         "mode": "runOnceForEachItem"
       },
       "id": "49529b14-3a7c-5e86-a5c0-92f9a2bc8edd"
@@ -1964,7 +1828,7 @@
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.2,
       "position": [
-        1780,
+        2440,
         2100
       ],
       "parameters": {
@@ -2175,12 +2039,12 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1560,
+        2220,
         2320
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// IMG-3 (Task 7): one item per /images command, with the SKU row and its tasks rows read by Route updates. Two /images of one\n// SKU in the same poll would read the same rows (same set number): only the first goes on, the next is asked to type it again.\nconst updates = $('Route updates').all().map((i) => i.json);\nconst seen = new Set();\nreturn $input.all().map((i) => {\n  const cmd = i.json;\n  const src = updates.find((u) => u.update_id === cmd.update_id) ?? {};\n  const sku = String(cmd.sku ?? '').toUpperCase();\n  const duplicate = seen.has(sku);\n  seen.add(sku);\n  return { json: { update_id: cmd.update_id, next_offset: cmd.next_offset, chat_id: cmd.chat_id, sku, idea: String(cmd.idea ?? ''), duplicate, sku_pattern: String(src.sku_pattern ?? ''), sku_row: src.sku_row ?? null, task_rows: Array.isArray(src.task_rows) ? src.task_rows : [] } };\n});\n"
+        "jsCode": "// IMG-3 (Task 7): one item per /images command, with the SKU row and its tasks rows read by Route updates. Two /images of one\n// SKU in the same poll would read the same rows (same set number): only the first goes on, the next is asked to type it again.\nconst updates = $('Route updates').all().map((i) => i.json);\nconst seen = new Set();\nreturn $input.all().map((i) => {\n  const cmd = i.json;\n  const src = updates.find((u) => u.update_id === cmd.update_id) ?? {};\n  const sku = String(cmd.sku ?? '').toUpperCase();\n  const duplicate = seen.has(sku);\n  seen.add(sku);\n  return { json: { update_id: cmd.update_id, chat_id: cmd.chat_id, sku, idea: String(cmd.idea ?? ''), duplicate, sku_pattern: String(src.sku_pattern ?? ''), sku_row: src.sku_row ?? null, task_rows: Array.isArray(src.task_rows) ? src.task_rows : [] } };\n});\n"
       }
     },
     {
@@ -2189,7 +2053,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1780,
+        2440,
         2320
       ],
       "parameters": {
@@ -2224,7 +2088,7 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1,
       "position": [
-        2000,
+        2660,
         2320
       ],
       "parameters": {
@@ -2251,7 +2115,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2220,
+        2880,
         2320
       ],
       "parameters": {
@@ -2265,7 +2129,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2440,
+        3100,
         2320
       ],
       "parameters": {
@@ -2303,12 +2167,12 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2660,
+        3320,
         2320
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Shapes the host_bridge answer (/logic/image-set-start) into the reply and the task row to open (always queued: task_track\n// starts it at once when no image task of the SKU is queued, running or waiting).\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst cmds = $('Image set start body').all().map((i) => i.json);\nconst answers = $input.all().map((i) => i.json);\nreturn cmds.map((cmd, index) => {\n  const res = answers[index] ?? {};\n  let text;\n  let changes = null;\n  if (cmd.duplicate) {\n    text = 'Đang xử lý lệnh /images ' + cmd.sku + ' trước đó. Gõ lại sau 10 giây nếu muốn thêm một bộ nữa.';\n  } else if (cmd.error_vi) {\n    text = cmd.error_vi;\n  } else if (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n    text = 'Không mở được bộ ảnh mới cho ' + cmd.sku + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '. Kiểm host_bridge.';\n  } else if (!res.body.ok) {\n    text = res.body.error.message_vi + (res.body.error.action_vi ? '\\n' + res.body.error.action_vi : '');\n  } else {\n    text = res.body.message_vi + (res.body.idea ? '\\nÝ tưởng: ' + res.body.idea : '');\n    changes = [res.body.change];\n  }\n  return { json: { update_id: cmd.update_id, next_offset: cmd.next_offset, chat_id: cmd.chat_id, sku: cmd.sku, text: escape(text), changes } };\n});\n"
+        "jsCode": "// Shapes the host_bridge answer (/logic/image-set-start) into the reply and the task row to open (always queued: task_track\n// starts it at once when no image task of the SKU is queued, running or waiting).\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst cmds = $('Image set start body').all().map((i) => i.json);\nconst answers = $input.all().map((i) => i.json);\nreturn cmds.map((cmd, index) => {\n  const res = answers[index] ?? {};\n  let text;\n  let changes = null;\n  if (cmd.duplicate) {\n    text = 'Đang xử lý lệnh /images ' + cmd.sku + ' trước đó. Gõ lại sau 10 giây nếu muốn thêm một bộ nữa.';\n  } else if (cmd.error_vi) {\n    text = cmd.error_vi;\n  } else if (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n    text = 'Không mở được bộ ảnh mới cho ' + cmd.sku + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '. Kiểm host_bridge.';\n  } else if (!res.body.ok) {\n    text = res.body.error.message_vi + (res.body.error.action_vi ? '\\n' + res.body.error.action_vi : '');\n  } else {\n    text = res.body.message_vi + (res.body.idea ? '\\nÝ tưởng: ' + res.body.idea : '');\n    changes = [res.body.change];\n  }\n  return { json: { update_id: cmd.update_id, chat_id: cmd.chat_id, sku: cmd.sku, text: escape(text), changes } };\n});\n"
       }
     },
     {
@@ -2317,7 +2181,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        2880,
+        3540,
         2200
       ],
       "parameters": {
@@ -2350,7 +2214,7 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.1,
       "position": [
-        3100,
+        3760,
         2200
       ],
       "parameters": {
@@ -2372,7 +2236,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2880,
+        3540,
         2380
       ],
       "parameters": {
@@ -2396,7 +2260,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2000,
+        2660,
         2300
       ],
       "parameters": {
@@ -2410,7 +2274,7 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.1,
       "position": [
-        2220,
+        2880,
         2300
       ],
       "parameters": {
@@ -2431,7 +2295,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2440,
+        3100,
         2300
       ],
       "parameters": {
@@ -2455,12 +2319,12 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1560,
+        2220,
         2600
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// TXT-3 (Task 8): one item per /write command, with the SKU row and its tasks rows read by Route updates. Two /write of one\n// SKU in the same poll would read the same rows (same post number): only the first goes on, the next is asked to type it again.\nconst updates = $('Route updates').all().map((i) => i.json);\nconst seen = new Set();\nreturn $input.all().map((i) => {\n  const cmd = i.json;\n  const src = updates.find((u) => u.update_id === cmd.update_id) ?? {};\n  const sku = String(cmd.sku ?? '').toUpperCase();\n  const duplicate = seen.has(sku);\n  seen.add(sku);\n  return { json: { update_id: cmd.update_id, next_offset: cmd.next_offset, chat_id: cmd.chat_id, sku, idea: String(cmd.idea ?? ''), duplicate, sku_pattern: String(src.sku_pattern ?? ''), sku_row: src.sku_row ?? null, task_rows: Array.isArray(src.task_rows) ? src.task_rows : [] } };\n});\n"
+        "jsCode": "// TXT-3 (Task 8): one item per /write command, with the SKU row and its tasks rows read by Route updates. Two /write of one\n// SKU in the same poll would read the same rows (same post number): only the first goes on, the next is asked to type it again.\nconst updates = $('Route updates').all().map((i) => i.json);\nconst seen = new Set();\nreturn $input.all().map((i) => {\n  const cmd = i.json;\n  const src = updates.find((u) => u.update_id === cmd.update_id) ?? {};\n  const sku = String(cmd.sku ?? '').toUpperCase();\n  const duplicate = seen.has(sku);\n  seen.add(sku);\n  return { json: { update_id: cmd.update_id, chat_id: cmd.chat_id, sku, idea: String(cmd.idea ?? ''), duplicate, sku_pattern: String(src.sku_pattern ?? ''), sku_row: src.sku_row ?? null, task_rows: Array.isArray(src.task_rows) ? src.task_rows : [] } };\n});\n"
       }
     },
     {
@@ -2469,7 +2333,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1780,
+        2440,
         2600
       ],
       "parameters": {
@@ -2507,7 +2371,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2000,
+        2660,
         2600
       ],
       "parameters": {
@@ -2521,7 +2385,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2220,
+        2880,
         2600
       ],
       "parameters": {
@@ -2559,12 +2423,12 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2440,
+        3100,
         2600
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Shapes the host_bridge answer (/logic/post-start) into the reply and the task row to open (always queued: task_track\n// starts it at once when no write task of the SKU is queued, running or waiting).\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst cmds = $('Post start body').all().map((i) => i.json);\nconst answers = $input.all().map((i) => i.json);\nreturn cmds.map((cmd, index) => {\n  const res = answers[index] ?? {};\n  let text;\n  let changes = null;\n  if (cmd.duplicate) {\n    text = 'Đang xử lý lệnh /write ' + cmd.sku + ' trước đó. Gõ lại sau 10 giây nếu muốn thêm một bài nữa.';\n  } else if (cmd.error_vi) {\n    text = cmd.error_vi;\n  } else if (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n    text = 'Không mở được bài mới cho ' + cmd.sku + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '. Kiểm host_bridge.';\n  } else if (!res.body.ok) {\n    text = res.body.error.message_vi + (res.body.error.action_vi ? '\\n' + res.body.error.action_vi : '');\n  } else {\n    text = res.body.message_vi + (res.body.idea ? '\\nÝ tưởng: ' + res.body.idea : '');\n    changes = [res.body.change];\n  }\n  return { json: { update_id: cmd.update_id, next_offset: cmd.next_offset, chat_id: cmd.chat_id, sku: cmd.sku, text: escape(text), changes } };\n});\n"
+        "jsCode": "// Shapes the host_bridge answer (/logic/post-start) into the reply and the task row to open (always queued: task_track\n// starts it at once when no write task of the SKU is queued, running or waiting).\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst cmds = $('Post start body').all().map((i) => i.json);\nconst answers = $input.all().map((i) => i.json);\nreturn cmds.map((cmd, index) => {\n  const res = answers[index] ?? {};\n  let text;\n  let changes = null;\n  if (cmd.duplicate) {\n    text = 'Đang xử lý lệnh /write ' + cmd.sku + ' trước đó. Gõ lại sau 10 giây nếu muốn thêm một bài nữa.';\n  } else if (cmd.error_vi) {\n    text = cmd.error_vi;\n  } else if (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n    text = 'Không mở được bài mới cho ' + cmd.sku + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '. Kiểm host_bridge.';\n  } else if (!res.body.ok) {\n    text = res.body.error.message_vi + (res.body.error.action_vi ? '\\n' + res.body.error.action_vi : '');\n  } else {\n    text = res.body.message_vi + (res.body.idea ? '\\nÝ tưởng: ' + res.body.idea : '');\n    changes = [res.body.change];\n  }\n  return { json: { update_id: cmd.update_id, chat_id: cmd.chat_id, sku: cmd.sku, text: escape(text), changes } };\n});\n"
       }
     },
     {
@@ -2573,7 +2437,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        2660,
+        3320,
         2480
       ],
       "parameters": {
@@ -2606,7 +2470,7 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.1,
       "position": [
-        2880,
+        3540,
         2480
       ],
       "parameters": {
@@ -2628,7 +2492,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2660,
+        3320,
         2660
       ],
       "parameters": {
@@ -2652,7 +2516,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2000,
+        2660,
         2500
       ],
       "parameters": {
@@ -2666,7 +2530,7 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.1,
       "position": [
-        2220,
+        2880,
         2500
       ],
       "parameters": {
@@ -2687,7 +2551,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2440,
+        3100,
         2500
       ],
       "parameters": {
@@ -2711,7 +2575,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2000,
+        2660,
         2700
       ],
       "parameters": {
@@ -2725,7 +2589,7 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.1,
       "position": [
-        2220,
+        2880,
         2700
       ],
       "parameters": {
@@ -2746,7 +2610,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2440,
+        3100,
         2700
       ],
       "parameters": {
@@ -2770,12 +2634,12 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1560,
+        2220,
         2920
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// LCH-2 (Task 10): one item per /post command. Two /post of one SKU in the same poll would open the same run number before\n// post_request writes its row: only the first goes on, the next is asked to type it again.\nconst seen = new Set();\nreturn $input.all().map((i) => {\n  const cmd = i.json;\n  const sku = String(cmd.sku ?? '').toUpperCase();\n  const duplicate = seen.has(sku);\n  seen.add(sku);\n  return { json: { update_id: cmd.update_id, next_offset: cmd.next_offset, chat_id: cmd.chat_id, sku, fanpage: cmd.fanpage ?? null, duplicate,\n    text: duplicate ? 'Đang xử lý lệnh /post ' + sku + ' trước đó. Gõ lại sau 10 giây nếu muốn mở thêm một lượt đăng.' : '' } };\n});\n"
+        "jsCode": "// LCH-2 (Task 10): one item per /post command. Two /post of one SKU in the same poll would open the same run number before\n// post_request writes its row: only the first goes on, the next is asked to type it again.\nconst seen = new Set();\nreturn $input.all().map((i) => {\n  const cmd = i.json;\n  const sku = String(cmd.sku ?? '').toUpperCase();\n  const duplicate = seen.has(sku);\n  seen.add(sku);\n  return { json: { update_id: cmd.update_id, chat_id: cmd.chat_id, sku, fanpage: cmd.fanpage ?? null, duplicate,\n    text: duplicate ? 'Đang xử lý lệnh /post ' + sku + ' trước đó. Gõ lại sau 10 giây nếu muốn mở thêm một lượt đăng.' : '' } };\n});\n"
       }
     },
     {
@@ -2784,7 +2648,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        1780,
+        2440,
         2920
       ],
       "parameters": {
@@ -2817,7 +2681,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2000,
+        2660,
         2820
       ],
       "parameters": {
@@ -2840,7 +2704,7 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.1,
       "position": [
-        2000,
+        2660,
         3020
       ],
       "parameters": {
@@ -2885,7 +2749,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2440,
+        3100,
         1760
       ],
       "credentials": {
@@ -2924,14 +2788,14 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        2660,
+        3320,
         1760
       ]
     },
     {
       "parameters": {
-        "chatId": "={{ $('Route updates').item.json.chat_id }}",
-        "text": "={{ $('Route updates').item.json.confirm_text }}",
+        "chatId": "={{ $('Merge callback route').item.json.chat_id }}",
+        "text": "={{ $('Merge callback route').item.json.confirm_text }}",
         "replyMarkup": "inlineKeyboard",
         "inlineKeyboard": {
           "rows": [
@@ -2941,13 +2805,13 @@
                   {
                     "text": "Huỷ hẳn",
                     "additionalFields": {
-                      "callback_data": "={{ $('Route updates').item.json.confirm_ok }}"
+                      "callback_data": "={{ $('Merge callback route').item.json.confirm_ok }}"
                     }
                   },
                   {
                     "text": "Quay lại",
                     "additionalFields": {
-                      "callback_data": "={{ $('Route updates').item.json.confirm_no }}"
+                      "callback_data": "={{ $('Merge callback route').item.json.confirm_no }}"
                     }
                   }
                 ]
@@ -2965,7 +2829,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2000,
+        2660,
         -1300
       ],
       "credentials": {
@@ -2979,9 +2843,9 @@
       "parameters": {
         "resource": "message",
         "operation": "editMessageText",
-        "chatId": "={{ $('Route updates').item.json.chat_id }}",
-        "messageId": "={{ $('Route updates').item.json.message_id }}",
-        "text": "={{ $('Route updates').item.json.edited_text }}",
+        "chatId": "={{ $('Merge callback route').item.json.chat_id }}",
+        "messageId": "={{ $('Merge callback route').item.json.message_id }}",
+        "text": "={{ $('Merge callback route').item.json.edited_text }}",
         "replyMarkup": "none",
         "additionalFields": {
           "parse_mode": "HTML"
@@ -2992,7 +2856,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2000,
+        2660,
         -1140
       ],
       "credentials": {
@@ -3010,7 +2874,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ sku: $('Route updates').item.json.sku, stage: $('Route updates').item.json.stage, sku_row: $('Route updates').item.json.sku_row, sku_pattern: $('Route updates').item.json.sku_pattern }) }}",
+        "jsonBody": "={{ JSON.stringify({ sku: $('Merge callback route').item.json.sku, stage: $('Merge callback route').item.json.stage, sku_row: $('Merge callback route').item.json.sku_row, sku_pattern: $('Merge callback route').item.json.sku_pattern }) }}",
         "options": {
           "timeout": 5000,
           "response": {
@@ -3026,7 +2890,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2000,
+        2660,
         -820
       ],
       "credentials": {
@@ -3043,14 +2907,14 @@
     {
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "// TSK-2: shapes /logic/approval-cancel (the rules live in host_bridge). A refusal or an unreachable host_bridge cancels\n// nothing: the approvals row was not touched, so the review still waits and Huỷ can be pressed again.\nconst src = $('Route updates').item.json;\nconst res = $input.item.json ?? {};\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst base = { approval_id: src.approval_id, chat_id: src.chat_id, message_id: src.message_id };\nif (res.statusCode !== 200 || res.body?.ok !== true) {\n  const reason = res.body?.error?.message_vi ?? ('host_bridge không trả lời (HTTP ' + (res.statusCode ?? 'ERR') + ')');\n  return { json: { ok: false, ...base, edited_text: escape('⚠️ Không huỷ được: ' + reason + '\\nLượt duyệt vẫn chờ; bấm Huỷ trên tin duyệt để thử lại.') } };\n}\nconst b = res.body;\nreturn { json: { ok: true, approval_id: src.approval_id, sku: b.sku, changes: b.changes, sku_update: b.sku_update ?? null, chat_id: src.chat_id, message_id: src.message_id, resume_url: src.resume_url, edited_text: escape(b.notice_vi) } };\n"
+        "jsCode": "// TSK-2: shapes /logic/approval-cancel (the rules live in host_bridge). A refusal or an unreachable host_bridge cancels\n// nothing: the approvals row was not touched, so the review still waits and Huỷ can be pressed again.\nconst src = $('Merge callback route').item.json;\nconst res = $input.item.json ?? {};\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst base = { approval_id: src.approval_id, chat_id: src.chat_id, message_id: src.message_id };\nif (res.statusCode !== 200 || res.body?.ok !== true) {\n  const reason = res.body?.error?.message_vi ?? ('host_bridge không trả lời (HTTP ' + (res.statusCode ?? 'ERR') + ')');\n  return { json: { ok: false, ...base, edited_text: escape('⚠️ Không huỷ được: ' + reason + '\\nLượt duyệt vẫn chờ; bấm Huỷ trên tin duyệt để thử lại.') } };\n}\nconst b = res.body;\nreturn { json: { ok: true, approval_id: src.approval_id, sku: b.sku, changes: b.changes, sku_update: b.sku_update ?? null, chat_id: src.chat_id, message_id: src.message_id, resume_url: src.resume_url, edited_text: escape(b.notice_vi) } };\n"
       },
       "id": "cd19ba72-d74d-53fa-bfdb-0dff93adfb97",
       "name": "Cancel outcome",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2220,
+        2880,
         -820
       ]
     },
@@ -3083,7 +2947,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        2440,
+        3100,
         -820
       ]
     },
@@ -3104,7 +2968,7 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.1,
       "position": [
-        2660,
+        3320,
         -980
       ],
       "onError": "continueRegularOutput"
@@ -3138,7 +3002,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        2660,
+        3320,
         -820
       ]
     },
@@ -3182,7 +3046,7 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1,
       "position": [
-        2880,
+        3540,
         -820
       ],
       "onError": "continueRegularOutput"
@@ -3204,7 +3068,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2660,
+        3320,
         -660
       ],
       "credentials": {
@@ -3230,7 +3094,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2880,
+        3540,
         -660
       ],
       "onError": "continueRegularOutput"
@@ -3269,9 +3133,10 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1,
       "position": [
-        3100,
+        3760,
         -660
-      ]
+      ],
+      "alwaysOutputData": true
     },
     {
       "parameters": {
@@ -3290,7 +3155,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2660,
+        3320,
         -500
       ],
       "credentials": {
@@ -3306,12 +3171,12 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1560,
+        2220,
         3200
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// ADS-2 (P6 Task 14): one item per /ads command; ads_request asks the post and the camp schedule, then opens task ads NN.\n// Two /ads of one SKU in the same poll are almost always a double tap: only the first goes on, the next is asked to type it again.\nconst seen = new Set();\nreturn $input.all().map((i) => {\n  const cmd = i.json;\n  const sku = String(cmd.sku ?? '').toUpperCase();\n  const duplicate = seen.has(sku);\n  seen.add(sku);\n  return { json: { update_id: cmd.update_id, next_offset: cmd.next_offset, chat_id: cmd.chat_id, sku, duplicate,\n    text: duplicate ? 'Đang xử lý lệnh /ads ' + sku + ' trước đó. Gõ lại sau 10 giây nếu muốn mở thêm một quảng cáo.' : '' } };\n});\n"
+        "jsCode": "// ADS-2 (P6 Task 14): one item per /ads command; ads_request asks the post and the camp schedule, then opens task ads NN.\n// Two /ads of one SKU in the same poll are almost always a double tap: only the first goes on, the next is asked to type it again.\nconst seen = new Set();\nreturn $input.all().map((i) => {\n  const cmd = i.json;\n  const sku = String(cmd.sku ?? '').toUpperCase();\n  const duplicate = seen.has(sku);\n  seen.add(sku);\n  return { json: { update_id: cmd.update_id, chat_id: cmd.chat_id, sku, duplicate,\n    text: duplicate ? 'Đang xử lý lệnh /ads ' + sku + ' trước đó. Gõ lại sau 10 giây nếu muốn mở thêm một quảng cáo.' : '' } };\n});\n"
       }
     },
     {
@@ -3320,7 +3185,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        1780,
+        2440,
         3200
       ],
       "parameters": {
@@ -3353,7 +3218,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2000,
+        2660,
         3100
       ],
       "parameters": {
@@ -3376,7 +3241,7 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.1,
       "position": [
-        2000,
+        2660,
         3300
       ],
       "parameters": {
@@ -3390,6 +3255,176 @@
         },
         "mode": "each"
       }
+    },
+    {
+      "id": "9cb2ba44-8315-5185-b244-212e3b0b816d",
+      "name": "Approval update?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "17e5af9d-fd1f-5a7a-b913-e59c8c6e04f5",
+              "leftValue": "={{ ['callback', 'text_answer'].includes($json.kind) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "10e54d41-9273-5ad2-8830-a72397884e29",
+      "name": "Respond (received)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1600,
+        160
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, telegram_chat_id: String($('Load settings').all().find((i) => i.json.key === 'telegram_chat_id')?.json.value ?? '').trim() || null }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "d5d990af-d89b-538c-b31a-3e92be0cf0fe",
+      "name": "Respond (approval written)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        4000,
+        -200
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, telegram_chat_id: String($('Load settings').all().find((i) => i.json.key === 'telegram_chat_id')?.json.value ?? '').trim() || null }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "ec8cbd8c-2ff2-592c-9491-41daa4398024",
+      "name": "Is callback?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        -240
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "b9b1e1d0-92c1-5302-98f0-573f9e66dd8d",
+              "leftValue": "={{ $json.kind }}",
+              "rightValue": "callback_raw",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "cd8e896a-f5f6-5f47-a913-c22aa97e5e7a",
+      "name": "Route callback",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        -340
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/route-callback",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ update_id: $json.update_id, query: $json.query, approvals: $json.approvals, skus: $json.skus, chat_id: $json.chat_id, sku_pattern: $json.sku_pattern }) }}",
+        "options": {
+          "timeout": 8000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "7cf06f7f-0612-5769-8d28-1ab641cc5ee4",
+      "name": "Merge callback route",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        -340
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// TGL-6: puts host_bridge's meaning of the press (POST /logic/route-callback) back into the update item. host_bridge already\n// answered the button (\"Đã nhận\"); a refusal (action stale) is told by Send stale notice. A failed call writes nothing, so\n// the approval is untouched: it becomes a stale notice and the button can be pressed again.\nconst src = $('Route updates').item.json;\nconst res = $input.item.json ?? {};\nconst item = res.body?.item;\nconst base = { update_id: src.update_id, chat_id: src.chat_id };\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nif (res.error || res.statusCode !== 200 || !item || typeof item.action !== 'string') {\n  console.warn('telegram_poller: /logic/route-callback failed for update ' + src.update_id + ' (HTTP ' + (res.statusCode ?? 'ERR') + ')');\n  const reason = res.body?.error?.message_vi ?? ('host_bridge không trả lời đúng (HTTP ' + (res.statusCode ?? 'ERR') + ')');\n  return { json: { ...base, kind: 'callback', action: 'stale', callback_query_id: src.query?.id, notice_text: escape('⚠️ Chưa xử lý được nút vừa bấm: ' + reason + '\\nBấm lại nút sau ít phút.') } };\n}\nreturn { json: { ...base, ...item, kind: item.action === 'prompt' ? 'prompt' : 'callback' } };\n"
+      }
+    },
+    {
+      "id": "d07d2fd9-197a-5a48-9b26-1b4fb309338e",
+      "name": "Send stale notice",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2660,
+        -1460
+      ],
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.notice_text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "telegram_bot"
+        }
+      },
+      "onError": "continueRegularOutput"
     }
   ],
   "connections": {
@@ -3426,22 +3461,11 @@
         ]
       ]
     },
-    "Get updates": {
-      "main": [
-        [
-          {
-            "node": "Route updates",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "Route updates": {
       "main": [
         [
           {
-            "node": "Is command",
+            "node": "Is callback?",
             "type": "main",
             "index": 0
           }
@@ -3459,7 +3483,7 @@
         ],
         [
           {
-            "node": "Answer callback",
+            "node": "Callback action",
             "type": "main",
             "index": 0
           }
@@ -3574,13 +3598,7 @@
             "index": 0
           }
         ],
-        [
-          {
-            "node": "All processed",
-            "type": "main",
-            "index": 6
-          }
-        ]
+        []
       ]
     },
     "Host bridge health": {
@@ -3605,35 +3623,13 @@
         ]
       ]
     },
-    "Send reply": {
-      "main": [
-        [
-          {
-            "node": "All processed",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Answer callback": {
-      "main": [
-        [
-          {
-            "node": "Callback action",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "Callback action": {
       "main": [
         [
           {
-            "node": "All processed",
+            "node": "Send stale notice",
             "type": "main",
-            "index": 1
+            "index": 0
           }
         ],
         [
@@ -3670,6 +3666,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Respond (approval written)",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -3699,9 +3702,9 @@
       "main": [
         [
           {
-            "node": "All processed",
+            "node": "Respond (approval written)",
             "type": "main",
-            "index": 2
+            "index": 0
           }
         ]
       ]
@@ -3732,9 +3735,9 @@
       "main": [
         [
           {
-            "node": "All processed",
+            "node": "Respond (approval written)",
             "type": "main",
-            "index": 3
+            "index": 0
           }
         ]
       ]
@@ -3754,20 +3757,9 @@
       "main": [
         [
           {
-            "node": "All processed",
+            "node": "Respond (approval written)",
             "type": "main",
-            "index": 4
-          }
-        ]
-      ]
-    },
-    "Start sku intake": {
-      "main": [
-        [
-          {
-            "node": "All processed",
-            "type": "main",
-            "index": 5
+            "index": 0
           }
         ]
       ]
@@ -3790,17 +3782,6 @@
             "node": "Send flow cmd reply",
             "type": "main",
             "index": 0
-          }
-        ]
-      ]
-    },
-    "Send flow cmd reply": {
-      "main": [
-        [
-          {
-            "node": "All processed",
-            "type": "main",
-            "index": 7
           }
         ]
       ]
@@ -3832,50 +3813,6 @@
         [
           {
             "node": "Send retry notice",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Send retry notice": {
-      "main": [
-        [
-          {
-            "node": "All processed",
-            "type": "main",
-            "index": 8
-          }
-        ]
-      ]
-    },
-    "All processed": {
-      "main": [
-        [
-          {
-            "node": "Next offset",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Next offset": {
-      "main": [
-        [
-          {
-            "node": "Save offset",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Every 10 seconds": {
-      "main": [
-        [
-          {
-            "node": "Load settings",
             "type": "main",
             "index": 0
           }
@@ -3955,17 +3892,6 @@
         ]
       ]
     },
-    "Send content retry notice": {
-      "main": [
-        [
-          {
-            "node": "All processed",
-            "type": "main",
-            "index": 9
-          }
-        ]
-      ]
-    },
     "Reset SKU for translation retry": {
       "main": [
         [
@@ -3999,17 +3925,6 @@
         ]
       ]
     },
-    "Send translation retry notice": {
-      "main": [
-        [
-          {
-            "node": "All processed",
-            "type": "main",
-            "index": 10
-          }
-        ]
-      ]
-    },
     "Save telegram video": {
       "main": [
         [
@@ -4028,28 +3943,6 @@
             "node": "Send video reply",
             "type": "main",
             "index": 0
-          }
-        ]
-      ]
-    },
-    "Send video reply": {
-      "main": [
-        [
-          {
-            "node": "All processed",
-            "type": "main",
-            "index": 11
-          }
-        ]
-      ]
-    },
-    "Start video watch": {
-      "main": [
-        [
-          {
-            "node": "All processed",
-            "type": "main",
-            "index": 12
           }
         ]
       ]
@@ -4076,37 +3969,15 @@
         ]
       ]
     },
-    "Send launch retry notice": {
-      "main": [
-        [
-          {
-            "node": "All processed",
-            "type": "main",
-            "index": 13
-          }
-        ]
-      ]
-    },
     "Prompt from button?": {
       "main": [
-        [
-          {
-            "node": "Answer prompt button",
-            "type": "main",
-            "index": 0
-          }
-        ],
         [
           {
             "node": "Get prompts",
             "type": "main",
             "index": 0
           }
-        ]
-      ]
-    },
-    "Answer prompt button": {
-      "main": [
+        ],
         [
           {
             "node": "Get prompts",
@@ -4138,22 +4009,11 @@
         ]
       ]
     },
-    "Send prompt": {
-      "main": [
-        [
-          {
-            "node": "All processed",
-            "type": "main",
-            "index": 14
-          }
-        ]
-      ]
-    },
     "Load tasks": {
       "main": [
         [
           {
-            "node": "Get updates",
+            "node": "Route updates",
             "type": "main",
             "index": 0
           }
@@ -4331,17 +4191,6 @@
         ]
       ]
     },
-    "Send image set reply": {
-      "main": [
-        [
-          {
-            "node": "All processed",
-            "type": "main",
-            "index": 15
-          }
-        ]
-      ]
-    },
     "Build image set retry input": {
       "main": [
         [
@@ -4360,17 +4209,6 @@
             "node": "Send image set retry notice",
             "type": "main",
             "index": 0
-          }
-        ]
-      ]
-    },
-    "Send image set retry notice": {
-      "main": [
-        [
-          {
-            "node": "All processed",
-            "type": "main",
-            "index": 16
           }
         ]
       ]
@@ -4446,17 +4284,6 @@
         ]
       ]
     },
-    "Send post reply": {
-      "main": [
-        [
-          {
-            "node": "All processed",
-            "type": "main",
-            "index": 17
-          }
-        ]
-      ]
-    },
     "Build post retry input": {
       "main": [
         [
@@ -4479,17 +4306,6 @@
         ]
       ]
     },
-    "Send post retry notice": {
-      "main": [
-        [
-          {
-            "node": "All processed",
-            "type": "main",
-            "index": 18
-          }
-        ]
-      ]
-    },
     "Build post translation retry input": {
       "main": [
         [
@@ -4508,17 +4324,6 @@
             "node": "Send post translation retry notice",
             "type": "main",
             "index": 0
-          }
-        ]
-      ]
-    },
-    "Send post translation retry notice": {
-      "main": [
-        [
-          {
-            "node": "All processed",
-            "type": "main",
-            "index": 19
           }
         ]
       ]
@@ -4552,28 +4357,6 @@
         ]
       ]
     },
-    "Send post run reply": {
-      "main": [
-        [
-          {
-            "node": "All processed",
-            "type": "main",
-            "index": 20
-          }
-        ]
-      ]
-    },
-    "Start post request": {
-      "main": [
-        [
-          {
-            "node": "All processed",
-            "type": "main",
-            "index": 21
-          }
-        ]
-      ]
-    },
     "Send prompt (relay)": {
       "main": [
         [
@@ -4587,13 +4370,7 @@
     },
     "Prompt relayed?": {
       "main": [
-        [
-          {
-            "node": "All processed",
-            "type": "main",
-            "index": 22
-          }
-        ],
+        [],
         [
           {
             "node": "Send prompt",
@@ -4607,9 +4384,9 @@
       "main": [
         [
           {
-            "node": "All processed",
+            "node": "Respond (approval written)",
             "type": "main",
-            "index": 23
+            "index": 0
           }
         ]
       ]
@@ -4618,9 +4395,9 @@
       "main": [
         [
           {
-            "node": "All processed",
+            "node": "Respond (approval written)",
             "type": "main",
-            "index": 24
+            "index": 0
           }
         ]
       ]
@@ -4712,9 +4489,9 @@
       "main": [
         [
           {
-            "node": "All processed",
+            "node": "Respond (approval written)",
             "type": "main",
-            "index": 25
+            "index": 0
           }
         ]
       ]
@@ -4723,9 +4500,9 @@
       "main": [
         [
           {
-            "node": "All processed",
+            "node": "Respond (approval written)",
             "type": "main",
-            "index": 26
+            "index": 0
           }
         ]
       ]
@@ -4759,24 +4536,93 @@
         ]
       ]
     },
-    "Send ads reply": {
+    "Telegram update": {
       "main": [
         [
           {
-            "node": "All processed",
+            "node": "Load settings",
             "type": "main",
-            "index": 27
+            "index": 0
           }
         ]
       ]
     },
-    "Start ads request": {
+    "Approval update?": {
       "main": [
         [
           {
-            "node": "All processed",
+            "node": "Is command",
             "type": "main",
-            "index": 28
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond (received)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond (received)": {
+      "main": [
+        [
+          {
+            "node": "Is command",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is callback?": {
+      "main": [
+        [
+          {
+            "node": "Route callback",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Approval update?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route callback": {
+      "main": [
+        [
+          {
+            "node": "Merge callback route",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge callback route": {
+      "main": [
+        [
+          {
+            "node": "Approval update?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send stale notice": {
+      "main": [
+        [
+          {
+            "node": "Respond (approval written)",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -4784,7 +4630,7 @@
   },
   "settings": {
     "executionOrder": "v1",
-    "executionTimeout": 9,
+    "executionTimeout": 180,
     "saveDataSuccessExecution": "none",
     "saveDataErrorExecution": "all",
     "errorWorkflow": "y6By28m847mwyJwJ"

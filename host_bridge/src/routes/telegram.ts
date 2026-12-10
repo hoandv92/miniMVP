@@ -11,7 +11,7 @@ import { GEMINI_IMAGE_MIME } from "../files/analysis.js";
 import { FilesError, FilesErrorCode } from "../files/errors.js";
 import { DEFAULT_SKU_PATTERN, DataArea, isValidSku, resolveSkuPath } from "../files/paths.js";
 import { readJsonObject } from "../http/body.js";
-import { ApiError, ErrorCode, HttpStatus, sendJson, telegramUnavailableError } from "../http/errors.js";
+import { ApiError, ErrorCode, HttpStatus, sendJson, telegramInboxRunningError, telegramUnavailableError } from "../http/errors.js";
 import { MAX_PATH_LENGTH, MAX_SKU_LENGTH, skuPatternSchema } from "../http/schemas.js";
 import { checkTelegramVideo, TELEGRAM_VIDEO_MAX_BYTES } from "../logic/video.js";
 import type { SendMediaGroupFile, TelegramApi } from "../telegram/client.js";
@@ -42,6 +42,8 @@ export const MAX_MEDIA_GROUP_BYTES = 45 * 1024 * 1024;
 
 export interface TelegramRouteDeps {
   telegram?: TelegramApi;
+  /** When it reports `running`, /telegram/get-updates is refused (TGL-11). */
+  telegramInbox?: { status(): { running: boolean } };
   dataRoot: string;
 }
 
@@ -192,6 +194,9 @@ export async function handleTelegramRoute(
     throw telegramUnavailableError();
   }
   if (ctx.path === ROUTE_TELEGRAM_GET_UPDATES) {
+    if (deps.telegramInbox?.status().running) {
+      throw telegramInboxRunningError();
+    }
     const body = getUpdatesBody.safeParse(await readJsonObject(req));
     if (!body.success) {
       throw bodyShapeError(body.error);

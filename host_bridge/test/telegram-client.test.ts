@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createTelegramClient, TELEGRAM_ALLOWED_UPDATES, TelegramError, TelegramErrorCode } from "../src/telegram/client.js";
+import { createTelegramClient, TELEGRAM_ALLOWED_UPDATES, TELEGRAM_LONG_POLL_TIMEOUT_SECONDS, TelegramError, TelegramErrorCode } from "../src/telegram/client.js";
 
 const TOKEN = "123456789:AAEhBP0av28jKz7QxYtLmNoPqRsTuVwXyZ_-1";
 
@@ -137,6 +137,48 @@ describe("telegram client getUpdates", () => {
     const { fetchImpl } = recording(() => jsonResponse(200, { ok: true, result: {} }));
     const error = await caught(clientWith(fetchImpl).getUpdates(0));
     expect(error.code).toBe(TelegramErrorCode.BadResponse);
+  });
+});
+
+describe("telegram client long poll and answerCallbackQuery (TGL-1, TGL-2)", () => {
+  it("long poll sends the long timeout and waits longer than it for the answer", async () => {
+    const { fetchImpl, calls } = recording(() => jsonResponse(200, { ok: true, result: [] }));
+    await clientWith(fetchImpl, 50).getUpdates(5, { longPoll: true });
+    expect(JSON.parse(String(calls[0]?.init.body))).toEqual({ offset: 5, timeout: TELEGRAM_LONG_POLL_TIMEOUT_SECONDS, allowed_updates: [...TELEGRAM_ALLOWED_UPDATES] });
+    expect(TELEGRAM_LONG_POLL_TIMEOUT_SECONDS).toBe(25);
+  });
+
+  it("the relay call (no options) still sends timeout 0", async () => {
+    const { fetchImpl, calls } = recording(() => jsonResponse(200, { ok: true, result: [] }));
+    await clientWith(fetchImpl).getUpdates(5);
+    expect(JSON.parse(String(calls[0]?.init.body)).timeout).toBe(0);
+  });
+
+  it("an aborted long poll rejects at once with a timeout error", async () => {
+    const fetchImpl = ((_url: unknown, init?: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(Object.assign(new Error("aborted"), { name: "AbortError" })));
+      })) as typeof fetch;
+    const controller = new AbortController();
+    const pending = caught(clientWith(fetchImpl).getUpdates(0, { longPoll: true, signal: controller.signal }));
+    controller.abort();
+    const error = await pending;
+    expect(error).toBeInstanceOf(TelegramError);
+    expect((error as TelegramError).code).toBe(TelegramErrorCode.Timeout);
+  });
+
+  it("answerCallbackQuery posts the query id and the text", async () => {
+    const { fetchImpl, calls } = recording(() => jsonResponse(200, { ok: true, result: true }));
+    await clientWith(fetchImpl).answerCallbackQuery("cb1", "Đã nhận");
+    expect(calls[0]?.url).toBe(`https://api.telegram.org/bot${TOKEN}/answerCallbackQuery`);
+    expect(JSON.parse(String(calls[0]?.init.body))).toEqual({ callback_query_id: "cb1", text: "Đã nhận" });
+  });
+
+  it("answerCallbackQuery refusal never carries the token", async () => {
+    const { fetchImpl } = recording(() => jsonResponse(400, { ok: false, error_code: 400, description: "Bad Request: query is too old" }));
+    const error = await caught(clientWith(fetchImpl).answerCallbackQuery("cb1", "x"));
+    expect(error).toBeInstanceOf(TelegramError);
+    expectNoToken(error);
   });
 });
 

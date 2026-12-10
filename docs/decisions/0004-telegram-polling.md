@@ -16,3 +16,5 @@ A. Chờ duyệt bằng bảng `approvals` + node Wait, poller gọi `resume_url
 
 ## Consequences
 Bot không được bật webhook. Mở giao diện n8n chỉ làm được tại máy hoặc trong mạng nhà.
+
+> Bổ sung 2026-12-10: một phần đã bị thay thế bởi 0014 (long-poll trong `host_bridge`, đẩy sang webhook nội bộ `telegram_inbox`); vẫn không gọi `setWebhook`.

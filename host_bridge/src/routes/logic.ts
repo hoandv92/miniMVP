@@ -40,6 +40,7 @@ import { IntakeField, intakeInfoAnswer, intakeInfoFile, intakeInfoNext } from ".
 import { buildDraftsContext, checkContentInput, checkDrafts, nextContentRound } from "../logic/content-flow.js";
 import { buildKhmerResults, checkKhmerInput, khmerFanpageInputs } from "../logic/khmer-flow.js";
 import { planApprovalCancel } from "../logic/approvals.js";
+import { routeCallback } from "../logic/telegram-callback.js";
 import { nextQueuedTask, nextRunNo, startTask, summarizeTasks, trackTasks } from "../logic/tasks.js";
 import { startPost } from "../logic/post-start.js";
 import { checkPostRun, postRunChoices, startPostRun } from "../logic/post-run.js";
@@ -139,6 +140,8 @@ export const ROUTE_LOGIC_TASK_SUMMARY = "/logic/task-summary";
 export const ROUTE_LOGIC_TASK_TRACK = "/logic/task-track";
 /** "Huỷ hẳn" on a review: the task to close and, for run 01, the main flow to stop (TSK-2). */
 export const ROUTE_LOGIC_APPROVAL_CANCEL = "/logic/approval-cancel";
+/** What one pressed approval button means (TGL-6); host_bridge has already answered the callback. */
+export const ROUTE_LOGIC_ROUTE_CALLBACK = "/logic/route-callback";
 /** Folders of an image set and a post inside a SKU (TSK-1, IMG-3, TXT-3). */
 export const ROUTE_LOGIC_VERSION_PATHS = "/logic/version-paths";
 
@@ -1100,6 +1103,22 @@ const approvalCancelBody = z.strictObject({
   sku_row: z.object({}).passthrough().nullable().optional(),
   sku_pattern: skuPatternSource.nullable().optional(),
 });
+const MAX_CALLBACK_TEXT = 16384;
+const routeCallbackBody = z.strictObject({
+  update_id: z.number().int().min(0),
+  query: z.strictObject({
+    id: z.string().min(1).max(MAX_TASK_FIELD_LENGTH * 4),
+    data: z.string().max(MAX_TASK_FIELD_LENGTH * 4).optional(),
+    message: z
+      .object({ message_id: z.number().int().optional(), text: z.string().max(MAX_CALLBACK_TEXT).optional(), reply_markup: z.object({}).passthrough().optional() })
+      .passthrough()
+      .optional(),
+  }),
+  approvals: z.array(z.object({}).passthrough()).max(MAX_TASK_ROWS),
+  skus: z.array(z.object({}).passthrough()).max(MAX_TASK_ROWS),
+  chat_id: z.string().min(1).max(MAX_TASK_FIELD_LENGTH),
+  sku_pattern: skuPatternSource,
+});
 const taskSummaryBody = z.strictObject({ sku: z.string().min(1).max(MAX_SKU_LENGTH), rows: taskRows, sku_row: z.object({}).passthrough().nullable().optional() });
 
 function bodyShapeError(error: z.ZodError): ApiError {
@@ -1695,6 +1714,14 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
       throw bodyShapeError(body.error);
     }
     sendJson(res, HttpStatus.Ok, planApprovalCancel(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_ROUTE_CALLBACK) {
+    const body = routeCallbackBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, { item: routeCallback(body.data as Parameters<typeof routeCallback>[0]) });
     return true;
   }
   if (ctx.path === ROUTE_LOGIC_TASK_SUMMARY) {

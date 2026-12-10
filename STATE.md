@@ -7,7 +7,7 @@
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-12-10: PCK-1, ADS-1 sửa, ADS-3 thêm; trước đó 2026-12-04: FLW-3, IMG-2, FLW-9, INT-3)
 - **Active Plan File:** `docs/plans/2026-12-09-p7-pancake-plan.md` (P7, 11 task: Task 9–11 ghi lại phần đã làm ngoài plan, amend 2026-12-10)
 - **Task Progress:** `P7 11/11` (P6 dừng ở 23/24)
-- **Last Commit:** `chore(kit): make review, preview, decide and unlock finish with the completion report` (`3b94f81`, chưa gộp)
+- **Last Commit:** `docs(state): pause on the report-format branch before ship` (`b145e88`, chưa gộp)
 
 ## Next Action
 - `/bap-start` rồi `/bap-ship` (gộp `chore/report-format-commands` vào `main` khi Bắp Đại Ca duyệt). Sau đó: P6 Task 24 cổng thật khi Bắp Đại Ca sẵn sàng.

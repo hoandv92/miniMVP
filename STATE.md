@@ -1,16 +1,16 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-10 15:00` (`/bap-ship`)
-- **Active Branch:** `main`
-- **Current Phase:** `IDLE` (P7 đã gộp vào `main` 2026-12-10; P6 Task 24 cổng thật vẫn chờ Bắp Đại Ca)
+- **Updated At:** `2026-12-10 16:00` (`/bap-pause`)
+- **Active Branch:** `chore/report-format-commands` (chưa gộp, chờ `/bap-ship`)
+- **Current Phase:** `IDLE` (P7 đã gộp `main` 2026-12-10; việc kit đang chờ gộp)
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-12-10: PCK-1, ADS-1 sửa, ADS-3 thêm; trước đó 2026-12-04: FLW-3, IMG-2, FLW-9, INT-3)
 - **Active Plan File:** `docs/plans/2026-12-09-p7-pancake-plan.md` (P7, 11 task: Task 9–11 ghi lại phần đã làm ngoài plan, amend 2026-12-10)
-- **Task Progress:** `P7 11/11` (P6 dừng ở 23/24: Task 24 cổng thật chưa làm)
-- **Last Commit:** `chore(release): merge feat/p7-pancake` (`0dbba72`, đã push `origin/main`)
+- **Task Progress:** `P7 11/11` (P6 dừng ở 23/24)
+- **Last Commit:** `chore(kit): make review, preview, decide and unlock finish with the completion report` (`3b94f81`, chưa gộp)
 
 ## Next Action
-- Bắp Đại Ca gửi M9 (lệnh mẫu Pancake đã xoá token) rồi `/bap-code`; chưa có M9 thì `/bap-code 2`, `/bap-code 3` làm trước. P6 Task 24 chỉ khi Bắp Đại Ca tự đặt `meta_dry_run = false`.
+- `/bap-start` rồi `/bap-ship` (gộp `chore/report-format-commands` vào `main` khi Bắp Đại Ca duyệt). Sau đó: P6 Task 24 cổng thật khi Bắp Đại Ca sẵn sàng.
 
 ## Open items
 - Ô camp 8 (H027) và 11 (H0414) kẹt `reserved` lúc 13:15/13:18 chưa rõ nguyên nhân; lần chạy thử sau đó đúng. Đã dọn về `dry_run`. Mark camp slot giờ báo lỗi khi 0 dòng (`launch_runner`, nhánh `fix/slot-mark-zero-rows`).
@@ -20,10 +20,7 @@
 - Cổng P4 Khmer: a Cambodian reader checks 5 posts + 5 quick replies (`docs/runbook/khmer-review.md`). Night translation falls back to `flash-lite` and can garble.
 - From `/bap-review` 2026-12-03: `/images` idea regex misses "2 đông" and "250k"; `/telegram/send-message` accepts any `chat_id`; four `/logic/task-*` routes have no caller; Huỷ hẳn on the default flow is unit-tested only.
 - P5: `ffprobe` before upload (GF393_03.mp4 corrupt); `.mov` refused for real runs; `/status` lacks slot time and post id.
-- Meta: token System User ở credential `meta_system_user`; token Page chỉ ở `meta_page_post`.
-- H0414: 4 file dry run ở `D:\camflow\sku\H0414\04_launch\`; chưa gửi gì lên Meta/Pancake (P7).
 - Review 2026-12-10 (`/bap-review`: CẦN SỬA) đã xử lý: A1, A2 sửa (`/bap-fix`), B1 ghi runbook (hai cờ đi cùng nhau), B2 chấp nhận, nhóm C tài liệu và chữ cũ sửa. **Còn mở (chưa làm, không gấp):** hằng số tiền tố cấm `fb` trong `pancake.ts` (plan Task 2); `IMAGE_EXTENSION` nhận `.webp` mà hợp đồng chỉ ghi png/jpeg/mp4; thân `build` gửi cả mảng mẫu, giới hạn 1 MB chưa đo; `page_code` đổi tên đầy đủ ở file thật `sop/fanpages.json` có thể làm camp cũ không khớp tên.
-- Chrome: profile `D:\camflow-chrome-2`, port 9555; không đụng Chrome cổng 9229.
 
 ## Locked Decisions & Context Notes
 - Amend 2026-12-03 (spec change log, merged): posts always go out at once, 3 min apart, no "next day" for posts (`SCH-2` replaces `SCH-1`); camps have their own queue: "Camp chạy ngay" (earliest camp slot after the post id) or "Camp 0:05 ngày mai" (next calendar day, 3 min apart); run 01 queues its camp automatically, `/post` runs NN >= 02 only via `/ads SKU` (`ADS-2`); one post = one ad set = one ad; mobile only; ad set names as ecom-flow; `contextual_multi_ads` off; no 23:59. P6 plan rewritten to 17 tasks.
@@ -35,4 +32,3 @@
 - Gate: quick = `python .hooks/kit.py check`; full adds `validate-workflows.mjs` and validator tests. Kit commands use the `bap-` prefix.
 - `D:\camflow` is runtime data, outside the repo; never commit it.
 - 2026-12-04: Agent không mở Settings (FLW-3); ảnh kiểm tỉ lệ `settings.image_aspect_ratio` = `1:1` (FLW-9), ảnh cũ 3:4 giữ nguyên; cột `key` settings không có khoảng trắng thừa.
-<!-- PreCompact Checkpoint: 2026-12-10 13:22:31 | Branch: feat/p7-pancake | Commit: 5f0c7e2 -->

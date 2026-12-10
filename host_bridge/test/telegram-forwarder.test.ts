@@ -48,6 +48,10 @@ describe("n8n forwarder request", () => {
     expect(FORWARD_TIMEOUT_MS).toBeGreaterThan(0);
   });
 
+  it("waits long enough for an approval update: telegram_poller answers only after Resume approval (up to 15 s)", () => {
+    expect(FORWARD_TIMEOUT_MS).toBe(30_000);
+  });
+
   it("POSTs the update as JSON to the inbox webhook with X-Bridge-Secret", async () => {
     const { fetchImpl, calls } = recording(() => jsonResponse(200, { ok: true }));
     await forwarder(fetchImpl).forward(UPDATE);

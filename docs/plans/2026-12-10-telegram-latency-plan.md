@@ -111,7 +111,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** n8n UI → `telegram_poller` có node Webhook đầu, không còn Schedule; nhắn `/ping` thì có "pong".
 - **Planned commit:** `feat(n8n): receive telegram updates through the internal webhook`
 
-### [ ] Task 10: Callback path through route-callback, stale notice as a message
+### [x] Task 10: Callback path through route-callback, stale notice as a message
 - **Criteria:** `TGL-4`, `TGL-6`
 - **Tier:** standard
 - **Check:** Verify

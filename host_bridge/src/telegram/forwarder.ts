@@ -7,8 +7,11 @@
 
 /** Path of the n8n inbox webhook, appended to `config.n8nBaseUrl`. */
 export const TELEGRAM_INBOX_WEBHOOK_PATH = "/webhook/telegram-update";
-/** Longest wait for n8n to accept one update; past it the update is resent later. */
-export const FORWARD_TIMEOUT_MS = 10_000;
+/**
+ * Longest wait for n8n to accept one update; past it the update is resent later. An approval update is answered only after
+ * its approvals row is written, which can follow `Resume approval` (15 s timeout), so 10 s was too short (Task 10).
+ */
+export const FORWARD_TIMEOUT_MS = 30_000;
 export const BRIDGE_SECRET_HEADER = "X-Bridge-Secret";
 /** n8n answers with this field when it already knows the Telegram chat of the update. */
 export const FORWARD_CHAT_ID_FIELD = "telegram_chat_id";

@@ -172,6 +172,116 @@ describe("routeCallback cancel", () => {
   });
 });
 
+/**
+ * Cases proven until Task 10 by n8n/scripts/test/workflows.test.mjs against the old `Route updates` Code node; the decision
+ * now lives here, so the proof moved with it (TGL-6).
+ */
+describe("routeCallback cases moved from the telegram_poller workflow tests (TGL-6)", () => {
+  const keyboardWithLinks = [
+    [{ text: "Duyệt", callback_data: "a:ap1:ok" }, { text: "Góp ý", callback_data: "a:ap1:fb" }, { text: "Docs", url: "https://example.com" }],
+    [{ text: "Lấy prompt", callback_data: "a:ap1:prompt" }],
+    [{ text: "Web", url: "https://example.com" }],
+  ];
+
+  it("a second press after a failed resume (resume_failed) is stale too (TGL-5)", () => {
+    const second = routeCallback(input({ approvalRow: approval({ state: "resume_failed" }), update_id: 901 }));
+    expect(second).toMatchObject({ action: "stale", notice_text: StaleReason.Handled, callback_query_id: "cb1" });
+  });
+
+  it("Lấy prompt leaves the approval waiting: no new_state, no resume_url", () => {
+    const route = routeCallback(input({ data: "a:ap1:prompt" }));
+    expect(route.action).toBe("prompt");
+    expect(route).not.toHaveProperty("new_state");
+    expect(route).not.toHaveProperty("resume_url");
+  });
+
+  it("Lấy prompt keeps every callback row and drops link buttons inside a row too", () => {
+    const route = routeCallback(input({ data: "a:ap1:prompt", message: { message_id: 9, text: "t", reply_markup: { inline_keyboard: keyboardWithLinks } } }));
+    expect(route.buttons).toEqual([
+      [
+        { text: "Duyệt", callback_data: "a:ap1:ok" },
+        { text: "Góp ý", callback_data: "a:ap1:fb" },
+      ],
+      [{ text: "Lấy prompt", callback_data: "a:ap1:prompt" }],
+    ]);
+  });
+
+  it("a button pressed on a long prompt message keeps the edited text within Telegram's 4096 characters", () => {
+    const long = routeCallback(input({ message: { message_id: 10, text: "p".repeat(4090), reply_markup: { inline_keyboard: keyboardWithLinks } } }));
+    const plain = String(long.edited_text).replace(/<\/?i>/g, "");
+    expect(plain.length).toBeLessThanOrEqual(MAX_MESSAGE_CHARS);
+    expect(long.edited_text).toMatch(/…\n\n<i>Đã chọn: Duyệt<\/i>$/);
+    const short = routeCallback(input({ message: { message_id: 10, text: "a < b", reply_markup: { inline_keyboard: keyboardWithLinks } } }));
+    expect(short.edited_text).toBe("a &lt; b\n\n<i>Đã chọn: Duyệt</i>");
+  });
+
+  it("Huỷ asks once and does not answer the approval (no new_state); the confirm names the run", () => {
+    const ask = routeCallback(input({ data: "a:ap1:cancel", approvalRow: approval({ stage: "images_set_02" }) }));
+    expect(ask).toMatchObject({ action: "cancel_ask", confirm_ok: "a:ap1:cancelok", confirm_no: "a:ap1:cancelno", chat_id: CHAT });
+    expect(ask).not.toHaveProperty("new_state");
+    expect(String(ask.confirm_text)).toMatch(/^Chắc chắn huỷ bộ ảnh 02 của a0123\?/);
+    expect(String(routeCallback(input({ data: "a:ap1:cancel" })).confirm_text)).toMatch(/^Chắc chắn huỷ bộ ảnh 01 của a0123\?[\s\S]*luồng chính của SKU dừng/);
+    expect(String(routeCallback(input({ data: "a:ap1:cancel", approvalRow: approval({ stage: "post_run_02" }) })).confirm_text)).toMatch(/lượt đăng 02 của a0123\?/);
+  });
+
+  it("Quay lại only edits the pressed confirm message", () => {
+    const back = routeCallback(input({ data: "a:ap1:cancelno", message: { message_id: 47, text: "Chắc chắn huỷ bộ ảnh 01 của a0123?" } }));
+    expect(back).toMatchObject({ action: "cancel_back", message_id: 47, chat_id: CHAT, approval_id: "ap1" });
+    expect(back.edited_text).toBe("Chắc chắn huỷ bộ ảnh 01 của a0123?\n\n<i>Đã chọn: Quay lại (lượt duyệt vẫn chờ)</i>");
+  });
+
+  it("Huỷ hẳn carries the approval and the confirm message; pressed again after the row was written it is stale", () => {
+    const ok = routeCallback(input({ data: "a:ap1:cancelok", message: { message_id: 48, text: "x" } }));
+    expect(ok).toMatchObject({ action: "cancel", approval_id: "ap1", message_id: 48, chat_id: CHAT, callback_query_id: "cb1" });
+    expect(ok).not.toHaveProperty("new_state");
+    const again = routeCallback(input({ data: "a:ap1:cancelok", approvalRow: approval({ state: "answered" }), update_id: 901 }));
+    expect(again).toMatchObject({ action: "stale", notice_text: StaleReason.Handled });
+  });
+
+  it("Huỷ on a /ads question names the dialogue; Huỷ hẳn keeps stage ads_choice", () => {
+    const row = approval({ stage: "ads_choice" });
+    const ask = routeCallback(input({ data: "a:ap1:cancel", approvalRow: row }));
+    expect(String(ask.confirm_text)).toMatch(/^Chắc chắn huỷ \/ads a0123\?\nHuỷ hẳn: không mở task quảng cáo, không giữ ô camp\./);
+    expect(routeCallback(input({ data: "a:ap1:cancelok", approvalRow: row }))).toMatchObject({ action: "cancel", stage: "ads_choice", sku: "A0123" });
+  });
+
+  it("/intake: the typed-answer buttons ask their questions and wait for the text; a plain button resumes; Huỷ names the dialog", () => {
+    const row = approval({ stage: "intake_info" });
+    const press = (choice: string, label = choice) =>
+      routeCallback(input({ data: `a:ap1:${choice}`, approvalRow: row, update_id: 3, message: { message_id: 9, text: "t", reply_markup: { inline_keyboard: [[{ text: label, callback_data: `a:ap1:${choice}` }]] } } }));
+    for (const [token, question] of [
+      ["price", /^a0123 · nhập SKU: Gõ giá bán bằng USD/],
+      ["promo", /^a0123 · nhập SKU: Gõ khuyến mãi, chỉ % và số lượng/],
+      ["many", /^a0123 · nhập SKU: Gõ các khóa fanpage/],
+      ["agetext", /^a0123 · nhập SKU: Gõ khoảng tuổi quảng cáo dạng 25-40/],
+    ] as const) {
+      const asked = press(token);
+      expect(asked.action, token).toBe("ask");
+      expect(String(asked.question), token).toMatch(question);
+      expect(asked.new_state, token).toBe(`awaiting_text:${token}:3`);
+    }
+    const button = press("b2", "steelman");
+    expect(button).toMatchObject({ action: "resume", choice: "b2", new_state: "answered", resume_url: LOCAL_RESUME });
+    expect(button.edited_text).toBe("t\n\n<i>Đã chọn: steelman</i>");
+    const cancelAsk = routeCallback(input({ data: "a:ap1:cancel", approvalRow: row }));
+    expect(String(cancelAsk.confirm_text)).toMatch(/^Chắc chắn huỷ nhập SKU a0123 \(\/intake\)\?\nHuỷ hẳn: thư mục vẫn ở inbox, chưa ghi product_info\.txt, chưa tạo SKU\./);
+    expect(routeCallback(input({ data: "a:ap1:cancelok", approvalRow: row, skus: [] }))).toMatchObject({ action: "cancel", stage: "intake_info", sku: "A0123", sku_row: null });
+  });
+
+  it("Viết lại / Góp ý name the post or the set and keep the update id of the press", () => {
+    const content = routeCallback(input({ data: "a:ap1:fb", approvalRow: approval({ stage: "content" }), update_id: 3 }));
+    expect(content).toMatchObject({ action: "ask", new_state: "awaiting_text:fb:3" });
+    expect(String(content.question)).toMatch(/^Gõ góp ý cho lần viết lại/);
+    const post = routeCallback(input({ data: "a:ap1:fb", approvalRow: approval({ stage: "content_post_02" }), update_id: 8 }));
+    expect(post.new_state).toBe("awaiting_text:fb:8");
+    expect(String(post.question)).toMatch(/^a0123 · bài 02: Gõ góp ý cho lần viết lại/);
+    const set = routeCallback(input({ data: "a:ap1:fb", approvalRow: approval({ stage: "images_set_02" }), update_id: 8 }));
+    expect(set.new_state).toBe("awaiting_text:fb:8");
+    expect(String(set.question)).toMatch(/^a0123 · bộ ảnh 02: Gõ góp ý theo từng ảnh/);
+    expect(String(routeCallback(input({ data: "a:ap1:fb", update_id: 3 })).question)).toMatch(/^Gõ góp ý theo từng ảnh/);
+  });
+});
+
 describe("helpers", () => {
   it("localResumeUrl rewrites only the origin", () => {
     expect(localResumeUrl(RESUME)).toBe(LOCAL_RESUME);

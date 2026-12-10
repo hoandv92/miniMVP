@@ -586,16 +586,42 @@ describe("telegram_poller takes one update from host_bridge through the internal
   const APPROVAL_RESPOND = "Respond (approval written)";
   const APPROVAL_KINDS = ["callback", "text_answer"];
   const rowsOf = (rows) => ({ all: () => rows.map((json) => ({ json })) });
-  const route = (wf, update, { settings = [{ key: "telegram_chat_id", value: "7" }], approvals = [] } = {}) =>
+  const route = (wf, update, { settings = [{ key: "telegram_chat_id", value: "7" }], approvals = [], skus = [] } = {}) =>
     new Function("$", "$input", nodeOf(wf, "Route updates").parameters.jsCode)(
       (name) => {
         if (name === "Telegram update") return forwardedUpdate(update);
         if (name === "Load settings") return rowsOf(settings);
         if (name === "Load approvals") return rowsOf(approvals);
+        if (name === "Load skus") return rowsOf(skus);
         return { all: () => [] };
       },
       noInput,
     ).map((i) => i.json);
+  /** Merge callback route run on one /logic/route-callback answer for the callback_raw item `src` (runOnceForEachItem). */
+  const mergeCallback = (wf, src, res) =>
+    new Function("$", "$input", nodeOf(wf, "Merge callback route").parameters.jsCode)(
+      (name) => {
+        assert.equal(name, "Route updates");
+        return { item: { json: src } };
+      },
+      { item: { json: res } },
+    ).json;
+  const reach = (wf, starts) => {
+    const seen = new Set();
+    const queue = [...starts];
+    while (queue.length > 0) {
+      const name = queue.shift();
+      if (seen.has(name)) continue;
+      seen.add(name);
+      for (const out of targets(wf, name)) queue.push(...out);
+    }
+    return seen;
+  };
+  const PATTERN = "^[A-Z][A-Z0-9]{2,15}$";
+  const RESUME = "http://n8n:5678/webhook-waiting/5?signature=s";
+  const LOCAL_RESUME = "http://localhost:5678/webhook-waiting/5?signature=s";
+  const raw = { update_id: 3, kind: "callback_raw", chat_id: "7", query: { id: "q3", data: "a:img1:ok", message: { message_id: 9, text: "t" } }, approvals: [], skus: [], sku_pattern: PATTERN };
+  const answered = (item) => ({ statusCode: 200, body: { item } });
   /**
    * Every possible run of ONE item from `name` (an If or Switch sends the item to one output, chosen in `fixed` or tried in
    * turn; one output runs all its targets): the number of Respond to Webhook executions of each run.
@@ -676,18 +702,145 @@ describe("telegram_poller takes one update from host_bridge through the internal
     }
   });
 
-  it("a second press of the same button, sent after the first one's state was written, is stale (TGL-5)", async () => {
+  it("a button press becomes one callback_raw item with only the pressed approval row, as loaded (TGL-5, TGL-6)", async () => {
     const wf = await load("telegram_poller");
-    const row = { approval_id: "img1", sku: "H0372", stage: "images", state: "waiting", resume_url: "http://n8n:5678/webhook-waiting/5?signature=s" };
-    const press = (update_id) => ({ update_id, callback_query: { id: `q${update_id}`, data: "a:img1:ok", message: { chat: { id: 7 }, message_id: 9, text: "t" } } });
-    const [first] = route(wf, press(3), { approvals: [row] });
-    assert.deepEqual([first.kind, first.action, first.new_state], ["callback", "resume", "answered"]);
-    // host_bridge forwards the next update only after the webhook answered, i.e. after Mark answered (button) wrote the row.
+    const row = { approval_id: "img1", sku: "H0372", stage: "images", state: "waiting", resume_url: RESUME };
+    const other = { approval_id: "img2", sku: "H0372", stage: "images_set_02", state: "waiting", resume_url: RESUME };
+    const keyboard = { inline_keyboard: [[{ text: "Duyệt", callback_data: "a:img1:ok" }, { text: "Docs", url: "https://example.com" }]] };
+    const press = (update_id, data = "a:img1:ok") => ({ update_id, callback_query: { id: `q${update_id}`, data, from: { id: 1 }, message: { chat: { id: 7 }, message_id: 9, text: "t", reply_markup: keyboard } } });
+    const skus = [{ sku: "H0372", status: "images_review" }, { sku: "" }];
+    assert.deepEqual(route(wf, press(3), { approvals: [row, other], skus }), [
+      {
+        update_id: 3,
+        kind: "callback_raw",
+        chat_id: "7",
+        query: { id: "q3", data: "a:img1:ok", message: { message_id: 9, text: "t", reply_markup: keyboard } },
+        approvals: [row],
+        skus: [skus[0]],
+        sku_pattern: PATTERN,
+      },
+    ]);
+    // The second press reaches n8n only after the webhook answered, i.e. after Mark answered (button) wrote the row; it carries
+    // that state to /logic/route-callback, which answers stale "Đã xử lý" (host_bridge/test/telegram-callback.test.ts, TGL-5).
     assert.equal(nodeOf(wf, "Mark answered (button)").parameters.columns.value.state, "={{ $json.error ? 'resume_failed' : 'answered' }}");
     for (const state of ["answered", "resume_failed"]) {
-      const [second] = route(wf, press(4), { approvals: [{ ...row, state }] });
-      assert.deepEqual([second.kind, second.action, second.answer_text], ["callback", "stale", "Đã xử lý"], state);
+      assert.deepEqual(route(wf, press(4), { approvals: [{ ...row, state }] })[0].approvals, [{ ...row, state }], state);
     }
+    // A button that is not a:<approval_id>:<choice>, or whose approval is gone, sends no row (host_bridge: "Nút không hợp lệ", "Không tìm thấy lượt duyệt").
+    assert.deepEqual(route(wf, press(5, "junk"), { approvals: [row] })[0].approvals, []);
+    assert.deepEqual(route(wf, press(6, "a:gone1:ok"), { approvals: [row] })[0].approvals, []);
+    // A foreign chat never reaches host_bridge.
+    assert.deepEqual(route(wf, { update_id: 7, callback_query: { id: "q", data: "a:img1:ok", message: { chat: { id: 8 } } } }, { approvals: [row] }), [{ update_id: 7, kind: "noop" }]);
+    // TGL-6: no callback decision is left in the Code node.
+    assert.doesNotMatch(nodeOf(wf, "Route updates").parameters.jsCode, /NEEDS_TEXT|editedText|keyboardOf|answer_text|cancelok|cancelno|STATE_EXPIRED|PROMPT_CHOICE|Đã xử lý|confirm_text|new_state/);
+  });
+
+  it("only a callback_raw item goes through Route callback and Merge callback route; everything else goes straight to Approval update?", async () => {
+    const wf = await load("telegram_poller");
+    assert.deepEqual(targets(wf, "Route updates"), [["Is callback?"]]);
+    assert.deepEqual(targets(wf, "Is callback?"), [["Route callback"], ["Approval update?"]]);
+    assert.deepEqual(targets(wf, "Route callback"), [["Merge callback route"]]);
+    assert.deepEqual(targets(wf, "Merge callback route"), [["Approval update?"]]);
+    const condition = nodeOf(wf, "Is callback?").parameters.conditions.conditions;
+    assert.deepEqual(condition.map((c) => [c.leftValue, c.operator.operation, c.rightValue]), [["={{ $json.kind }}", "equals", "callback_raw"]]);
+
+    const http = nodeOf(wf, "Route callback");
+    assert.equal(http.type, "n8n-nodes-base.httpRequest");
+    assert.equal(http.parameters.method, "POST");
+    assert.equal(http.parameters.url, "http://host.docker.internal:8790/logic/route-callback");
+    assert.deepEqual(http.credentials, nodeOf(wf, "Route command").credentials, "host_bridge_secret, as the other /logic calls");
+    assert.deepEqual([http.retryOnFail, http.maxTries, http.waitBetweenTries], [true, 3, 1500], "a pure /logic route is safe to call again");
+    assert.equal(http.parameters.options.timeout, 8000);
+    assert.deepEqual(http.parameters.options.response, { response: { fullResponse: true, neverError: true } });
+    const body = JSON.parse(new Function("$json", `return (${http.parameters.jsonBody.slice(3, -2)});`)(raw));
+    const { kind, ...rest } = raw;
+    assert.equal(kind, "callback_raw");
+    assert.deepEqual(body, rest, "the raw item without kind is the request body of docs/contracts/host_bridge_api.md");
+
+    const merge = nodeOf(wf, "Merge callback route");
+    assert.equal(merge.type, "n8n-nodes-base.code");
+    assert.equal(merge.parameters.mode, "runOnceForEachItem", "one answer per item keeps the pairing exact");
+    assert.match(merge.parameters.jsCode, /\$\('Route updates'\)\.item\.json/);
+  });
+
+  it("Merge callback route turns each /logic/route-callback answer into the item the callback branches read", async () => {
+    const wf = await load("telegram_poller");
+    const merge = (item) => mergeCallback(wf, raw, answered(item));
+    const base = { update_id: 3, chat_id: "7" };
+    const resume = { action: "resume", callback_query_id: "q3", approval_id: "img1", choice: "ok", resume_url: LOCAL_RESUME, chat_id: "7", message_id: 9, edited_text: "t\n\n<i>Đã chọn: Duyệt</i>", question: "", new_state: "answered" };
+    assert.deepEqual(merge(resume), { ...base, ...resume, kind: "callback" });
+    const ask = { ...resume, action: "ask", choice: "fb", question: "Gõ góp ý theo từng ảnh, ví dụ:\n2,4: tay méo; 4: sai màu nắp", new_state: "awaiting_text:fb:3" };
+    assert.deepEqual(merge(ask), { ...base, ...ask, kind: "callback" });
+    const common = { callback_query_id: "q3", approval_id: "img1", chat_id: "7", message_id: 9 };
+    const cancelAsk = { action: "cancel_ask", ...common, confirm_text: "Chắc chắn huỷ bộ ảnh 01 của H0372?", confirm_ok: "a:img1:cancelok", confirm_no: "a:img1:cancelno" };
+    assert.deepEqual(merge(cancelAsk), { ...base, ...cancelAsk, kind: "callback" });
+    const cancelBack = { action: "cancel_back", ...common, edited_text: "t\n\n<i>Đã chọn: Quay lại (lượt duyệt vẫn chờ)</i>" };
+    assert.deepEqual(merge(cancelBack), { ...base, ...cancelBack, kind: "callback" });
+    const cancel = { action: "cancel", ...common, sku: "H0372", stage: "images", resume_url: LOCAL_RESUME, sku_row: { sku: "H0372", status: "images_review" }, sku_pattern: PATTERN };
+    assert.deepEqual(merge(cancel), { ...base, ...cancel, kind: "callback" });
+    // TGL-4: a refusal keeps host_bridge's reason; chat_id comes from the update so Send stale notice can tell it.
+    const stale = { action: "stale", callback_query_id: "q3", notice_text: "Đã xử lý" };
+    assert.deepEqual(merge(stale), { ...base, ...stale, kind: "callback" });
+    // The prompt button is not an approval update: kind prompt answers the webhook at once and goes to Prompt from button?.
+    const prompt = { action: "prompt", sku: "H0372", image_no: null, set: 2, chat_id: "7", callback_query_id: "q3", buttons: [[{ text: "Duyệt", callback_data: "a:img1:ok" }]] };
+    assert.deepEqual(merge(prompt), { ...base, ...prompt, kind: "prompt" });
+  });
+
+  it("a failed /logic/route-callback becomes a stale notice (nothing was written, the button can be pressed again)", async () => {
+    const wf = await load("telegram_poller");
+    const run = (res) => mergeCallback(wf, raw, res);
+    for (const res of [{ statusCode: 502, body: null }, { error: { message: "timeout" } }, { statusCode: 200, body: {} }, { statusCode: 200, body: { item: { sku: "x" } } }]) {
+      const out = run(res);
+      assert.deepEqual([out.kind, out.action, out.update_id, out.chat_id, out.callback_query_id], ["callback", "stale", 3, "7", "q3"], JSON.stringify(res));
+      assert.match(out.notice_text, /^⚠️ Chưa xử lý được nút vừa bấm: host_bridge không trả lời đúng \(HTTP (502|ERR|200)\)\nBấm lại nút sau ít phút\.$/);
+    }
+    const refused = run({ statusCode: 400, body: { error: { message_vi: "Thân yêu cầu sai dạng (query.id: <x>)." } } });
+    assert.equal(refused.notice_text, "⚠️ Chưa xử lý được nút vừa bấm: Thân yêu cầu sai dạng (query.id: &lt;x&gt;).\nBấm lại nút sau ít phút.");
+  });
+
+  it("host_bridge answered the button: no Answer callback / Answer prompt button; the callback branch reads Merge callback route", async () => {
+    const wf = await load("telegram_poller");
+    for (const name of ["Answer callback", "Answer prompt button"]) {
+      assert.equal(wf.nodes.some((n) => n.name === name), false, name);
+      assert.equal(name in wf.connections, false, name);
+    }
+    assert.equal(wf.nodes.some((n) => n.type === "n8n-nodes-base.telegram" && n.parameters.operation === "answerQuery"), false, "no answerCallbackQuery left in n8n");
+    const keys = nodeOf(wf, "Route kind").parameters.rules.values.map((r) => r.outputKey);
+    assert.deepEqual(targets(wf, "Route kind")[keys.indexOf("callback")], ["Callback action"]);
+    assert.deepEqual(targets(wf, "Prompt from button?"), [["Get prompts"], ["Get prompts"]]);
+    for (const rule of nodeOf(wf, "Callback action").parameters.rules.values) {
+      assert.equal(rule.conditions.conditions[0].leftValue, "={{ $json.action }}", rule.outputKey);
+    }
+    // Every node after Callback action reads the merged item, never Route updates (the raw item has no callback fields).
+    const callbackNodes = [...reach(wf, ["Callback action"])];
+    const others = new Set(targets(wf, "Route kind").flatMap((out, i) => (i === keys.indexOf("callback") ? [] : [...reach(wf, out)])));
+    assert.deepEqual(callbackNodes.filter((name) => others.has(name)), [APPROVAL_RESPOND], "the callback branch shares only the webhook answer");
+    for (const name of callbackNodes) {
+      assert.doesNotMatch(JSON.stringify(nodeOf(wf, name).parameters), /\$\('Route updates'\)/, name);
+    }
+    const readers = callbackNodes.filter((name) => JSON.stringify(nodeOf(wf, name).parameters).includes("$('Merge callback route').item.json"));
+    for (const name of ["Remove keyboard (resume)", "Resume approval", "Mark answered (button)", "Remove keyboard (ask)", "Ask for text", "Mark awaiting text", "Ask cancel confirm", "Close cancel confirm (back)", "Approval cancel plan", "Cancel outcome"]) {
+      assert.ok(readers.includes(name), name);
+    }
+    assert.equal(nodeOf(wf, "Mark awaiting text").parameters.columns.value.state, "={{ $('Merge callback route').item.json.new_state }}");
+    assert.equal(nodeOf(wf, "Resume approval").parameters.url, "={{ $('Merge callback route').item.json.resume_url }}");
+    // The text-answer branch is not a callback: it still reads Route updates.
+    assert.match(JSON.stringify(nodeOf(wf, "Resume approval (text)").parameters), /\$\('Route updates'\)\.item\.json/);
+  });
+
+  it("a stale press is told as a short message, then the webhook is answered (TGL-4)", async () => {
+    const wf = await load("telegram_poller");
+    const actions = nodeOf(wf, "Callback action").parameters.rules.values.map((r) => r.outputKey);
+    assert.deepEqual(targets(wf, "Callback action")[actions.indexOf("stale")], ["Send stale notice"]);
+    assert.deepEqual(targets(wf, "Send stale notice"), [[APPROVAL_RESPOND]]);
+    const notice = nodeOf(wf, "Send stale notice");
+    assert.equal(notice.type, "n8n-nodes-base.telegram");
+    assert.deepEqual([notice.parameters.chatId, notice.parameters.text], ["={{ $json.chat_id }}", "={{ $json.notice_text }}"]);
+    assert.deepEqual(notice.parameters.additionalFields, nodeOf(wf, "Send retry notice").parameters.additionalFields);
+    assert.equal(notice.parameters.additionalFields.appendAttribution, false);
+    assert.deepEqual(notice.credentials, { telegramApi: { name: "telegram_bot" } });
+    assert.equal(notice.onError, "continueRegularOutput", "a Telegram error still answers the webhook");
+    assert.equal(notice.parameters.operation ?? "sendMessage", "sendMessage");
   });
 
   it("both Respond nodes answer { ok: true, telegram_chat_id } from settings (null when unset)", async () => {
@@ -709,7 +862,9 @@ describe("telegram_poller takes one update from host_bridge through the internal
     const isApproval = (kind) => new Function("$json", `return (${left.slice(3, -2)});`)({ kind });
     for (const kind of APPROVAL_KINDS) assert.equal(isApproval(kind), true, kind);
     for (const kind of ["command", "video", "prompt", "noop", "reply"]) assert.equal(isApproval(kind), false, kind);
-    assert.deepEqual(targets(wf, "Route updates"), [["Approval update?"]]);
+    // callback_raw never reaches Approval update?: Merge callback route turns it into callback or prompt first.
+    assert.deepEqual(targets(wf, "Is callback?")[1], ["Approval update?"]);
+    assert.deepEqual(targets(wf, "Merge callback route"), [["Approval update?"]]);
     assert.deepEqual(targets(wf, "Approval update?"), [["Is command"], [EARLY_RESPOND]]);
     assert.deepEqual(targets(wf, EARLY_RESPOND), [["Is command"]]);
     for (const name of ["Mark answered (button)", "Mark awaiting text", "Mark answered (text)", "Mark answered (cancel)"]) {
@@ -720,9 +875,9 @@ describe("telegram_poller takes one update from host_bridge through the internal
     const actions = nodeOf(wf, "Callback action").parameters.rules.values.map((r) => r.outputKey);
     const out = targets(wf, "Callback action");
     assert.equal(out.length, actions.length + 1, "one output per action plus the fallback");
-    assert.deepEqual(out[actions.indexOf("stale")], [APPROVAL_RESPOND]);
+    assert.deepEqual(out[actions.indexOf("stale")], ["Send stale notice"]);
     assert.deepEqual(out[actions.length], [APPROVAL_RESPOND], "an unknown action still answers");
-    for (const name of ["Ask cancel confirm", "Close cancel confirm (back)", "Close cancel confirm (failed)"]) {
+    for (const name of ["Send stale notice", "Ask cancel confirm", "Close cancel confirm (back)", "Close cancel confirm (failed)"]) {
       assert.deepEqual(targets(wf, name), [[APPROVAL_RESPOND]], name);
     }
     assert.deepEqual(targets(wf, APPROVAL_RESPOND), []);
@@ -1618,32 +1773,26 @@ describe("content_writing is started after the images and by /retry (P4 Task 10)
     assert.deepEqual(out.json, { sku: "GF393", start_round: 2, chat_id: "7", notice_text: "🔄 Đang chạy lại bước viết bài cho SKU GF393 (vòng 2)..." });
   });
 
-  it("Route updates asks for rewrite notes when Viết lại (fb) is pressed on a content approval, per-image notes on images", async () => {
+  it("Viết lại (fb) on a content approval: host_bridge picks the question and the awaiting state; the ask branch sends and writes them", async () => {
+    // The question per stage and awaiting_text:fb:<update_id> are proven in host_bridge/test/telegram-callback.test.ts (TGL-6).
     const wf = await load("telegram_poller");
-    const node = nodeOf(wf, "Route updates");
-    const press = (stage) =>
-      new Function("$", "$input", node.parameters.jsCode)(
-        (name) => {
-          if (name === "Load settings") return { all: () => [{ json: { key: "telegram_chat_id", value: "7" } }] };
-          if (name === "Load approvals") {
-            return { all: () => [{ json: { approval_id: "abc12345", sku: "GF393", stage, state: "waiting", resume_url: "http://n8n:5678/webhook-waiting/1?signature=s" } }] };
-          }
-          if (name === "Telegram update") {
-            return forwardedUpdate({
-              update_id: 3,
-              callback_query: { id: "q", data: "a:abc12345:fb", message: { chat: { id: 7 }, message_id: 9, text: "Bài 3", reply_markup: { inline_keyboard: [[{ text: "Viết lại", callback_data: "a:abc12345:fb" }]] } } },
-            });
-          }
-          return { all: () => [] };
-        },
-        noInput,
-      )[0].json;
-    const content = press("content");
-    assert.equal(content.action, "ask");
-    assert.match(content.question, /Gõ góp ý cho lần viết lại/);
-    // Task 7: the update id of the press is kept, so a text goes to the approval whose button was pressed last.
-    assert.equal(content.new_state, "awaiting_text:fb:3");
-    assert.match(press("images").question, /theo từng ảnh/);
+    const press = {
+      update_id: 3,
+      callback_query: { id: "q", data: "a:abc12345:fb", message: { chat: { id: 7 }, message_id: 9, text: "Bài 3", reply_markup: { inline_keyboard: [[{ text: "Viết lại", callback_data: "a:abc12345:fb" }]] } } },
+    };
+    const row = { approval_id: "abc12345", sku: "GF393", stage: "content", state: "waiting", resume_url: "http://n8n:5678/webhook-waiting/1?signature=s" };
+    const [item] = new Function("$", "$input", nodeOf(wf, "Route updates").parameters.jsCode)(
+      (name) => {
+        if (name === "Load settings") return { all: () => [{ json: { key: "telegram_chat_id", value: "7" } }] };
+        if (name === "Load approvals") return { all: () => [{ json: row }] };
+        if (name === "Telegram update") return forwardedUpdate(press);
+        return { all: () => [] };
+      },
+      noInput,
+    ).map((i) => i.json);
+    assert.deepEqual([item.kind, item.approvals, item.query.message.reply_markup], ["callback_raw", [row], press.callback_query.message.reply_markup]);
+    assert.equal(nodeOf(wf, "Ask for text").parameters.text, "={{ $('Merge callback route').item.json.question }}");
+    assert.equal(nodeOf(wf, "Mark awaiting text").parameters.columns.value.state, "={{ $('Merge callback route').item.json.new_state }}");
   });
 });
 
@@ -2143,19 +2292,26 @@ describe("image prompts on Telegram (IMG-4, amend 2026-12-02)", () => {
   });
 
   it("the Lấy prompt button becomes a prompt request and leaves the approval waiting", async () => {
+    // host_bridge's /logic/route-callback answers action prompt without new_state (host_bridge/test/telegram-callback.test.ts);
+    // Merge callback route makes it kind prompt, which is not an approval update: no approvals row is written.
     const wf = await load("telegram_poller");
-    const code = nodeOf(wf, "Route updates").parameters.jsCode;
-    assert.match(code, /if \(choice === PROMPT_CHOICE\) \{[\s\S]*kind: 'prompt'[\s\S]*return out;/);
-    assert.ok(code.indexOf("choice === PROMPT_CHOICE") < code.indexOf("row.state = question"), "the approval state is not touched for the prompt button");
+    const merged = new Function("$", "$input", nodeOf(wf, "Merge callback route").parameters.jsCode)(
+      () => ({ item: { json: { update_id: 3, chat_id: "7", query: { id: "q" } } } }),
+      { item: { json: { statusCode: 200, body: { item: { action: "prompt", sku: "GF393", image_no: null, chat_id: "7", callback_query_id: "q", buttons: [] } } } } },
+    ).json;
+    assert.equal(merged.kind, "prompt");
+    assert.ok(!("new_state" in merged));
+    const left = nodeOf(wf, "Approval update?").parameters.conditions.conditions[0].leftValue;
+    assert.equal(new Function("$json", `return (${left.slice(3, -2)});`)(merged), false);
   });
 
-  it("kind prompt answers the button if any, asks host_bridge, and sends one message per text", async () => {
+  it("kind prompt asks host_bridge and sends one message per text (host_bridge already answered the button)", async () => {
     const wf = await load("telegram_poller");
     const keys = nodeOf(wf, "Route kind").parameters.rules.values.map((r) => r.outputKey);
     assert.deepEqual(targets(wf, "Route kind")[keys.indexOf("prompt")], ["Prompt from button?"]);
     assert.deepEqual(targets(wf, "Route kind")[keys.length], [], "a noop answered the webhook before Route kind and ends there");
-    assert.deepEqual(targets(wf, "Prompt from button?"), [["Answer prompt button"], ["Get prompts"]]);
-    assert.deepEqual(targets(wf, "Answer prompt button"), [["Get prompts"]]);
+    assert.deepEqual(targets(wf, "Prompt from button?"), [["Get prompts"], ["Get prompts"]]);
+    assert.equal(nodeOf(wf, "Answer prompt button"), undefined);
     assert.match(nodeOf(wf, "Get prompts").parameters.url, /\/files\/image-prompts$/);
     assert.deepEqual(targets(wf, "Get prompts"), [["Build prompt replies"]]);
     // TSK-2 (piece B): one item per message, sent through the relay (keyboard on the last one), plain Telegram as fallback.
@@ -3580,16 +3736,16 @@ describe("image set NN >= 02 on demand: /images SKU [idea] (IMG-3, TSK-1, Task 7
         noInput,
       ).map((i) => i.json);
     const url = (n) => `http://n8n:5678/webhook-waiting/${n}?signature=s`;
-    const press = (id, choice, update_id) => ({ update_id, callback_query: { id: "q", data: `a:${id}:${choice}`, message: { chat: { id: 7 }, message_id: 9, text: "t", reply_markup: { inline_keyboard: [] } } } });
-    const prompt = run([{ approval_id: "set2", sku: "GF393", stage: "images_set_02", state: "waiting", resume_url: url(1) }], press("set2", "prompt", 3))[0];
-    assert.deepEqual([prompt.kind, prompt.sku, prompt.set], ["prompt", "GF393", 2]);
-    const main = run([{ approval_id: "set1", sku: "GF393", stage: "images", state: "waiting", resume_url: url(1) }], press("set1", "prompt", 3))[0];
-    assert.ok(!("set" in main));
-    assert.match(nodeOf(wf, "Get prompts").parameters.jsonBody, /\$\('Route kind'\)\.item\.json\.set \? \{ set: \$\('Route kind'\)\.item\.json\.set \}/);
-
-    const ask = run([{ approval_id: "set2", sku: "GF393", stage: "images_set_02", state: "waiting", resume_url: url(1) }], press("set2", "fb", 8))[0];
-    assert.equal(ask.new_state, "awaiting_text:fb:8");
-    assert.match(ask.question, /^GF393 · bộ ảnh 02: Gõ góp ý theo từng ảnh/);
+    // Lấy prompt of set 02 → action prompt with set 2, set 01 has no set; Góp ý of set 02 → "GF393 · bộ ảnh 02: …" and
+    // awaiting_text:fb:<update_id>: decided by /logic/route-callback (host_bridge/test/telegram-callback.test.ts). Here: the
+    // merged prompt item reaches Get prompts with its set.
+    const merged = (item) =>
+      new Function("$", "$input", nodeOf(wf, "Merge callback route").parameters.jsCode)(() => ({ item: { json: { update_id: 3, chat_id: "7", query: { id: "q" } } } }), { item: { json: { statusCode: 200, body: { item } } } }).json;
+    const promptBody = (routeKind) => JSON.parse(new Function("$", `return (${nodeOf(wf, "Get prompts").parameters.jsonBody.slice(3, -2)});`)(() => ({ item: { json: routeKind } })));
+    const set2 = merged({ action: "prompt", sku: "GF393", image_no: null, set: 2, chat_id: "7", callback_query_id: "q", buttons: [] });
+    assert.deepEqual(promptBody(set2), { sku: "GF393", image_no: null, set: 2 });
+    const main = merged({ action: "prompt", sku: "GF393", image_no: null, chat_id: "7", callback_query_id: "q", buttons: [] });
+    assert.deepEqual(promptBody(main), { sku: "GF393", image_no: null });
 
     // Set 02's Góp ý was pressed after set 01's, although set 01's approval is newer: the text goes to set 02.
     const both = [
@@ -3900,12 +4056,12 @@ describe("new post NN >= 02 on demand: /write SKU [idea] (TXT-3, TSK-1, Task 8)"
         noInput,
       ).map((i) => i.json);
     const url = (n) => `http://n8n:5678/webhook-waiting/${n}?signature=s`;
+    // The Viết lại question naming post 02 ("GF393 · bài 02: Gõ góp ý cho lần viết lại", awaiting_text:fb:<update_id>) and
+    // post 01's unchanged question come from /logic/route-callback (host_bridge/test/telegram-callback.test.ts, TGL-6).
     const press = (id, choice, update_id) => ({ update_id, callback_query: { id: "q", data: `a:${id}:${choice}`, message: { chat: { id: 7 }, message_id: 9, text: "t", reply_markup: { inline_keyboard: [] } } } });
-    const ask = run([{ approval_id: "p2", sku: "GF393", stage: "content_post_02", state: "waiting", resume_url: url(1) }], press("p2", "fb", 8))[0];
-    assert.equal(ask.new_state, "awaiting_text:fb:8");
-    assert.match(ask.question, /^GF393 · bài 02: Gõ góp ý cho lần viết lại/);
-    const main = run([{ approval_id: "p1", sku: "GF393", stage: "content", state: "waiting", resume_url: url(1) }], press("p1", "fb", 8))[0];
-    assert.match(main.question, /^Gõ góp ý cho lần viết lại/, "post 01 is unchanged");
+    const p2 = { approval_id: "p2", sku: "GF393", stage: "content_post_02", state: "waiting", resume_url: url(1) };
+    const ask = run([p2], press("p2", "fb", 8))[0];
+    assert.deepEqual([ask.kind, ask.update_id, ask.approvals], ["callback_raw", 8, [p2]]);
     const both = [
       { approval_id: "p1", sku: "GF393", stage: "content", state: "awaiting_text:fb:21", created_at: "2026-12-02T09:00:00Z", resume_url: url(1) },
       { approval_id: "p2", sku: "GF393", stage: "content_post_02", state: "awaiting_text:fb:20", created_at: "2026-12-02T10:00:00Z", resume_url: url(2) },
@@ -4383,15 +4539,21 @@ describe("the last prompt message repeats the approval keyboard (TSK-2, piece B)
     [{ text: "Web", url: "https://example.com" }],
   ];
 
-  it("Lấy prompt carries the pressed message's callback buttons (rows kept, link buttons dropped)", async () => {
+  it("Lấy prompt carries the pressed message's keyboard to host_bridge, whose buttons reach Build prompt replies", async () => {
+    // host_bridge keeps the callback rows and drops link buttons (host_bridge/test/telegram-callback.test.ts, TGL-6).
     const wf = await load("telegram_poller");
     const press = { update_id: 3, callback_query: { id: "q", data: "a:img00001:prompt", message: { chat: { id: 7 }, message_id: 9, text: "t", reply_markup: { inline_keyboard: keyboard } } } };
     const [item] = routeUpdates(wf, [{ approval_id: "img00001", sku: "H0372", stage: "images", state: "waiting", resume_url: url(1) }], press);
-    assert.equal(item.kind, "prompt");
-    assert.deepEqual(item.buttons, [
-      [{ text: "Duyệt", callback_data: "a:img00001:ok" }, { text: "Góp ý", callback_data: "a:img00001:fb" }],
-      [{ text: "Lấy prompt", callback_data: "a:img00001:prompt" }],
-    ]);
+    assert.equal(item.kind, "callback_raw");
+    assert.deepEqual(item.query.message.reply_markup, { inline_keyboard: keyboard }, "the whole keyboard goes, as Telegram sent it");
+    const buttons = [[{ text: "Duyệt", callback_data: "a:img00001:ok" }, { text: "Góp ý", callback_data: "a:img00001:fb" }], [{ text: "Lấy prompt", callback_data: "a:img00001:prompt" }]];
+    const merged = new Function("$", "$input", nodeOf(wf, "Merge callback route").parameters.jsCode)(
+      () => ({ item: { json: item } }),
+      { item: { json: { statusCode: 200, body: { item: { action: "prompt", sku: "H0372", image_no: null, chat_id: "7", callback_query_id: "q", buttons } } } } },
+    ).json;
+    assert.deepEqual([merged.kind, merged.buttons], ["prompt", buttons]);
+    const replies = new Function("$", "$input", nodeOf(wf, "Build prompt replies").parameters.jsCode)(() => ({ itemMatching: () => ({ json: merged }) }), { all: () => [{ json: { statusCode: 200, body: { ok: true, messages: ["a"] } } }] });
+    assert.deepEqual(replies[0].json, { chat_id: "7", text: "a", buttons });
   });
 
   it("a typed /prompt sends the SKU's approvals rows to /logic/route-command (only /prompt does)", async () => {
@@ -4462,15 +4624,17 @@ describe("the last prompt message repeats the approval keyboard (TSK-2, piece B)
     assert.equal(nodeOf(wf, "Send prompt").parameters.text, "={{ $('Build prompt replies').item.json.text }}");
   });
 
-  it("a button pressed on a long prompt message keeps the edited text within Telegram's 4096 characters", async () => {
+  it("a button pressed on a long prompt message: the whole text goes to host_bridge, which cuts the edited text", async () => {
+    // The 4096-character cut and the escaping are proven in host_bridge/test/telegram-callback.test.ts (TGL-6).
     const wf = await load("telegram_poller");
     const approvals = [{ approval_id: "img00001", sku: "H0372", stage: "images", state: "waiting", resume_url: url(1) }];
     const press = (text) => ({ update_id: 3, callback_query: { id: "q", data: "a:img00001:ok", message: { chat: { id: 7 }, message_id: 10, text, reply_markup: { inline_keyboard: keyboard } } } });
     const [item] = routeUpdates(wf, approvals, press("p".repeat(4090)));
-    const plain = item.edited_text.replace(/<\/?i>/g, "");
-    assert.ok(plain.length <= 4096, `edited text is ${plain.length} characters`);
-    assert.match(item.edited_text, /…\n\n<i>Đã chọn: Duyệt<\/i>$/);
-    assert.equal(routeUpdates(wf, approvals, press("a < b"))[0].edited_text, "a &lt; b\n\n<i>Đã chọn: Duyệt</i>");
+    assert.equal(item.query.message.text, "p".repeat(4090));
+    for (const name of ["Remove keyboard (resume)", "Remove keyboard (ask)"]) {
+      const edit = nodeOf(wf, name).parameters;
+      assert.deepEqual([edit.text, edit.replyMarkup, edit.additionalFields.parse_mode], ["={{ $('Merge callback route').item.json.edited_text }}", "none", "HTML"], name);
+    }
   });
 });
 
@@ -4584,38 +4748,23 @@ describe("Huỷ on every review: ask once, then close the task (TSK-2, piece C)"
     ).map((i) => i.json);
   const press = (id, choice, update_id, message = {}) => ({ update_id, callback_query: { id: `q${update_id}`, data: `a:${id}:${choice}`, message: { chat: { id: 7 }, message_id: 40 + update_id, text: "t", ...message } } });
 
-  it("telegram_poller: Huỷ asks once with Huỷ hẳn / Quay lại on the same approval; the approval keeps waiting", async () => {
-    const wf = await load("telegram_poller");
-    const set2 = { approval_id: "set2", sku: "GF393", stage: "images_set_02", state: "waiting", resume_url: url(1) };
-    const [ask] = routeUpdates(wf, [set2], press("set2", "cancel", 3));
-    assert.equal(ask.action, "cancel_ask");
-    assert.deepEqual([ask.confirm_ok, ask.confirm_no], ["a:set2:cancelok", "a:set2:cancelno"]);
-    assert.match(ask.confirm_text, /^Chắc chắn huỷ bộ ảnh 02 của GF393\?/);
-    // The confirm did not answer the approval (no new_state is written): Huỷ hẳn pressed next still works.
-    assert.ok(!("new_state" in ask));
-    const [ok] = routeUpdates(wf, [set2], press("set2", "cancelok", 4));
-    assert.equal(ok.action, "cancel");
-    const main = routeUpdates(wf, [{ ...set2, approval_id: "img1", stage: "images" }], press("img1", "cancel", 3))[0];
-    assert.match(main.confirm_text, /bộ ảnh 01 của GF393\?[\s\S]*luồng chính của SKU dừng/);
-    const post = routeUpdates(wf, [{ ...set2, approval_id: "run2", stage: "post_run_02" }], press("run2", "cancel", 3))[0];
-    assert.match(post.confirm_text, /lượt đăng 02 của GF393\?/);
-  });
-
-  it("telegram_poller: Quay lại only closes the question; Huỷ hẳn carries what host_bridge needs and answers the approval once", async () => {
+  it("telegram_poller: Huỷ, Quay lại and Huỷ hẳn go to /logic/route-callback with the approval row and every skus row", async () => {
+    // What each press means (one confirm on the same approval, no new_state; Quay lại edits the confirm; Huỷ hẳn carries the
+    // SKU row and the local resume_url; a second Huỷ hẳn is stale "Đã xử lý") is proven in host_bridge/test/telegram-callback.test.ts.
     const wf = await load("telegram_poller");
     const row = { approval_id: "img1", sku: "H0372", stage: "images", state: "waiting", resume_url: url(5) };
-    const back = routeUpdates(wf, [row], press("img1", "cancelno", 7, { text: "Chắc chắn huỷ bộ ảnh 01 của H0372?" }))[0];
-    assert.deepEqual([back.action, back.message_id, back.chat_id], ["cancel_back", 47, "7"]);
-    assert.match(back.edited_text, /Chắc chắn huỷ bộ ảnh 01 của H0372\?\n\n<i>Đã chọn: Quay lại/);
     const skus = [{ sku: "H0372", status: "images_review" }];
-    const [ok] = routeUpdates(wf, [row], press("img1", "cancelok", 8), skus);
-    assert.deepEqual(
-      [ok.action, ok.approval_id, ok.sku, ok.stage, ok.resume_url, ok.message_id, ok.sku_row],
-      ["cancel", "img1", "H0372", "images", "http://localhost:5678/webhook-waiting/5?signature=s", 48, skus[0]],
-    );
-    // TGL-5: the second Huỷ hẳn reaches n8n only after the webhook answered, i.e. after Mark answered (cancel) wrote the row.
-    const [again] = routeUpdates(wf, [{ ...row, state: "answered" }], press("img1", "cancelok", 9), skus);
-    assert.deepEqual([again.action, again.answer_text], ["stale", "Đã xử lý"]);
+    for (const [choice, update_id] of [["cancel", 3], ["cancelno", 7], ["cancelok", 8]]) {
+      const [item] = routeUpdates(wf, [row], press("img1", choice, update_id, { text: "Chắc chắn huỷ bộ ảnh 01 của H0372?" }), skus);
+      assert.deepEqual(
+        [item.kind, item.query.data, item.query.message.message_id, item.query.message.text, item.approvals, item.skus],
+        ["callback_raw", `a:img1:${choice}`, 40 + update_id, "Chắc chắn huỷ bộ ảnh 01 của H0372?", [row], skus],
+        choice,
+      );
+    }
+    // TGL-5: the second Huỷ hẳn reaches n8n only after Mark answered (cancel) wrote the row, and carries that state.
+    assert.equal(nodeOf(wf, "Mark answered (cancel)").parameters.columns.value.state, "={{ $json.error ? 'resume_failed' : 'answered' }}");
+    assert.equal(routeUpdates(wf, [{ ...row, state: "answered" }], press("img1", "cancelok", 9), skus)[0].approvals[0].state, "answered");
   });
 
   it("telegram_poller: the callback switch routes the confirm, the way back and the cancel", async () => {
@@ -4625,10 +4774,10 @@ describe("Huỷ on every review: ask once, then close the task (TSK-2, piece C)"
     const out = targets(wf, "Callback action");
     assert.deepEqual(out.slice(3, 6), [["Ask cancel confirm"], ["Close cancel confirm (back)"], ["Approval cancel plan"]]);
     const ask = nodeOf(wf, "Ask cancel confirm").parameters;
-    assert.equal(ask.text, "={{ $('Route updates').item.json.confirm_text }}");
+    assert.equal(ask.text, "={{ $('Merge callback route').item.json.confirm_text }}");
     assert.deepEqual(
       ask.inlineKeyboard.rows[0].row.buttons.map((b) => [b.text, b.additionalFields.callback_data]),
-      [["Huỷ hẳn", "={{ $('Route updates').item.json.confirm_ok }}"], ["Quay lại", "={{ $('Route updates').item.json.confirm_no }}"]],
+      [["Huỷ hẳn", "={{ $('Merge callback route').item.json.confirm_ok }}"], ["Quay lại", "={{ $('Merge callback route').item.json.confirm_no }}"]],
     );
     assert.deepEqual(targets(wf, "Ask cancel confirm"), [["Respond (approval written)"]]);
     assert.deepEqual(targets(wf, "Close cancel confirm (back)"), [["Respond (approval written)"]]);
@@ -4637,7 +4786,7 @@ describe("Huỷ on every review: ask once, then close the task (TSK-2, piece C)"
     const plan = nodeOf(wf, "Approval cancel plan").parameters;
     assert.match(plan.url, /\/logic\/approval-cancel$/);
     const src = { sku: "H0372", stage: "images", sku_row: { sku: "H0372", status: "images_review" }, sku_pattern: "^[A-Z]+$" };
-    const body = JSON.parse(new Function("$", `return (${plan.jsonBody.slice(3, -2)});`)(fake({ "Route updates": src })));
+    const body = JSON.parse(new Function("$", `return (${plan.jsonBody.slice(3, -2)});`)(fake({ "Merge callback route": src })));
     assert.deepEqual(body, src);
     assert.deepEqual(targets(wf, "Approval cancel plan"), [["Cancel outcome"]]);
     assert.deepEqual(targets(wf, "Cancel outcome"), [["Cancel planned?"]]);
@@ -4665,7 +4814,7 @@ describe("Huỷ on every review: ask once, then close the task (TSK-2, piece C)"
     const node = nodeOf(wf, "Cancel outcome");
     assert.equal(node.parameters.mode, "runOnceForEachItem");
     const src = { approval_id: "img1", sku: "H0372", chat_id: "7", message_id: 48, resume_url: url(5) };
-    const run = (res) => new Function("$", "$input", node.parameters.jsCode)(fake({ "Route updates": src }), { item: { json: res } }).json;
+    const run = (res) => new Function("$", "$input", node.parameters.jsCode)(fake({ "Merge callback route": src }), { item: { json: res } }).json;
     const plan = { ok: true, sku: "H0372", changes: [{ type: "images", run_no: 1, status: "cancelled", step: "images_review" }], sku_update: { expect_status: "images_review", status: "cancelled", last_error: "x" }, notice_vi: "🛑 Đã huỷ bộ ảnh 01 của H0372 <x>." };
     assert.deepEqual(run({ statusCode: 200, body: plan }), {
       ok: true,
@@ -5813,11 +5962,12 @@ describe("/ads SKU: a posted post and the camp schedule, then task ads NN with i
         noInput,
       ).map((i) => i.json);
     const press = (choice, update_id) => ({ update_id, callback_query: { id: `q${update_id}`, data: `a:ads1:${choice}`, message: { chat: { id: 7 }, message_id: 9, text: "t" } } });
-    const [ask] = run(press("cancel", 3));
-    const [cancel] = run(press("cancelok", 4));
-    assert.equal(ask.action, "cancel_ask");
-    assert.match(ask.confirm_text, /^Chắc chắn huỷ \/ads GF393\?\nHuỷ hẳn: không mở task quảng cáo, không giữ ô camp\./);
-    assert.deepEqual([cancel.action, cancel.stage, cancel.sku], ["cancel", "ads_choice", "GF393"]);
+    // The confirm naming /ads and Huỷ hẳn with stage ads_choice come from /logic/route-callback (host_bridge/test/telegram-callback.test.ts);
+    // the cancel plan of stage ads_choice is /logic/approval-cancel's, reached through the same Approval cancel plan node.
+    for (const [choice, update_id] of [["cancel", 3], ["cancelok", 4]]) {
+      const [item] = run(press(choice, update_id));
+      assert.deepEqual([item.kind, item.query.data, item.approvals], ["callback_raw", `a:ads1:${choice}`, [row]], choice);
+    }
   });
 
   it("approval_watchdog: an expired /ads question never blocks the SKU and says how to ask again", async () => {
@@ -6376,28 +6526,18 @@ describe("/intake asks the product facts before the folder moves (INT-1, INT-3, 
       callback_query: { id: `q${update_id}`, data: `a:in000001:${choice}`, message: { chat: { id: 7 }, message_id: 9, text: "t", reply_markup: { inline_keyboard: [[{ text: label, callback_data: `a:in000001:${choice}` }]] } } },
     });
     const text = (body, update_id) => ({ update_id, message: { chat: { id: 7 }, text: body } });
-    for (const [token, question] of [
-      ["price", /^H0414 · nhập SKU: Gõ giá bán bằng USD/],
-      ["promo", /^H0414 · nhập SKU: Gõ khuyến mãi, chỉ % và số lượng/],
-      ["many", /^H0414 · nhập SKU: Gõ các khóa fanpage/],
-      ["agetext", /^H0414 · nhập SKU: Gõ khoảng tuổi quảng cáo dạng 25-40/],
-    ]) {
-      const [asked] = run(press(token, 3));
-      assert.equal(asked.action, "ask", token);
-      assert.match(asked.question, question, token);
-      assert.equal(asked.new_state, `awaiting_text:${token}:3`);
+    // The questions of price / promo / many / agetext ("H0414 · nhập SKU: Gõ …", awaiting_text:<token>:<update_id>), the plain
+    // button that resumes at once and the Huỷ confirm naming the dialog come from /logic/route-callback
+    // (host_bridge/test/telegram-callback.test.ts, TGL-6). Here: the presses reach it, and the typed answer resumes the question.
+    for (const token of ["price", "promo", "many", "agetext", "b2", "cancel", "cancelok"]) {
+      const [pressed] = run(press(token, 3));
+      assert.deepEqual([pressed.kind, pressed.query.data, pressed.approvals], ["callback_raw", `a:in000001:${token}`, [row]], token);
+    }
+    for (const token of ["price", "promo", "many", "agetext"]) {
       // The text arrives in the next execution, after Mark awaiting text wrote new_state (TGL-5).
-      const [answered] = run(text("19.5", 4), [{ ...row, state: asked.new_state }]);
+      const [answered] = run(text("19.5", 4), [{ ...row, state: `awaiting_text:${token}:3` }]);
       assert.deepEqual([answered.kind, answered.approval_id, answered.choice, answered.text, answered.resume_url], ["text_answer", "in000001", token, "19.5", "http://localhost:5678/webhook-waiting/1?signature=s"], token);
     }
-    // A plain button resumes at once.
-    const [button] = run(press("b2", 3, "steelman"));
-    assert.deepEqual([button.action, button.choice], ["resume", "b2"]);
-    const [cancelAsk] = run(press("cancel", 3));
-    const [cancelled] = run(press("cancelok", 4));
-    assert.equal(cancelAsk.action, "cancel_ask");
-    assert.match(cancelAsk.confirm_text, /^Chắc chắn huỷ nhập SKU H0414 \(\/intake\)\?\nHuỷ hẳn: thư mục vẫn ở inbox, chưa ghi product_info\.txt, chưa tạo SKU\./);
-    assert.deepEqual([cancelled.action, cancelled.stage, cancelled.sku, cancelled.sku_row], ["cancel", "intake_info", "H0414", null]);
     // /intake sends the SKU's approvals to /logic/route-command (host_bridge answers intake_waiting while the dialog is open).
     const [command] = run(text("/intake h0414", 5));
     assert.deepEqual([command.kind, command.command, command.arg], ["command", "intake", "h0414"]);

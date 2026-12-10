@@ -842,6 +842,7 @@ const pancakeReplyBody = z.discriminatedUnion("op", [
     assets: z.array(pancakeAsset).max(MAX_IMAGE_FILES),
     quick_replies: z.array(pancakeTemplate).max(MAX_QUICK_REPLIES),
     current_settings_key: z.string().min(1).max(MAX_TEXT_LENGTH),
+    type_id: z.string().max(MAX_FANPAGE_KEY_LENGTH).nullish(),
     new_id: z.string().min(1).max(MAX_FANPAGE_KEY_LENGTH),
   }),
   z.strictObject({ op: z.literal(PancakeOp.Save), response: pancakeAnswer }),

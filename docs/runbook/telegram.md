@@ -82,12 +82,12 @@ Lệnh thử `/demo_approval` và workflow `demo_approval` đã gỡ ở Task 5.
 - API Data Table của n8n không xóa được hàng: hàng thử `TEST1`, `TEST2` (skus) và `wdtest01` (approvals) phải xóa tay trong giao diện n8n.
 
 ## Đã kiểm (TGL)
-Kiểm ngày 2026-12-10 trên máy thật, bot thật, `meta_dry_run` và `pancake_dry_run` đều `true`. Đạt 3 trên 11 mục; 8 mục chưa kiểm.
-- **Đạt:**
-  - Mục 1, `/ping`: bot trả "pong" sau khoảng 1–3 giây (Bắp Đại Ca đo tay). Nhật ký: tin tới host_bridge và sang n8n trong 250–300 ms; phần còn lại là n8n tải bảng và gửi trả lời.
-  - Mục 4 (một phần), Huỷ rồi Huỷ hẳn trên hộp thoại `/intake H0377`: hộp thoại đóng (approval `answered`), thư mục H0377 vẫn ở `inbox`, không tạo SKU. Nút "Quay lại" chưa bấm.
-  - Mục 5, Lấy prompt: ban đầu Bắp Đại Ca báo vòng xoay dừng khoảng 1 giây và prompt hiện đủ. Nhật ký xác nhận các lần bấm nút ở mục 2 và 4 (bảng dưới) nhưng không lưu tên nút, nên không tách riêng lần bấm Lấy prompt.
-- **Độ trễ nút bấm (TGL-1), 5 lần bấm thật:** host_bridge trả "Đã nhận" sau 803, 853, 846, 831 và 405 ms (p50 831 ms, p95 846 ms, lớn nhất 853 ms); đẩy sang n8n xong sau 1253–1717 ms. Dưới 1 giây ở cả 5 lần, nhưng n nhỏ (dưới 20) nên chỉ mang tính tham khảo. Phần lớn 800 ms là thời gian một vòng gọi Telegram API từ máy này. Không có lỗi `answer_error`.
-- **Không có lỗi nào của `telegram_poller`** trong n8n từ lúc chuyển sang webhook (execution thành công không được lưu nên không đếm được số lần chạy).
-- **Chưa kiểm:** mục 2 (duyệt ảnh, trả lời và bước kế tiếp), 3 (Góp ý rồi gõ chữ), 6 (`/retry`), 7 (`/intake` đến hết), 8 (video), 9 (bấm hai lần), 10 (bấm nút cũ nhận tin lý do), 11 (tắt n8n rồi bật lại). Mục 9 và 10 là hai hành vi mới của TGL-4 và TGL-5.
-- **Sự cố gặp phải (không phải do đường mới):** lúc 12:11 UTC node `Send message (5)` của n8n báo "The service refused the connection" khi gửi tin duyệt ảnh vòng 2 của H0316; task kẹt `waiting` ở `images_review` mà không có lượt duyệt mở. Mười giây sau tin báo lỗi của `error_handler` vẫn gửi được. Chưa xử lý H0316.
+Kiểm ngày 2026-12-10 trên máy thật, bot thật, `meta_dry_run` và `pancake_dry_run` đều `true`. Dùng hộp thoại `/intake H0377` (không đăng bài, không tạo camp).
+- **Đạt (đã thấy trên điện thoại và trong nhật ký):**
+  - Mục 1, `/ping`: bot trả "pong" sau khoảng 1–3 giây (Bắp Đại Ca đo tay). Tin tới host_bridge và sang n8n trong 250–300 ms; phần còn lại là n8n tải bảng và gửi trả lời.
+  - Mục 2 (đường `resume`) và 3 (đường `ask`, gõ chữ) trên hộp thoại `/intake`: bấm nút chọn fanpage, gõ chữ trả lời, bấm các nút kế tiếp; mỗi bước dẫn sang câu hỏi sau, hộp thoại đi hết đến lúc Bắp Đại Ca xác nhận. Việc làm ảnh của H0377 bắt đầu sau đó (SKU `images` vòng 1).
+  - Mục 4, Huỷ rồi Huỷ hẳn: hộp thoại đóng (approval `answered`), thư mục ở `inbox`, không tạo SKU. "Quay lại" chưa bấm.
+  - Mục 10 (TGL-4), bấm nút trên tin gốc của hộp thoại đã đóng: nút ngừng xoay sau 949 ms, bot gửi tin "Đã xử lý", không chạy gì thêm.
+- **Độ trễ nút bấm (TGL-1), 14 lần bấm thật:** host_bridge trả "Đã nhận" sau min 405, p50 831, p95 943, lớn nhất 949 ms; không có `answer_error`. n8n xử lý xong p50 1456 ms, p95 2543 ms, lớn nhất 16 593 ms (lần mạng tới Telegram treo, xem dưới). Dưới 1 giây ở cả 14 lần; n dưới 20 nên chỉ mang tính tham khảo. Phần lớn 800 ms là thời gian một vòng gọi Telegram API từ máy này.
+- **Chưa kiểm:** mục 5 (Lấy prompt, chỉ có lời kể, nhật ký không lưu tên nút), 6 (`/retry`), 8 (video), 9 (bấm hai lần liên tiếp: ứng dụng Telegram không gửi lần chạm thứ hai khi lần đầu còn chờ, nên chỉ có test, chưa thấy trên máy thật), 11 (tắt n8n rồi bật lại).
+- **Sự cố, có từ trước, không do đường mới:** mạng từ máy này tới Telegram thỉnh thoảng đứng vài giây đến vài chục giây (một lần nối TCP trong 12 lần mất 7,2 giây; một lệnh `curl` treo 30 giây). Hệ quả đã gặp: node `Send message` của n8n báo "The service refused the connection" lúc 12:11 UTC (tin duyệt ảnh vòng 2 của H0316, task kẹt `waiting` ở `images_review` không có lượt duyệt mở) và lúc 12:30 (câu hỏi `/intake H0377` không hiện, nhắn lại thì được); tin "Đã xử lý" đến muộn 16 giây một lần. Nút vẫn ngừng xoay đúng giờ vì host_bridge trả lời. Hướng sửa chưa làm: bật thử lại cho các node gửi tin của n8n, hoặc cho tin đi qua relay `/telegram/send-message`.

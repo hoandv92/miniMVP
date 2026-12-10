@@ -76,7 +76,7 @@ SKU cũ (đã có hàng `skus`, chưa có dòng `tasks`): không ghi bù. Lần 
 
 **Bài `/write` (Task 8, TXT-3):** task `write` lượt `NN ≥ 02`, `input` `{"post": NN, "idea": "..."}`; bài `NN` = lượt `NN` (`03_content\post_NN\`), bài 01 luôn là của luồng mặc định. `telegram_poller` ghi dòng `queued`, `task_track` chạy ngay khi hàng `write` của SKU rảnh (bài 01 đang viết hoặc chờ chọn cũng giữ hàng). `content_writing` và `khmer_translation` (tham số `post`, `task_id`) chỉ chạy bài `NN` khi task đang `running` (thay cho `skus.status`), và ghi task thay vì `skus`: mỗi vòng `running` bước `content` (vòng N), 3 nháp gửi xong `waiting` bước `content_review`, chọn bài xong `running` bước `translating`, Khmer qua kiểm và ghi file xong `done`; hết vòng viết hoặc hết hạn chọn bài → `blocked` bước `content_review`; lỗi workflow → `error_handler` đọc thẻ `[task=...]` → `blocked`. `skus.status`, `skus.content_round` không bao giờ đổi vì bài `NN ≥ 02`; không tìm video, không đăng.
 
-Ghi dòng `tasks`: chỉ `telegram_poller` và các workflow của task ghi (qua `task_track`); đọc mọi dòng của SKU ngay trước khi tạo task rồi ghi ngay sau đó. Hai lệnh cùng loại xử lý chồng lên nhau có thể lấy trùng số lượt (không có ràng buộc duy nhất): workflow nối dây (Task 5) phải tạo task tuần tự trong một lượt `telegram_poller`; dòng trùng `task_id` nếu có vẫn chỉ tính một lần.
+Ghi dòng `tasks`: chỉ `telegram_poller` và các workflow của task ghi (qua `task_track`); đọc mọi dòng của SKU ngay trước khi tạo task rồi ghi ngay sau đó. Hai lệnh cùng loại xử lý chồng lên nhau có thể lấy trùng số lượt (không có ràng buộc duy nhất): workflow nối dây (Task 5) phải tạo task tuần tự trong một execution của `telegram_poller`; dòng trùng `task_id` nếu có vẫn chỉ tính một lần. Từ TGL-3 mỗi update Telegram là một execution riêng, nên hai lệnh cùng loại gõ sát nhau chạy ở hai execution và chưa có khóa chung giữa chúng.
 
 ## outbound_actions — mỗi hành động ra ngoài
 | Cột | Kiểu | Ghi chú |
@@ -142,10 +142,11 @@ Luật nằm ở `POST /logic/decide-outbound` (`host_bridge/src/logic/outbound.
 ## settings — tham số
 Hai cột `key`, `value`, đều kiểu string (workflow tự đổi sang số hoặc boolean khi đọc). Mỗi khóa một dòng. `n8n/scripts/create-tables.mjs` chỉ thêm khóa còn thiếu, không ghi đè giá trị đã có.
 
+Offset Telegram không nằm trong bảng này (bỏ khóa `telegram_offset`, TGL-3): host_bridge giữ nó trong `<CAMFLOW_DATA_ROOT>\logs\telegram_offset.json` và ghi sau mỗi update n8n nhận (2xx). Dòng `telegram_offset` còn sót trong bảng đang chạy (hay trong seed `n8n/data_tables/settings.rows.json`) không workflow nào đọc hay ghi.
+
 | Khóa | Giá trị khởi đầu | Ghi chú |
 | --- | --- | --- |
-| `telegram_chat_id` | (Bắp Đại Ca nhập) | Chỉ nhận lệnh từ chat này |
-| `telegram_offset` | `0` | `telegram_poller` cập nhật |
+| `telegram_chat_id` | (Bắp Đại Ca nhập) | Chỉ nhận lệnh từ chat này; Webhook của `telegram_poller` trả giá trị này cho host_bridge (TGL-3) |
 | `start_time` | `00:05` | |
 | `interval_min` | `3` | Khoảng cách tối thiểu giữa hai lượt, dùng cho cả hàng chờ bài và hàng chờ camp (SCH-2, amend 2026-12-03; trước `15`). Bảng đang chạy đổi giá trị ở Task 3 |
 | `timezone` | `Asia/Phnom_Penh` | |

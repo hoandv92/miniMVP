@@ -100,7 +100,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được (test).
 - **Planned commit:** `feat(n8n): validate the telegram inbox webhook`
 
-### [ ] Task 9: Switch telegram_poller to the webhook trigger
+### [x] Task 9: Switch telegram_poller to the webhook trigger
 - **Criteria:** `TGL-3`, `TGL-5`, `TGL-9`
 - **Tier:** deep
 - **Check:** Verify

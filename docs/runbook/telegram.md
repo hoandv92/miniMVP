@@ -82,4 +82,12 @@ Lệnh thử `/demo_approval` và workflow `demo_approval` đã gỡ ở Task 5.
 - API Data Table của n8n không xóa được hàng: hàng thử `TEST1`, `TEST2` (skus) và `wdtest01` (approvals) phải xóa tay trong giao diện n8n.
 
 ## Đã kiểm (TGL)
-- Chưa có. Điền sau khi làm mục "Kiểm tay (TGL)" và "Cách đo độ trễ" trên điện thoại và máy thật.
+Kiểm ngày 2026-12-10 trên máy thật, bot thật, `meta_dry_run` và `pancake_dry_run` đều `true`. Đạt 3 trên 11 mục; 8 mục chưa kiểm.
+- **Đạt:**
+  - Mục 1, `/ping`: bot trả "pong" sau khoảng 1–3 giây (Bắp Đại Ca đo tay). Nhật ký: tin tới host_bridge và sang n8n trong 250–300 ms; phần còn lại là n8n tải bảng và gửi trả lời.
+  - Mục 4 (một phần), Huỷ rồi Huỷ hẳn trên hộp thoại `/intake H0377`: hộp thoại đóng (approval `answered`), thư mục H0377 vẫn ở `inbox`, không tạo SKU. Nút "Quay lại" chưa bấm.
+  - Mục 5, Lấy prompt: ban đầu Bắp Đại Ca báo vòng xoay dừng khoảng 1 giây và prompt hiện đủ. Nhật ký xác nhận các lần bấm nút ở mục 2 và 4 (bảng dưới) nhưng không lưu tên nút, nên không tách riêng lần bấm Lấy prompt.
+- **Độ trễ nút bấm (TGL-1), 5 lần bấm thật:** host_bridge trả "Đã nhận" sau 803, 853, 846, 831 và 405 ms (p50 831 ms, p95 846 ms, lớn nhất 853 ms); đẩy sang n8n xong sau 1253–1717 ms. Dưới 1 giây ở cả 5 lần, nhưng n nhỏ (dưới 20) nên chỉ mang tính tham khảo. Phần lớn 800 ms là thời gian một vòng gọi Telegram API từ máy này. Không có lỗi `answer_error`.
+- **Không có lỗi nào của `telegram_poller`** trong n8n từ lúc chuyển sang webhook (execution thành công không được lưu nên không đếm được số lần chạy).
+- **Chưa kiểm:** mục 2 (duyệt ảnh, trả lời và bước kế tiếp), 3 (Góp ý rồi gõ chữ), 6 (`/retry`), 7 (`/intake` đến hết), 8 (video), 9 (bấm hai lần), 10 (bấm nút cũ nhận tin lý do), 11 (tắt n8n rồi bật lại). Mục 9 và 10 là hai hành vi mới của TGL-4 và TGL-5.
+- **Sự cố gặp phải (không phải do đường mới):** lúc 12:11 UTC node `Send message (5)` của n8n báo "The service refused the connection" khi gửi tin duyệt ảnh vòng 2 của H0316; task kẹt `waiting` ở `images_review` mà không có lượt duyệt mở. Mười giây sau tin báo lỗi của `error_handler` vẫn gửi được. Chưa xử lý H0316.

@@ -89,7 +89,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** mở `http://127.0.0.1:8790/health` → thấy `telegram_inbox.running: true`.
 - **Planned commit:** `feat(server): run the telegram inbox loop and expose its health`
 
-### [ ] Task 8: Validator rules for the inbox webhook
+### [x] Task 8: Validator rules for the inbox webhook
 - **Criteria:** `TGL-3`, `TGL-9`
 - **Tier:** standard
 - **Check:** TDD

@@ -21,9 +21,17 @@ export const ErrorCode = Object.freeze({
   EmbeddedCredential: "EMBEDDED_CREDENTIAL",
   RetryMissing: "RETRY_MISSING",
   RetryUnsafe: "RETRY_UNSAFE",
+  WebhookAuthMissing: "WEBHOOK_AUTH_MISSING",
+  TelegramPollSchedule: "TELEGRAM_POLL_SCHEDULE",
 });
 
 const HTTP_REQUEST_NODE = "n8n-nodes-base.httpRequest";
+const WEBHOOK_NODE = "n8n-nodes-base.webhook";
+const SCHEDULE_TRIGGER_NODE = "n8n-nodes-base.scheduleTrigger";
+/** Header Auth credential every webhook must use: the same `X-Bridge-Secret` host_bridge sends (TGL-9, ADR 0014). */
+export const WEBHOOK_AUTH_CREDENTIAL_NAME = "host_bridge_secret";
+/** telegram_poller is fed by host_bridge through the inbox webhook; it never polls on a timer again (TGL-3). */
+const TELEGRAM_POLLER_NAME = "telegram_poller";
 /** Retry flags of a host_bridge call that is safe to repeat (Task 12: a dropped Docker connection must not block a task). */
 export const HOST_BRIDGE_RETRY = Object.freeze({ retryOnFail: true, maxTries: 3, waitBetweenTries: 1500 });
 const HOST_BRIDGE_ROUTE = /:8790(\/[A-Za-z0-9/_-]*)/;
@@ -114,6 +122,27 @@ export function validateWorkflowText(text, fileName) {
     if (FORBIDDEN_NODE_TYPES.has(node?.type)) {
       errors.push(
         issue(ErrorCode.ForbiddenNode, `${fileName}: node "${node.name}" là Execute Command, bị cấm trong dự án.`, "Chuyển việc đó sang host_bridge (logic/* hoặc files/*) rồi xóa node."),
+      );
+    }
+    if (node?.type === WEBHOOK_NODE) {
+      const credential = node.credentials?.httpHeaderAuth;
+      if (node.parameters?.authentication !== "headerAuth" || credential?.name !== WEBHOOK_AUTH_CREDENTIAL_NAME) {
+        errors.push(
+          issue(
+            ErrorCode.WebhookAuthMissing,
+            `${fileName}: node "${node.name}" là Webhook nhưng không đòi Header Auth với credential ${WEBHOOK_AUTH_CREDENTIAL_NAME}.`,
+            `Đặt Authentication = Header Auth và chọn credential ${WEBHOOK_AUTH_CREDENTIAL_NAME} cho node.`,
+          ),
+        );
+      }
+    }
+    if (node?.type === SCHEDULE_TRIGGER_NODE && name === TELEGRAM_POLLER_NAME) {
+      errors.push(
+        issue(
+          ErrorCode.TelegramPollSchedule,
+          `${fileName}: node "${node.name}" chạy telegram_poller theo lịch, nhưng update đến từ host_bridge qua Webhook telegram_inbox.`,
+          "Xóa node lịch; để Webhook là trigger duy nhất (xem docs/decisions/0014-telegram-long-poll-internal-webhook.md).",
+        ),
       );
     }
     if (node?.type === HTTP_REQUEST_NODE) {

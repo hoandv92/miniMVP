@@ -81,6 +81,42 @@ describe("validateWorkflowText", () => {
     });
   }
 
+  // TGL-3, TGL-9 (ADR 0014): the inbox webhook is internal and must ask for the bridge secret; the poller no longer polls on a schedule.
+  const webhookNode = (extra = {}) => ({
+    id: "w1",
+    name: "Telegram update",
+    type: "n8n-nodes-base.webhook",
+    typeVersion: 2,
+    position: [0, 0],
+    parameters: { httpMethod: "POST", path: "telegram-update", authentication: "headerAuth", responseMode: "responseNode" },
+    credentials: { httpHeaderAuth: { id: "cred1", name: "host_bridge_secret" } },
+    ...extra,
+  });
+  const scheduleNode = () => ({ id: "s1", name: "Every 10 seconds", type: "n8n-nodes-base.scheduleTrigger", typeVersion: 1, position: [0, 0], parameters: {} });
+  const withNodes = (name, ...nodes) => workflow({ name, nodes });
+
+  it("accepts a webhook with header auth on the bridge secret credential", () => {
+    assert.deepEqual(errorsOf(withNodes("telegram_poller", webhookNode()), "telegram_poller.json"), []);
+  });
+  it("rejects a webhook without header auth", () => {
+    const node = webhookNode();
+    node.parameters.authentication = "none";
+    assert.ok(codes(withNodes("telegram_poller", node), "telegram_poller.json").includes("WEBHOOK_AUTH_MISSING"));
+  });
+  it("rejects a webhook that has no credential or another credential", () => {
+    const bare = webhookNode();
+    delete bare.credentials;
+    assert.ok(codes(withNodes("telegram_poller", bare), "telegram_poller.json").includes("WEBHOOK_AUTH_MISSING"));
+    const other = webhookNode({ credentials: { httpHeaderAuth: { id: "x", name: "something_else" } } });
+    assert.ok(codes(withNodes("telegram_poller", other), "telegram_poller.json").includes("WEBHOOK_AUTH_MISSING"));
+  });
+  it("rejects a schedule trigger in telegram_poller", () => {
+    assert.ok(codes(withNodes("telegram_poller", scheduleNode(), webhookNode()), "telegram_poller.json").includes("TELEGRAM_POLL_SCHEDULE"));
+  });
+  it("allows a schedule trigger in another workflow", () => {
+    assert.deepEqual(errorsOf(withNodes("approval_watchdog", scheduleNode()), "approval_watchdog.json"), []);
+  });
+
   it("rejects an Execute Command node", () => {
     const wf = workflow();
     wf.nodes.push({ id: "c1", name: "Run", type: "n8n-nodes-base.executeCommand", typeVersion: 1, position: [0, 0], parameters: { command: "dir" } });

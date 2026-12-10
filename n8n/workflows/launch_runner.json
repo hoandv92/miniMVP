@@ -3149,7 +3149,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "// PCK-1 (P7 Task 5): the Pancake line of the post slot of run 01 (Check pancake did not run: no line).\nconst pancake = (() => { try { return $('Check pancake').first().json.notice_vi ?? null; } catch { return null; } })();\nconst camp = (() => { try { return $('Check camp').first().json.notice_vi ?? null; } catch { return null; } })();\nreturn [{ json: { chat_id: $('Pick launch').first().json.chat_id, text: [$('Check finish').first().json.notice_vi, pancake, camp].filter(Boolean).join('\\n') } }];\n"
+        "jsCode": "// PCK-1 (P7 Task 5): the Pancake line of the post slot of run 01 (Check pancake did not run: no line).\nconst pancake = (() => { try { return $('Check pancake').first().json.notice_vi ?? null; } catch { return null; } })();\n// The button line (Check button did not run: no line).\nconst button = (() => { try { return $('Check button').first().json.notice_vi ?? null; } catch { return null; } })();\nconst camp = (() => { try { return $('Check camp').first().json.notice_vi ?? null; } catch { return null; } })();\nreturn [{ json: { chat_id: $('Pick launch').first().json.chat_id, text: [$('Check finish').first().json.notice_vi, button, pancake, camp].filter(Boolean).join('\\n') } }];\n"
       },
       "id": "c400e914-bea2-5432-9c7e-8e847bf887d6",
       "position": [
@@ -4483,6 +4483,87 @@
         10230,
         -450
       ]
+    },
+    {
+      "name": "Button post?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "60762b3b-28f0-505d-8c80-9d332b9cc0f7",
+              "leftValue": "={{ $('Pick launch').first().json.kind !== 'ads' && $('Pick launch').first().json.dry_run !== true && /^d+$/.test(String(($('Check finish').first().json.history_row || {}).post_id || '')) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "3403cdef-b5d6-5875-85b3-5b911aeef44a",
+      "position": [
+        9350,
+        -250
+      ]
+    },
+    {
+      "id": "126e27ff-82fe-56d7-8504-c89bf8784940",
+      "name": "Button input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        9460,
+        -450
+      ],
+      "parameters": {
+        "jsCode": "// The \"Gửi tin nhắn\" button on the post just made: the video of this launch only (the post id of the history row), the page of its fanpage.\nreturn [{ json: { op: 'video_cta', page_id: String($('Check inputs').first().json.page_id), video_id: String($('Check finish').first().json.history_row.post_id) } }];"
+      }
+    },
+    {
+      "name": "Set page button",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "UJweAeJjyhJTduDf"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "e3d1bc75-4d06-59ff-8c87-70e627ac7576",
+      "position": [
+        9570,
+        -450
+      ]
+    },
+    {
+      "id": "21cbb401-271c-58c6-890a-d50e80668b58",
+      "name": "Check button",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        9680,
+        -450
+      ],
+      "parameters": {
+        "jsCode": "// The post is already up and saved: a missing button never fails the launch, it only warns (meta_ads puts the button again, and stops, before any ad is built).\nconst r = $input.first()?.json ?? {};\nconst relay = r.relay && typeof r.relay === 'object' ? r.relay : null;\nconst body = relay && relay.body && typeof relay.body === 'object' ? relay.body : {};\nif (r.stage === 'meta' && relay && relay.statusCode === 200 && body.success === true) return [{ json: { notice_vi: null } }];\nconst e = body.error && typeof body.error === 'object' ? body.error : null;\nconst why = e ? 'Meta báo lỗi #' + e.code + ': ' + String(e.message ?? '').slice(0, 160) : relay && relay.error ? String(relay.error.message ?? 'lỗi mạng').slice(0, 160) : 'Meta không trả success';\nreturn [{ json: { notice_vi: '⚠️ Chưa gắn được nút \"Gửi tin nhắn\" vào bài (' + why + '): bước camp sẽ thử lại trước khi tạo quảng cáo.' } }];"
+      }
     }
   ],
   "connections": {
@@ -5785,7 +5866,7 @@
         ],
         [
           {
-            "node": "Pancake run?",
+            "node": "Button post?",
             "type": "main",
             "index": 0
           }
@@ -5796,7 +5877,7 @@
       "main": [
         [
           {
-            "node": "Pancake run?",
+            "node": "Button post?",
             "type": "main",
             "index": 0
           }
@@ -6459,6 +6540,57 @@
         [
           {
             "node": "Mark slot used",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Button post?": {
+      "main": [
+        [
+          {
+            "node": "Button input",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Pancake run?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Button input": {
+      "main": [
+        [
+          {
+            "node": "Set page button",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set page button": {
+      "main": [
+        [
+          {
+            "node": "Check button",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check button": {
+      "main": [
+        [
+          {
+            "node": "Pancake run?",
             "type": "main",
             "index": 0
           }

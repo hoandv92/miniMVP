@@ -3297,6 +3297,120 @@
       "parameters": {
         "jsCode": "// The tags make error_handler alert and block task ads NN (never the SKU row); without a task id there is no tag at all.\nconst f = $('Failure info').first().json;\nconst tags = f.task_id ? '[sku=' + f.sku + '] [task=' + f.task_id + '] ' : '';\nthrow new Error(tags + [f.message_vi, f.action_vi].filter(Boolean).join(' '));"
       }
+    },
+    {
+      "id": "f2fde92c-5017-5d31-828a-d711ddf3f750",
+      "name": "Button request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3960,
+        200
+      ],
+      "parameters": {
+        "jsCode": "// The \"Gửi tin nhắn\" button goes on the post itself (an ad built on an existing post takes its button from the post). The video of this ads task only.\nconst plan = $('Check plan').first().json.plan;\nconst video = plan.post_lookup && plan.post_lookup.video_id ? String(plan.post_lookup.video_id) : '';\nif (video === '') return [{ json: { button_skip: true } }];\nreturn [{ json: { op: 'video_cta', page_id: String(plan.page_id), video_id: video } }];"
+      }
+    },
+    {
+      "id": "fc6993c1-82b7-560a-89d7-79dd6c227ac3",
+      "name": "Button needed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4180,
+        200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "510865e6-bd90-5d66-876e-1137b1fa0ef2",
+              "leftValue": "={{ $json.button_skip !== true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "1d424fda-0a30-5e8d-8e6e-1c1208f45f2b",
+      "name": "Set post button",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        4400,
+        100
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "UJweAeJjyhJTduDf"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "id": "d335f740-3013-51a5-843c-d510c5d2b4e7",
+      "name": "Button result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4620,
+        100
+      ],
+      "parameters": {
+        "jsCode": "// Meta answers success: true when the button is on the video's post. Anything else stops the ads task here, before the ad is built (a post without the button is not what the ad should show).\nconst r = $input.first().json ?? {};\nconst relay = r.relay && typeof r.relay === 'object' ? r.relay : null;\nconst body = relay && relay.body && typeof relay.body === 'object' ? relay.body : {};\nif (r.stage === 'meta' && relay && relay.statusCode === 200 && body.success === true) return [{ json: { failed: false } }];\nconst e = body.error && typeof body.error === 'object' ? body.error : null;\nconst why = e ? 'Meta báo lỗi #' + e.code + ': ' + String(e.message ?? '').slice(0, 200) : relay && relay.error ? String(relay.error.message ?? 'lỗi mạng').slice(0, 200) : 'Meta không trả success';\nreturn [{ json: { failed: true, step: 'button', message_vi: 'Không gắn được nút \"Gửi tin nhắn\" vào bài (' + why + '); chưa tạo quảng cáo.', action_vi: 'Kiểm quyền Page token (pages_manage_posts) trên fanpage rồi /retry.' } }];"
+      }
+    },
+    {
+      "id": "a0ebc84b-924d-5e48-888d-f573ba370571",
+      "name": "Button failed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4840,
+        100
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "5481dbee-b79b-568c-8522-1cd4471ca782",
+              "leftValue": "={{ $json.failed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
     }
   ],
   "connections": {
@@ -3826,7 +3940,7 @@
       "main": [
         [
           {
-            "node": "Step state",
+            "node": "Button request",
             "type": "main",
             "index": 0
           }
@@ -4717,6 +4831,75 @@
         [
           {
             "node": "Stop ads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Button request": {
+      "main": [
+        [
+          {
+            "node": "Button needed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Button needed?": {
+      "main": [
+        [
+          {
+            "node": "Set post button",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Step state",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set post button": {
+      "main": [
+        [
+          {
+            "node": "Button result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Button result": {
+      "main": [
+        [
+          {
+            "node": "Button failed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Button failed?": {
+      "main": [
+        [
+          {
+            "node": "Failure info",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Step state",
             "type": "main",
             "index": 0
           }

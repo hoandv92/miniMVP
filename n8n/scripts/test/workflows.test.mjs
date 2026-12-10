@@ -2039,7 +2039,7 @@ describe("launch_runner workflow (P5 Task 8, SCH-1, LCH-1; chunked upload, decis
   const targets = (wf, name) => (wf.connections[name]?.main ?? []).map((out) => out.map((t) => t.node));
   const urlOf = (node) => String(node.parameters.url ?? "");
   const isMeta = (node) => node.type === "n8n-nodes-base.httpRequest" && urlOf(node).includes("graph.facebook.com");
-  const SUB_CALLS = ["Find on page", "Finish on page", "Lookup on page", "Reels on page", "Send chunk", "Start on page", "Status on page", "Video on page", "Videos on page"];
+  const SUB_CALLS = ["Find on page", "Finish on page", "Lookup on page", "Reels on page", "Send chunk", "Set page button", "Start on page", "Status on page", "Video on page", "Videos on page"];
   const pick = {
     sku: "GF393",
     fanpage: "steelman",
@@ -2182,7 +2182,9 @@ describe("launch_runner workflow (P5 Task 8, SCH-1, LCH-1; chunked upload, decis
     const taskTrackId = JSON.parse(readFileSync(new URL("../../workflows/task_track.json", import.meta.url), "utf8")).id;
     const pancake = JSON.parse(readFileSync(new URL("../../workflows/pancake_quick_reply.json", import.meta.url), "utf8"));
     const subCall = (name) => nodeOf(wf, name).type === "n8n-nodes-base.executeWorkflow" && ![taskTrackId, pancake.id].includes(nodeOf(wf, name).parameters.workflowId?.value);
-    assert.deepEqual([...seen].filter((name) => isMeta(nodeOf(wf, name)) || subCall(name)), []);
+    // Set page button (the Gửi tin nhắn button on the new post) is behind Button post?, which refuses a dry run.
+    assert.deepEqual([...seen].filter((name) => isMeta(nodeOf(wf, name)) || subCall(name)), ["Set page button"]);
+    assert.match(nodeOf(wf, "Button post?").parameters.conditions.conditions[0].leftValue, /dry_run !== true/);
     assert.ok(seen.has("Run pancake_quick_reply"));
     assert.deepEqual(pancake.nodes.filter((n) => isMeta(n) || n.type === "n8n-nodes-base.executeWorkflow").map((n) => n.name), []);
   });
@@ -2547,10 +2549,28 @@ describe("meta_page_post sub-workflow: one chunked-upload call per run; the Page
     assert.equal(trigger.parameters.inputSource, "passthrough");
   });
 
+  it("video_cta: the Gửi tin nhắn button goes on the video with the Page token only in the Authorization header", async () => {
+    const wf = await load();
+    const check = nodeOf(wf, "Check request");
+    assert.deepEqual(run(check, {}, { op: "video_cta", page_id: "615", video_id: 2202886183639873 }), [{ json: { ok: true, op: "video_cta", page_id: "615", video_id: "2202886183639873" } }]);
+    const refused = run(check, {}, { op: "video_cta", page_id: "615", video_id: "615_1" })[0].json;
+    assert.equal(refused.ok, false);
+    assert.match(JSON.stringify(refused), /video_id/);
+    const node = nodeOf(wf, "Set video button");
+    assert.equal(node.parameters.method, "POST");
+    assert.equal(node.parameters.url, "=https://graph.facebook.com/v27.0/{{ $('Check request').first().json.video_id }}");
+    assert.match(node.parameters.jsonBody, /call_to_action: \{ type: "MESSAGE_PAGE", value: \{\} \}/);
+    assert.ok(!JSON.stringify(node.parameters).includes("access_token\""), "the token goes in the header, not in the body");
+    assert.match(JSON.stringify(node.parameters.headerParameters), /OAuth ' \+ \$\('Get page token'\)/);
+    assert.equal(node.onError, "continueRegularOutput");
+    assert.deepEqual(targets(wf, "Phase").at(-1), ["Set video button"]);
+    assert.deepEqual(targets(wf, "Set video button"), [["Meta reply"]]);
+  });
+
   it("reads the Page token with the System User credential and sends it only in the Authorization header of its Meta calls", async () => {
     const wf = await load();
     const http = wf.nodes.filter((n) => n.type === "n8n-nodes-base.httpRequest");
-    assert.deepEqual(http.map((n) => n.name).sort(), ["Create welcome flow", "Finish upload", "Get feed", "Get page token", "Get post", "Get status", "Get video", "Get video post", "Get welcome flows", "Read chunk", "Send chunk", "Start upload"]);
+    assert.deepEqual(http.map((n) => n.name).sort(), ["Create welcome flow", "Finish upload", "Get feed", "Get page token", "Get post", "Get status", "Get video", "Get video post", "Get welcome flows", "Read chunk", "Send chunk", "Set video button", "Start upload"]);
     for (const node of http) assert.equal(node.onError, "continueRegularOutput", `${node.name} never throws (an n8n error could carry the request)`);
     assert.ok(!JSON.stringify(wf.nodes).includes("graph-video"), "graph-video.facebook.com is deprecated and not allowed by the credential");
     const get = nodeOf(wf, "Get page token");
@@ -2617,7 +2637,7 @@ describe("meta_page_post sub-workflow: one chunked-upload call per run; the Page
     assert.deepEqual(create.parameters.headerParameters.parameters, AUTH);
     assert.equal(create.parameters.jsonBody, `={{ JSON.stringify(${C}.template) }}`);
     const readers = wf.nodes.filter((n) => JSON.stringify(n.parameters).includes("$('Get page token')")).map((n) => n.name).sort();
-    assert.deepEqual(readers, ["Create welcome flow", "Finish upload", "Get feed", "Get post", "Get status", "Get video", "Get video post", "Get welcome flows", "Page post result", "Send chunk", "Start upload"]);
+    assert.deepEqual(readers, ["Create welcome flow", "Finish upload", "Get feed", "Get post", "Get status", "Get video", "Get video post", "Get welcome flows", "Page post result", "Send chunk", "Set video button", "Start upload"]);
   });
 
   it("every path ends in Page post result, the only node whose output goes back to launch_runner", async () => {
@@ -2630,8 +2650,8 @@ describe("meta_page_post sub-workflow: one chunked-upload call per run; the Page
     assert.deepEqual(targets(wf, "Get page token"), [["Check page token"]]);
     assert.deepEqual(targets(wf, "Check page token"), [["Token ok?"]]);
     assert.deepEqual(targets(wf, "Token ok?"), [["Phase"], ["Page post result"]]);
-    assert.deepEqual(nodeOf(wf, "Phase").parameters.rules.values.map((r) => r.outputKey), ["start", "transfer", "finish", "video_status", "feed", "video", "promotable", "welcome_flows", "welcome_flow_create", "video_post"]);
-    assert.deepEqual(targets(wf, "Phase"), [["Start upload"], ["Read chunk"], ["Finish upload"], ["Get status"], ["Get feed"], ["Get video"], ["Get post"], ["Get welcome flows"], ["Create welcome flow"], ["Get video post"]]);
+    assert.deepEqual(nodeOf(wf, "Phase").parameters.rules.values.map((r) => r.outputKey), ["start", "transfer", "finish", "video_status", "feed", "video", "promotable", "welcome_flows", "welcome_flow_create", "video_post", "video_cta"]);
+    assert.deepEqual(targets(wf, "Phase"), [["Start upload"], ["Read chunk"], ["Finish upload"], ["Get status"], ["Get feed"], ["Get video"], ["Get post"], ["Get welcome flows"], ["Create welcome flow"], ["Get video post"], ["Set video button"]]);
     assert.deepEqual(targets(wf, "Read chunk"), [["Chunk ok?"]]);
     assert.deepEqual(targets(wf, "Chunk ok?"), [["Send chunk"], ["Chunk read failed"]]);
     for (const name of ["Start upload", "Send chunk", "Finish upload", "Get status", "Get feed", "Get video", "Get post", "Get welcome flows", "Create welcome flow", "Get video post"]) assert.deepEqual(targets(wf, name), [["Meta reply"]], name);
@@ -4574,9 +4594,9 @@ describe("meta_ads sub-workflow: post check, message template and camp of one ad
     const pagePost = (await load("meta_page_post")).id;
     const taskTrack = (await load("task_track")).id;
     const subs = wf.nodes.filter((n) => n.type === "n8n-nodes-base.executeWorkflow");
-    assert.deepEqual(subs.filter((n) => n.parameters.workflowId.value === pagePost).map((n) => n.name).sort(), ["Check post on page", "Create template on page", "Find post id on page", "Templates on page"]);
+    assert.deepEqual(subs.filter((n) => n.parameters.workflowId.value === pagePost).map((n) => n.name).sort(), ["Check post on page", "Create template on page", "Find post id on page", "Set post button", "Templates on page"]);
     assert.deepEqual(subs.filter((n) => n.parameters.workflowId.value === taskTrack).map((n) => n.name).sort(), ["Track blocked task", "Track done task"]);
-    assert.equal(subs.length, 6);
+    assert.equal(subs.length, 7);
     for (const node of subs) {
       assert.equal(node.parameters.options.waitForSubWorkflow, true, node.name);
       assert.equal(node.onError, "continueRegularOutput", node.name);
@@ -4727,7 +4747,7 @@ describe("meta_ads sub-workflow: post check, message template and camp of one ad
     assert.deepEqual(targets(wf, "Check post on page"), [["Post check reply"]]);
     assert.deepEqual(targets(wf, "Post check reply"), [["Read post check"]]);
     assert.match(nodeOf(wf, "Read post check").parameters.jsonBody, /op: 'post_check', attempt: \$runIndex \+ 1, stage: \$json\.stage, relay: \$json\.relay/);
-    assert.deepEqual(targets(wf, "Post check kind"), [["Step state"], ["Wait for post"], ["Failure info"]]);
+    assert.deepEqual(targets(wf, "Post check kind"), [["Button request"], ["Wait for post"], ["Failure info"]]);
     assert.deepEqual(targets(wf, "Wait for post"), [["Post check request"]]);
     assert.equal(nodeOf(wf, "Wait for post").parameters.amount, "={{ $json.wait_seconds }}");
     const result = nodeOf(wf, "Post check result");
@@ -4849,10 +4869,35 @@ describe("meta_ads sub-workflow: post check, message template and camp of one ad
     assert.deepEqual(unclear, { failed: true, step: "campaign", message_vi: "Không rõ.", action_vi: "/retry tra tên." });
   });
 
+  it("button: the post gets its Gửi tin nhắn button before any camp step, and a failure stops the ads task", async () => {
+    const wf = await load("meta_ads");
+    const request = nodeOf(wf, "Button request");
+    const plan = { page_id: 1001, post_lookup: { video_id: "2202886183639873" } };
+    assert.deepEqual(run(request, { "Check plan": { plan } }), [{ json: { op: "video_cta", page_id: "1001", video_id: "2202886183639873" } }]);
+    assert.deepEqual(run(request, { "Check plan": { plan: { page_id: 1001, post_lookup: null } } }), [{ json: { button_skip: true } }]);
+    const result = nodeOf(wf, "Button result");
+    assert.deepEqual(run(result, {}, { stage: "meta", relay: { statusCode: 200, body: { success: true } } }), [{ json: { failed: false } }]);
+    const bad = run(result, {}, { stage: "meta", relay: { statusCode: 400, body: { error: { code: 100, message: "x" } } } })[0].json;
+    assert.deepEqual([bad.failed, bad.step], [true, "button"]);
+    assert.match(bad.message_vi, /#100/);
+    assert.equal(run(result, {}, { stage: "meta", relay: { statusCode: 200, body: { success: false } } })[0].json.failed, true);
+    assert.equal(run(result, {}, { stage: "meta", relay: { statusCode: null, body: null, error: { message: "đứt mạng" } } })[0].json.failed, true);
+    assert.deepEqual(targets(wf, "Button request"), [["Button needed?"]]);
+    assert.deepEqual(targets(wf, "Button needed?"), [["Set post button"], ["Step state"]]);
+    assert.deepEqual(targets(wf, "Set post button"), [["Button result"]]);
+    assert.deepEqual(targets(wf, "Button result"), [["Button failed?"]]);
+    assert.deepEqual(targets(wf, "Button failed?"), [["Failure info"], ["Step state"]]);
+    const pagePost = (await load("meta_page_post")).id;
+    const sub = nodeOf(wf, "Set post button");
+    assert.equal(sub.parameters.workflowId.value, pagePost);
+    assert.equal(sub.onError, "continueRegularOutput");
+  });
+
   it("any failure blocks task ads NN at its step through task_track, then stops with the tags error_handler reads", async () => {
     const wf = await load("meta_ads");
     const into = Object.entries(wf.connections).filter(([, c]) => c.main.flat().some((t) => t.node === "Failure info")).map(([name]) => name).sort();
     assert.deepEqual(into, [
+      "Button failed?",
       "Create failed?",
       "Create target",
       "Creative failed?",
@@ -6741,11 +6786,36 @@ describe("launch_runner runs pancake_quick_reply after the first post (PCK-1, P7
     assert.deepEqual(targets(wf, "Pancake failed?"), [["Failure info"], ["Mark slot used"]]);
   });
 
+  it("button: the post just made gets its Gửi tin nhắn button, and a failure only warns (the post is up, meta_ads stops before any ad)", async () => {
+    const wf = await load("launch_runner");
+    const gate = nodeOf(wf, "Button post?").parameters.conditions.conditions[0].leftValue;
+    assert.match(gate, /kind !== 'ads'/);
+    assert.match(gate, /history_row/);
+    const input = run(nodeOf(wf, "Button input"), { "Check inputs": { page_id: 1001 }, "Check finish": { history_row: { post_id: "2202886183639873" } } });
+    assert.deepEqual(input, { op: "video_cta", page_id: "1001", video_id: "2202886183639873" });
+    const check = nodeOf(wf, "Check button");
+    assert.deepEqual(run(check, {}, { stage: "meta", relay: { statusCode: 200, body: { success: true } } }), { notice_vi: null });
+    const warn = run(check, {}, { stage: "meta", relay: { statusCode: 400, body: { error: { code: 10, message: "no permission" } } } });
+    assert.equal(warn.failed, undefined);
+    assert.match(warn.notice_vi, /^⚠️ Chưa gắn được nút "Gửi tin nhắn".*#10/);
+    assert.match(run(check, {}, { relay: { statusCode: null, body: null, error: { message: "đứt mạng" } } }).notice_vi, /đứt mạng/);
+    const pagePost = (await load("meta_page_post")).id;
+    const sub = nodeOf(wf, "Set page button");
+    assert.equal(sub.parameters.workflowId.value, pagePost);
+    assert.equal(sub.onError, "continueRegularOutput");
+    const notice = run(nodeOf(wf, "Build notice"), { "Pick launch": { chat_id: "9" }, "Check finish": { notice_vi: "Đã đăng." }, "Check button": { notice_vi: "⚠️ nút" } });
+    assert.equal(notice.text, ["Đã đăng.", "⚠️ nút"].join("\n"));
+  });
+
   it("sits after post_history and before the slot is marked: every way from Check finish to Mark slot used passes Pancake run?", async () => {
     const wf = await load("launch_runner");
     // Changed from History row? → [Save post history | Mark slot used] and Save post history → Mark slot used (P7 Task 5).
-    assert.deepEqual(targets(wf, "History row?"), [["Save post history"], ["Pancake run?"]]);
-    assert.deepEqual(targets(wf, "Save post history"), [["Pancake run?"]]);
+    assert.deepEqual(targets(wf, "History row?"), [["Save post history"], ["Button post?"]]);
+    assert.deepEqual(targets(wf, "Save post history"), [["Button post?"]]);
+    assert.deepEqual(targets(wf, "Button post?"), [["Button input"], ["Pancake run?"]]);
+    assert.deepEqual(targets(wf, "Button input"), [["Set page button"]]);
+    assert.deepEqual(targets(wf, "Set page button"), [["Check button"]]);
+    assert.deepEqual(targets(wf, "Check button"), [["Pancake run?"]]);
     assert.deepEqual(targets(wf, "Pancake run?"), [["Pancake request"], ["Mark slot used"]]);
     const into = Object.entries(wf.connections).filter(([, c]) => c.main.flat().some((t) => t.node === "Mark slot used")).map(([name]) => name).sort();
     assert.deepEqual(into, ["Pancake failed?", "Pancake run?"]);

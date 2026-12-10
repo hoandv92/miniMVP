@@ -18,3 +18,4 @@ Khớp spec: - <màn hình — tiêu chí>
 Lệch:      - <màn hình — lệch gì — gợi ý /bap-tweak hoặc /bap-fix>
 Chưa xem được: - <lý do>
 ```
+Finish with `.agent/REPORT_FORMAT.md` after the block above.

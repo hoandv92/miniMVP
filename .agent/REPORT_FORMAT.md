@@ -1,6 +1,6 @@
 # Completion Report Format (v3.2)
 
-Print this block **once**, at the end of a completed command (`/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-plan`, `/bap-spec`, `/bap-amend`, `/bap-schema`, `/bap-review`, `/bap-ship`, `/bap-boot`, `/bap-diagnose`, `/bap-check`, `/bap-start`, `/bap-pause`). Do not print it after ordinary chat replies. Keep each line to one sentence. Write it in Vietnamese.
+Print this block **once**, at the end of a completed command (`/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-plan`, `/bap-spec`, `/bap-amend`, `/bap-schema`, `/bap-review`, `/bap-preview`, `/bap-decide`, `/bap-unlock`, `/bap-ship`, `/bap-boot`, `/bap-diagnose`, `/bap-check`, `/bap-start`, `/bap-pause`). Do not print it after ordinary chat replies. Keep each line to one sentence. Write it in Vietnamese.
 
 ```text
 Đã làm: <what changed, with evidence: task numbers, commit hash, checks passed e.g. "test 42/42 đạt">

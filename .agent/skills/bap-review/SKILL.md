@@ -25,3 +25,4 @@ Nên cân nhắc:  - ...
 Đã kiểm:       - <mục đã rà>
 ```
 Do not invent findings to look thorough; say "không chắc" when unsure.
+After the review, finish with `.agent/REPORT_FORMAT.md` (the verdict block above stays; the 5-line report follows it).

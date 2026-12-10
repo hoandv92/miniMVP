@@ -67,7 +67,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được (test).
 - **Planned commit:** `feat(telegram): add the offset store and the n8n inbox forwarder`
 
-### [ ] Task 6: Long-poll loop
+### [x] Task 6: Long-poll loop
 - **Criteria:** `TGL-1`, `TGL-2`, `TGL-7`, `TGL-8`
 - **Tier:** deep
 - **Check:** TDD

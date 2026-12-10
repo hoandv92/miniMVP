@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-10 19:00` (`/bap-code all`)
+- **Updated At:** `2026-12-10 19:39` (`/bap-code all`)
 - **Active Branch:** `feat/telegram-latency`
-- **Current Phase:** `BUILDING` (Task 1–11 xong; Task 12 là kiểm tay thật, chờ Bắp Đại Ca)
+- **Current Phase:** `READY_TO_SHIP` (Task 1–11 xong; Task 12 là kiểm tay thật, chờ Bắp Đại Ca)
 - **Active Spec File:** `docs/specs/2026-12-10-telegram-latency.md` (TGL, APPROVED 2026-12-10)
 - **Active Plan File:** `docs/plans/2026-12-10-telegram-latency-plan.md` (12 task)
-- **Task Progress:** `11/12` (P7 11/11 xong; P6 dừng ở 23/24)
-- **Last Commit:** `docs(telegram): document the long-poll inbox and its manual checks` (`91b169f`, chưa gộp)
+- **Task Progress:** `12/12` (P7 11/11 xong; P6 dừng ở 23/24)
+- **Last Commit:** `docs(runbook): record the telegram latency check (Task 12)` (`91b169f`, chưa gộp)
 
 ## Next Action
 - Task 12 (`docs/runbook/telegram.md` mục \"Kiểm tay (TGL)\"): Bắp Đại Ca đẩy `telegram_poller` mới lên n8n, bật workflow, khởi động lại host_bridge, bấm thử trên điện thoại; rồi MeoHuHong đọc `telegram_inbox.jsonl` ghi p50/p95. Sau đó `/bap-review` và `/bap-ship`. Việc dở: P6 Task 24.
@@ -32,3 +32,4 @@
 - Gate: quick = `python .hooks/kit.py check`; full adds `validate-workflows.mjs` and validator tests. Kit commands use the `bap-` prefix.
 - `D:\camflow` is runtime data, outside the repo; never commit it.
 - 2026-12-04: Agent không mở Settings (FLW-3); ảnh kiểm tỉ lệ `settings.image_aspect_ratio` = `1:1` (FLW-9), ảnh cũ 3:4 giữ nguyên; cột `key` settings không có khoảng trắng thừa.
+<!-- PreCompact Checkpoint: 2026-12-10 19:34:23 | Branch: feat/telegram-latency | Commit: a6d96a1 -->

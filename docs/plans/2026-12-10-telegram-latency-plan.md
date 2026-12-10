@@ -133,7 +133,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** mở `docs/runbook/telegram.md` → mục "Kiểm tay (TGL)".
 - **Planned commit:** `docs(telegram): document the long-poll inbox and its manual checks`
 
-### [ ] Task 12: Real check and latency measurement
+### [x] Task 12: Real check and latency measurement
 - **Criteria:** `TGL-1`, `TGL-7`, `TGL-10`
 - **Tier:** standard
 - **Check:** Verify

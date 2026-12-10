@@ -3,14 +3,14 @@
 
 - **Updated At:** `2026-12-10 23:31` (`/bap-pause`)
 - **Active Branch:** `feat/post-confirm-fast` (chưa gộp vào `main`)
-- **Current Phase:** `TASK27_PENDING` (LCH-3 đã đẩy lên n8n và khởi động host_bridge; chờ đăng thật một SKU để đo)
+- **Current Phase:** `TASK27_DONE` (LCH-3 đã đo thật: H0422 xác nhận bài sau 24 giây, ghi ở docs/runbook/launch.md)
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (`LCH-3`, amend 2026-12-10)
-- **Active Plan File:** `docs/plans/2026-11-27-p6-ads-plan.md` (Phần G: Task 25–26 xong, Task 27 chờ)
+- **Active Plan File:** `docs/plans/2026-11-27-p6-ads-plan.md` (Phần G: Task 25–27 xong)
 - **Task Progress:** `26/27` (P6 Task 24 chưa làm)
 - **Last Commit:** `docs(runbook): record the post confirmation time (Task 27)` feat(n8n): stop the post confirmation at the first hit (Task 26)
 
 ## Next Action
-- Bắp Đại Ca đăng một SKU thật (`/post`), rồi báo MeoHuHong. Đo: dòng "Xác nhận bài sau N giây" trong tin "Đã đăng", thời điểm camp lên. Nếu vẫn chờ lâu: xem `D:\camflow\logs\host_bridge-<ngày>.jsonl` (các lệnh `/logic/meta-reply`) để biết vòng nào kẹt. Sau đó ghi runbook và commit Task 27.
+- LCH-3 xong. Còn Task 24 của P6 chưa làm; hoặc `/bap-review` rồi `/bap-ship` nhánh `feat/post-confirm-fast` khi Bắp Đại Ca duyệt. Giờ camp lên Meta chưa đo (nhật ký host_bridge không ghi), Bắp Đại Ca đối chiếu trên Ads Manager.
 
 ## Open items
 - Pancake: phím tắt `/H0422` đã có trên Pancake (không rõ ai tạo), hệ thống không ghi đè; trả lời nhanh H0422 chưa gắn.

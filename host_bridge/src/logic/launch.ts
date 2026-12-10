@@ -622,7 +622,7 @@ function dryRunContent(input: LaunchPlanInput, upload: OutboundDecisionResult, p
             via: "meta_page_post",
             url: `${GRAPH_API_BASE}/<VIDEO_ID>`,
             query: { fields: "id,created_time,permalink_url" },
-            note_vi: `Bằng Page token, chỉ khi sau ${VIDEO_PROCESSING_MAX_MIN} phút /feed không có bài (Reel không hiện trên /feed): permalink /reel/<id> = Reel, mã Reel là mã video.`,
+            note_vi: `Bằng Page token, mỗi vòng /feed chưa có bài: chưa có permalink thì chờ tiếp, quá ${VIDEO_PROCESSING_MAX_MIN} phút thì dùng đường lùi (Reel không hiện trên /feed): permalink /reel/<id> = Reel, mã Reel là mã video.`,
           },
         ],
       },
@@ -1019,11 +1019,18 @@ export function postIdFromPermalink(url: unknown, pageId: string, videoId: strin
   return null;
 }
 
+/** True while `started_at` is known and `VIDEO_PROCESSING_MAX_MIN` have not passed since it. */
+function stillWithinWait(input: MetaReplyInput): boolean {
+  const startedMs = Date.parse(text(input.started_at));
+  const nowMs = Date.parse(input.now);
+  if (Number.isNaN(startedMs) || Number.isNaN(nowMs)) return false;
+  return nowMs <= startedMs + VIDEO_PROCESSING_MAX_MIN * MS_PER_MINUTE;
+}
+
 function readFeed(input: MetaReplyInput): MetaReplyResult {
   const purpose = input.purpose ?? FeedPurpose.Lookup;
   const info = metaErrorOf(input.relay);
   const nowMs = Date.parse(input.now);
-  const deadlinePassed = () => nowMs > Date.parse(text(input.started_at) || input.now) + VIDEO_PROCESSING_MAX_MIN * MS_PER_MINUTE;
   const videoId = text(input.video_id);
   const sinceMs = Date.parse(text(input.since));
   const untilMs = Date.parse(text(input.until));
@@ -1049,8 +1056,9 @@ function readFeed(input: MetaReplyInput): MetaReplyResult {
   };
   const notFound = (): MetaReplyResult => {
     if (purpose === FeedPurpose.Lookup) return { ok: true, found: false, next: "miss" };
-    // Not on /feed in time: the video itself is read next (a Reel never shows on /feed).
-    return deadlinePassed() ? { ok: true, found: false, next: "video" } : { ok: true, found: false, next: "wait" };
+    // Not on /feed: the video itself is read next, in every round (a Reel never shows on /feed; LCH-3). That read decides
+    // between waiting another round and the end of the wait (readVideoNode).
+    return { ok: true, found: false, next: "video" };
   };
   const others = () => (purpose === FeedPurpose.Lookup ? (listHit(input.reels_relay, PostKind.Reel) ?? listHit(input.videos_relay, PostKind.Video)) : null);
   if (info) {
@@ -1075,10 +1083,11 @@ function readFeed(input: MetaReplyInput): MetaReplyResult {
 }
 
 /**
- * The video itself (`GET /<VIDEO_ID>?fields=id,created_time,permalink_url`, Page token) once `/feed` did not show the post in
- * time. A Reel permalink gives the Reel (id = video id); a post permalink gives the post id; otherwise the run still ends with
- * the video id as post id and a loud notice, as long as the video is readable (here, or by the status poll before). Only a
- * video unreadable both ways is `META_POST_NOT_FOUND`.
+ * The video itself (`GET /<VIDEO_ID>?fields=id,created_time,permalink_url`, Page token), read in every round in which `/feed`
+ * did not show the post (LCH-3). A Reel permalink gives the Reel (id = video id); a post permalink gives the post id. With no
+ * link yet the read waits another round until `VIDEO_PROCESSING_MAX_MIN` after `started_at`; after that the run still ends
+ * with the video id as post id and a loud notice, as long as the video is readable (here, or by the status poll before). Only
+ * a video unreadable both ways is `META_POST_NOT_FOUND`.
  */
 function readVideoNode(input: MetaReplyInput): MetaReplyResult {
   const step = MetaStep.VideoNode;
@@ -1087,6 +1096,10 @@ function readVideoNode(input: MetaReplyInput): MetaReplyResult {
   const info = metaErrorOf(input.relay);
   const body = isObject(input.relay.body) ? input.relay.body : {};
   const readable = stage === SubStage.Meta && !info && DIGITS.test(videoId) && text(body.id) === videoId;
+  const link = readable ? postIdFromPermalink(body.permalink_url, text(input.page_id), videoId) : null;
+  // LCH-3: while the video is young and shows no post link yet, wait another round. Without `started_at` (an old caller) the
+  // wait is over, as before.
+  if (!link && stillWithinWait(input)) return { ok: true, found: false, next: "wait" };
   if (!readable && input.status_readable !== true) {
     return metaFail(
       step,
@@ -1099,7 +1112,6 @@ function readVideoNode(input: MetaReplyInput): MetaReplyResult {
     );
   }
   const posted_at = readable ? isoOrNull(metaTimeMs(body.created_time)) : null;
-  const link = readable ? postIdFromPermalink(body.permalink_url, text(input.page_id), videoId) : null;
   if (link) return { ok: true, found: true, post_id: link.post_id, video_id: videoId, posted_at, post_kind: link.kind, warning_vi: null };
   return {
     ok: true,

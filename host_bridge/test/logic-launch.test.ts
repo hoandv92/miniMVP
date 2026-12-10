@@ -528,10 +528,10 @@ describe("metaReply (Meta answers of each step)", () => {
     expect(metaReply({ step: MetaStep.Feed, purpose: "lookup", relay: transport, now: NOW, message: POST_KM, ...window })).toMatchObject({ ok: false, outcome: FailureOutcome.Unknown });
   });
 
-  it("confirm: waits for the new post to show on the feed, then hands over to the video read (a Reel is not on /feed)", () => {
+  it("confirm (LCH-3): a post not on /feed hands over to the video read at once, in every round (a Reel is never on /feed)", () => {
     const started = "2026-11-28T00:06:00+07:00";
-    expect(metaReply({ step: MetaStep.Feed, purpose: "confirm", relay: feed([]), now: NOW, message: POST_KM, video_id: "9001", started_at: started, ...window })).toEqual({ ok: true, found: false, next: "wait" });
-    expect(metaReply({ step: MetaStep.Feed, purpose: "confirm", relay: transport, now: NOW, message: POST_KM, video_id: "9001", started_at: started, ...window })).toEqual({ ok: true, found: false, next: "wait" });
+    expect(metaReply({ step: MetaStep.Feed, purpose: "confirm", relay: feed([]), now: NOW, message: POST_KM, video_id: "9001", started_at: started, ...window })).toEqual({ ok: true, found: false, next: "video" });
+    expect(metaReply({ step: MetaStep.Feed, purpose: "confirm", relay: transport, now: NOW, message: POST_KM, video_id: "9001", started_at: started, ...window })).toEqual({ ok: true, found: false, next: "video" });
     const late = "2026-11-28T00:30:00+07:00";
     expect(metaReply({ step: MetaStep.Feed, purpose: "confirm", relay: feed([]), now: late, message: POST_KM, video_id: "9001", started_at: started, ...window })).toEqual({ ok: true, found: false, next: "video" });
     const hit = { id: "6159_111", message: "x", created_time: "2026-11-27T17:06:10+0000", object_id: "9001" };
@@ -541,10 +541,10 @@ describe("metaReply (Meta answers of each step)", () => {
 
 describe("metaReply feed read through meta_page_post (Page token)", () => {
   const window = { since: "2026-11-28T00:01:00+07:00", until: "2026-11-28T00:10:20+07:00" };
-  it("a lookup that meta_page_post could not make is unclear (the post may exist); a confirm keeps waiting", () => {
+  it("a lookup that meta_page_post could not make is unclear (the post may exist); a confirm reads the video next", () => {
     const relay = { statusCode: 400, body: { error: { code: 190, message: "bad token" } } };
     expect(metaReply({ step: MetaStep.Feed, purpose: "lookup", stage: SubStage.PageToken, relay, now: NOW, message: POST_KM, ...window })).toMatchObject({ ok: false, outcome: FailureOutcome.Unknown, fail_actions: [] });
-    expect(metaReply({ step: MetaStep.Feed, purpose: "confirm", stage: SubStage.PageToken, relay, now: NOW, message: POST_KM, video_id: "9001", started_at: "2026-11-28T00:06:00+07:00", ...window })).toEqual({ ok: true, found: false, next: "wait" });
+    expect(metaReply({ step: MetaStep.Feed, purpose: "confirm", stage: SubStage.PageToken, relay, now: NOW, message: POST_KM, video_id: "9001", started_at: "2026-11-28T00:06:00+07:00", ...window })).toEqual({ ok: true, found: false, next: "video" });
   });
 });
 
@@ -591,6 +591,29 @@ describe("metaReply video_node: the video itself when /feed does not show the po
       expect("warning_vi" in out && out.warning_vi).toMatch(/mã video/);
       expect("warning_vi" in out && out.warning_vi).toMatch(/P6/);
     }
+  });
+
+  // LCH-3: while the video is young the read waits instead of settling for the video id; only after the deadline is it the old end.
+  const STARTED = "2026-11-28T00:06:00+07:00";
+  const SOON = "2026-11-28T00:07:00+07:00";
+  const LATE = "2026-11-28T00:30:00+07:00";
+
+  it("LCH-3: a Reel permalink read one minute after the post ends the wait at once", () => {
+    const out = read(ok200({ id: REEL_ID, created_time: "2026-11-27T04:12:30+0000", permalink_url: `/reel/${REEL_ID}/` }), { started_at: STARTED, now: SOON });
+    expect(out).toMatchObject({ ok: true, found: true, post_id: REEL_ID, post_kind: "reel", warning_vi: null });
+  });
+
+  it("LCH-3: no usable permalink yet, or the field is unreadable, before the deadline: keep waiting; after it: the old end with the loud warning", () => {
+    for (const relay of [ok200({ id: REEL_ID }), ok200({ id: REEL_ID, permalink_url: `/${PAGE}/videos/${REEL_ID}/` }), { statusCode: 400, body: { error: { code: 100, message: "(#100) Tried accessing nonexisting field (permalink_url)" } } }]) {
+      expect(read(relay, { started_at: STARTED, now: SOON })).toEqual({ ok: true, found: false, next: "wait" });
+      expect(read(relay, { started_at: STARTED, now: LATE })).toMatchObject({ ok: true, found: true, post_id: REEL_ID, post_kind: "video" });
+    }
+  });
+
+  it("LCH-3: a video that cannot be read yet waits before the deadline and fails with META_POST_NOT_FOUND after it", () => {
+    const notReadable = { statusCode: 400, body: { error: { code: 100, error_subcode: 33, message: "does not exist" } } };
+    expect(read(notReadable, { status_readable: false, started_at: STARTED, now: SOON })).toEqual({ ok: true, found: false, next: "wait" });
+    expect(read(notReadable, { status_readable: false, started_at: STARTED, now: LATE })).toMatchObject({ ok: false, error: { code: "META_POST_NOT_FOUND" } });
   });
 
   it("the video cannot be read at all (status unreadable too, or another video answers): META_POST_NOT_FOUND, rows untouched", () => {

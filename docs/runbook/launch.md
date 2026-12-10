@@ -105,3 +105,11 @@ Cờ `meta_dry_run = false` và `pancake_dry_run = false` do Bắp Đại Ca đ�
 - **Sai sót đã sửa trong cổng:** (1) cấu trúc 2 tin sai, sửa thành 3 tin (commit `726cc78`); (2) thẻ TEST từng để tay, giờ tự động (`8eab114`, `c7ac1a4`, và giữ `quick_reply_types` ở bước thu gọn). HomeHub không chạy lại sau sửa (Bắp Đại Ca bỏ qua).
 - **Camp thật cùng đợt (P6):** nút "Gửi tin nhắn" gắn vào bài trước khi tạo quảng cáo (op `video_cta`); HomeHub camp `120250700291590173` Bắp Đại Ca xác nhận có nút. Camp đã được Bắp Đại Ca tắt.
 - **Cờ:** Bắp Đại Ca để nguyên `false` hiện tại; trả `true` khi nào quyết định là của Bắp Đại Ca.
+
+## Đo thời gian xác nhận bài (LCH-3, Task 27), 2026-12-10
+SKU H0422, HomeHub, ô 23:30 (lượt 02 · bài 01), `meta_dry_run = false`. Bắp Đại Ca đăng bằng `/post`.
+- **Loại bài:** Reel (mã video `1861967054818667`). Đường xác nhận: `/feed` trước, rồi đọc video (không dùng đường lùi vì tin báo "Xác nhận bài sau 24 giây" và không có cảnh báo lùi).
+- **Số đo:** tin "Đã đăng" ghi **24 giây** xác nhận. `started_at` lấy từ `Post result.post_started_at`, ngay sau `finish`, nên 24 giây là đoạn khoảng 16:30:22 → 16:30:46 (UTC). Nhật ký host_bridge: `launch-target` 16:30:00.8 → `/files/read-video` 7 lần (16:30:04 đến 16:30:16; đây là các phần tải video lên, không phải bước xác nhận) → `launch-finish` 16:30:46.3 → `task-track` 16:30:47.9 → `camp-after-post` 16:30:48.1. Từ lúc chạy ô đến khi xếp tác vụ camp: khoảng 48 giây.
+- **Chưa đo:** giờ camp thực sự lên Meta (nhật ký host_bridge không ghi); Bắp Đại Ca đối chiếu trên Ads Manager nếu cần.
+- **Còn lại:** 13 lượt `meta-reply` = 1 start + 7 phần tải + 1 finish + 4 lượt xác nhận. Nghi (chưa kiểm từng lượt) khoảng 20 giây trong 24 giây là một vòng chờ ở bước hỏi trạng thái video (còn `processing`); spec LCH-3 giữ nguyên vòng này.
+- Lưu ý P6: Reel này cần kiểm quảng cáo dùng `object_story_id` hay `video_id`.

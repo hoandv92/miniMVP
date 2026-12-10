@@ -7,10 +7,10 @@
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (`LCH-3`, amend 2026-12-10)
 - **Active Plan File:** `docs/plans/2026-11-27-p6-ads-plan.md` (Phần G: Task 25–27 xong)
 - **Task Progress:** `26/27` (P6 Task 24 chưa làm)
-- **Last Commit:** `docs(runbook): record the post confirmation time (Task 27)` feat(n8n): stop the post confirmation at the first hit (Task 26)
+- **Last Commit:** `ca3a331` docs(state): tick LCH-3, idle on main (merge `f41335d` đã push `origin/main`)
 
 ## Next Action
-- LCH-3 xong. Còn Task 24 của P6 chưa làm; hoặc `/bap-review` rồi `/bap-ship` nhánh `feat/post-confirm-fast` khi Bắp Đại Ca duyệt. Giờ camp lên Meta chưa đo (nhật ký host_bridge không ghi), Bắp Đại Ca đối chiếu trên Ads Manager.
+- `/bap-start` (phiên mới). Việc còn lại: Task 24 của P6 (`docs/plans/2026-11-27-p6-ads-plan.md`, "Real gate, low budget") và mục "Nên cân nhắc" của review. Giờ camp lên Meta chưa đo; Bắp Đại Ca đối chiếu trên Ads Manager.
 
 ## Open items
 - Pancake: phím tắt `/H0422` đã có trên Pancake (không rõ ai tạo), hệ thống không ghi đè; trả lời nhanh H0422 chưa gắn.

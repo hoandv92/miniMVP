@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-10 20:49` (`/bap-code all`)
+- **Updated At:** `2026-12-10 23:15` (`/bap-code all`)
 - **Active Branch:** `feat/post-confirm-fast`
 - **Current Phase:** `PLANNED` (amend `LCH-3`: plan P6 Phần G, Task 25–27, chưa làm)
-- **Active Spec File:** `docs/specs/2026-12-10-telegram-latency.md` (TGL, APPROVED 2026-12-10)
-- **Active Plan File:** `docs/plans/2026-12-10-telegram-latency-plan.md` (12 task)
-- **Task Progress:** `13/13` (P7 11/11 xong; P6 dừng ở 23/24)
-- **Last Commit:** `chore(release): merge feat/telegram-latency`
+- **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (`LCH-3`, amend 2026-12-10)
+- **Active Plan File:** `docs/plans/2026-11-27-p6-ads-plan.md` (Phần G: Task 25–27)
+- **Task Progress:** `24/27` (P6 Task 24 chưa làm; Phần G Task 25–27 đang làm)
+- **Last Commit:** `feat(launch): confirm a posted video by reading the video before /feed (Task 25)`
 
 ## Next Action
 - `/bap-code` Task 25 (plan `docs/plans/2026-11-27-p6-ads-plan.md`, Phần G): đọc video trước `/feed` để camp không chờ 20 phút.

@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-10 14:30` (`/bap-start`)
-- **Active Branch:** `feat/p7-pancake`
-- **Current Phase:** `REVIEW_FIXES` (P7 Pancake 8/8 task xong, cổng thật đạt 2026-12-10; còn sửa theo `/bap-review`; P6 Task 24 vẫn chờ Bắp Đại Ca)
+- **Updated At:** `2026-12-10 15:00` (`/bap-ship`)
+- **Active Branch:** `main`
+- **Current Phase:** `IDLE` (P7 đã gộp vào `main` 2026-12-10; P6 Task 24 cổng thật vẫn chờ Bắp Đại Ca)
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-12-10: PCK-1, ADS-1 sửa, ADS-3 thêm; trước đó 2026-12-04: FLW-3, IMG-2, FLW-9, INT-3)
 - **Active Plan File:** `docs/plans/2026-12-09-p7-pancake-plan.md` (P7, 11 task: Task 9–11 ghi lại phần đã làm ngoài plan, amend 2026-12-10)
-- **Task Progress:** `11/11` (P6 dừng ở 23/24: Task 24 cổng thật chưa làm, plan `docs/plans/2026-11-27-p6-ads-plan.md`)
-- **Last Commit:** `fix(pancake): refuse a settings answer that would shrink the saved template list` (`0bbd541`, chưa push)
+- **Task Progress:** `P7 11/11` (P6 dừng ở 23/24: Task 24 cổng thật chưa làm)
+- **Last Commit:** `chore(release): merge feat/p7-pancake` (`0dbba72`, đã push `origin/main`)
 
 ## Next Action
 - Bắp Đại Ca gửi M9 (lệnh mẫu Pancake đã xoá token) rồi `/bap-code`; chưa có M9 thì `/bap-code 2`, `/bap-code 3` làm trước. P6 Task 24 chỉ khi Bắp Đại Ca tự đặt `meta_dry_run = false`.

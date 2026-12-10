@@ -21,9 +21,10 @@ host_bridge là dịch vụ Node + TypeScript chạy **ngoài Docker**, trong ph
 ## Sức khỏe
 
 ### `GET /health`
-`200 {"ok": true, "version": "x.y.z", "flow": {"state": "idle|running|paused", "reason_vi": null}, "gemini": {"configured": 3, "available": 2}}`
+`200 {"ok": true, "version": "x.y.z", "flow": {"state": "idle|running|paused", "reason_vi": null}, "gemini": {"configured": 3, "available": 2}, "telegram_inbox": {"running": true, "last_ok_at": "ISO|null", "last_error_code": null, "consecutive_failures": 0, "n8n_reachable": true}}`
 - Công khai (không cần secret) và luôn trả 200, kể cả khi module Flow hỏng hay Chrome chưa chạy. Gọi `/health` không bao giờ mở Chrome.
 - `gemini`: số khóa đã cấu hình trong `GEMINI_API_KEYS` (`configured`) và số khóa hiện không bị cách ly tại thời điểm hỏi (`available`: khóa không bị chặn hẳn và không có cặp (khóa, model) nào đang nghỉ; amend 2026-11-26, chỉ để hiển thị trong `/ping`); không bao giờ chứa giá trị khóa (AI-1, amend 2026-11-20).
+- `telegram_inbox` *(TGL-8, ADR 0014)*: vòng long-poll Telegram trong host_bridge. `running` false khi không có `TELEGRAM_BOT_TOKEN` hoặc khi khởi động với `--no-telegram-inbox` (rollback về Schedule của n8n); `last_ok_at` là lần hỏi Telegram và đẩy sang n8n thành công gần nhất; `last_error_code` (ví dụ `TELEGRAM_POLL_CONFLICT`, `N8N_FORWARD_HTTP`) và `consecutive_failures` là lỗi liên tiếp hiện tại; `n8n_reachable` false khi n8n không nhận update, `null` khi chưa biết. Không có nội dung tin hay token.
 - `flow.state` lấy từ cầu dao và hàng đợi thật:
   - `paused`: cầu dao đang mở, **hoặc** job đầu hàng đang tạm dừng (cầu dao, lỗi nội bộ, hay host_bridge khởi động lại giữa job). `reason_vi` nêu lý do (lý do của cầu dao được ưu tiên). Cũng là `paused` khi module Flow không khởi động được (ví dụ không đọc được `taint.json`), `reason_vi` nêu lỗi.
   - `running`: hàng đợi còn job (đang chạy hoặc sắp chạy) và không tạm dừng, hoặc đang nâng 2K (`POST /flow/upscale`).

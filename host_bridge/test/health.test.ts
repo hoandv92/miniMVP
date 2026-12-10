@@ -52,7 +52,17 @@ describe("GET /health", () => {
       version: expect.stringMatching(/^\d+\.\d+\.\d+$/),
       flow: { state: "idle", reason_vi: null },
       gemini: { configured: 0, available: 0 },
+      telegram_inbox: { running: false, last_ok_at: null, last_error_code: null, consecutive_failures: 0, n8n_reachable: null },
     });
+  });
+
+  it("reports the telegram inbox loop status (TGL-8)", async () => {
+    const status = { running: true, last_ok_at: "2026-12-10T10:00:00.000Z", last_error_code: "N8N_FORWARD_HTTP", consecutive_failures: 2, n8n_reachable: false };
+    server = createServer({ secret: SECRET, dataRoot, logger: capturingLogger, telegramInbox: { status: () => status } });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const body = await (await fetch(`${baseUrl}/health`)).json();
+    expect(body.telegram_inbox).toEqual(status);
   });
 });
 

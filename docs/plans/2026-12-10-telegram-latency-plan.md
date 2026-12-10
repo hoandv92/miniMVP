@@ -78,7 +78,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được (test).
 - **Planned commit:** `feat(telegram): long-poll updates, answer buttons at once and forward to n8n`
 
-### [ ] Task 7: Start the loop with host_bridge and report it in /health
+### [x] Task 7: Start the loop with host_bridge and report it in /health
 - **Criteria:** `TGL-8`
 - **Tier:** standard
 - **Check:** TDD

@@ -622,7 +622,7 @@ function dryRunContent(input: LaunchPlanInput, upload: OutboundDecisionResult, p
             via: "meta_page_post",
             url: `${GRAPH_API_BASE}/<VIDEO_ID>`,
             query: { fields: "id,created_time,permalink_url" },
-            note_vi: `Bằng Page token, chỉ khi sau ${VIDEO_PROCESSING_MAX_MIN} phút /feed không có bài (Reel không hiện trên /feed): permalink /reel/<id> = Reel, mã Reel là mã video.`,
+            note_vi: `Bằng Page token, mỗi vòng /feed chưa có bài: chưa có permalink thì chờ tiếp, quá ${VIDEO_PROCESSING_MAX_MIN} phút thì dùng đường lùi (Reel không hiện trên /feed): permalink /reel/<id> = Reel, mã Reel là mã video.`,
           },
         ],
       },

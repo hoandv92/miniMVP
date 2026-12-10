@@ -108,8 +108,8 @@ Cờ `meta_dry_run = false` và `pancake_dry_run = false` do Bắp Đại Ca đ�
 
 ## Đo thời gian xác nhận bài (LCH-3, Task 27), 2026-12-10
 SKU H0422, HomeHub, ô 23:30 (lượt 02 · bài 01), `meta_dry_run = false`. Bắp Đại Ca đăng bằng `/post`.
-- **Loại bài:** Reel (mã video `1861967054818667`). Đường xác nhận: đọc video trước `/feed` (không dùng đường lùi vì tin báo "Xác nhận bài sau 24 giây" và không có cảnh báo lùi).
-- **Số đo:** tin "Đã đăng" ghi **24 giây** xác nhận. Nhật ký host_bridge (UTC): `launch-target` 16:30:00.8 → 7 lần `/files/read-video` (16:30:04 đến 16:30:16) xen với 13 lần `/logic/meta-reply` (16:30:03 đến 16:30:46) → `launch-finish` 16:30:46.3 → `task-track` 16:30:47.9 → `camp-after-post` 16:30:48.1. Từ lúc chạy ô đến khi xếp tác vụ camp: khoảng 48 giây.
+- **Loại bài:** Reel (mã video `1861967054818667`). Đường xác nhận: `/feed` trước, rồi đọc video (không dùng đường lùi vì tin báo "Xác nhận bài sau 24 giây" và không có cảnh báo lùi).
+- **Số đo:** tin "Đã đăng" ghi **24 giây** xác nhận. `started_at` lấy từ `Post result.post_started_at`, ngay sau `finish`, nên 24 giây là đoạn khoảng 16:30:22 → 16:30:46 (UTC). Nhật ký host_bridge: `launch-target` 16:30:00.8 → `/files/read-video` 7 lần (16:30:04 đến 16:30:16; đây là các phần tải video lên, không phải bước xác nhận) → `launch-finish` 16:30:46.3 → `task-track` 16:30:47.9 → `camp-after-post` 16:30:48.1. Từ lúc chạy ô đến khi xếp tác vụ camp: khoảng 48 giây.
 - **Chưa đo:** giờ camp thực sự lên Meta (nhật ký host_bridge không ghi); Bắp Đại Ca đối chiếu trên Ads Manager nếu cần.
-- **Còn lại:** 13 lượt `meta-reply` kéo dài tới 16:30:46, tức khoảng 30 giây sau lần đọc video cuối; phần này không còn nằm trong "24 giây" mà tin báo. Nếu cần rút thêm, xem vòng sau 16:30:23.
+- **Còn lại:** 13 lượt `meta-reply` = 1 start + 7 phần tải + 1 finish + 4 lượt xác nhận. Nghi (chưa kiểm từng lượt) khoảng 20 giây trong 24 giây là một vòng chờ ở bước hỏi trạng thái video (còn `processing`); spec LCH-3 giữ nguyên vòng này.
 - Lưu ý P6: Reel này cần kiểm quảng cáo dùng `object_story_id` hay `video_id`.

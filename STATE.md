@@ -3,16 +3,17 @@
 
 - **Updated At:** `2026-12-10 19:39` (`/bap-code all`)
 - **Active Branch:** `feat/telegram-latency`
-- **Current Phase:** `READY_TO_SHIP` (Task 1–11 xong; Task 12 là kiểm tay thật, chờ Bắp Đại Ca)
+- **Current Phase:** `READY_TO_SHIP` (12/12 task xong; còn nợ: bấm hai lần, /retry, video, tắt/bật n8n chưa kiểm trên máy thật)
 - **Active Spec File:** `docs/specs/2026-12-10-telegram-latency.md` (TGL, APPROVED 2026-12-10)
 - **Active Plan File:** `docs/plans/2026-12-10-telegram-latency-plan.md` (12 task)
 - **Task Progress:** `12/12` (P7 11/11 xong; P6 dừng ở 23/24)
-- **Last Commit:** `docs(runbook): record the telegram latency check (Task 12)` (`91b169f`, chưa gộp)
+- **Last Commit:** `docs(runbook): tidy the telegram check results` (chưa gộp)
 
 ## Next Action
-- Task 12 (`docs/runbook/telegram.md` mục \"Kiểm tay (TGL)\"): Bắp Đại Ca đẩy `telegram_poller` mới lên n8n, bật workflow, khởi động lại host_bridge, bấm thử trên điện thoại; rồi MeoHuHong đọc `telegram_inbox.jsonl` ghi p50/p95. Sau đó `/bap-review` và `/bap-ship`. Việc dở: P6 Task 24.
+- `/bap-review` rồi `/bap-ship` cho `feat/telegram-latency`. Việc dở: P6 Task 24; H0316 kẹt `images_review` không có lượt duyệt (tin gửi hỏng lúc 12:11 UTC, mạng tới Telegram chập chờn); thử lại gửi tin của n8n chưa làm.
 
 ## Open items
+- Telegram latency (2026-12-10): mạng từ máy tới Telegram thỉnh thoảng đứng vài giây đến vài chục giây; node Telegram của n8n gửi hỏng 2 lần trong buổi thử (H0316 tin duyệt vòng 2, `/intake H0377` câu hỏi). Chưa bật thử lại cho các node gửi tin. H0316 đang `images_review` không có lượt duyệt mở. `n8n/data_tables/settings.rows.json` còn dòng `telegram_offset` không ai đọc. Rollback qua Scheduled Task cần Bắp Đại Ca tự thêm `-- --no-telegram-inbox` vào `run-host-bridge.ps1`.
 - Ô camp 8 (H027) và 11 (H0414) kẹt `reserved` lúc 13:15/13:18 chưa rõ nguyên nhân; lần chạy thử sau đó đúng. Đã dọn về `dry_run`. Mark camp slot giờ báo lỗi khi 0 dòng (`launch_runner`, nhánh `fix/slot-mark-zero-rows`).
 - `skus.schedule_mode`: đã xoá giá trị cũ của H0807, H0414, H0376, H027 (2026-12-09). H0417 đang `now` (lượt chạy thật), giữ nguyên.
 - `meta_dry_run` và `pancake_dry_run` đang là **`false`** trong n8n (Bắp Đại Ca đặt cho cổng thật 2026-12-10, để nguyên). Mọi SKU tới giờ ô sẽ đăng và tạo camp thật. Chỉ Bắp Đại Ca đổi.

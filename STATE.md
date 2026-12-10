@@ -22,7 +22,7 @@
 - P5: `ffprobe` before upload (GF393_03.mp4 corrupt); `.mov` refused for real runs; `/status` lacks slot time and post id.
 - Meta: token System User ở credential `meta_system_user`; token Page chỉ ở `meta_page_post`.
 - H0414: 4 file dry run ở `D:\camflow\sku\H0414\04_launch\`; chưa gửi gì lên Meta/Pancake (P7).
-- Review 2026-12-10 (`/bap-review`: CẦN SỬA): A1 `launch_runner` `Button post?` regex thiếu `\`; A2 `pancake-reply` `find` coi `quick_replies` thiếu là rỗng (có thể ghi đè cả mảng); quyết B1 (Meta thật mà Pancake chạy thử), B2 (2 bằng chứng Task 7); nhóm C tài liệu. Thứ tự làm: `/bap-amend` → `/bap-decide` ×3 → `/bap-fix` A1, A2 → `/bap-tweak` → `/bap-ship`.
+- Review 2026-12-10 (`/bap-review`: CẦN SỬA) đã xử lý: A1, A2 sửa (`/bap-fix`), B1 ghi runbook (hai cờ đi cùng nhau), B2 chấp nhận, nhóm C tài liệu và chữ cũ sửa. **Còn mở (chưa làm, không gấp):** hằng số tiền tố cấm `fb` trong `pancake.ts` (plan Task 2); `IMAGE_EXTENSION` nhận `.webp` mà hợp đồng chỉ ghi png/jpeg/mp4; thân `build` gửi cả mảng mẫu, giới hạn 1 MB chưa đo; `page_code` đổi tên đầy đủ ở file thật `sop/fanpages.json` có thể làm camp cũ không khớp tên.
 - Chrome: profile `D:\camflow-chrome-2`, port 9555; không đụng Chrome cổng 9229.
 
 ## Locked Decisions & Context Notes

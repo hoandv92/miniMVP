@@ -6531,7 +6531,7 @@ describe("pancake_quick_reply sub-workflow: the /SKU quick reply of the first po
     assert.deepEqual(out.content.parts, dryPlan.parts);
     assert.equal(out.content.pancake_page_id, "1331313046712550");
     assert.deepEqual(out.content.steps.map((s) => [s.action, s.decision, s.external_id]), [["pancake_photos", "create", "DRY_RUN"], ["pancake_quick_reply", "create", "DRY_RUN"]]);
-    assert.match(JSON.stringify(out.content), /bằng tay/);
+    assert.match(JSON.stringify(out.content), /đặt mã thẻ này của trang/);
     assert.doesNotMatch(JSON.stringify(out.content), /access_token|type_id/);
     const again = run(node, {
       ...refs,
@@ -6559,7 +6559,7 @@ describe("pancake_quick_reply sub-workflow: the /SKU quick reply of the first po
     const result = run(nodeOf(wf, "Dry result"), { "Pancake input": { ...pin, dry_run: true }, "Dry decide": { route: "file", path: "04_launch/dry_run_20261209_100405_pancake.json", content: { warnings_vi: [] } } });
     assert.deepEqual([result.ok, result.stage, result.dry_run, result.dry_run_path], [true, "dry_run", true, "04_launch/dry_run_20261209_100405_pancake.json"]);
     assert.match(result.message_vi, /chạy thử/);
-    assert.match(result.message_vi, /gắn thẻ TEST bằng tay/);
+    assert.match(result.message_vi, /đặt thẻ TEST của trang/);
     const same = run(nodeOf(wf, "Dry result"), { "Pancake input": { ...pin, dry_run: true }, "Dry decide": { route: "records", path: null, content: null } });
     assert.equal(same.dry_run_path, null);
     assert.match(same.message_vi, /không ghi thêm/);
@@ -6876,7 +6876,7 @@ describe("launch_runner runs pancake_quick_reply after the first post (PCK-1, P7
     const refs = { "Pick launch": post };
     const created = run(check, refs, answer("created", { message_vi: "Pancake /H0382 (steelman): đã tạo mẫu trả lời nhanh (6 ảnh, 3 phần). Nhớ gắn thẻ TEST bằng tay trên Pancake." }));
     assert.deepEqual(created, { failed: false, stage: "created", notice_vi: "Pancake /H0382 (steelman): đã tạo mẫu trả lời nhanh (6 ảnh, 3 phần). Nhớ gắn thẻ TEST bằng tay trên Pancake." });
-    assert.equal(run(check, refs, answer("created")).notice_vi, "Pancake /H0382: đã tạo mẫu, gắn thẻ TEST bằng tay trên Pancake.");
+    assert.equal(run(check, refs, answer("created")).notice_vi, "Pancake /H0382: đã tạo mẫu.");
     const dry = run(check, { "Pick launch": { ...post, dry_run: true } }, answer("dry_run", { message_vi: "Pancake /H0382 (steelman): chạy thử, đã ghi 04_launch/dry_run_x_pancake.json." }));
     assert.deepEqual(dry, { failed: false, stage: "dry_run", notice_vi: "Pancake /H0382 (steelman): chạy thử, đã ghi 04_launch/dry_run_x_pancake.json." });
     assert.equal(run(check, refs, answer("dry_run")).notice_vi, "Pancake /H0382: chạy thử.");

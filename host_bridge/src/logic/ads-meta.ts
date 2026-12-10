@@ -309,7 +309,7 @@ function requestsOf(action: string, plan: AdPlan, ids: Readonly<Record<string, s
 
 const LOOKUP_VI: Readonly<Record<string, string>> = {
   [OutboundAction.MessageTemplate]: "Chạy thật: đọc hết /welcome_message_flows của trang (Page token), có mẫu tên đúng SKU thì dùng lại, chưa có mới tạo.",
-  [OutboundAction.Campaign]: "Chạy thật: đọc hết /campaigns của tài khoản (kể cả ARCHIVED, DELETED), có camp đúng tên thì dùng lại, chỉ còn bản lưu trữ/xoá thì dừng, chưa có mới tạo.",
+  [OutboundAction.Campaign]: "Chạy thật: đọc hết /campaigns của tài khoản (kể cả ARCHIVED; Meta không cho đọc DELETED), có camp đúng tên thì dùng lại, chỉ còn bản lưu trữ/xoá thì dừng, chưa có mới tạo.",
   [OutboundAction.Adset]:
     "Chạy thật: chưa có hàng thì tạo ngay; hàng started không mã hoặc failed thì đọc hết /<campaign_id>/adsets, bỏ mã của lượt khác và bản lưu trữ/xoá, đúng tên thì dùng lại.",
   [OutboundAction.Ad]:

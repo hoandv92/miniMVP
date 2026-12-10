@@ -3149,7 +3149,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "const camp = (() => { try { return $('Check camp').first().json.notice_vi ?? null; } catch { return null; } })();\nreturn [{ json: { chat_id: $('Pick launch').first().json.chat_id, text: [$('Check finish').first().json.notice_vi, camp].filter(Boolean).join('\\n') } }];\n"
+        "jsCode": "// PCK-1 (P7 Task 5): the Pancake line of the post slot of run 01 (Check pancake did not run: no line).\nconst pancake = (() => { try { return $('Check pancake').first().json.notice_vi ?? null; } catch { return null; } })();\n// The button line (Check button did not run: no line).\nconst button = (() => { try { return $('Check button').first().json.notice_vi ?? null; } catch { return null; } })();\nconst camp = (() => { try { return $('Check camp').first().json.notice_vi ?? null; } catch { return null; } })();\nreturn [{ json: { chat_id: $('Pick launch').first().json.chat_id, text: [$('Check finish').first().json.notice_vi, button, pancake, camp].filter(Boolean).join('\\n') } }];\n"
       },
       "id": "c400e914-bea2-5432-9c7e-8e847bf887d6",
       "position": [
@@ -4368,6 +4368,201 @@
           "combinator": "and"
         },
         "options": {}
+      }
+    },
+    {
+      "name": "Pancake run?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "dd64c612-0a90-4b94-9036-ebd348782d29",
+              "leftValue": "={{ $('Pick launch').first().json.kind !== 'ads' && Number($('Pick launch').first().json.run_no) === 1 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "fe310f2c-3a79-473b-9e87-67a50d51b7cc",
+      "position": [
+        9790,
+        -250
+      ]
+    },
+    {
+      "name": "Pancake request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// PCK-1 (P7 Task 5): the input of pancake_quick_reply for the post slot of run 01. The launch's dry run can only force\n// Pancake's dry run; otherwise settings.pancake_dry_run decides inside the sub-workflow (never switched here).\nconst t = $('Pick launch').first().json;\nreturn [{ json: { sku: t.sku, fanpage: t.fanpage, run_no: Number(t.run_no), dry_run: t.dry_run === true } }];\n"
+      },
+      "id": "0c598ea5-f8d6-4d04-a4ba-b8e375896fa4",
+      "position": [
+        9900,
+        -450
+      ]
+    },
+    {
+      "name": "Run pancake_quick_reply",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "4OA6hihfD4R2NbQd"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "160139e9-5c47-4ed9-9886-4cf58378f54d",
+      "position": [
+        10010,
+        -450
+      ]
+    },
+    {
+      "name": "Check pancake",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "// PCK-1 (P7 Task 5): pancake_quick_reply decided everything (plan, dry run, existing shortcut); this node only reshapes its answer.\n// The post is already up and saved (outbound post done): a Pancake failure goes to the failure tail (lock released, [sku=] stop,\n// error_handler blocks the SKU so the reserved slot waits) and /retry continues from Pancake without posting again.\nconst t = $('Pick launch').first().json;\nconst r = $input.first()?.json ?? {};\nconst head = 'Pancake /' + t.sku + ': ';\nconst said = String(r.message_vi ?? '').trim();\nconst KEEP = { created: 'đã tạo mẫu.', dry_run: 'chạy thử.', already_done: 'đã có.' };\nif (!r.error && r.ok === true) {\n  if (r.stage === 'skipped') return [{ json: { failed: false, stage: r.stage, notice_vi: null } }];\n  // The shortcut is already on Pancake (made by anyone): the post is still done, the notice warns; nothing is overwritten.\n  if (r.stage === 'exists') return [{ json: { failed: false, stage: r.stage, notice_vi: said.startsWith('⚠️') ? said : '⚠️ ' + (said || head + 'đã có mẫu, không ghi đè.') } }];\n  if (r.stage in KEEP) return [{ json: { failed: false, stage: r.stage, notice_vi: said || head + KEEP[r.stage] } }];\n}\nconst why = (typeof r.error === 'object' && r.error !== null ? r.error.message : r.error)\n  || (r.ok === true ? 'kết quả lạ \"' + String(r.stage) + '\"' : said)\n  || 'pancake_quick_reply không trả kết quả.';\nconst done = t.dry_run === true\n  ? 'Bài chạy thử của ' + t.sku + ' trên ' + t.fanpage + ' đã ghi xong'\n  : 'Bài của ' + t.sku + ' đã đăng lên ' + t.fanpage + ' và đã lưu post_history';\nconst again = t.dry_run === true\n  ? 'Sửa xong gõ /retry ' + t.sku + ': launch_runner chạy thử lại bài (không gửi gì lên Meta) rồi chạy tiếp bước Pancake.'\n  : 'Sửa xong gõ /retry ' + t.sku + ': launch_runner chạy tiếp từ bước Pancake, không đăng lại bài (post đã done).';\nreturn [{ json: { failed: true, message_vi: done + ' nhưng bước Pancake /' + t.sku + ' lỗi: ' + String(why).trim(), action_vi: [String(r.action_vi ?? '').trim(), again].filter(Boolean).join(' '), fail_actions: [] } }];\n"
+      },
+      "id": "25727fc2-da17-496c-a46f-1cadab620dc0",
+      "position": [
+        10120,
+        -450
+      ]
+    },
+    {
+      "name": "Pancake failed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "5047f7d7-5089-4fbc-bdcf-2bdda594eaa9",
+              "leftValue": "={{ $json.failed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "15677a1a-7713-4e24-b588-c873741d67df",
+      "position": [
+        10230,
+        -450
+      ]
+    },
+    {
+      "name": "Button post?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "60762b3b-28f0-505d-8c80-9d332b9cc0f7",
+              "leftValue": "={{ $('Pick launch').first().json.kind !== 'ads' && $('Pick launch').first().json.dry_run !== true && /^\\d+$/.test(String(($('Check finish').first().json.history_row || {}).post_id || '')) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "3403cdef-b5d6-5875-85b3-5b911aeef44a",
+      "position": [
+        9350,
+        -250
+      ]
+    },
+    {
+      "id": "126e27ff-82fe-56d7-8504-c89bf8784940",
+      "name": "Button input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        9460,
+        -450
+      ],
+      "parameters": {
+        "jsCode": "// The \"Gửi tin nhắn\" button on the post just made: the video of this launch only (the post id of the history row), the page of its fanpage.\nreturn [{ json: { op: 'video_cta', page_id: String($('Check inputs').first().json.page_id), video_id: String($('Check finish').first().json.history_row.post_id) } }];"
+      }
+    },
+    {
+      "name": "Set page button",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "UJweAeJjyhJTduDf"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "e3d1bc75-4d06-59ff-8c87-70e627ac7576",
+      "position": [
+        9570,
+        -450
+      ]
+    },
+    {
+      "id": "21cbb401-271c-58c6-890a-d50e80668b58",
+      "name": "Check button",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        9680,
+        -450
+      ],
+      "parameters": {
+        "jsCode": "// The post is already up and saved: a missing button never fails the launch, it only warns (meta_ads puts the button again, and stops, before any ad is built).\nconst r = $input.first()?.json ?? {};\nconst relay = r.relay && typeof r.relay === 'object' ? r.relay : null;\nconst body = relay && relay.body && typeof relay.body === 'object' ? relay.body : {};\nif (r.stage === 'meta' && relay && relay.statusCode === 200 && body.success === true) return [{ json: { notice_vi: null } }];\nconst e = body.error && typeof body.error === 'object' ? body.error : null;\nconst why = e ? 'Meta báo lỗi #' + e.code + ': ' + String(e.message ?? '').slice(0, 160) : relay && relay.error ? String(relay.error.message ?? 'lỗi mạng').slice(0, 160) : 'Meta không trả success';\nreturn [{ json: { notice_vi: '⚠️ Chưa gắn được nút \"Gửi tin nhắn\" vào bài (' + why + '): bước camp sẽ thử lại trước khi tạo quảng cáo.' } }];"
       }
     }
   ],
@@ -5671,7 +5866,7 @@
         ],
         [
           {
-            "node": "Mark slot used",
+            "node": "Button post?",
             "type": "main",
             "index": 0
           }
@@ -5682,7 +5877,7 @@
       "main": [
         [
           {
-            "node": "Mark slot used",
+            "node": "Button post?",
             "type": "main",
             "index": 0
           }
@@ -6276,6 +6471,126 @@
         [
           {
             "node": "Release lock (camp)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pancake run?": {
+      "main": [
+        [
+          {
+            "node": "Pancake request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark slot used",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pancake request": {
+      "main": [
+        [
+          {
+            "node": "Run pancake_quick_reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run pancake_quick_reply": {
+      "main": [
+        [
+          {
+            "node": "Check pancake",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check pancake": {
+      "main": [
+        [
+          {
+            "node": "Pancake failed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pancake failed?": {
+      "main": [
+        [
+          {
+            "node": "Failure info",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark slot used",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Button post?": {
+      "main": [
+        [
+          {
+            "node": "Button input",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Pancake run?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Button input": {
+      "main": [
+        [
+          {
+            "node": "Set page button",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set page button": {
+      "main": [
+        [
+          {
+            "node": "Check button",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check button": {
+      "main": [
+        [
+          {
+            "node": "Pancake run?",
             "type": "main",
             "index": 0
           }

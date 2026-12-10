@@ -33,6 +33,8 @@ import { ScheduleMode, SlotKind, SlotState, dueSlots, planSlots } from "../logic
 import { decideOutbound } from "../logic/outbound.js";
 import { FeedPurpose, MetaStep, PostKind, SubStage, launchFinish, launchInputs, launchTarget, metaReply, planLaunch } from "../logic/launch.js";
 import { campAfterPost, campFinish, campPostRef } from "../logic/camp.js";
+import { pancakePlan } from "../logic/pancake.js";
+import { PancakeOp, pancakeReply } from "../logic/pancake-reply.js";
 import { adsChoices, adsStart } from "../logic/ads-run.js";
 import { IntakeField, intakeInfoAnswer, intakeInfoFile, intakeInfoNext } from "../logic/intake-info.js";
 import { buildDraftsContext, checkContentInput, checkDrafts, nextContentRound } from "../logic/content-flow.js";
@@ -112,6 +114,10 @@ export const ROUTE_LOGIC_INTAKE_INFO_NEXT = "/logic/intake-info-next";
 export const ROUTE_LOGIC_INTAKE_INFO_ANSWER = "/logic/intake-info-answer";
 export const ROUTE_LOGIC_INTAKE_INFO_FILE = "/logic/intake-info-file";
 export const ROUTE_LOGIC_CAMP_FINISH = "/logic/camp-finish";
+/** PCK-1 (P7 Task 2): the /SKU quick reply of the first post of a SKU on a fanpage. */
+export const ROUTE_LOGIC_PANCAKE_PLAN = "/logic/pancake-plan";
+/** PCK-1 (P7 Task 3): one Pancake answer (find, upload, build, save) read as a decision. */
+export const ROUTE_LOGIC_PANCAKE_REPLY = "/logic/pancake-reply";
 export const ROUTE_LOGIC_CHECK_OPENING = "/logic/check-opening";
 export const ROUTE_LOGIC_PICK_POST_TYPES = "/logic/pick-post-types";
 export const ROUTE_LOGIC_FILL_TEMPLATES = "/logic/fill-templates";
@@ -799,6 +805,48 @@ const campFinishBody = z.strictObject({
   dry_run: dryRunFlag,
   target: z.object({ slot_at: isoDateTime, run_at: isoDateTime, late: z.boolean(), late_minutes: z.number().int().min(0) }).passthrough(),
 });
+const MAX_IMAGE_FILES = 200;
+const pancakePlanBody = z.strictObject({
+  sku: z.string().min(1).max(MAX_SKU_LENGTH),
+  fanpage: z.string().min(1).max(MAX_FANPAGE_KEY_LENGTH),
+  run_no: campRun,
+  images: z.array(z.string().max(MAX_TEXT_LENGTH)).max(MAX_IMAGE_FILES),
+  quick_reply_images: z.coerce.number(),
+  intro_km: z.string().max(MAX_TEXT_LENGTH),
+  offer_km: z.string().max(MAX_TEXT_LENGTH),
+  rows: z.array(outboundRow).max(MAX_ROWS),
+  dry_run: dryRunFlag,
+  sku_pattern: skuPatternSource.nullable().optional(),
+});
+const MAX_QUICK_REPLIES = 5_000;
+const pancakeAnswer = z.object({ statusCode: z.number().nullable().optional(), body: z.unknown() });
+const pancakeTemplate = z.record(z.string(), z.unknown());
+const pancakeAsset = z.strictObject({
+  id: z.string().max(MAX_TEXT_LENGTH),
+  content_id: z.string().max(MAX_TEXT_LENGTH),
+  fb_id: z.string().max(MAX_TEXT_LENGTH).nullable(),
+  url: z.string().max(MAX_TEXT_LENGTH),
+  preview_url: z.string().max(MAX_TEXT_LENGTH),
+  image_data: z.record(z.string(), z.unknown()),
+  mime_type: z.string().max(MAX_FANPAGE_KEY_LENGTH),
+  name: z.string().max(MAX_TEXT_LENGTH),
+});
+const pancakeReplyBody = z.discriminatedUnion("op", [
+  z.strictObject({ op: z.literal(PancakeOp.Find), shortcut: z.string().min(1).max(MAX_SKU_LENGTH), response: pancakeAnswer }),
+  z.strictObject({ op: z.literal(PancakeOp.Upload), file: z.string().min(1).max(MAX_TEXT_LENGTH), response: pancakeAnswer }),
+  z.strictObject({
+    op: z.literal(PancakeOp.Build),
+    shortcut: z.string().min(1).max(MAX_SKU_LENGTH),
+    intro_km: z.string().max(MAX_TEXT_LENGTH),
+    offer_km: z.string().max(MAX_TEXT_LENGTH),
+    assets: z.array(pancakeAsset).max(MAX_IMAGE_FILES),
+    quick_replies: z.array(pancakeTemplate).max(MAX_QUICK_REPLIES),
+    current_settings_key: z.string().min(1).max(MAX_TEXT_LENGTH),
+    type_id: z.string().max(MAX_FANPAGE_KEY_LENGTH).nullish(),
+    new_id: z.string().min(1).max(MAX_FANPAGE_KEY_LENGTH),
+  }),
+  z.strictObject({ op: z.literal(PancakeOp.Save), response: pancakeAnswer }),
+]);
 const checkPostBody = z.strictObject({
   text_vi: z.string().max(MAX_TEXT_LENGTH),
   promo: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
@@ -1494,6 +1542,22 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
       throw bodyShapeError(body.error);
     }
     sendJson(res, HttpStatus.Ok, campFinish(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_PANCAKE_PLAN) {
+    const body = pancakePlanBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, pancakePlan(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_PANCAKE_REPLY) {
+    const body = pancakeReplyBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, pancakeReply(body.data));
     return true;
   }
   if (ctx.path === ROUTE_LOGIC_CHECK_POST) {

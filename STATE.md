@@ -2,8 +2,8 @@
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
 - **Updated At:** `2026-12-10 23:31` (`/bap-pause`)
-- **Active Branch:** `feat/post-confirm-fast` (chưa gộp vào `main`)
-- **Current Phase:** `TASK27_DONE` (LCH-3 đã đo thật: H0422 xác nhận bài sau 24 giây, ghi ở docs/runbook/launch.md)
+- **Active Branch:** `main`
+- **Current Phase:** `IDLE` (LCH-3 đã gộp vào main; Task 24 của P6 chưa làm)
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (`LCH-3`, amend 2026-12-10)
 - **Active Plan File:** `docs/plans/2026-11-27-p6-ads-plan.md` (Phần G: Task 25–27 xong)
 - **Task Progress:** `26/27` (P6 Task 24 chưa làm)

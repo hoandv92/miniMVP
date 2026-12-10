@@ -56,7 +56,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được (test).
 - **Planned commit:** `feat(telegram): support long polling and answering callback queries`
 
-### [ ] Task 5: Offset store and n8n forwarder adapter
+### [x] Task 5: Offset store and n8n forwarder adapter
 - **Criteria:** `TGL-2`, `TGL-9`
 - **Tier:** deep
 - **Check:** TDD

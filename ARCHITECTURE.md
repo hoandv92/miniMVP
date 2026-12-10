@@ -5,7 +5,7 @@
 ## 1. Purpose & stack
 - **Core purpose:** cam-flow mini-MVP — automate the daily test of 10–20 SKUs (AI image set, Khmer post with video, Pancake `/SKU` reply template, Meta Messenger campaign) with Bắp Đại Ca approving each step via Telegram.
 - **Backend / runtime:** n8n 3.x in Docker (orchestration, pinned image — decision 0001) + `host_bridge`, a Node.js + TypeScript HTTP service on Windows (files, Google Flow via Chrome, pure business rules — decisions 0002, 0003, 0005). Tests: vitest.
-- **Frontend / client:** none. Bắp Đại Ca uses Telegram (polling bot, decision 0004) and the n8n UI on this machine only.
+- **Frontend / client:** none. Bắp Đại Ca uses Telegram (bot with no public webhook: host_bridge long-polls getUpdates and relays each update to the internal n8n webhook `telegram_inbox`, decisions 0004 and 0014) and the n8n UI on this machine only.
 - **Database:** none (decision 0006). State lives in n8n Data Tables (`docs/contracts/data_tables.md`), Google Sheets and JSON files under `D:\camflow`. The kit's db module is **not** installed.
 
 ## 2. How to run
@@ -30,7 +30,7 @@ miniMVP/                      ← git repo (D:\Vibe Coding\miniMVP). Never insid
 │   ├── src/files/            ← intake, video, rounds, cleanup, write; path guard inside CAMFLOW_DATA_ROOT
 │   ├── src/logic/            ← pure functions = all hard rules (schedule, naming, budget, number check, Khmer check, scenes, report rows, dedupe)
 │   ├── src/flow/             ← Google Flow module, Direct Canvas only (flow-automation-spec.md)
-│   ├── src/telegram/         ← Telegram relay: getUpdates / deleteWebhook / sendMediaGroup, token from env (TG-3)
+│   ├── src/telegram/         ← Telegram relay: getUpdates / deleteWebhook / sendMediaGroup, token from env (TG-3); inbox long-poll loop pushes updates to n8n `telegram_inbox`, answers buttons at once (ADR 0014)
 │   ├── src/gemini/           ← Gemini relay: POST /gemini/generate, key rotation (keys from env) + model fallback chain and timeouts read from sop/gemini.json, per-try log (AI-1, amend 2026-11-26)
 │   │   └── driver/selectors.ts ← EVERY Flow selector lives here
 │   └── test/                 ← unit tests; test/fixtures/batchexecute/

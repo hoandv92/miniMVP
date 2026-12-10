@@ -122,7 +122,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** bấm lại một nút đã duyệt → nút ngừng xoay, chat nhận "Nút này đã xử lý rồi".
 - **Planned commit:** `refactor(n8n): route callback buttons through host_bridge logic`
 
-### [ ] Task 11: Runbook, contracts and rollback
+### [x] Task 11: Runbook, contracts and rollback
 - **Criteria:** `TGL-10`
 - **Tier:** light
 - **Check:** Verify

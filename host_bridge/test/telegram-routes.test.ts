@@ -33,6 +33,11 @@ class FakeTelegram implements TelegramApi {
     return this.updates;
   }
 
+  answers: { id: string; text: string }[] = [];
+  async answerCallbackQuery(id: string, text: string): Promise<void> {
+    this.answers.push({ id, text });
+  }
+
   async deleteWebhook(): Promise<void> {
     if (this.failure) throw this.failure;
     this.deleted += 1;

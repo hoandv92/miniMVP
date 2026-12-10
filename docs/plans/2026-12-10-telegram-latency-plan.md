@@ -45,7 +45,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được (API).
 - **Planned commit:** `feat(api): add the route-callback logic endpoint`
 
-### [ ] Task 4: Telegram client long-poll and answerCallbackQuery
+### [x] Task 4: Telegram client long-poll and answerCallbackQuery
 - **Criteria:** `TGL-1`, `TGL-2`
 - **Tier:** standard
 - **Check:** TDD

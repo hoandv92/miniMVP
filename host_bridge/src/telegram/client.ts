@@ -6,8 +6,10 @@
 
 export const TELEGRAM_API_BASE_URL = "https://api.telegram.org";
 export const TELEGRAM_ALLOWED_UPDATES = ["message", "callback_query"] as const;
-/** The poller runs every 10 seconds and never long-polls: timeout=0 returns at once. */
+/** The relay route `POST /telegram/get-updates` (diagnosis) never waits: timeout=0 returns at once. */
 export const TELEGRAM_POLL_TIMEOUT_SECONDS = 0;
+/** The inbox loop long-polls (TGL-2, ADR 0014): Telegram holds the call up to this long and answers at once when an update comes. */
+export const TELEGRAM_LONG_POLL_TIMEOUT_SECONDS = 25;
 export const TELEGRAM_CALL_TIMEOUT_MS = 15_000;
 export const TELEGRAM_MEDIA_CALL_TIMEOUT_MS = 60_000;
 
@@ -51,8 +53,17 @@ export interface SendMessageResult {
   message_id: number;
 }
 
+export interface GetUpdatesOptions {
+  /** Long poll (TGL-2): Telegram holds the call up to TELEGRAM_LONG_POLL_TIMEOUT_SECONDS. */
+  longPoll?: boolean;
+  /** Aborts the call at once (the inbox loop stops). */
+  signal?: AbortSignal;
+}
+
 export interface TelegramApi {
-  getUpdates(offset: number): Promise<unknown[]>;
+  getUpdates(offset: number, options?: GetUpdatesOptions): Promise<unknown[]>;
+  /** Stops the spinner of a pressed inline button (once per query); `text` shows briefly on the phone. */
+  answerCallbackQuery(callbackQueryId: string, text: string): Promise<void>;
   deleteWebhook(): Promise<void>;
   sendMediaGroup(input: SendMediaGroupInput): Promise<SendMediaGroupResult>;
   /** A text message with an optional inline keyboard of any size (TSK-2): n8n's Telegram node needs one node per button count. */
@@ -159,13 +170,13 @@ export function createTelegramClient(options: TelegramClientOptions): TelegramAp
   const mediaTimeoutMs = options.mediaTimeoutMs ?? TELEGRAM_MEDIA_CALL_TIMEOUT_MS;
   const baseUrl = options.baseUrl ?? TELEGRAM_API_BASE_URL;
 
-  async function post(method: string, init: { headers?: Record<string, string>; body: string | FormData }, callTimeoutMs: number): Promise<unknown> {
+  async function post(method: string, init: { headers?: Record<string, string>; body: string | FormData }, callTimeoutMs: number, abort?: AbortSignal): Promise<unknown> {
     let response: Response;
     try {
       response = await fetchImpl(`${baseUrl}/bot${token}/${method}`, {
         method: "POST",
         ...init,
-        signal: AbortSignal.timeout(callTimeoutMs),
+        signal: abort ? AbortSignal.any([abort, AbortSignal.timeout(callTimeoutMs)]) : AbortSignal.timeout(callTimeoutMs),
       });
     } catch (error) {
       // The caught error may quote the URL (and so the token): it is dropped, not wrapped.
@@ -190,17 +201,23 @@ export function createTelegramClient(options: TelegramClientOptions): TelegramAp
     return parsed.result;
   }
 
-  function call(method: string, payload: Record<string, unknown>): Promise<unknown> {
-    return post(method, { headers: { "content-type": "application/json" }, body: JSON.stringify(payload) }, timeoutMs);
+  function call(method: string, payload: Record<string, unknown>, callTimeoutMs = timeoutMs, abort?: AbortSignal): Promise<unknown> {
+    return post(method, { headers: { "content-type": "application/json" }, body: JSON.stringify(payload) }, callTimeoutMs, abort);
   }
 
   return {
-    async getUpdates(offset) {
-      const result = await call("getUpdates", { offset, timeout: TELEGRAM_POLL_TIMEOUT_SECONDS, allowed_updates: [...TELEGRAM_ALLOWED_UPDATES] });
+    async getUpdates(offset, getOptions = {}) {
+      const waitSeconds = getOptions.longPoll ? TELEGRAM_LONG_POLL_TIMEOUT_SECONDS : TELEGRAM_POLL_TIMEOUT_SECONDS;
+      // A long poll may legitimately last the whole wait, so the call may too, plus the normal margin.
+      const callTimeoutMs = timeoutMs + waitSeconds * 1000;
+      const result = await call("getUpdates", { offset, timeout: waitSeconds, allowed_updates: [...TELEGRAM_ALLOWED_UPDATES] }, callTimeoutMs, getOptions.signal);
       if (!Array.isArray(result)) {
         throw new TelegramError(TelegramErrorCode.BadResponse, "Telegram trả về danh sách cập nhật sai dạng.", RETRY_ACTION_VI);
       }
       return result.map(pickUpdate).filter((update) => update !== undefined);
+    },
+    async answerCallbackQuery(callbackQueryId, text) {
+      await call("answerCallbackQuery", { callback_query_id: callbackQueryId, text });
     },
     async deleteWebhook() {
       await call("deleteWebhook", {});

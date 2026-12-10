@@ -79,11 +79,16 @@ function find(input: Extract<PancakeReplyInput, { op: typeof PancakeOp.Find }>):
   const body = input.response.body;
   const settings = isRecord(body) && isRecord(body.settings) ? body.settings : null;
   const key = settings ? text(settings.current_settings_key) : "";
-  if (!statusOk(input.response) || !isRecord(body) || body.success === false || settings === null || key === "") {
+  if (!statusOk(input.response) || !isRecord(body) || body.success !== true || settings === null || key === "") {
     const why = bodyMessage(body) || `HTTP ${String(input.response.statusCode ?? "không rõ")}`;
     return fail("PANCAKE_SETTINGS_INVALID", `Không đọc được cài đặt mẫu trả lời nhanh trên Pancake (${why}).`, "Kiểm credential Pancake và mã Page Pancake, rồi gõ /retry.");
   }
-  const list = Array.isArray(settings.quick_replies) ? (settings.quick_replies.filter(isRecord) as QuickReply[]) : [];
+  // The save writes the whole list back (P5): a list that is missing, not an array or holding a non-object would be saved as a shorter list.
+  const raw = settings.quick_replies;
+  if (!Array.isArray(raw) || !raw.every(isRecord)) {
+    return fail("PANCAKE_SETTINGS_INVALID", "Pancake trả danh sách mẫu trả lời nhanh sai dạng: không lưu để khỏi xoá mẫu của trang.", "Kiểm cài đặt mẫu trả lời nhanh trên Pancake rồi gõ /retry; báo người phụ trách kỹ thuật nếu lặp lại.");
+  }
+  const list = raw as QuickReply[];
   const wanted = normalizeShortcut(input.shortcut);
   const existing = list.find((item) => normalizeShortcut(item.shortcut) === wanted);
   if (existing) {

@@ -149,6 +149,20 @@ describe("pancakeReply: find (does /SKU exist?)", () => {
     expect(pancakeReply({ op: PancakeOp.Find, shortcut: "H013", response: settings([]) })).toMatchObject({ decision: "create", type_id: null });
   });
 
+  it("refuses a settings answer whose quick_replies is missing, not a list or holds a non-object: build would overwrite the whole list", () => {
+    const bad = [
+      ok200({ success: true, settings: { current_settings_key: "k" } }),
+      ok200({ success: true, settings: { current_settings_key: "k", quick_replies: "oops" } }),
+      ok200({ success: true, settings: { current_settings_key: "k", quick_replies: null } }),
+      ok200({ success: true, settings: { current_settings_key: "k", quick_replies: [reply("A1"), "junk"] } }),
+      ok200({ settings: { current_settings_key: "k", quick_replies: [] } }),
+    ];
+    for (const response of bad) {
+      const result = pancakeReply({ op: PancakeOp.Find, shortcut: "H013", response });
+      expect(result.ok ? "ok" : result.error.code).toBe("PANCAKE_SETTINGS_INVALID");
+    }
+  });
+
   it("refuses an answer without success, settings or settings key, and never guesses", () => {
     const bad = [
       { statusCode: 200, body: "<html>login</html>" },

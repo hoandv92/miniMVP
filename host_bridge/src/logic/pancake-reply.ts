@@ -139,7 +139,8 @@ function build(input: Extract<PancakeReplyInput, { op: typeof PancakeOp.Build }>
     shortcut: text(input.shortcut).replace(/^\/+/, ""),
     type: null,
     type_id: null,
-    messages: [message(text(input.intro_km), input.assets.map(toPhoto)), message(text(input.offer_km), [])],
+    // Same shape as the hand-made template: message 1 holds the photos alone, then the intro, then the offer.
+    messages: [message("", input.assets.map(toPhoto)), message(text(input.intro_km), []), message(text(input.offer_km), [])],
   };
   const merged: QuickReply[] = [...input.quick_replies, created];
   return { ok: true, op: PancakeOp.Build, quick_replies: merged, changes: JSON.stringify({ quick_replies: merged }), current_settings_key: input.current_settings_key };

@@ -179,17 +179,18 @@ describe("pancakeReply: build (the whole quick_replies array to save)", () => {
   const asset = (n: number) => ({ id: `a${n}`, content_id: `c${n}`, fb_id: null, url: `https://content.pancake.vn/${n}.png`, preview_url: `https://content.pancake.vn/${n}_p.png`, image_data: { width: 1, height: 2 }, mime_type: "image/png", name: `0${n}.png` });
   const input = { op: PancakeOp.Build, shortcut: "H013", intro_km: INTRO, offer_km: OFFER, assets: [asset(1), asset(2)], quick_replies: [reply("OTHER", "q0")], current_settings_key: "key-7", new_id: "uuid-1" };
 
-  it("keeps every other template, appends the new one with the photos on the first message, and sends the settings key", () => {
+  it("keeps every other template, appends the new one as three messages (photos alone, intro, offer), and sends the settings key", () => {
     const result = pancakeReply(input);
     if (!result.ok || result.op !== PancakeOp.Build) throw new Error("expected build");
     expect(result.quick_replies).toHaveLength(2);
     expect(result.quick_replies[0]).toEqual(input.quick_replies[0]);
     expect(result.quick_replies[1]).toMatchObject({ id: "uuid-1", shortcut: "H013", type: null, type_id: null });
     const messages = (result.quick_replies[1] as { messages: Array<{ message: string; photos: unknown[]; files: unknown[]; folders: unknown[]; products: unknown[]; message_type: string }> }).messages;
-    expect(messages.map((m) => m.message)).toEqual([INTRO, OFFER]);
+    expect(messages.map((m) => m.message)).toEqual(["", INTRO, OFFER]);
     expect(messages[0]?.photos).toHaveLength(2);
     expect(messages[0]?.photos[0]).toMatchObject({ id: "a1", content_id: "c1", url: "https://content.pancake.vn/1.png", selected: true });
     expect(messages[1]?.photos).toEqual([]);
+    expect(messages[2]?.photos).toEqual([]);
     expect(JSON.parse(result.changes)).toEqual({ quick_replies: result.quick_replies });
     expect(result.current_settings_key).toBe("key-7");
   });

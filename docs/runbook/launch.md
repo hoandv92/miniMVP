@@ -17,7 +17,7 @@ Không gọi Meta. Ghi `D:\camflow\sku\<SKU>\04_launch\dry_run_<thời điểm>.
 Mục này nói về mẫu trả lời nhanh `/SKU` trên Pancake, làm sau bài đăng đầu tiên của mỗi SKU trên mỗi fanpage.
 
 - **Khi nào làm:** chỉ một lần cho mỗi SKU và fanpage, ngay sau khi bài lượt 01 (`post` NN = 01) được lưu. Bài lượt 02 trở đi và ô camp không làm mẫu này.
-- **Tên mẫu:** đúng là SKU viết hoa (ví dụ `/ABC123`). Mẫu có ba phần: 5–6 ảnh đầu đã duyệt trong `02_images\approved\` kèm lời giới thiệu `intro_km`, rồi phần ưu đãi `offer_km`. Không làm mẫu `/fbSKU`.
+- **Tên mẫu:** đúng là SKU viết hoa (ví dụ `/ABC123`). Mẫu có ba tin: tin 1 chỉ có 5–6 ảnh đầu đã duyệt trong `02_imagespproved\` (không có chữ), tin 2 là lời giới thiệu `intro_km`, tin 3 là phần ưu đãi `offer_km`. Không làm mẫu `/fbSKU`.
 - **Chạy thử** (`pancake_dry_run = true`, mặc định): không gửi gì lên Pancake. Hệ thống ghi file `D:\camflow\sku\<SKU>\04_launch\dry_run_<thời điểm>_pancake.json` để xem trước những gì sẽ gửi. Chỉ Bắp Đại Ca đổi `pancake_dry_run` sang `false`.
 - **Phím tắt đã có trên Pancake** (dù do ai tạo): hệ thống dừng bước này, không ghi đè. Bài vẫn xong, tin Telegram có dòng ⚠️. Nhân viên tự xử lý mẫu cũ trên Pancake.
 - **Sau khi tạo:** hệ thống không sửa mẫu nữa. Thẻ TEST do Bắp Đại Ca gắn bằng tay trên Pancake. Đổi thẻ khi win/failed cũng làm bằng tay.

@@ -1,16 +1,16 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-10 17:44` (`/bap-plan`)
+- **Updated At:** `2026-12-10 19:00` (`/bap-code all`)
 - **Active Branch:** `feat/telegram-latency`
-- **Current Phase:** `READY_TO_BUILD`
+- **Current Phase:** `BUILDING` (Task 1–11 xong; Task 12 là kiểm tay thật, chờ Bắp Đại Ca)
 - **Active Spec File:** `docs/specs/2026-12-10-telegram-latency.md` (TGL, APPROVED 2026-12-10)
 - **Active Plan File:** `docs/plans/2026-12-10-telegram-latency-plan.md` (12 task)
 - **Task Progress:** `11/12` (P7 11/11 xong; P6 dừng ở 23/24)
-- **Last Commit:** `docs(telegram): document the long-poll inbox and its manual checks (Task 11)` (`9ed342c`, đã push)
+- **Last Commit:** `docs(telegram): document the long-poll inbox and its manual checks` (`91b169f`, chưa gộp)
 
 ## Next Action
-- `/bap-code all` trên `feat/telegram-latency`. Việc dở: P6 Task 24 cổng thật khi Bắp Đại Ca sẵn sàng.
+- Task 12 (`docs/runbook/telegram.md` mục \"Kiểm tay (TGL)\"): Bắp Đại Ca đẩy `telegram_poller` mới lên n8n, bật workflow, khởi động lại host_bridge, bấm thử trên điện thoại; rồi MeoHuHong đọc `telegram_inbox.jsonl` ghi p50/p95. Sau đó `/bap-review` và `/bap-ship`. Việc dở: P6 Task 24.
 
 ## Open items
 - Ô camp 8 (H027) và 11 (H0414) kẹt `reserved` lúc 13:15/13:18 chưa rõ nguyên nhân; lần chạy thử sau đó đúng. Đã dọn về `dry_run`. Mark camp slot giờ báo lỗi khi 0 dòng (`launch_runner`, nhánh `fix/slot-mark-zero-rows`).

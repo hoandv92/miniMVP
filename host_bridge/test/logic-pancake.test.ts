@@ -143,6 +143,12 @@ describe("pancakeReply: find (does /SKU exist?)", () => {
     expect(result).toMatchObject({ ok: true, decision: "create", current_settings_key: "key-7", quick_replies: list });
   });
 
+  it("hands over the id of the TEST topic of this page (quick_reply_types), or null when the page has none", () => {
+    const withTypes = ok200({ success: true, settings: { current_settings_key: "k", quick_replies: [], quick_reply_types: [{ id: "x1", text: "OTHER" }, { id: "t-9", text: " test " }] } });
+    expect(pancakeReply({ op: PancakeOp.Find, shortcut: "H013", response: withTypes })).toMatchObject({ decision: "create", type_id: "t-9" });
+    expect(pancakeReply({ op: PancakeOp.Find, shortcut: "H013", response: settings([]) })).toMatchObject({ decision: "create", type_id: null });
+  });
+
   it("refuses an answer without success, settings or settings key, and never guesses", () => {
     const bad = [
       { statusCode: 200, body: "<html>login</html>" },
@@ -193,6 +199,18 @@ describe("pancakeReply: build (the whole quick_replies array to save)", () => {
     expect(messages[2]?.photos).toEqual([]);
     expect(JSON.parse(result.changes)).toEqual({ quick_replies: result.quick_replies });
     expect(result.current_settings_key).toBe("key-7");
+  });
+
+  it("puts the TEST topic id on the new template only, and leaves it null when the page has no TEST topic", () => {
+    const tagged = pancakeReply({ ...input, type_id: "t-9" });
+    if (!tagged.ok || tagged.op !== PancakeOp.Build) throw new Error("expected build");
+    expect(tagged.quick_replies[0]).toEqual(input.quick_replies[0]);
+    expect(tagged.quick_replies[1]).toMatchObject({ type: null, type_id: "t-9" });
+    for (const none of [undefined, null, ""]) {
+      const r = pancakeReply({ ...input, type_id: none as never });
+      if (!r.ok || r.op !== PancakeOp.Build) throw new Error("expected build");
+      expect(r.quick_replies[1]).toMatchObject({ type_id: null });
+    }
   });
 
   it("refuses to overwrite when the shortcut appeared meanwhile", () => {

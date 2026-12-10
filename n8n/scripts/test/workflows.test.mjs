@@ -6387,7 +6387,10 @@ describe("pancake_quick_reply sub-workflow: the /SKU quick reply of the first po
       { name: "changes", value: "={{ $json.changes }}" },
       { name: "current_settings_key", value: "={{ $json.current_settings_key }}" },
     ]);
-    assert.ok(!/type_id/.test(JSON.stringify(wf.nodes.filter((n) => n.type !== "n8n-nodes-base.code"))), "no tag (type / type_id) is sent: TEST is tagged by hand");
+    assert.ok(!/type_id/.test(JSON.stringify(wf.nodes.filter((n) => n.type !== "n8n-nodes-base.code"))), "type_id only travels inside Code nodes (the TEST topic id read by find), never as a fixed value in a node parameter");
+    const refind = nodeOf(wf, "Check refind");
+    assert.equal(run(refind, {}, { statusCode: 200, body: { ok: true, op: "find", decision: "create", current_settings_key: "k", quick_replies: [], type_id: "t-9" } }).type_id, "t-9");
+    assert.equal(run(refind, {}, { statusCode: 200, body: { ok: true, op: "find", decision: "create", current_settings_key: "k", quick_replies: [] } }).type_id, null);
     for (const node of wf.nodes.filter(isBridge)) {
       assert.deepEqual(node.credentials, BRIDGE, node.name);
       assert.equal(node.onError, "continueRegularOutput", node.name);
@@ -6621,7 +6624,7 @@ describe("pancake_quick_reply sub-workflow: the /SKU quick reply of the first po
     const refind = run(nodeOf(wf, "Check refind"), refs, ok({ ok: true, op: "find", decision: "stop", existing_id: "q2", message_vi: "Phím tắt /H0382 đã có trên Pancake (không biết do ai tạo): dừng, không ghi đè." }));
     assert.equal(refind.route, "exists");
     const fresh = run(nodeOf(wf, "Check refind"), refs, ok({ ok: true, op: "find", decision: "create", current_settings_key: "k2", quick_replies: [{ id: "x", shortcut: "OTHER" }] }));
-    assert.deepEqual(fresh, { failed: false, route: "create", current_settings_key: "k2", quick_replies: [{ id: "x", shortcut: "OTHER" }] });
+    assert.deepEqual(fresh, { failed: false, route: "create", current_settings_key: "k2", quick_replies: [{ id: "x", shortcut: "OTHER" }], type_id: null });
   });
 
   it("Real decide needs the Pancake Page id of fanpages.json and skips a template already done", async () => {
@@ -6696,7 +6699,7 @@ describe("pancake_quick_reply sub-workflow: the /SKU quick reply of the first po
     };
     const out = run(build, refs);
     assert.match(out.body.new_id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-    assert.deepEqual({ ...out.body, new_id: "u" }, { op: "build", shortcut: "H0382", intro_km: "intro km", offer_km: "offer km", assets: [asset(1), asset(2)], quick_replies: [{ id: "x", shortcut: "OTHER" }], current_settings_key: "k2", new_id: "u" });
+    assert.deepEqual({ ...out.body, new_id: "u" }, { op: "build", shortcut: "H0382", intro_km: "intro km", offer_km: "offer km", assets: [asset(1), asset(2)], quick_replies: [{ id: "x", shortcut: "OTHER" }], current_settings_key: "k2", type_id: null, new_id: "u" });
     const fromFile = run(build, { ...refs, "Photos write": { next: "saved" }, "Check saved assets": { assets: [asset(3)] } });
     assert.deepEqual(fromFile.body.assets, [asset(3)]);
     const built = run(nodeOf(wf, "Check build"), { "Build request": out }, ok({ ok: true, op: "build", quick_replies: [], changes: '{"quick_replies":[]}', current_settings_key: "k2" }));
@@ -6709,7 +6712,10 @@ describe("pancake_quick_reply sub-workflow: the /SKU quick reply of the first po
     assert.equal(nodeOf(wf, "Mark photos done").parameters.columns.value.external_id, "={{ $('Photo request').first().json.photo_ids }}");
     const result = run(nodeOf(wf, "Done result"), { "Pancake input": pin, "Check plan": { plan: realPlan }, "Build request": out, "Photos write": { next: "upload" }, "Photo request": { photo_ids: "a1,a2" } });
     assert.deepEqual([result.ok, result.stage, result.dry_run, result.template_id, result.photo_ids], [true, "created", false, out.body.new_id, "a1,a2"]);
-    assert.match(result.message_vi, /gắn thẻ TEST bằng tay/);
+    assert.match(result.message_vi, /Trang chưa có thẻ TEST: nhớ gắn thẻ bằng tay/);
+    const tagged = run(nodeOf(wf, "Done result"), { "Pancake input": pin, "Check plan": { plan: realPlan }, "Build request": { body: { ...out.body, type_id: "t-9" } }, "Photos write": { next: "upload" }, "Photo request": { photo_ids: "a1,a2" } });
+    assert.match(tagged.message_vi, /Đã gắn thẻ TEST\./);
+    assert.doesNotMatch(tagged.message_vi, /bằng tay/);
   });
 
   it("Pancake answers reach host_bridge cut down to what it reads; no token or URL ever reaches a message", async () => {

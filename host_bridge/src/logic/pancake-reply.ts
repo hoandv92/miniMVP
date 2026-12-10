@@ -4,6 +4,7 @@
  * is an error, never a guess. Never creates a URL, never overwrites an existing shortcut.
  */
 import type { LogicIssue } from "./issue.js";
+import { PANCAKE_TAG } from "./pancake.js";
 
 export const PancakeOp = { Find: "find", Upload: "upload", Build: "build", Save: "save" } as const;
 export type PancakeOp = (typeof PancakeOp)[keyof typeof PancakeOp];
@@ -41,6 +42,8 @@ export type PancakeReplyInput =
       assets: readonly PancakeAsset[];
       quick_replies: readonly QuickReply[];
       current_settings_key: string;
+      /** The id of this page's TEST topic (from find); missing or empty leaves the template without a topic. */
+      type_id?: string | null;
       /** A fresh UUID from the caller (the function stays pure). */
       new_id: string;
     }
@@ -48,7 +51,7 @@ export type PancakeReplyInput =
 
 export type PancakeReplyResult =
   | { ok: true; op: typeof PancakeOp.Find; decision: "stop"; existing_id: string; message_vi: string }
-  | { ok: true; op: typeof PancakeOp.Find; decision: "create"; current_settings_key: string; quick_replies: QuickReply[] }
+  | { ok: true; op: typeof PancakeOp.Find; decision: "create"; current_settings_key: string; quick_replies: QuickReply[]; type_id: string | null }
   | { ok: true; op: typeof PancakeOp.Upload; asset: PancakeAsset }
   | { ok: true; op: typeof PancakeOp.Build; quick_replies: QuickReply[]; changes: string; current_settings_key: string }
   | { ok: true; op: typeof PancakeOp.Save; saved: true }
@@ -92,7 +95,9 @@ function find(input: Extract<PancakeReplyInput, { op: typeof PancakeOp.Find }>):
       message_vi: `Phím tắt /${text(input.shortcut).replace(/^\/+/, "")} đã có trên Pancake (không biết do ai tạo): dừng, không ghi đè.`,
     };
   }
-  return { ok: true, op: PancakeOp.Find, decision: "create", current_settings_key: key, quick_replies: list };
+  const topics = Array.isArray(settings.quick_reply_types) ? settings.quick_reply_types.filter(isRecord) : [];
+  const tag = topics.find((topic) => text(topic.text).toLowerCase() === PANCAKE_TAG.toLowerCase());
+  return { ok: true, op: PancakeOp.Find, decision: "create", current_settings_key: key, quick_replies: list, type_id: tag && text(tag.id) !== "" ? text(tag.id) : null };
 }
 
 function upload(input: Extract<PancakeReplyInput, { op: typeof PancakeOp.Upload }>): PancakeReplyResult {
@@ -138,7 +143,7 @@ function build(input: Extract<PancakeReplyInput, { op: typeof PancakeOp.Build }>
     id: input.new_id,
     shortcut: text(input.shortcut).replace(/^\/+/, ""),
     type: null,
-    type_id: null,
+    type_id: text(input.type_id) === "" ? null : text(input.type_id),
     // Same shape as the hand-made template: message 1 holds the photos alone, then the intro, then the offer.
     messages: [message("", input.assets.map(toPhoto)), message(text(input.intro_km), []), message(text(input.offer_km), [])],
   };

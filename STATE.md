@@ -1,16 +1,16 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-10 16:00` (`/bap-pause`)
-- **Active Branch:** `chore/report-format-commands` (chưa gộp, chờ `/bap-ship`)
-- **Current Phase:** `IDLE` (P7 đã gộp `main` 2026-12-10; việc kit đang chờ gộp)
+- **Updated At:** `2026-12-10 16:30` (`/bap-ship`)
+- **Active Branch:** `main`
+- **Current Phase:** `IDLE` (P7 và nhánh kit `chore/report-format-commands` đã gộp `main` 2026-12-10)
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (AMENDED 2026-12-10: PCK-1, ADS-1 sửa, ADS-3 thêm; trước đó 2026-12-04: FLW-3, IMG-2, FLW-9, INT-3)
 - **Active Plan File:** `docs/plans/2026-12-09-p7-pancake-plan.md` (P7, 11 task: Task 9–11 ghi lại phần đã làm ngoài plan, amend 2026-12-10)
 - **Task Progress:** `P7 11/11` (P6 dừng ở 23/24)
-- **Last Commit:** `docs(state): pause on the report-format branch before ship` (`b145e88`, chưa gộp)
+- **Last Commit:** `chore(release): merge chore/report-format-commands` (`9ed342c`, đã push)
 
 ## Next Action
-- `/bap-start` rồi `/bap-ship` (gộp `chore/report-format-commands` vào `main` khi Bắp Đại Ca duyệt). Sau đó: P6 Task 24 cổng thật khi Bắp Đại Ca sẵn sàng.
+- P6 Task 24 cổng thật khi Bắp Đại Ca sẵn sàng, hoặc `/bap-start` cho việc mới.
 
 ## Open items
 - Ô camp 8 (H027) và 11 (H0414) kẹt `reserved` lúc 13:15/13:18 chưa rõ nguyên nhân; lần chạy thử sau đó đúng. Đã dọn về `dry_run`. Mark camp slot giờ báo lỗi khi 0 dòng (`launch_runner`, nhánh `fix/slot-mark-zero-rows`).

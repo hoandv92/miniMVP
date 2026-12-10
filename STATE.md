@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-10 17:30` (`/bap-plan`)
+- **Updated At:** `2026-12-10 16:46` (`/bap-plan`)
 - **Active Branch:** `feat/telegram-latency`
 - **Current Phase:** `READY_TO_BUILD`
 - **Active Spec File:** `docs/specs/2026-12-10-telegram-latency.md` (TGL, APPROVED 2026-12-10)
 - **Active Plan File:** `docs/plans/2026-12-10-telegram-latency-plan.md` (12 task)
-- **Task Progress:** `0/12` (P7 11/11 xong; P6 dừng ở 23/24)
-- **Last Commit:** `chore(release): merge chore/report-format-commands` (`9ed342c`, đã push)
+- **Task Progress:** `1/12` (P7 11/11 xong; P6 dừng ở 23/24)
+- **Last Commit:** `docs(decisions): record the telegram long-poll and internal webhook (Task 1)` (`9ed342c`, đã push)
 
 ## Next Action
 - `/bap-code all` trên `feat/telegram-latency`. Việc dở: P6 Task 24 cổng thật khi Bắp Đại Ca sẵn sàng.

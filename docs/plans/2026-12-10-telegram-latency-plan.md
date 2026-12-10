@@ -12,7 +12,7 @@
 ## Tasks
 Each task is small enough for one focused commit. `Tier` decides which model runs it: `light` (Haiku), `standard` (Sonnet), `deep` (Opus). `Check` is `TDD` (logic, API, query, bug) or `Verify` (scaffolding, wiring, DDL, static UI).
 
-### [ ] Task 1: ADR for the internal n8n webhook
+### [x] Task 1: ADR for the internal n8n webhook
 - **Criteria:** `TGL-9`
 - **Tier:** light
 - **Check:** Verify

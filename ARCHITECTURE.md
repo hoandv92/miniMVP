@@ -48,7 +48,7 @@ miniMVP/                      ← git repo (D:\Vibe Coding\miniMVP). Never insid
 ```
 Runtime data (`D:\camflow\inbox`, `sku`, `logs`, `flow`, `backup`) is **outside the repo** and never committed or copied in.
 
-Call direction: Telegram ⇄ n8n (polling) → `host_bridge` (`http://host.docker.internal:8790`, `X-Bridge-Secret`) → files / Chrome (Flow) / Gemini multi-key relay / Telegram relay / pure logic. n8n calls Meta, Pancake and Google Workspace APIs through its credentials.
+Call direction: Telegram ⇄ `host_bridge` (long-poll `getUpdates`, decision 0014) → internal n8n Webhook `telegram_inbox` (`127.0.0.1` only, `X-Bridge-Secret`); n8n ⇄ `host_bridge` (`http://host.docker.internal:8790`, `X-Bridge-Secret`) → files / Chrome (Flow) / Gemini multi-key relay / Telegram relay / pure logic. n8n calls Meta, Pancake and Google Workspace APIs through its credentials.
 
 ## 5. Branch policy
 - One branch per phase plan, as named in each plan: `chore/p0-foundation`, `feat/p1-flow-module` … `feat/p9-notion` → `/bap-ship` merges into `main`.
@@ -60,5 +60,5 @@ Call direction: Telegram ⇄ n8n (polling) → `host_bridge` (`http://host.docke
 - `meta_dry_run` / `pancake_dry_run` are switched to `false` only by Bắp Đại Ca.
 - `host_bridge` rejects any path outside `CAMFLOW_DATA_ROOT`; every request except `/health` needs `X-Bridge-Secret`.
 - Flow: one tab, one run at a time; an open circuit breaker resumes only via `/resume_flow`; images only through UI clicks; agent never types Google passwords.
-- n8n: Execute Command node stays disabled; no webhook for the Telegram bot; not exposed to the Internet; every workflow has `error_handler`; workflows edited in the UI are pulled into the repo in the same task.
+- n8n: Execute Command node stays disabled; never call Telegram setWebhook; the internal Webhook `telegram_inbox` listens on 127.0.0.1 only and needs X-Bridge-Secret; not exposed to the Internet; every workflow has `error_handler`; workflows edited in the UI are pulled into the repo in the same task.
 - A contract change edits the matching `docs/contracts/*.md` in the same commit.

@@ -34,7 +34,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được (test).
 - **Planned commit:** `feat(logic): route telegram callback buttons in a pure function`
 
-### [ ] Task 3: `/logic/route-callback` route
+### [x] Task 3: `/logic/route-callback` route
 - **Criteria:** `TGL-6`
 - **Tier:** standard
 - **Check:** TDD

@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-10 16:47` (`/bap-plan`)
+- **Updated At:** `2026-12-10 16:48` (`/bap-plan`)
 - **Active Branch:** `feat/telegram-latency`
 - **Current Phase:** `READY_TO_BUILD`
 - **Active Spec File:** `docs/specs/2026-12-10-telegram-latency.md` (TGL, APPROVED 2026-12-10)
 - **Active Plan File:** `docs/plans/2026-12-10-telegram-latency-plan.md` (12 task)
-- **Task Progress:** `2/12` (P7 11/11 xong; P6 dừng ở 23/24)
-- **Last Commit:** `feat(logic): route telegram callback buttons in a pure function (Task 2)` (`9ed342c`, đã push)
+- **Task Progress:** `3/12` (P7 11/11 xong; P6 dừng ở 23/24)
+- **Last Commit:** `feat(api): add the route-callback logic endpoint (Task 3)` (`9ed342c`, đã push)
 
 ## Next Action
 - `/bap-code all` trên `feat/telegram-latency`. Việc dở: P6 Task 24 cổng thật khi Bắp Đại Ca sẵn sàng.

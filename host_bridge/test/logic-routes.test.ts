@@ -65,6 +65,25 @@ describe("logic routes", () => {
     expect((await post("/logic/approval-cancel", { sku: "GF393", stage: "images", extra: 1 })).status).toBe(400);
   });
 
+  it("route-callback answers what a pressed approval button means and refuses a bad body (TGL-6)", async () => {
+    const body = {
+      update_id: 10,
+      query: { id: "cb1", data: "a:ap1:ok", message: { message_id: 5, text: "Duyệt?", reply_markup: { inline_keyboard: [[{ text: "Duyệt", callback_data: "a:ap1:ok" }]] } } },
+      approvals: [{ approval_id: "ap1", sku: "A0123", stage: "images", state: "waiting", resume_url: "http://n8n/webhook-waiting/1?signature=s" }],
+      skus: [],
+      chat_id: "555",
+      sku_pattern: "^[A-Z][A-Z0-9]{2,15}$",
+    };
+    const ok = await post("/logic/route-callback", body);
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({ item: { action: "resume", approval_id: "ap1", choice: "ok", resume_url: "http://localhost:5678/webhook-waiting/1?signature=s", new_state: "answered" } });
+    const handled = await post("/logic/route-callback", { ...body, approvals: [{ ...body.approvals[0], state: "answered" }] });
+    expect(await handled.json()).toMatchObject({ item: { action: "stale", notice_text: "Đã xử lý" } });
+    expect((await post("/logic/route-callback", { ...body, extra: 1 })).status).toBe(400);
+    expect((await post("/logic/route-callback", { ...body, sku_pattern: "([" })).status).toBe(400);
+    expect((await post("/logic/route-callback", body, { "content-type": "application/json" })).status).toBe(401);
+  });
+
   it("image-settings, next-round and restore-round answer with the round rules", async () => {
     const settings = await post("/logic/image-settings", { max_image_rounds: "2", start_round: 5 });
     expect(await settings.json()).toEqual({ ok: true, settings: { images_per_set: 6, max_image_rounds: 2, quick_reply_images: 6, start_round: 2 } });

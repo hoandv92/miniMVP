@@ -1,18 +1,20 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-10 23:20` (`/bap-code all`)
-- **Active Branch:** `feat/post-confirm-fast`
-- **Current Phase:** `PLANNED` (amend `LCH-3`: plan P6 Phần G, Task 25–27, chưa làm)
+- **Updated At:** `2026-12-10 23:25` (`/bap-pause`)
+- **Active Branch:** `feat/post-confirm-fast` (chưa gộp vào `main`)
+- **Current Phase:** `TASK27_PENDING` (LCH-3 đã đẩy lên n8n và khởi động host_bridge; chờ đăng thật một SKU để đo)
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (`LCH-3`, amend 2026-12-10)
-- **Active Plan File:** `docs/plans/2026-11-27-p6-ads-plan.md` (Phần G: Task 25–27)
-- **Task Progress:** `25/27` (P6 Task 24 chưa làm; Phần G Task 25–27 đang làm)
-- **Last Commit:** `feat(n8n): stop the post confirmation at the first hit (Task 26)`
+- **Active Plan File:** `docs/plans/2026-11-27-p6-ads-plan.md` (Phần G: Task 25–26 xong, Task 27 chờ)
+- **Task Progress:** `26/27` (P6 Task 24 chưa làm)
+- **Last Commit:** `4798a33` feat(n8n): stop the post confirmation at the first hit (Task 26)
 
 ## Next Action
-- `/bap-code` Task 25 (plan `docs/plans/2026-11-27-p6-ads-plan.md`, Phần G): đọc video trước `/feed` để camp không chờ 20 phút.
+- Bắp Đại Ca đăng một SKU thật (`/post`), rồi báo MeoHuHong. Đo: dòng "Xác nhận bài sau N giây" trong tin "Đã đăng", thời điểm camp lên. Nếu vẫn chờ lâu: xem `D:\camflow\logs\host_bridge-<ngày>.jsonl` (các lệnh `/logic/meta-reply`) để biết vòng nào kẹt. Sau đó ghi runbook và commit Task 27.
 
 ## Open items
+- Pancake: phím tắt `/H0422` đã có trên Pancake (không rõ ai tạo), hệ thống không ghi đè; trả lời nhanh H0422 chưa gắn.
+- H0422: camp `1696288140943599` lên lúc 22:27 (giờ Phnom Penh), tiền thật.
 - Telegram latency (2026-12-10): mạng từ máy tới Telegram thỉnh thoảng đứng vài giây đến vài chục giây; node Telegram của n8n gửi hỏng 2 lần trong buổi thử (H0316 tin duyệt vòng 2, `/intake H0377` câu hỏi). Chưa bật thử lại cho các node gửi tin. H0316 đang `images_review` không có lượt duyệt mở. `n8n/data_tables/settings.rows.json` còn dòng `telegram_offset` không ai đọc. Rollback qua Scheduled Task cần Bắp Đại Ca tự thêm `-- --no-telegram-inbox` vào `run-host-bridge.ps1`.
 - Ô camp 8 (H027) và 11 (H0414) kẹt `reserved` lúc 13:15/13:18 chưa rõ nguyên nhân; lần chạy thử sau đó đúng. Đã dọn về `dry_run`. Mark camp slot giờ báo lỗi khi 0 dòng (`launch_runner`, nhánh `fix/slot-mark-zero-rows`).
 - `skus.schedule_mode`: đã xoá giá trị cũ của H0807, H0414, H0376, H027 (2026-12-09). H0417 đang `now` (lượt chạy thật), giữ nguyên.

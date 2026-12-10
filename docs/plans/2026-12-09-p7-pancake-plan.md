@@ -94,3 +94,36 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **Green implementation:** không có code mới.
 - **How to see:** trên Pancake gõ `/SKU` trong hội thoại của fanpage → thấy mẫu đủ 3 phần, có thẻ TEST.
 - **Planned commit:** `docs(runbook): record the p7 real gate`
+
+### [x] Task 9: Three-message template shape (amend 2026-12-10)
+- **Criteria:** `PCK-1`
+- **Tier:** standard
+- **Check:** TDD
+- **Files:** `host_bridge/src/logic/pancake-reply.ts`, `host_bridge/test/logic-pancake.test.ts`, `n8n/workflows/pancake_quick_reply.json`
+- **Config / constants:** cấu trúc theo mẫu Bắp Đại Ca làm tay: tin 1 chỉ ảnh, tin 2 `intro_km`, tin 3 `offer_km`.
+- **Red / verification step:** test `build` kỳ vọng `["", intro, offer]`, ảnh chỉ ở tin 1; Bắp Đại Ca xác nhận mẫu thật trên SteelMan.
+- **Green implementation:** đã làm (làm trước khi amend, ghi lại hồ sơ).
+- **How to see:** Pancake, Cài đặt, Trả lời nhanh, `/H0414`: nội dung 1 chỉ ảnh.
+- **Planned commit:** `fix(pancake): put the photos alone in message 1, then intro, then offer` (đã commit `726cc78`)
+
+### [x] Task 10: TEST topic put automatically (amend 2026-12-10)
+- **Criteria:** `PCK-1`
+- **Tier:** standard
+- **Check:** TDD
+- **Files:** `host_bridge/src/logic/pancake-reply.ts`, `host_bridge/src/routes/logic.ts`, `host_bridge/test/*.test.ts`, `n8n/workflows/pancake_quick_reply.json`, `docs/contracts/launch_meta_pancake.md` (dòng P7)
+- **Config / constants:** `PANCAKE_TAG = "TEST"`; mã thẻ đọc từ `settings.quick_reply_types` của từng trang.
+- **Red / verification step:** `find` trả `type_id` của thẻ TEST hoặc `null`; `build` đặt vào mẫu mới; route nhận `type_id`; bước thu gọn giữ `quick_reply_types`; đọc lại Pancake thấy `type_id` đúng.
+- **Green implementation:** đã làm (cổng thật SteelMan 2026-12-10 13:57).
+- **How to see:** Pancake, `/H0414` có chủ đề TEST.
+- **Planned commit:** đã commit `8eab114`, `c7ac1a4`, `3344673`.
+
+### [x] Task 11: Message button on the video post, camp name and lookup fixes (amend 2026-12-10)
+- **Criteria:** `ADS-1`, `ADS-3`
+- **Tier:** deep
+- **Check:** TDD
+- **Files:** `n8n/workflows/meta_page_post.json` (op `video_cta`), `n8n/workflows/meta_ads.json`, `n8n/workflows/launch_runner.json`, `host_bridge/src/logic/ads-meta.ts`, `sop/fanpages.example.json`, `n8n/scripts/test/workflows.test.mjs`
+- **Config / constants:** `CTA_TYPE = MESSAGE_PAGE`; token Page chỉ trong `meta_page_post`.
+- **Red / verification step:** nút gắn ngay sau khi đăng (cảnh báo nếu lỗi) và trước khi tạo quảng cáo (lỗi thì dừng); tra tên camp không có `DELETED`; Bắp Đại Ca xác nhận camp HomeHub có nút "Gửi tin nhắn".
+- **Green implementation:** đã làm; còn lỗi regex `Button post?` do `/bap-review` tìm ra, sửa ở `/bap-fix`.
+- **How to see:** Ads Manager, quảng cáo H0414 HomeHub, ô "Nút kêu gọi hành động".
+- **Planned commit:** đã commit `a39f597`, `7ba486d`, `5f0c7e2`.

@@ -7,11 +7,16 @@
 
 /** Path of the n8n inbox webhook, appended to `config.n8nBaseUrl`. */
 export const TELEGRAM_INBOX_WEBHOOK_PATH = "/webhook/telegram-update";
+/** `executionTimeout` of telegram_poller (n8n/workflows/telegram_poller.json, settings), in ms. A test keeps the two in step. */
+export const POLLER_EXECUTION_TIMEOUT_MS = 180_000;
+/** Spare time on top of the longest the poller may run. */
+export const FORWARD_TIMEOUT_MARGIN_MS = 30_000;
 /**
- * Longest wait for n8n to accept one update; past it the update is resent later. An approval update is answered only after
- * its approvals row is written, which can follow `Resume approval` (15 s timeout), so 10 s was too short (Task 10).
+ * Longest wait for n8n to accept one update. It must outlast the longest telegram_poller execution: past it the same update
+ * is sent again while the first execution still runs, the approvals row still reads `waiting`, and the approval would be
+ * resumed twice (review 2026-12-10). Resending early frees no queue anyway: the next update waits for this one.
  */
-export const FORWARD_TIMEOUT_MS = 30_000;
+export const FORWARD_TIMEOUT_MS = POLLER_EXECUTION_TIMEOUT_MS + FORWARD_TIMEOUT_MARGIN_MS;
 export const BRIDGE_SECRET_HEADER = "X-Bridge-Secret";
 /** n8n answers with this field when it already knows the Telegram chat of the update. */
 export const FORWARD_CHAT_ID_FIELD = "telegram_chat_id";

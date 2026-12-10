@@ -6,6 +6,7 @@ import { type GetUpdatesOptions, type TelegramApi, TelegramError, TelegramErrorC
 import type { ForwardResult, TelegramForwarder } from "../src/telegram/forwarder.js";
 import {
   BACKOFF_MS,
+  buildFailureAlertText,
   CALLBACK_RECEIVED_TEXT,
   createInboxLogWriter,
   createInboxLoop,
@@ -483,6 +484,25 @@ describe("TGL-8 getUpdates failures and status", () => {
     const streaks = h.logs.filter((entry) => "event" in entry);
     expect(streaks).toHaveLength(1);
     expect(streaks[0]).toMatchObject({ event: "failure_streak", error_code: TelegramErrorCode.Network, consecutive_failures: 3 });
+  });
+
+  it("chatId() is null until n8n reports the allowed chat, then returns it (TGL-8 alert target)", async () => {
+    const h = setup([[messageUpdate(11)]]);
+    expect(h.loop.chatId()).toBeNull();
+    h.loop.start();
+    await waitFor(() => h.forwarder.forwarded.length === 1, "first forward");
+    await waitFor(() => h.loop.chatId() !== null, "chat learned");
+    expect(h.loop.chatId()).toBe(CHAT_ID_TEXT);
+  });
+
+  it("buildFailureAlertText names the error and the count, tells what to check, and never carries a secret", () => {
+    const status: InboxStatus = { running: true, last_ok_at: null, last_error_code: InboxErrorCode.ForwardHttp, consecutive_failures: 5, n8n_reachable: false };
+    const text = buildFailureAlertText(status);
+    expect(text).toContain(InboxErrorCode.ForwardHttp);
+    expect(text).toContain("5");
+    expect(text).toContain("telegram_poller");
+    expect(text).not.toContain(FAKE_TOKEN);
+    expect(buildFailureAlertText({ ...status, last_error_code: null })).toContain("không rõ");
   });
 
   it("stop() aborts a pending long poll promptly and does not count it as a failure", async () => {

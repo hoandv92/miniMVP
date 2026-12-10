@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { createN8nForwarder, FORWARD_TIMEOUT_MS, type ForwardResult, TELEGRAM_INBOX_WEBHOOK_PATH } from "../src/telegram/forwarder.js";
+import { createN8nForwarder, FORWARD_TIMEOUT_MARGIN_MS, FORWARD_TIMEOUT_MS, type ForwardResult, TELEGRAM_INBOX_WEBHOOK_PATH } from "../src/telegram/forwarder.js";
 
 const SECRET = "bridge-secret-Zx9!q7Lm";
 const BASE_URL = "http://127.0.0.1:5678";
@@ -48,8 +49,11 @@ describe("n8n forwarder request", () => {
     expect(FORWARD_TIMEOUT_MS).toBeGreaterThan(0);
   });
 
-  it("waits long enough for an approval update: telegram_poller answers only after Resume approval (up to 15 s)", () => {
-    expect(FORWARD_TIMEOUT_MS).toBe(30_000);
+  it("waits longer than telegram_poller may run: an earlier resend would run the approval twice (review 2026-12-10)", () => {
+    const workflow = JSON.parse(readFileSync(new URL("../../n8n/workflows/telegram_poller.json", import.meta.url), "utf8")) as { settings: { executionTimeout: number } };
+    const executionTimeoutMs = workflow.settings.executionTimeout * 1000;
+    expect(FORWARD_TIMEOUT_MS).toBeGreaterThan(executionTimeoutMs);
+    expect(FORWARD_TIMEOUT_MS - executionTimeoutMs).toBeGreaterThanOrEqual(FORWARD_TIMEOUT_MARGIN_MS);
   });
 
   it("POSTs the update as JSON to the inbox webhook with X-Bridge-Secret", async () => {

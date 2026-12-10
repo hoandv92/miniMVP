@@ -95,6 +95,18 @@ export interface InboxLoop {
   /** Aborts the pending long poll or wait and resolves when the loop has ended. */
   stop(): Promise<void>;
   status(): InboxStatus;
+  /** The Telegram chat n8n reported as the allowed one (from an accepted update), or null until one was accepted. */
+  chatId(): string | null;
+}
+
+/** The message sent to Bắp Đại Ca when the failure streak reaches `failureAlertAfter` (TGL-8). Never carries a secret or a URL. */
+export function buildFailureAlertText(status: InboxStatus): string {
+  const code = status.last_error_code ?? "không rõ";
+  return [
+    `⚠️ host_bridge chưa chuyển được tin Telegram sang n8n (${status.consecutive_failures} lần liên tiếp, mã ${code}).`,
+    "Kiểm n8n còn chạy không và workflow telegram_poller còn Active không; xem /health của host_bridge (telegram_inbox).",
+    "Tin gửi trong lúc này chưa mất: host_bridge giữ lại và gửi lại khi n8n nhận được.",
+  ].join("\n");
 }
 
 const STOPPED = Symbol("stopped");
@@ -345,6 +357,9 @@ export function createInboxLoop(options: InboxLoopOptions): InboxLoop {
     async stop() {
       controller?.abort();
       await loopDone;
+    },
+    chatId() {
+      return knownChatId;
     },
     status() {
       return { ...state };

@@ -7,7 +7,7 @@
 - **Active Spec File:** `docs/specs/2026-12-10-telegram-latency.md` (TGL, APPROVED 2026-12-10)
 - **Active Plan File:** `docs/plans/2026-12-10-telegram-latency-plan.md` (12 task)
 - **Task Progress:** `12/12` (P7 11/11 xong; P6 dừng ở 23/24)
-- **Last Commit:** `docs(runbook): tidy the telegram check results` (chưa gộp)
+- **Last Commit:** `fix(telegram): forward timeout, rollback runbook, failure alert` (chưa gộp)
 
 ## Next Action
 - `/bap-review` rồi `/bap-ship` cho `feat/telegram-latency`. Việc dở: P6 Task 24; H0316 kẹt `images_review` không có lượt duyệt (tin gửi hỏng lúc 12:11 UTC, mạng tới Telegram chập chờn); thử lại gửi tin của n8n chưa làm.

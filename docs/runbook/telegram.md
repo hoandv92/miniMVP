@@ -58,7 +58,7 @@ $n = $ms.Count; "n=$n p50=$([math]::Round($ms[[math]::Floor(($n - 1) * 0.5)]))ms
 ## Quay lại cách cũ (rollback)
 Dùng khi long-poll của host_bridge hỏng và không sửa nhanh được. Không chạy hai cách cùng lúc: nếu cả host_bridge và `telegram_poller` cùng lấy update, Telegram trả 409 và host_bridge báo `TELEGRAM_POLL_CONFLICT`.
 1. Dừng long-poll: khởi động host_bridge với cờ `--no-telegram-inbox`. Cách khởi động hiện tại: `infra/windows/run-host-bridge.ps1`, dòng 33, `$CmdArgs = '/d /c npm --prefix "{0}" start >> "{1}" 2>&1'`. Thêm `-- --no-telegram-inbox` vào sau `start`. Chạy tay thì dùng `npm --prefix host_bridge start -- --no-telegram-inbox`. Khi đó `/health` báo `telegram_inbox.running` là `false`.
-2. Khôi phục `telegram_poller` cũ từ git: `git show ab2bbf4:n8n/workflows/telegram_poller.json > n8n/workflows/telegram_poller.json` (`ab2bbf4` là commit cuối còn bản có Schedule 10 giây), rồi đẩy bằng `node n8n/scripts/push.mjs telegram_poller.json`. Kích hoạt workflow trong n8n (có Schedule 10 giây).
+2. Khôi phục `telegram_poller` cũ từ git, cùng với bộ kiểm workflow cùng đời (bộ kiểm hiện tại có luật `TELEGRAM_POLL_SCHEDULE` từ chối bản có Schedule, nên `push.mjs` sẽ không đẩy): `git checkout ab2bbf4 -- n8n/workflows/telegram_poller.json` rồi `git checkout ab2bbf4~1 -- n8n/scripts/lib/workflows.mjs` (`ab2bbf4` là commit cuối còn bản có Schedule 10 giây; `ab2bbf4~1` là bộ kiểm trước khi có luật mới; đã thử: `validate-workflows.mjs` đạt với cặp này). Đẩy bằng `node n8n/scripts/push.mjs telegram_poller.json`, kích hoạt workflow trong n8n. Xong việc rollback thì `git checkout HEAD -- n8n/workflows/telegram_poller.json n8n/scripts/lib/workflows.mjs` để trả lại bản mới trong repo (đừng commit hai file cũ).
 3. Khôi phục dòng `telegram_offset` trong bảng Data Table `settings`: lấy số `offset` trong `<CAMFLOW_DATA_ROOT>\logs\telegram_offset.json`, ghi vào dòng `telegram_offset` (tạo dòng nếu thiếu) bằng giao diện n8n. Không để giá trị cũ hơn, nếu không Telegram gửi lại tin đã xử lý.
 4. Kiểm: `/ping` trả lời trong khoảng 15 giây, và `telegram_inbox.running` là `false`.
 5. Muốn quay lại thiết kế mới: bỏ cờ, làm lại mục "Thiết lập webhook mới trên n8n", và gỡ kích hoạt `telegram_poller` cũ trước khi bật lại long-poll.
@@ -82,7 +82,7 @@ Lệnh thử `/demo_approval` và workflow `demo_approval` đã gỡ ở Task 5.
 - API Data Table của n8n không xóa được hàng: hàng thử `TEST1`, `TEST2` (skus) và `wdtest01` (approvals) phải xóa tay trong giao diện n8n.
 
 ## Đã kiểm (TGL)
-Kiểm ngày 2026-12-10 trên máy thật, bot thật, `meta_dry_run` và `pancake_dry_run` đều `true`. Dùng hộp thoại `/intake H0377` (không đăng bài, không tạo camp).
+Kiểm ngày 2026-12-10 trên máy thật, bot thật. Hai cờ `meta_dry_run` và `pancake_dry_run` lúc đó theo lời Bắp Đại Ca là `true` (MeoHuHong chưa đọc lại giá trị trong n8n). Dùng hộp thoại `/intake H0377` (không đăng bài, không tạo camp).
 - **Đạt (đã thấy trên điện thoại và trong nhật ký):**
   - Mục 1, `/ping`: bot trả "pong" sau khoảng 1–3 giây (Bắp Đại Ca đo tay). Tin tới host_bridge và sang n8n trong 250–300 ms; phần còn lại là n8n tải bảng và gửi trả lời.
   - Mục 2 (đường `resume`) và 3 (đường `ask`, gõ chữ) trên hộp thoại `/intake`: bấm nút chọn fanpage, gõ chữ trả lời, bấm các nút kế tiếp; mỗi bước dẫn sang câu hỏi sau, hộp thoại đi hết đến lúc Bắp Đại Ca xác nhận. Việc làm ảnh của H0377 bắt đầu sau đó (SKU `images` vòng 1).

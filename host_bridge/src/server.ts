@@ -15,7 +15,7 @@ import { handleLogicRoute } from "./routes/logic.js";
 import { handleTelegramRoute } from "./routes/telegram.js";
 import { createTelegramClient, type TelegramApi } from "./telegram/client.js";
 import { createN8nForwarder } from "./telegram/forwarder.js";
-import { createInboxLogWriter, createInboxLoop, type InboxLoop, type InboxStatus } from "./telegram/inbox-loop.js";
+import { buildFailureAlertText, createInboxLogWriter, createInboxLoop, type InboxLoop, type InboxStatus } from "./telegram/inbox-loop.js";
 import { createOffsetStore } from "./telegram/offset-store.js";
 import { type FlowJobsApi, type FlowLoginSession, type FlowRouteDeps, type FlowUpscaleApi, flowHealth, handleFlowRoute } from "./routes/flow.js";
 
@@ -215,13 +215,18 @@ async function main(): Promise<void> {
   const telegram = config.telegramBotToken ? createTelegramClient({ token: config.telegramBotToken }) : undefined;
   const geminiSettings = createGeminiSettingsSource(fileURLToPath(GEMINI_SETTINGS_FILE_URL));
   const gemini = config.geminiApiKeys.length > 0 ? createGeminiKeyPool({ keys: config.geminiApiKeys, settings: geminiSettings.get }) : undefined;
-  const inbox =
+  const inbox: InboxLoop | undefined =
     telegram && !process.argv.includes(NO_TELEGRAM_INBOX_ARG)
       ? createInboxLoop({
           telegram,
           forwarder: createN8nForwarder({ baseUrl: config.n8nBaseUrl, secret: config.secret }),
           offsetStore: createOffsetStore({ dataRoot: config.dataRoot }),
           log: createInboxLogWriter({ dataRoot: config.dataRoot }),
+          // TGL-8: a failure streak (n8n down, workflow inactive) is told to Bắp Đại Ca; it needs the chat n8n has reported.
+          onFailureAlert: (status) => {
+            const chatId = inbox?.chatId();
+            if (chatId) void telegram.sendMessage({ chatId, text: buildFailureAlertText(status) }).catch(() => undefined);
+          },
         })
       : undefined;
   const server = createServer({ ...config, ...flow, telegram, gemini, telegramInbox: inbox });
@@ -230,12 +235,15 @@ async function main(): Promise<void> {
     inbox?.start();
   });
   if (inbox) {
-    const stopInbox = (): void => {
+    server.once("close", () => {
       void inbox.stop();
+    });
+    // A signal listener stops Node from exiting by itself, so exit once the loop has stopped (Ctrl+C of `npm start`).
+    const exitAfterStop = (): void => {
+      void inbox.stop().finally(() => process.exit(0));
     };
-    server.once("close", stopInbox);
-    process.once("SIGINT", stopInbox);
-    process.once("SIGTERM", stopInbox);
+    process.once("SIGINT", exitAfterStop);
+    process.once("SIGTERM", exitAfterStop);
   }
 }
 

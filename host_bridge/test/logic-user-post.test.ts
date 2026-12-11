@@ -28,6 +28,9 @@ describe("checkUserPost (TXT-4)", () => {
     ["a link", `${GOOD}\nXem tại https://shop.example.com`, "LINK_IN_POST"],
     ["a domain", `${GOOD}\nXem tại shop.com nhé`, "LINK_IN_POST"],
     ["the shop name", `${GOOD}\nShop NHÀ XINH có sẵn.`, "SHOP_NAME_IN_POST"],
+    ["a price placeholder", `${GOOD}\nGiá chỉ {PRICE} thôi.`, "PLACEHOLDER_NOT_ALLOWED"],
+    ["a promo placeholder", `${GOOD}\nƯu đãi {PROMO} hôm nay.`, "PLACEHOLDER_NOT_ALLOWED"],
+    ["a customer name placeholder", `${GOOD}\nChào #{FULL_NAME} nhé.`, "PLACEHOLDER_NOT_ALLOWED"],
   ])("blocks %s", (_label, text, code) => {
     const result = checkUserPost({ ...base, text });
     expect(result.ok).toBe(false);

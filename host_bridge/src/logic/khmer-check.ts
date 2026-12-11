@@ -1,3 +1,4 @@
+import { stripFigures } from "./image-figures.js";
 import type { LogicIssue } from "./issue.js";
 import { countTextLines, findMoney, normaliseDigits, numberTokens } from "./post-check.js";
 import { PANCAKE_VARIABLES, formatPrice, placeholdersIn } from "./templates.js";
@@ -69,6 +70,8 @@ export interface KhmerCheckInput {
   price: unknown;
   /** Allowed numbers; each entry is read for its digit runs, so the promo text itself may be passed. */
   allowed_numbers: readonly string[];
+  /** Whole figures of the confirmed image facts (INT-5): allowed only as a whole, with their unit. */
+  allowed_figures?: readonly string[];
   /** The approved Vietnamese post: `post_km` must keep its number of lines (content standard, amend 2026-11-25). Empty or missing skips the rule. */
   post_vi?: string | null;
 }
@@ -160,7 +163,7 @@ export function checkKhmer(input: KhmerCheckInput): KhmerCheckResult {
       push("KHMER_MONEY_NOT_PRICE", `Bản Khmer ${key} có số tiền hoặc ký hiệu tiền tệ không phải giá ${price}: "${money}".`, `Bỏ số tiền này; tin chỉ có một giá ${price} do code điền từ sell_price_usd.`);
     }
 
-    const stray = unique(numberTokens(withoutPrice).filter((token) => !allowed.has(token)));
+    const stray = unique(numberTokens(stripFigures(withoutPrice, input.allowed_figures ?? [], false)).filter((token) => !allowed.has(token)));
     if (stray.length > 0) {
       push("KHMER_NUMBER_NOT_ALLOWED", `Bản Khmer ${key} có con số không phải giá hay số của đoạn khuyến mãi: ${stray.join(", ")}.`, "Gọi lại bước dịch Khmer kèm lỗi này; không thêm con số nào, giữ nguyên các số của đoạn khuyến mãi.");
     }

@@ -17,6 +17,25 @@ export const SELLING_POINTS_MIN = 3;
 export const SELLING_POINTS_MAX = 5;
 export const REFERENCE_IMAGES_MIN = 2;
 export const REFERENCE_IMAGES_MAX = 3;
+export const ANALYSIS_IMAGES_MIN = 2;
+export const ANALYSIS_IMAGES_MAX = 6;
+export const IMAGE_FACTS_MAX = 20;
+export const IMAGE_FACT_MAX_LENGTH = 120;
+
+/**
+ * Wording an image fact must not carry (INT-5): promises, promotions, delivery, links and phone numbers. Money is caught by `moneyIssues`.
+ * `bs` is a backslash built from its code point so the patterns survive any tool that rewrites escapes.
+ */
+const bs = String.fromCharCode(92);
+const FORBIDDEN_FACT_PATTERNS: readonly RegExp[] = [
+  /%|％/u,
+  new RegExp("(?:https?:|www" + bs + ".)", "iu"),
+  new RegExp("[" + bs + "p{L}" + bs + "p{N}-]+" + bs + ".(?:com|net|org|vn|kh|info|shop|store|me|co)(?![" + bs + "p{L}])", "iu"),
+  new RegExp("(?<![" + bs + "d.,])(?:" + bs + "+" + bs + "d{2,3}|0)[" + bs + "s.-]?" + bs + "d{2,3}[" + bs + "s.-]?" + bs + "d{3}[" + bs + "s.-]?" + bs + "d{3,4}(?!" + bs + "d)", "u"),
+  new RegExp(bs + "d{9,}", "u"),
+  /bảo hành|đổi trả|hoàn tiền|giao hàng|khuyến mãi|giảm giá|miễn phí|freeship|cam kết/iu,
+];
+const APPROXIMATE_FACT = /khoảng|tương đương|xấp xỉ|gần như|ước chừng/iu;
 
 function textList(value: unknown, min: number, max: number): value is string[] {
   return Array.isArray(value) && value.length >= min && value.length <= max && value.every(isText);
@@ -77,9 +96,64 @@ export function validateBrief(payload: unknown, context: BriefContext = {}): AiI
     });
   }
 
-  // reference_images are real file names, checked against 00_source above and never shown in a post; a name such as
-  // "描述图_04.jpeg_dd0c2f20_2K.png" would read as money ("2K"), so only the text fields are checked (H0414, 2026-12-04).
-  const { reference_images: _files, ...textFields } = brief;
+  issues.push(...imageFactIssues(brief, context));
+  issues.push(...analysisImageIssues(brief, context));
+
+  // reference_images, image_fact_sources and analysis_images are real file names, checked against 00_source above and never shown in a post;
+  // a name such as "描述图_04.jpeg_dd0c2f20_2K.png" would read as money ("2K"), so only the text fields are checked (H0414, 2026-12-04).
+  const { reference_images: _files, image_fact_sources: _factFiles, analysis_images: _analysisFiles, ...textFields } = brief;
   moneyIssues(textFields, "", issues);
   return issues;
+}
+
+/** `image_facts` (INT-5): optional list of short technical-spec sentences read from the photos; `image_fact_sources` names the photo of each one. */
+function imageFactIssues(brief: Record<string, unknown>, context: BriefContext): AiIssue[] {
+  const issues: AiIssue[] = [];
+  const facts = brief.image_facts;
+  if (facts === undefined) {
+    return issues;
+  }
+  if (!Array.isArray(facts) || facts.length > IMAGE_FACTS_MAX || !facts.every((fact) => isText(fact) && fact.length <= IMAGE_FACT_MAX_LENGTH)) {
+    issues.push(issue("IMAGE_FACT_INVALID", "image_facts", `image_facts phải là danh sách tối đa ${IMAGE_FACTS_MAX} câu chữ không rỗng, mỗi câu tối đa ${IMAGE_FACT_MAX_LENGTH} ký tự.`));
+    return issues;
+  }
+  facts.forEach((fact: string, index) => {
+    if (FORBIDDEN_FACT_PATTERNS.some((pattern) => pattern.test(fact))) {
+      issues.push(
+        issue("IMAGE_FACT_FORBIDDEN", `image_facts[${index}]`, `image_facts[${index}] có chữ không được ghi: giá, khuyến mãi, phần trăm, bảo hành, đổi trả, giao hàng, link hoặc số điện thoại.`, "Chỉ ghi thông số kỹ thuật đọc được trên ảnh (kích thước, cân nặng, pin, kết nối, chất liệu...)."),
+      );
+    }
+    if (APPROXIMATE_FACT.test(fact)) {
+      issues.push(issue("IMAGE_FACT_APPROXIMATE", `image_facts[${index}]`, `image_facts[${index}] có chữ ước lượng ("khoảng", "tương đương", "xấp xỉ").`, "Ghi đúng con số như trên ảnh, không làm tròn và không ước lượng."));
+    }
+  });
+  const sources = brief.image_fact_sources;
+  if (sources !== undefined) {
+    const sameLength = Array.isArray(sources) && sources.length === facts.length;
+    if (!sameLength || !sources.every(isText)) {
+      issues.push(issue("IMAGE_FACT_INVALID", "image_fact_sources", "image_fact_sources phải có đúng một tên ảnh cho mỗi câu của image_facts, cùng thứ tự."));
+    } else if (context.source_files) {
+      sources.forEach((file: string, index) => {
+        if (!context.source_files?.includes(file)) {
+          issues.push(issue("IMAGE_FACT_INVALID", `image_fact_sources[${index}]`, `Ảnh "${file}" không có trong 00_source.`, "Chỉ ghi ảnh có trong danh sách file nguồn đã gửi cho AI."));
+        }
+      });
+    }
+  }
+  return issues;
+}
+
+/** `analysis_images` (INT-2): the 2-6 photos the AI used to understand the product; every reference image is one of them. */
+function analysisImageIssues(brief: Record<string, unknown>, context: BriefContext): AiIssue[] {
+  const files = brief.analysis_images;
+  if (files === undefined) {
+    return [];
+  }
+  const references = Array.isArray(brief.reference_images) ? brief.reference_images : [];
+  const valid =
+    textList(files, ANALYSIS_IMAGES_MIN, ANALYSIS_IMAGES_MAX) &&
+    new Set(files).size === files.length &&
+    references.every((file) => files.includes(file as string)) &&
+    (context.source_files === undefined || files.every((file) => context.source_files?.includes(file)));
+  return valid ? [] : [issue("ANALYSIS_IMAGES_INVALID", "analysis_images", `analysis_images phải có ${ANALYSIS_IMAGES_MIN}–${ANALYSIS_IMAGES_MAX} ảnh khác nhau có trong 00_source và gồm mọi ảnh của reference_images.`)];
 }

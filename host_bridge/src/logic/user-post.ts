@@ -19,6 +19,8 @@ export interface CheckUserPostInput {
   sku: string;
   promo?: string | null;
   allowed_numbers?: readonly string[];
+  /** Whole figures of the confirmed image facts (INT-5). */
+  allowed_figures?: readonly string[];
   layout?: PostCheckOptions["layout"];
   /** Shop names that must not appear in a post (case-insensitive, whole words). */
   shop_names?: readonly string[];
@@ -59,7 +61,7 @@ function openingOf(text: string): string {
 export function checkUserPost(input: CheckUserPostInput): CheckUserPostResult {
   const own = new RegExp(`\\(\\s*${escapeRegExp(input.sku)}\\s*\\)\\s*$`, "iu");
   const text = input.text.replace(/\r\n?/gu, "\n").trim().replace(own, "").trim();
-  const checked = checkPost(text, { promo: input.promo, allowed_numbers: input.allowed_numbers, layout: input.layout });
+  const checked = checkPost(text, { promo: input.promo, allowed_numbers: input.allowed_numbers, allowed_figures: input.allowed_figures, layout: input.layout });
   const errors: LogicIssue[] = checked.errors.filter((error) => BLOCKING_CODES.includes(error.code));
 
   const shop = (input.shop_names ?? []).map((name) => name.trim()).filter((name) => name !== "").find((name) => wholeWord(name).test(text));

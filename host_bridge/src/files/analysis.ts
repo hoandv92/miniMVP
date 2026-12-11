@@ -12,9 +12,10 @@ export const GEMINI_IMAGE_MIME: Record<string, string> = {
   ".png": "image/png",
   ".webp": "image/webp",
 };
-export const DEFAULT_MAX_SOURCE_IMAGES = 5;
-/** 4.5 MB raw ≈ 6 MB base64 for source product analysis so Gemini Vision responds well under 90s. */
-export const DEFAULT_MAX_SOURCE_INLINE_BYTES = 4_500_000;
+/** Up to 14 source photos for the analysis call (INT-4, amend 2026-12-11; ten photos took 28-37 s on H0422). */
+export const DEFAULT_MAX_SOURCE_IMAGES = 14;
+/** 14 MB raw ≈ 18.7 MB base64, under the 20 MB request limit of Gemini and the 25 MB body limit of the relay. Photos are never shrunk so text stays readable. */
+export const DEFAULT_MAX_SOURCE_INLINE_BYTES = 14_000_000;
 /** 12 MB raw ≈ 16 MB base64 for explicit multi-image scoring (`paths`), safely under Gemini's 20 MB limit. */
 export const DEFAULT_MAX_INLINE_BYTES = 12_000_000;
 export const MIN_PREFERRED_IMAGE_BYTES = 5_000;
@@ -163,8 +164,13 @@ export async function readSkuText(dataRoot: string, sku: string, rel: string, op
   }
 }
 
+const PNG_EXTENSION = ".png";
+
+/** 0 = normal jpg/jpeg/webp photo; larger numbers are label/copy files and png (usually 2K images downloaded from Flow). */
 function sourcePriorityTier(relPath: string): number {
-  return AUXILIARY_SOURCE_PATH.test(relPath) ? 1 : 0;
+  const auxiliary = AUXILIARY_SOURCE_PATH.test(relPath) ? 1 : 0;
+  const png = extname(relPath).toLowerCase() === PNG_EXTENSION ? 2 : 0;
+  return auxiliary + png;
 }
 
 /** Reads up to `maxCount` images for Gemini inline_data within `maxTotalBytes`. */
@@ -227,10 +233,19 @@ export async function readSkuImages(dataRoot: string, sku: string, options: Read
       }
       return picked;
     };
-    let images = await collectDistinct(pool);
-    // If one oversized image consumed nearly the entire budget leaving no room for a second image, drop the largest items and retry.
-    for (let skip = 1; images.length < MIN_SOURCE_IMAGES_REQUIRED && pool.length - skip >= MIN_SOURCE_IMAGES_REQUIRED; skip += 1) {
-      images = await collectDistinct(pool.slice(skip));
+    const collectWithFallback = async (candidates: typeof pool): Promise<EncodedImage[]> => {
+      let found = await collectDistinct(candidates);
+      // If one oversized image consumed nearly the entire budget leaving no room for a second image, drop the largest items and retry.
+      for (let skip = 1; found.length < MIN_SOURCE_IMAGES_REQUIRED && candidates.length - skip >= MIN_SOURCE_IMAGES_REQUIRED; skip += 1) {
+        found = await collectDistinct(candidates.slice(skip));
+      }
+      return found;
+    };
+    // Normal photos only while there are enough of them; label/copy files and png fill in just to reach the minimum (INT-4).
+    const normal = pool.filter((item) => sourcePriorityTier(item.path) === 0);
+    let images = normal.length >= MIN_SOURCE_IMAGES_REQUIRED ? await collectWithFallback(normal) : [];
+    if (images.length < MIN_SOURCE_IMAGES_REQUIRED) {
+      images = await collectWithFallback(pool);
     }
     if (images.length < MIN_SOURCE_IMAGES_REQUIRED) {
       throw new FilesError(

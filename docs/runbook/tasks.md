@@ -81,3 +81,46 @@ SKU H0422 (HomeHub), `/write`, chỉ viết bài, không đăng. `meta_dry_run =
 - Bài dán ghi trước tiên chưa thử riêng: chặn giá, link, tên shop trên Telegram (chỉ có test).
 - `/retry <SKU> write NN` lúc đang dịch Khmer không mang nguồn bài, nên `checks.json` ghi `post_source: ai` cho bài do Bắp Đại Ca sửa (chưa sửa).
 - Tên shop bị chặn lấy từ `display_name`, `name`, `shop_name`, `shop_name_km` của fanpage: bài dán có đúng chữ tên trang (ví dụ "HomeHub") bị chặn.
+
+## Kết quả cổng chọn ảnh và image_facts (Task 11, INT-2, INT-4, INT-5, TXT-1, TXT-2, KM-1, TXT-4), 2026-12-11
+
+SKU thử: **H0421** (cốc khuấy đa năng, `inbox` có 11 ảnh JPG/JPEG, 5 ảnh PNG 2K tải từ Flow, 2 video). Workflow `sku_intake` và `content_writing` đẩy lên n8n, host_bridge khởi động lại lúc flow `idle`; `meta_dry_run` và `pancake_dry_run` vẫn `false`.
+
+| Bước | Cách làm | Kết quả |
+|---|---|---|
+| Chọn ảnh (INT-4) | `/intake H0421` | Đạt: `reference_images` là `主图/主图_03.jpg` và `主图/主图_04.jpg`; `analysis_images` gồm 4 ảnh JPG; không ảnh PNG nào được dùng |
+| Đọc chữ trên ảnh (INT-5) | Bảng Xác nhận | Đạt: 4 mục, mỗi mục kèm ảnh nguồn `描述图/描述图_13.jpeg`: nhựa ABS, 1L, TYPE-C, 160*125*150mm. Đối chiếu bằng mắt với bảng thông số trên ảnh: đúng cả 4, không bịa, không giá/tên shop/số model. Sót: chức năng "khuấy/lọc/rửa" (không phải con số) |
+| Xác nhận | Bấm Xác nhận | Đạt: `brief.json` có `image_facts` với `source: user`, `image_fact_sources` vẫn `source: ai` |
+| Viết bài (TXT-1) | `/write H0421` | Đạt: 3 bài AIDA đủ 3 góc hook; bài dùng "TYPE-C", "nhựa ABS", "1L" mà không bị chặn số |
+| Bài dán có số lạ (TXT-4) | Sửa, dán bài có "Giao hàng trong 3 ngày" | Đạt: bot chặn, nêu số lạ "3" và hỏi lại ngay |
+| Bài dán hợp lệ | Sửa, dán bài có "1L" | Đạt: nhận bài; `post_02/checks.json` `post_source: user`, không cảnh báo khung |
+| Mẫu `/H0421` (TXT-2) | Tự động sau khi nhận bài | Đạt: tin giới thiệu nêu "1L" và "nhựa ABS", có câu kiểm hàng; tin giá chỉ có `{PRICE}`, không chữ số |
+| Khmer (KM-1) | Tự động | Đạt: qua KM-2 cho `homehub`; bản Khmer giữ "1L", kết thúc `(H0421)` |
+
+**Lệch và việc còn lại**
+- Luật số theo từng con số: bài AI viết "Nhấn nhẹ **1** nút" lọt kiểm vì "1" nằm trong "1L" của `image_facts`. Câu đúng sự thật, nhưng cơ chế cho lọt cả "giao trong 1 ngày". Muốn chặt hơn cần đổi riêng (chỉ nhận số đi kèm cụm đơn vị của thông số).
+- Bài dán giữ nguyên khoảng trắng đầu dòng và dòng chỉ có dấu cách (`post_vi.txt` có `  🥚` và một dòng trống chứa dấu cách); `check-user-post` chỉ bỏ khoảng trắng đầu và cuối cả bài. Nên làm sạch từng dòng ở một lần sửa riêng.
+- `analysis_images` có 4 ảnh, ít hơn mục tiêu 5–6 của spec (schema cho phép 2–6).
+- Thời gian bước phân tích chưa đo: log n8n không có dòng `analyze_product` cho H0421. Task 1 đã đo 28–37 giây cho 10 ảnh.
+- Sau Xác nhận, Flow thật chạy và Bắp Đại Ca đã duyệt bộ ảnh vòng 1 (nâng 2K), nên H0421 không còn là SKU thử khô.
+- Còn mở từ trước: `/retry <SKU> write NN` ghi nhầm `post_source: ai`.
+
+## Kết quả cổng cụm số của image_facts (Task 15, INT-5, TXT-1, TXT-2, KM-1, TXT-4), 2026-12-11
+
+SKU thử: **H0421** (`image_facts` đã xác nhận: nhựa ABS, 1L, TYPE-C, 160*125*150mm). Đẩy lại `sku_intake`, `content_writing`, `khmer_translation` lên n8n và khởi động lại host_bridge lúc flow `idle` (có cả bản sửa `efeb6c0`, fallback `pick_source` cho SKU cũ).
+
+| Phép thử | Cách làm | Kết quả |
+|---|---|---|
+| Số rời lấy từ cụm | Sửa, dán bài có "Nhấn nhẹ **1** nút" (fact có "1L") | Đạt: bị chặn, nêu số "1" |
+| Số rời lấy từ bộ kích thước | Dán bài có "Thân ca **cao 22cm**" | Đạt: bị chặn, nêu số "22" |
+| Cụm số nguyên | Dán bài có "Ca **dung tích 1L**" | Đạt: nhận bài; `post_03/checks.json` `post_source: user`, cảnh báo khung duy nhất là 328 ký tự (vượt 280, cho phép tới 420) |
+| Mẫu `/SKU` | Tự động | Đạt: tin giới thiệu nêu "dung tích 1L" đúng cụm, không chữ số rời, có câu kiểm hàng; tin giá chỉ có `{PRICE}` (`$15` sau khi điền) |
+| Khmer | Tự động | Đạt: qua KM-2; bài và tin giới thiệu giữ "1L", "TYPE-C", "ABS" bằng chữ Latin, bài kết thúc `(H0421)` |
+
+**Lệch và việc còn lại**
+- Thông báo chặn số còn nói chung ("con số không nằm trong đoạn khuyến mãi hay thông tin sản phẩm do người bán ghi: 1"), chưa giải thích luật cụm số. Nên đổi thành "số 1 chỉ được viết nguyên cụm như `1L`" ở một lần sửa riêng.
+- Bản Khmer chưa có người đọc tiếng Khmer kiểm; chỉ qua KM-2 (kiểm máy).
+- Telegram inbox báo một lỗi mạng thoáng qua ngay sau khi khởi động lại (`TELEGRAM_NETWORK`, `consecutive_failures: 1`), bot vẫn trả lời bình thường sau đó.
+- Còn mở: bảng Xác nhận có thể vượt 4096 ký tự; không có cách xoá hết `image_facts`; chưa đo thời gian phân tích với kho nặng (H0316 khoảng 13,9 MB); `/retry <SKU> write NN` ghi nhầm `post_source: ai`; bài dán giữ khoảng trắng đầu dòng.
+
+**Số trần của `image_facts` (Task 16–17, amend lần ba)**: số không đơn vị đi cùng chữ đứng cạnh nó trong thông số (`3 món`, `bluetooth 5.4`). Chưa có cổng thật: H0421 không có số trần nào (1L, 160*125*150mm có đơn vị), nên luật này mới kiểm bằng test đơn vị (`logic-image-figures`, `logic-content-flow`, `logic-user-post`, `ai-quick-replies-schema`). Cần một SKU có thông số kiểu "Bộ gồm 3 món" hoặc "Bluetooth 5.4" (H0422 có "Bluetooth 5.4" và dải tần) để thử thật: dán bài "Kết nối 5.4 ổn định" (phải bị chặn) và "Bluetooth 5.4 ổn định" (phải được nhận). Bản Khmer không ghép chữ, chỉ đòi đúng nguyên số.

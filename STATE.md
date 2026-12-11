@@ -1,16 +1,16 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-11 14:20` (`/bap-amend`)
-- **Active Branch:** `main`
-- **Current Phase:** `SPEC_AMENDED` (việc 3: chọn ảnh và `image_facts`; chờ `/bap-plan`)
+- **Updated At:** `2026-12-11 17:58` (`/bap-amend`)
+- **Active Branch:** `feat/image-select-facts` (từ `main`)
+- **Current Phase:** `READY_TO_SHIP` (việc 3: số trần của image_facts, plan thêm Task 16–17)
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (`INT-2`, `INT-4`, `INT-5`, `TXT-1`, `TXT-2`, `KM-1`, `TXT-4`, `IMG-3` amend 2026-12-11)
-- **Active Plan File:** `none`
-- **Task Progress:** `0/0`
-- **Last Commit:** `fix(logic): block a number outside the promo in a pasted post to match the Khmer check`
+- **Active Plan File:** `docs/plans/2026-12-11-image-select-facts-plan.md`
+- **Task Progress:** `17/17`
+- **Last Commit:** `chore(sop): a bare number keeps the word it stands with (Task 17)`
 
 ## Next Action
-- Việc 3 (chọn ảnh và đọc chữ trên ảnh, `image_facts`): Bắp Đại Ca đã duyệt 6 điểm và bảng tác động; spec đã amend (`/bap-amend` xong); tiếp `/bap-plan` trên nhánh `feat/image-select-facts`, task đầu là chạy thật đo thời gian 10 ảnh. Các việc khác ở `docs/ideas/2026-12-11-process-optimization.md`.
+- Việc 3: spec đã amend lần ba (số trần của `image_facts` đi cùng chữ đứng cạnh, B đầy đủ), plan có Task 16–17; tiếp `/bap-code all`, rồi `/bap-review` và `/bap-ship`. Host_bridge chưa khởi động lại sau commit `e930f5d`. Main còn spec amend `6b41c91` chưa push. Mục nên cân nhắc của review lần hai chưa làm (trần 100 cho check-post, `IMAGE_FACTS_KEY` khai báo hai lần, thông báo chặn số chưa nêu luật cụm số).
 - Còn mở: `/retry write NN` lúc dịch Khmer ghi nhầm `post_source: ai`; chặn giá, link, tên shop, chỗ trống, số lạ chưa thử tay trên Telegram; `post_02` của H0422 là dữ liệu thử; runbook `tasks.md` ghi `meta_dry_run = true` lệch với STATE (thật: `false`).
 
 ## Open items

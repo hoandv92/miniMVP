@@ -221,6 +221,12 @@ describe("logic routes", () => {
     expect(merged.brief.colors).toEqual({ value: ["đen", "bạc"], source: "user" });
     expect(merged.brief.name?.source).toBe("ai");
     expect(merged.brief.sell_price_usd).toEqual({ value: 9, source: "user" });
+    const withFacts = { ...brief, image_facts: ["Nặng 560 g"] };
+    const confirmed = (await (await post("/logic/merge-brief", { ai_suggestion: withFacts, confirm_image_facts: true, ...ctx })).json()) as { brief: Record<string, { value: unknown; source: string }>; errors: unknown[] };
+    expect(confirmed.errors).toEqual([]);
+    expect(confirmed.brief.image_facts).toEqual({ value: ["Nặng 560 g"], source: "user" });
+    expect(confirmed.brief.name?.source).toBe("ai");
+    expect((await post("/logic/merge-brief", { ai_suggestion: brief, confirm_image_facts: "yes" })).status).toBe(400);
     expect((await post("/logic/merge-brief", { ai_suggestion: "x" })).status).toBe(400);
     expect((await post("/logic/validate-ai", { payload: {} })).status).toBe(400);
   });
@@ -661,6 +667,26 @@ describe("logic routes", () => {
     expect((await post("/logic/validate-ai", { schema: "quick_replies", payload: quick, has_promo: "yes" })).status).toBe(400);
   });
 
+  it("validate-ai takes the allowed_numbers of the quick replies (confirmed image facts, TXT-2 amend 2026-12-11)", async () => {
+    const quick = { intro_vi: "Chào #{FULL_NAME}! Loa pin 18650 nghe cả ngày, được kiểm hàng trước khi thanh toán.", offer_vi: "Giá {PRICE}. Chị chốt nhé?" };
+    const allowed = await (await post("/logic/validate-ai", { schema: "quick_replies", payload: quick, allowed_numbers: ["Pin 18650"] })).json();
+    expect(allowed).toEqual({ ok: true, errors: [] });
+    const without = (await (await post("/logic/validate-ai", { schema: "quick_replies", payload: quick })).json()) as { ok: boolean; errors: { code: string }[] };
+    expect(without.errors.map((error) => error.code)).toEqual(["DIGIT_IN_QUICK_REPLY"]);
+    expect((await post("/logic/validate-ai", { schema: "quick_replies", payload: quick, allowed_numbers: "18650" })).status).toBe(400);
+    expect((await post("/logic/validate-ai", { schema: "quick_replies", payload: quick, allowed_numbers: [18650] })).status).toBe(400);
+  });
+
+  it("drafts-context lists the numbers of the confirmed image facts as allowed_numbers", async () => {
+    const brief = { name: { value: "Loa", source: "ai" }, image_facts: { value: ["Pin 18650"], source: "user" }, image_fact_sources: { value: ["描述图_05.jpeg"], source: "user" } };
+    const body = { sku: "H0422", types: ["aida_result"], brief, promo: null, fanpages: ["homehub"], history: [], days: 60, feedback: [] };
+    const res = (await (await post("/logic/drafts-context", body)).json()) as { allowed_numbers: string[]; allowed_figures: string[]; variables: Record<string, string> };
+    expect(res.allowed_figures).toEqual(["pin 18650"]);
+    expect(res.allowed_numbers).toEqual([]);
+    expect(res.variables.allowed_numbers).toBe("pin 18650");
+    expect(JSON.parse(res.variables.brief_json ?? "null")).toEqual({ name: "Loa", image_facts: ["Pin 18650"] });
+  });
+
   it("check-content-input answers the content config or a Vietnamese error, and 400 on a bad body", async () => {
     const body = {
       sku: "gf393",
@@ -732,6 +758,10 @@ describe("logic routes", () => {
     const blocked = (await (await post("/logic/check-post", { text_vi: withWeight })).json()) as { errors: { code: string }[] };
     expect(blocked.errors.map((error) => error.code)).toContain("NUMBER_NOT_IN_PROMO");
     expect(await (await post("/logic/check-post", { text_vi: withWeight, allowed_numbers: ["da 350g"] })).json()).toEqual({ ok: true, errors: [] });
+    // Whole figures of the confirmed image facts (INT-5): "350g" as a whole passes, "350" alone does not.
+    expect(await (await post("/logic/check-post", { text_vi: withWeight, allowed_figures: ["350 g"] })).json()).toEqual({ ok: true, errors: [] });
+    const loose = (await (await post("/logic/check-post", { text_vi: SHORT_POST.replace("nhé!", "nhé! Nhẹ chỉ 350 thôi."), allowed_figures: ["350 g"] })).json()) as { errors: { code: string }[] };
+    expect(loose.errors.map((error) => error.code)).toContain("NUMBER_NOT_IN_PROMO");
     const five = `${SHORT_POST}\n🌿 Khóa kéo trơn tru, dùng lâu vẫn đẹp.`;
     const page = (await (await post("/logic/check-post", { text_vi: five, layout: "page_formula" })).json()) as { errors: { code: string }[] };
     expect(page.errors.map((error) => error.code)).toEqual(["PAGE_FORMULA_LINES"]);
@@ -762,7 +792,7 @@ describe("logic routes", () => {
     const inputs = (await (
       await post("/logic/khmer-fanpage-inputs", { sku: "GF393", translation, fanpages: [{ fanpage: "golden_home" }], price: 29, promo_vi: "", post_vi: "🎒 Túi", user_numbers: ["da 350g"], has_promo: false })
     ).json()) as { items: { fill_body: { texts: { post_km: string } }; check_base: unknown }[] };
-    expect(inputs.items[0]?.check_base).toEqual({ sku: "GF393", price: 29, allowed_numbers: ["da 350g"], post_vi: "🎒 Túi" });
+    expect(inputs.items[0]?.check_base).toEqual({ sku: "GF393", price: 29, allowed_numbers: ["da 350g"], allowed_figures: [], post_vi: "🎒 Túi" });
     expect(inputs.items[0]?.fill_body.texts.post_km).toBe("កាបូប។");
   });
 
@@ -777,6 +807,13 @@ describe("logic routes", () => {
     const cfg = (await (await post("/logic/check-khmer-input", input)).json()) as { ok: boolean; config: Record<string, unknown> };
     expect(cfg).toMatchObject({ ok: true, config: { sku: "GF393", price: 29, price_text: "$29", promo_vi: "Giảm 30%", has_promo: true } });
     expect(cfg.config.fanpages).toEqual([{ fanpage: "golden_home" }]);
+    // Numbers of image facts count only after the operator confirmed them (INT-5): source "user" yes, source "ai" no.
+    const facts = (source: string) => ({ ...input, brief: { ...input.brief, image_facts: { value: ["Nặng 560 g"], source }, image_fact_sources: { value: ["描述图_05.jpeg"], source } } });
+    const confirmed = (await (await post("/logic/check-khmer-input", facts("user"))).json()) as { config: { user_numbers: string[]; user_figures: string[] } };
+    const unconfirmed = (await (await post("/logic/check-khmer-input", facts("ai"))).json()) as { config: { user_numbers: string[]; user_figures: string[] } };
+    expect(confirmed.config.user_figures).toEqual(["560 g"]);
+    expect(confirmed.config.user_numbers).toEqual([]);
+    expect(unconfirmed.config.user_figures).toEqual([]);
     const refused = (await (await post("/logic/check-khmer-input", { ...input, sku_row: { ...input.sku_row, status: "content" } })).json()) as { error: { code: string } };
     expect(refused.error.code).toBe("STATUS_NOT_TRANSLATING");
     expect((await post("/logic/check-khmer-input", { ...input, extra: 1 })).status).toBe(400);
@@ -785,7 +822,7 @@ describe("logic routes", () => {
     const inputs = (await (
       await post("/logic/khmer-fanpage-inputs", { sku: "GF393", sku_pattern: "^[A-Z][A-Z0-9]{2,15}$", translation, fanpages: [{ fanpage: "golden_home" }], price: 29, promo_vi: "Giảm 30%", has_promo: true })
     ).json()) as { items: { fill_body: unknown; check_base: unknown }[] };
-    expect(inputs.items[0]?.check_base).toEqual({ sku: "GF393", price: 29, allowed_numbers: ["Giảm 30%"], post_vi: "" });
+    expect(inputs.items[0]?.check_base).toEqual({ sku: "GF393", price: 29, allowed_numbers: ["Giảm 30%"], allowed_figures: [], post_vi: "" });
     expect((await post("/logic/khmer-fanpage-inputs", { sku: "GF393", translation, fanpages: [{ fanpage: "golden_home", policy_km: "" }], price: 29, has_promo: true })).status).toBe(400);
     expect((await post("/logic/khmer-fanpage-inputs", { sku: "GF393", translation, fanpages: [], price: 29, has_promo: true })).status).toBe(400);
 

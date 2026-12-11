@@ -1,3 +1,4 @@
+import { stripFigures } from "./image-figures.js";
 import type { LogicIssue } from "./issue.js";
 
 /** Post format of the content standard (sop/writing_rules.md, TXT-1, amend 2026-11-25): length is in characters, without the `(SKU)` line. */
@@ -72,6 +73,8 @@ export interface PostCheckOptions {
   promo?: string | null;
   /** Other texts whose numbers may appear: brief fields a person wrote (never price or budget). */
   allowed_numbers?: readonly string[];
+  /** Whole figures of the confirmed image facts ("1 l", "5.4", "14.5x10.5x22 cm"): allowed only as a whole, never digit by digit (INT-5). */
+  allowed_figures?: readonly string[];
   /** `page_formula` (the first post of a round) must have exactly PAGE_FORMULA_LINES lines. */
   layout?: PostLayout;
 }
@@ -192,7 +195,7 @@ export function checkPost(text: string, options: PostCheckOptions = {}): PostChe
   }
 
   const allowed = new Set([options.promo ?? "", ...(options.allowed_numbers ?? [])].flatMap((source) => numberTokens(source)));
-  const stray = [...new Set(numberTokens(normalised).filter((token) => !allowed.has(token)))];
+  const stray = [...new Set(numberTokens(stripFigures(normalised, options.allowed_figures ?? [])).filter((token) => !allowed.has(token)))];
   if (stray.length > 0) {
     errors.push(issue("NUMBER_NOT_IN_PROMO", `Bài có con số không nằm trong đoạn khuyến mãi hay thông tin sản phẩm do người bán ghi: ${stray.join(", ")}.`, "Bỏ các con số này (viết bằng chữ nếu cần); chỉ giữ số của đoạn khuyến mãi và của thông tin sản phẩm do người bán ghi."));
   }

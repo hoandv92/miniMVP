@@ -1167,6 +1167,60 @@ describe("sku_intake reads Gemini answers through host_bridge (LOGIC-1)", () => 
     assert.throws(() => run({ statusCode: 200, body: { ok: false, error } }), (e) => e.message === "[sku=GM300] " + JSON.stringify(error));
   });
 
+  it("Build Gemini request asks for the analysis photos and the image facts, naming only attached files (INT-2, INT-5)", async () => {
+    const wf = await load();
+    const node = wf.nodes.find((n) => n.name === "Build Gemini request");
+    const images = [1, 2, 3].map((i) => ({ path: "p" + i + ".jpg", mime_type: "image/jpeg", data_base64: "AAA" }));
+    const verify = { sku: "GM300", chat_id: "1", vision_model: "m", product_info: {}, source_files: [], categories: ["bag"], prompt_template: "{{source_file_names}}", product_info_text: "" };
+    const out = new Function("$", "$input", node.parameters.jsCode)(() => ({ first: () => ({ json: verify }) }), { first: () => ({ json: { statusCode: 200, body: { images } } }) });
+    const schema = out[0].json.gemini_body.generationConfig.responseSchema;
+    for (const key of ["reference_images", "analysis_images", "image_facts", "image_fact_sources"]) {
+      assert.ok(schema.required.includes(key), key + " required");
+    }
+    assert.deepEqual(schema.properties.analysis_images.items.enum, ["p1.jpg", "p2.jpg", "p3.jpg"]);
+    assert.deepEqual(schema.properties.image_fact_sources.items.enum, ["p1.jpg", "p2.jpg", "p3.jpg"]);
+    assert.equal(schema.properties.image_facts.items.type, "STRING");
+    assert.equal(out[0].json.image_parts.length, 6);
+  });
+
+  it("the confirmation table lists image_facts with their photos, and a hint about ; (INT-5)", async () => {
+    const wf = await load();
+    const node = wf.nodes.find((n) => n.name === "Format proposal");
+    const brief = { name: { value: "Loa", source: "ai" }, image_facts: { value: ["Nặng 560 g", "Pin 18650"], source: "ai" }, image_fact_sources: { value: ["a.jpg", "b.jpg"], source: "ai" } };
+    const run = (b) => new Function("$", "$input", node.parameters.jsCode)(() => ({}), { first: () => ({ json: { sku: "GM300", chat_id: "1", brief: b } }) })[0].json.approval_request.text;
+    const text = run(brief);
+    assert.match(text, /image_facts: Nặng 560 g; Pin 18650/);
+    assert.match(text, /ảnh nguồn: 1\) a\.jpg · 2\) b\.jpg/);
+    assert.match(text, /dấu ;/);
+    assert.doesNotMatch(run({ ...brief, image_facts: { value: ["Nặng 560 g"], source: "user" }, image_fact_sources: undefined }), /ảnh nguồn/);
+    assert.match(run({ name: { value: "Loa", source: "ai" } }), /image_facts: \(không đọc được/);
+  });
+
+  it("Xác nhận goes through Confirm brief (merge-brief with confirm_image_facts) before the references are copied and the brief is written (INT-5)", async () => {
+    const wf = await load();
+    const route = wf.connections["Route choice"].main[0];
+    assert.deepEqual(route.map((c) => c.node), ["Confirm brief"]);
+    assert.equal(wf.connections["Confirm brief"].main[0][0].node, "Apply confirmed brief");
+    assert.equal(wf.connections["Apply confirmed brief"].main[0][0].node, "Copy references");
+    const confirm = wf.nodes.find((n) => n.name === "Confirm brief");
+    assert.match(confirm.parameters.url, /\/logic\/merge-brief$/);
+    assert.match(confirm.parameters.jsonBody, /confirm_image_facts: true/);
+    assert.match(confirm.parameters.jsonBody, /user_edits: \$json\.ctx\.user_edits/);
+    const finalize = wf.nodes.find((n) => n.name === "Finalize brief data");
+    assert.match(finalize.parameters.jsCode, /\$\('Apply confirmed brief'\)/);
+    const apply = wf.nodes.find((n) => n.name === "Apply confirmed brief");
+    const confirmed = { image_facts: { value: ["Nặng 560 g"], source: "user" } };
+    const out = new Function("$", "$input", apply.parameters.jsCode)(
+      () => ({ first: () => ({ json: { choice: "ok", ctx: { sku: "GM300", brief: { old: 1 } } } }) }),
+      { first: () => ({ json: { statusCode: 200, body: { brief: confirmed, errors: [] } } }) },
+    );
+    assert.deepEqual(out[0].json.ctx.brief, confirmed);
+    assert.throws(
+      () => new Function("$", "$input", apply.parameters.jsCode)(() => ({ first: () => ({ json: { ctx: { sku: "GM300" } } }) }), { first: () => ({ json: { statusCode: 200, body: { brief: {}, errors: [{ message_vi: "Hỏng." }] } } }) }),
+      /\[sku=GM300\] Hỏng\./,
+    );
+  });
+
   it("the retry prompt is built by /logic/build-retry-prompt", async () => {
     const wf = await load();
     const node = wf.nodes.find((n) => n.name === "Build retry Gemini request");
@@ -1461,6 +1515,10 @@ describe("content_writing workflow (P4 Task 10, TXT-1, TXT-2)", () => {
     const read = nodeOf(wf, "Read product photos");
     assert.equal(read.parameters.url, "http://host.docker.internal:8790/files/read-images");
     assert.deepEqual(body(read, { "Round loop state": { ...st, write_max_images: 4 } }, {}), { sku: "GF393", pick_source: true, max_count: 4 });
+    // The photos the analysis chose (INT-2) are sent instead, at most write_max_images of them; an older SKU without any keeps the guess.
+    assert.deepEqual(body(read, { "Round loop state": { ...st, write_max_images: 4, reference_images: ["主图/a.jpg", "b.webp"] } }, {}), { sku: "GF393", paths: ["00_source/主图/a.jpg", "00_source/b.webp"] });
+    assert.deepEqual(body(read, { "Round loop state": { ...st, write_max_images: 1, reference_images: ["a.jpg", "b.webp"] } }, {}), { sku: "GF393", paths: ["00_source/a.jpg"] });
+    assert.deepEqual(body(read, { "Round loop state": { ...st, write_max_images: 3, reference_images: [] } }, {}), { sku: "GF393", pick_source: true, max_count: 3 });
     const connectsTo = (from) => wf.connections[from].main[0].map((c) => c.node);
     assert.deepEqual(connectsTo("Drafts context"), ["Read product photos"]);
     assert.deepEqual(connectsTo("Read product photos"), ["Build drafts Gemini request"]);
@@ -1493,12 +1551,20 @@ describe("content_writing workflow (P4 Task 10, TXT-1, TXT-2)", () => {
     });
     const qrBuild = { sku: "GF393", has_promo: true };
     for (const name of ["Validate quick reply (try 1)", "Validate quick reply (try 2)"]) {
-      assert.deepEqual(body(nodeOf(wf, name), { "Build quick reply Gemini request": qrBuild }, { ai_payload: { intro_vi: "a" } }), {
+      assert.deepEqual(body(nodeOf(wf, name), { "Build quick reply Gemini request": qrBuild, "Drafts context": ok({ allowed_numbers: ["18650"], allowed_figures: ["1 l"] }) }, { ai_payload: { intro_vi: "a" } }), {
         schema: "quick_replies",
         payload: { intro_vi: "a" },
+        allowed_numbers: ["18650"],
+        allowed_figures: ["1 l"],
         has_promo: true,
       }, name);
     }
+  });
+
+  it("the quick reply prompt is given the numbers of the confirmed image facts (TXT-2, INT-5)", async () => {
+    const wf = await load("content_writing");
+    const refs = { "Round loop state": { ...st, quick_reply_prompt: "N={{allowed_numbers}}" }, "Build drafts Gemini request": build, "Prepare chosen post": { chosen: drafts[0] }, "Drafts context": ok({ variables: { allowed_numbers: "560; 18650" }, allowed_numbers: ["560", "18650"] }) };
+    assert.equal(run(nodeOf(wf, "Build quick reply Gemini request"), refs, {})[0].json.prompt_base, "N=560; 18650");
   });
 
   it("a second invalid answer stops with the SKU tag; a valid one goes on", async () => {
@@ -1694,7 +1760,7 @@ describe("content_writing workflow (P4 Task 10, TXT-1, TXT-2)", () => {
   it("the quick reply prompt takes the chosen post, the brief and the host_bridge flags; both files are written and checked", async () => {
     const wf = await load("content_writing");
     const chosen = { sku: "GF393", chosen_no: 2, chosen: drafts[1] };
-    const req = run(nodeOf(wf, "Build quick reply Gemini request"), { "Round loop state": st, "Build drafts Gemini request": build, "Prepare chosen post": chosen }, {})[0].json;
+    const req = run(nodeOf(wf, "Build quick reply Gemini request"), { "Round loop state": st, "Build drafts Gemini request": build, "Prepare chosen post": chosen, "Drafts context": ok({ variables: { allowed_numbers: "18650" }, allowed_numbers: ["18650"] }) }, {})[0].json;
     assert.equal(req.prompt_base, `C=${drafts[1].text_vi} B={"name":"Túi"} HP=có CR=hỏi khách chọn màu nào`);
     assert.deepEqual(Object.keys(req.gemini_body.generationConfig.responseSchema.properties), ["intro_vi", "offer_vi"]);
     assert.equal("has_policy" in req, false, "no policy flag (amend 2026-11-25)");
@@ -1719,7 +1785,7 @@ describe("content_writing workflow (P4 Task 10, TXT-1, TXT-2)", () => {
   });
   const userCheckRefs = (extra = {}) => ({
     "Round loop state": st,
-    "Drafts context": ok({ variables: { allowed_numbers: "30; 50" } }),
+    "Drafts context": ok({ variables: { allowed_numbers: "1 l; 30; 50" }, allowed_numbers: ["30", "50"], allowed_figures: ["1 l"] }),
     "Read fanpages": ok({ text: fanpagesJson }),
     "Load post history": [{}, { fanpage: "golden_home", sku: "A0001", opening_line: "Túi nhỏ mà chứa nhiều.", posted_at: "2026-12-01T00:00:00.000Z", post_id: "p1" }, { fanpage: null, opening_line: null, posted_at: null }],
     ...extra,
@@ -1756,13 +1822,14 @@ describe("content_writing workflow (P4 Task 10, TXT-1, TXT-2)", () => {
       sku: "GF393",
       promo: st.promo,
       allowed_numbers: ["30", "50"],
+      allowed_figures: ["1 l"],
       shop_names: ["Golden Home", "ហាងមាស"],
       fanpages: ["golden_home"],
       history: [{ fanpage: "golden_home", opening_line: "Túi nhỏ mà chứa nhiều.", posted_at: "2026-12-01T00:00:00.000Z" }],
       days: 60,
     });
     // No number written by the operator ("không có"), an unreadable fanpages.json, an empty history: still a valid body.
-    const bare = checkBody(userCheckRefs({ "Drafts context": ok({ variables: { allowed_numbers: "không có" } }), "Read fanpages": { statusCode: 500 }, "Load post history": [{}] }));
+    const bare = checkBody(userCheckRefs({ "Drafts context": ok({ variables: { allowed_numbers: "không có" }, allowed_numbers: [] }), "Read fanpages": { statusCode: 500 }, "Load post history": [{}] }));
     assert.deepEqual([bare.allowed_numbers, bare.shop_names, bare.history], [[], [], []]);
     assert.deepEqual(checkBody(userCheckRefs({ "Read fanpages": ok({ text: "{not json" }) })).shop_names, []);
     const twoPages = checkBody(userCheckRefs({ "Round loop state": { ...st, fanpages: ["golden_home", "homehub"] } }));
@@ -1838,7 +1905,7 @@ describe("content_writing workflow (P4 Task 10, TXT-1, TXT-2)", () => {
     // The same downstream nodes run: post_vi.txt, the quick replies written from this post, the done notice, khmer_translation.
     assert.deepEqual(targets(wf, "Prepare chosen post"), [["Write post_vi.txt"]]);
     assert.deepEqual(run(nodeOf(wf, "Verify post written"), { "Prepare chosen post": prep }, { statusCode: 200 })[0].json, prep);
-    const req = run(nodeOf(wf, "Build quick reply Gemini request"), { "Round loop state": st, "Build drafts Gemini request": build, "Prepare chosen post": prep }, {})[0].json;
+    const req = run(nodeOf(wf, "Build quick reply Gemini request"), { "Round loop state": st, "Build drafts Gemini request": build, "Prepare chosen post": prep, "Drafts context": ok({ variables: { allowed_numbers: "18650" }, allowed_numbers: ["18650"] }) }, {})[0].json;
     assert.equal(req.prompt_base, `C=${cleanPost} B={"name":"Túi"} HP=có CR=hỏi khách chọn màu nào`);
     const verify = nodeOf(wf, "Verify quick replies written");
     const done = run(verify, { "Round loop state": st, "Prepare chosen post": prep, "Build drafts Gemini request": build, "Write quick_reply_1_vi.txt": { statusCode: 200 } }, { statusCode: 200 })[0].json;
@@ -2168,8 +2235,12 @@ describe("khmer_translation workflow (P4 Task 11, KM-1)", () => {
       promo_vi: cfg.promo_vi,
       post_vi: st.source_vi.post_vi,
       user_numbers: [],
+      user_figures: [],
       has_promo: true,
     });
+    // The whole figures of the confirmed image facts go on to the check of every fanpage (INT-5, amend 2026-12-11).
+    const withFigures = body(nodeOf(wf, "Khmer fanpage inputs"), { "Collect Vietnamese texts": { ...st, user_figures: ["1 l", "5.4"] } }, { ai_payload: translation });
+    assert.deepEqual(withFigures.user_figures, ["1 l", "5.4"]);
     const split = nodeOf(wf, "Split fanpages");
     assert.deepEqual(run(split, { "Collect Vietnamese texts": st }, ok({ items: pages })).map((i) => i.json.fanpage), ["golden_home", "homehub"]);
     assert.throws(() => run(split, { "Collect Vietnamese texts": st }, ok({ items: [] })), /\[sku=GF393\] Lỗi gọi \/logic\/khmer-fanpage-inputs/);

@@ -31,6 +31,16 @@ describe("buildRoundContext", () => {
     }
   });
 
+  it("the image script sees the confirmed image facts, never their source photo names nor unconfirmed facts (INT-5)", () => {
+    const facts = { value: ["Nặng 560 g", "Loa kèn tháo rời"], source: "user" };
+    const sources = { value: ["描述图_05.jpeg", "描述图_06.jpeg"], source: "user" };
+    const confirmed = buildRoundContext({ ...baseInput(), brief: { ...baseInput().brief, image_facts: facts, image_fact_sources: sources } });
+    expect(confirmed).toMatchObject({ ok: true, context: { sanitized_brief: { image_facts: ["Nặng 560 g", "Loa kèn tháo rời"] } } });
+    expect(JSON.stringify(confirmed)).not.toMatch(/描述图|image_fact_sources/u);
+    const unconfirmed = buildRoundContext({ ...baseInput(), brief: { ...baseInput().brief, image_facts: { ...facts, source: "ai" } } });
+    expect(unconfirmed.ok && Object.keys(unconfirmed.context.sanitized_brief).sort()).toEqual(["category", "fragile_details", "name"]);
+  });
+
   it("normalises reference paths to forward slashes and writes the fragile details text", () => {
     const result = buildRoundContext(baseInput());
     expect(result).toMatchObject({ ok: true, context: { reference_files: ["01_analysis/reference/ref_1.jpg", "01_analysis/reference/ref_2.jpg"], fragile_details_text: "khóa, quai", category: "bag" } });

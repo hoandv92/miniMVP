@@ -31,9 +31,13 @@ Quy tắc chung:
   "selling_points": ["3–5 câu ngắn, không con số tiền"],
   "material": "string", "shape": "string",
   "fragile_details": ["chi tiết dễ bị AI vẽ sai: logo, nút, khóa, chữ in"],
-  "reference_images": ["00_source/<tên file>", "... 2–3 ảnh rõ nhất"]
+  "reference_images": ["<tên file trong 00_source>", "... 2–3 ảnh rõ nhất, thấy trọn sản phẩm, ít chữ"],
+  "analysis_images": ["... 2–6 ảnh AI dùng để hiểu sản phẩm, gồm mọi ảnh của reference_images"],
+  "image_facts": ["Nặng 560 g", "Pin lithium 18650", "... thông số kỹ thuật đọc được trên ảnh, tối đa 20 câu, mỗi câu ≤ 120 ký tự"],
+  "image_fact_sources": ["<tên file>", "... cùng độ dài và thứ tự với image_facts"]
 }
 ```
+- Amend 2026-12-11 (`INT-2`, `INT-5`): `analysis_images`, `image_facts` và `image_fact_sources` không bắt buộc (SKU phân tích trước đây không có). `image_facts` chỉ ghi thông số kỹ thuật đúng con số trên ảnh; lỗi `IMAGE_FACT_FORBIDDEN` khi có giá, `%`, link, số điện thoại, bảo hành, đổi trả, giao hàng, khuyến mãi, cam kết; `IMAGE_FACT_APPROXIMATE` khi có "khoảng", "tương đương", "xấp xỉ"; `IMAGE_FACT_INVALID` khi sai dạng hoặc `image_fact_sources` lệch độ dài hay trỏ file không có trong `00_source`; `ANALYSIS_IMAGES_INVALID` khi không có 2–6 ảnh khác nhau thật hoặc thiếu một ảnh tham chiếu. Tên ảnh nguồn không bị coi là tiền hay số.
 - Kiểm: `reference_images` phải là file có thật trong `00_source`; `age_min` < `age_max`, trong khoảng 13–65; không có giá hoặc ký hiệu tiền tệ ở bất kỳ trường nào.
 
 ## 2. `image_script` → schema `script` (IMG-2)
@@ -57,7 +61,7 @@ Quy tắc chung:
 
 ## 4. `write_drafts` → schema `drafts` (TXT-1)
 - Prompt: `sop/prompts/write_drafts.md` + `sop/writing_rules.md`. Đầu vào: brief (không có `shape`, `fragile_details`: hai trường chỉ dành cho bước ảnh, amend 2026-11-25 giọng văn cảm xúc), 3 kiểu bài AIDA (code chọn thứ tự, amend 2026-12-11), câu mở đầu của các bài fanpage này đăng trong 60 ngày, góp ý vòng trước. Bài mới `NN ≥ 02` (`/write`, TXT-3, Task 8): cùng prompt và cùng phép kiểm; góp ý chỉ của bài đó (stage `content_post_NN`); có ý tưởng thì dòng "Ý tưởng của người duyệt cho BÀI MỚI này (…)" đứng đầu phần góp ý (ý tưởng đã qua phép kiểm không số tiền/phần trăm, tối đa 300 ký tự; đầu ra vẫn qua `/logic/validate-ai` và `/logic/check-drafts`). File của bài `NN` nằm trong `03_content/post_NN/` (`round_N/drafts.json`, `post_vi.txt`, 2 tin, bản Khmer, `checks.json`).
-- Ảnh (amend 2026-12-11): mỗi lượt gọi viết nháp (lần đầu, thử lại, viết lại) gửi kèm `settings.write_max_images` ảnh gốc từ `POST /files/read-images` (`pick_source`), dạng `inline_data` base64 sau phần chữ; không đọc được ảnh thì lượt viết dừng báo lỗi, không viết bài khi chưa thấy ảnh.
+- Ảnh (amend 2026-12-11): mỗi lượt gọi viết nháp (lần đầu, thử lại, viết lại) gửi kèm tối đa `settings.write_max_images` ảnh là `brief.reference_images` (ảnh phân tích đã chọn, đọc bằng `POST /files/read-images` với `paths` `00_source/<tên>`; SKU phân tích trước amend (brief không có `analysis_images`, dù có `reference_images` chọn theo luật cũ) dùng `pick_source` như trước; amend 2026-12-11, `INT-2`), dạng `inline_data` base64 sau phần chữ; không đọc được ảnh thì lượt viết dừng báo lỗi, không viết bài khi chưa thấy ảnh. `image_facts` đã xác nhận nằm trong `brief_json`; cụm số kèm đơn vị của chúng nằm trong `allowed_figures` (mảng do `/logic/drafts-context` trả, chỉ được dùng nguyên cụm, không tách chữ số; dùng chung cho bài, bài dán nút Sửa và `validate-ai` `quick_replies`; không tính lại trong Code node).
 - Ra: `{"drafts": [{"type": "aida_curiosity|aida_pain|aida_result", "text_vi": "...", "opening_line": "câu đầu"}]}`. Đúng 3 bài, 3 kiểu khác nhau, đúng 3 kiểu `/logic/pick-post-types` đã chọn (truyền `allowed_types` cho `/logic/validate-ai`); `opening_line` là dòng đầu hoặc câu đầu của `text_vi`.
 - Kiểm thêm sau schema: `/logic/check-post` từng bài, `/logic/check-opening` từng câu mở đầu. Bài trượt thì viết lại riêng bài đó, tối đa hai lần (amend 2026-11-26: lần hai chỉ chạy khi bài viết lại lần một đúng schema mà vẫn còn bài trượt; vẫn trượt thì `blocked`, gõ `/retry`). Luật kiểm không nới. Khung bài ngắn (amend 2026-11-25, tiêu chuẩn nội dung): 150-280 ký tự, 4-6 dòng, 3-5 emoji đầu dòng không trùng, câu tối đa 18 chữ; **bài thứ nhất** (`drafts[0]`) theo cấu trúc page, đúng 4 dòng; số chỉ được lấy từ `promo` và các trường brief có `source: user` (truyền `brief` cho `/logic/check-drafts`).
 - Chữ kích cầu tự do (amend 2026-11-25, bỏ cam kết): bài được dùng "ưu đãi", "khuyến mãi"... kể cả khi không có `promo`; không có phép kiểm nào chặn chữ kích cầu hay chữ cam kết. Prompt cấm câu cam kết (cam kết, bảo hành, đổi trả) trong bài đăng và mọi con số hay thời hạn ngoài đoạn `promo`; số lạ vẫn bị `/logic/check-post` chặn.

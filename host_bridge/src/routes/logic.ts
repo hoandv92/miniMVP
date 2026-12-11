@@ -151,6 +151,8 @@ export const ROUTE_LOGIC_VERSION_PATHS = "/logic/version-paths";
 const DEFAULT_IMAGE_COUNT = 6;
 const MAX_IMAGE_COUNT = 20;
 const MAX_TEXT_LENGTH = 4000;
+/** Numbers the operator confirmed for one text (image facts, TXT-2, amend 2026-12-11). */
+const MAX_ALLOWED_NUMBER_ENTRIES = 100;
 /**
  * `outbound_actions.external_id` of a video_upload is now `<video_id>:<upload_session_id>` (chunked upload, decision 0009 update
  * 2026-11-27). Rows of the old resumable upload hold Meta's handle (one ~207-character line per 1 MB of video; a 45 MB video gave
@@ -180,6 +182,8 @@ const aiContext = {
   flow_mode: z.enum(FLOW_MODES).optional(),
   allowed_types: z.array(z.enum(POST_TYPES as [string, ...string[]])).max(POST_TYPES.length).optional(),
   has_promo: z.boolean().optional(),
+  allowed_numbers: z.array(z.string().max(MAX_TEXT_LENGTH)).max(MAX_ALLOWED_NUMBER_ENTRIES).optional(),
+  allowed_figures: z.array(z.string().max(MAX_TEXT_LENGTH)).max(MAX_ALLOWED_NUMBER_ENTRIES).optional(),
   source_vi: z
     .strictObject({
       post_vi: z.string().max(MAX_TEXT_LENGTH).optional(),
@@ -194,6 +198,7 @@ const mergeBriefBody = z.strictObject({
   product_info: z.record(z.string(), z.unknown()).optional(),
   ai_suggestion: z.record(z.string(), z.unknown()).refine((value) => Object.keys(value).length <= MAX_AI_PAYLOAD_KEYS, { message: "quá nhiều khóa" }),
   user_edits: z.record(z.string(), z.string().max(MAX_TEXT_LENGTH)).optional(),
+  confirm_image_facts: z.boolean().optional(),
   ...briefContext,
 });
 const sceneRowSchema = z
@@ -856,6 +861,7 @@ const checkPostBody = z.strictObject({
   text_vi: z.string().max(MAX_TEXT_LENGTH),
   promo: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
   allowed_numbers: z.array(z.string().max(MAX_TEXT_LENGTH)).max(MAX_ROWS).optional(),
+  allowed_figures: z.array(z.string().max(MAX_TEXT_LENGTH)).max(MAX_ALLOWED_NUMBER_ENTRIES).optional(),
   layout: z.enum([PostLayout.Free, PostLayout.PageFormula]).optional(),
 });
 const checkUserPostBody = z.strictObject({
@@ -863,6 +869,7 @@ const checkUserPostBody = z.strictObject({
   sku: z.string().min(1).max(64),
   promo: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
   allowed_numbers: z.array(z.string().max(MAX_TEXT_LENGTH)).max(MAX_ROWS).optional(),
+  allowed_figures: z.array(z.string().max(MAX_TEXT_LENGTH)).max(MAX_ALLOWED_NUMBER_ENTRIES).optional(),
   layout: z.enum([PostLayout.Free, PostLayout.PageFormula]).optional(),
   shop_names: z.array(z.string().max(MAX_TEXT_LENGTH)).max(MAX_ROWS).optional(),
   fanpages: z.array(z.string().min(1).max(MAX_FANPAGE_KEY_LENGTH)).max(MAX_ROWS),
@@ -890,7 +897,6 @@ const pickPostTypesBody = z.strictObject({
 const MAX_TEMPLATE_TEXTS = 20;
 const MAX_TEXT_KEY_LENGTH = 64;
 const MAX_PRICE_TEXT_LENGTH = 32;
-const MAX_ALLOWED_NUMBER_ENTRIES = 50;
 const templateTexts = z
   .record(z.string().max(MAX_TEXT_KEY_LENGTH), z.string().max(MAX_TEXT_LENGTH))
   .refine((value) => Object.keys(value).length <= MAX_TEMPLATE_TEXTS, { message: "quá nhiều tin" });
@@ -907,6 +913,7 @@ const checkKhmerBody = z.strictObject({
   sku: z.string().max(MAX_SKU_LENGTH).nullable().optional(),
   price: priceValue,
   allowed_numbers: z.array(z.string().max(MAX_TEXT_LENGTH)).max(MAX_ALLOWED_NUMBER_ENTRIES),
+  allowed_figures: z.array(z.string().max(MAX_TEXT_LENGTH)).max(MAX_ALLOWED_NUMBER_ENTRIES).optional(),
   post_vi: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
 });
 const appendSkuBody = z.strictObject({
@@ -998,6 +1005,7 @@ const khmerFanpageInputsBody = z.strictObject({
   promo_vi: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
   post_vi: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
   user_numbers: z.array(z.string().max(MAX_TEXT_LENGTH)).max(MAX_ALLOWED_NUMBER_ENTRIES).nullable().optional(),
+  user_figures: z.array(z.string().max(MAX_TEXT_LENGTH)).max(MAX_ALLOWED_NUMBER_ENTRIES).nullable().optional(),
   has_promo: z.boolean(),
 });
 const stepIssue = z.object({ code: z.string().max(100), text: z.string().max(MAX_TEXT_KEY_LENGTH).optional(), message_vi: z.string().max(MAX_TEXT_LENGTH).optional(), action_vi: z.string().max(MAX_TEXT_LENGTH).optional() }).passthrough();
@@ -1602,7 +1610,7 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
     if (!body.success) {
       throw bodyShapeError(body.error);
     }
-    sendJson(res, HttpStatus.Ok, checkPost(body.data.text_vi, { promo: body.data.promo, allowed_numbers: body.data.allowed_numbers, layout: body.data.layout }));
+    sendJson(res, HttpStatus.Ok, checkPost(body.data.text_vi, { promo: body.data.promo, allowed_numbers: body.data.allowed_numbers, allowed_figures: body.data.allowed_figures, layout: body.data.layout }));
     return true;
   }
   if (ctx.path === ROUTE_LOGIC_CHECK_USER_POST) {

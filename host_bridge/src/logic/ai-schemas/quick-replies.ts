@@ -1,10 +1,15 @@
-import { findMoney, normaliseDigits } from "../post-check.js";
+import { stripFigures } from "../image-figures.js";
+import { findMoney, normaliseDigits, numberTokens } from "../post-check.js";
 import { PANCAKE_FULL_NAME, PLACEHOLDER_PRICE, PLACEHOLDER_PROMO, placeholdersIn, stripPlaceholders } from "../templates.js";
 import { type AiIssue, isPlainObject, isText, issue } from "./common.js";
 
 export interface QuickRepliesContext {
   /** The product has a promo: offer_vi must hold {PROMO}. Missing means false. */
   has_promo?: boolean;
+  /** Numbers of the operator-confirmed image facts: the intro may name them (TXT-2, INT-5, amend 2026-12-11). */
+  allowed_numbers?: readonly string[];
+  /** Whole figures of the confirmed image facts the intro may name (INT-5, amend 2026-12-11): "1 l", "5.4"; never digit by digit. */
+  allowed_figures?: readonly string[];
 }
 
 /**
@@ -40,11 +45,20 @@ function checkOptional(name: string, expected: boolean, found: readonly string[]
   }
 }
 
-/** Digits, shipping fees and money are banned in both messages; only placeholders carry numbers. */
-function checkWording(path: string, text: string, issues: AiIssue[]): void {
+/**
+ * Digits, shipping fees and money are banned in both messages. The offer carries only placeholders; the intro may also name a number
+ * the operator confirmed (`allowed`), never a percentage, never money (amend 2026-12-11).
+ */
+function checkWording(path: string, text: string, issues: AiIssue[], allowed: readonly string[] = [], figures: readonly string[] = []): void {
   const normalised = normaliseDigits(text);
-  if (NUMBER.test(stripPlaceholders(normalised))) {
-    issues.push(issue("DIGIT_IN_QUICK_REPLY", path, `${path} có chữ số (kể cả chữ số in đậm, toàn độ rộng hay chữ số Khmer); giá và số chỉ nằm trong chỗ trống.`));
+  const bare = path === "intro_vi" ? stripFigures(stripPlaceholders(normalised), figures) : stripPlaceholders(normalised);
+  const allowedTokens = new Set(allowed.flatMap((source) => numberTokens(source)));
+  const stray = path === "intro_vi" ? numberTokens(bare).filter((token) => !allowedTokens.has(token)) : NUMBER.test(bare) ? ["·"] : [];
+  const percent = /%|phần\s*trăm/iu.test(bare) && NUMBER.test(bare);
+  if (stray.length > 0 || percent) {
+    const shown = stray.filter((token) => token !== "·");
+    const message = percent && shown.length === 0 ? "có phần trăm" : shown.length > 0 ? `có số ${shown.join(", ")} không được phép` : "có chữ số";
+    issues.push(issue("DIGIT_IN_QUICK_REPLY", path, `${path} ${message} (kể cả chữ số in đậm, toàn độ rộng hay chữ số Khmer); giá và số chỉ nằm trong chỗ trống hoặc số đã xác nhận.`));
   }
   if (SHIPPING_FEE_PATTERN.test(normalised)) {
     issues.push(issue("SHIPPING_MENTIONED", path, `${path} nhắc phí giao hàng hoặc miễn phí giao hàng; nhân viên tự tính phí giao hàng.`));
@@ -69,7 +83,7 @@ export function validateQuickReplies(payload: unknown, context: QuickRepliesCont
       issues.push(issue("FULL_NAME_COUNT", "intro_vi", `intro_vi phải có ${PANCAKE_FULL_NAME} đúng một lần.`));
     }
     checkPlaceholders("intro_vi", found, INTRO_PLACEHOLDERS, issues);
-    checkWording("intro_vi", payload.intro_vi, issues);
+    checkWording("intro_vi", payload.intro_vi, issues, context.allowed_numbers, context.allowed_figures);
     if (!INSPECTION_PATTERN.test(normaliseDigits(payload.intro_vi))) {
       issues.push(issue("INSPECTION_MISSING", "intro_vi", "intro_vi phải nói khách được kiểm hàng trước khi thanh toán (có cụm \"kiểm hàng\" hoặc \"kiểm tra hàng\")."));
     }

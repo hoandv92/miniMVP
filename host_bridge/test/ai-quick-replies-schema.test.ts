@@ -85,6 +85,62 @@ describe("validateQuickReplies", () => {
     }
   });
 
+  describe("numbers of the confirmed image facts (TXT-2, INT-5, amend 2026-12-11)", () => {
+    const FACTS: QuickRepliesContext = { has_promo: true, allowed_numbers: ["Pin 18650", "Nặng 560 g", "Công suất 50 W"] };
+    const issuesOf = (value: unknown, context: QuickRepliesContext = FACTS) => validateQuickReplies(value, context);
+    const factCodes = (value: unknown, context: QuickRepliesContext = FACTS) => issuesOf(value, context).map((error) => error.code);
+
+    it("lets the intro name a technical figure whose number is in allowed_numbers, in any digit script", () => {
+      expect(factCodes(payload({ intro_vi: `${INTRO} Pin 18650 dùng lâu, nặng chỉ 560 g.` }))).toEqual([]);
+      expect(factCodes(payload({ intro_vi: `${INTRO} Pin １８６５０ dùng lâu.` }))).toEqual([]);
+    });
+
+    it("still refuses every other number in the intro, and names it", () => {
+      const late = issuesOf(payload({ intro_vi: `${INTRO} Pin 18650, giao trong 3 ngày.` }));
+      expect(late.map((error) => error.code)).toEqual(["DIGIT_IN_QUICK_REPLY"]);
+      expect(late[0]?.message_vi).toContain("3");
+      expect(late[0]?.message_vi).not.toContain("18650");
+      expect(factCodes(payload({ intro_vi: `${INTRO} Nặng tương đương 0,56 kg.` }))).toEqual(["DIGIT_IN_QUICK_REPLY"]);
+    });
+
+    it("never allows a percentage, even of an allowed number", () => {
+      expect(factCodes(payload({ intro_vi: `${INTRO} Công suất 50 W, giảm 50%.` }))).toEqual(["DIGIT_IN_QUICK_REPLY"]);
+      expect(factCodes(payload({ intro_vi: `${INTRO} Công suất 50 W, giảm 50 phần trăm.` }))).toEqual(["DIGIT_IN_QUICK_REPLY"]);
+    });
+
+    it("keeps refusing money and shipping fees next to an allowed number", () => {
+      expect(factCodes(payload({ intro_vi: `${INTRO} Pin 18650 $.` }))).toEqual(["MONEY_IN_TEXT"]);
+      expect(factCodes(payload({ intro_vi: `${INTRO} Nặng 560 đồng.` }))).toEqual(["MONEY_IN_TEXT"]);
+      expect(factCodes(payload({ intro_vi: `${INTRO} Pin 18650, miễn phí giao hàng.` }))).toEqual(["SHIPPING_MENTIONED"]);
+    });
+
+    describe("whole figures (INT-5, amend 2026-12-11)", () => {
+      const FIGURES: QuickRepliesContext = { has_promo: true, allowed_figures: ["1 l", "bluetooth 5.4", "pin 18650"] };
+      it("lets the intro name a figure as a whole, in any digit script and spacing", () => {
+        expect(factCodes(payload({ intro_vi: `${INTRO} Dung tích 1L, Bluetooth 5.4, pin 18650.` }), FIGURES)).toEqual([]);
+        expect(factCodes(payload({ intro_vi: `${INTRO} Dung tích １ l.` }), FIGURES)).toEqual([]);
+      });
+      it("a digit taken out of a figure is stray: '1 nút' next to '1L', '5 ngày' next to '5.4', '1 ml'", () => {
+        for (const text of ["Nhấn nhẹ 1 nút", "Bảo hành 5 ngày", "Dung tích 1 ml"]) {
+          expect(factCodes(payload({ intro_vi: `${INTRO} ${text}.` }), FIGURES)).toEqual(["DIGIT_IN_QUICK_REPLY"]);
+        }
+      });
+      it("the offer still has no digit even for a figure", () => {
+        expect(factCodes(payload({ offer_vi: `${OFFER_FULL} Dung tích 1L.` }), FIGURES)).toEqual(["DIGIT_IN_QUICK_REPLY"]);
+      });
+    });
+
+    it("the offer still carries no digit: its numbers are only {PRICE} and {PROMO}", () => {
+      expect(factCodes(payload({ offer_vi: `${OFFER_FULL} Pin 18650.` }))).toEqual(["DIGIT_IN_QUICK_REPLY"]);
+    });
+
+    it("validate-ai passes allowed_numbers to the quick_replies schema", () => {
+      const intro = `${INTRO} Pin 18650 dùng lâu.`;
+      expect(validateAi("quick_replies", payload({ intro_vi: intro }), FACTS)).toEqual({ ok: true, errors: [] });
+      expect(validateAi("quick_replies", payload({ intro_vi: intro }), WITH_PROMO).ok).toBe(false);
+    });
+  });
+
   it("rejects any shipping fee mention", () => {
     for (const shipping of ["Miễn phí giao hàng toàn quốc.", "Freeship nha chị.", "Phí vận chuyển tính sau.", "FREE SHIP!", "Phí ship rẻ.", "Giao hàng miễn phí.", "Bao ship."]) {
       expect(codes(payload({ offer_vi: `${OFFER_FULL} ${shipping}` }))).toEqual(["SHIPPING_MENTIONED"]);

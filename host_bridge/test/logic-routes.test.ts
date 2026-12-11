@@ -313,7 +313,7 @@ describe("logic routes", () => {
     expect(khmer).toMatchObject({ ok: true, config: { post_run: { post: 2, task_id: "GF393-write-02" } } });
     expect((await post("/logic/check-content-input", { sku: "GF393", settings, sku_row, brief, fanpages_json_text, post: 0 })).status).toBe(400);
     const context = (await (
-      await post("/logic/drafts-context", { sku: "GF393", types: ["feature"], brief, fanpages: ["golden_home"], history: [], feedback: [{ sku: "GF393", stage: "content_post_02", round: 1, text: "vui hơn" }], post: 2, idea: "quà" })
+      await post("/logic/drafts-context", { sku: "GF393", types: ["aida_curiosity"], brief, fanpages: ["golden_home"], history: [], feedback: [{ sku: "GF393", stage: "content_post_02", round: 1, text: "vui hơn" }], post: 2, idea: "quà" })
     ).json()) as { feedback_text: string; variables: { feedback: string } };
     expect(context.feedback_text).toBe("Vòng 1: vui hơn");
     expect(context.variables.feedback).toMatch(/quà\nVòng 1: vui hơn$/u);
@@ -556,12 +556,12 @@ describe("logic routes", () => {
   it("pick-post-types returns three types and validate-ai checks drafts against them", async () => {
     const picked = (await (await post("/logic/pick-post-types", { promo: "Giảm 30% cho 50 khách đầu tiên", restock: "yes", seed: "GM300:1" })).json()) as { types: string[]; available: string[] };
     expect(picked.types).toHaveLength(3);
-    expect(picked.types).toEqual(expect.arrayContaining(["scarcity", "restock"]));
+    expect([...picked.types].sort()).toEqual(["aida_curiosity", "aida_pain", "aida_result"]);
     const text = "Mở đầu bài viết. Thân bài.";
     const drafts = { drafts: picked.types.map((type) => ({ type, text_vi: text, opening_line: "Mở đầu bài viết." })) };
     const valid = await (await post("/logic/validate-ai", { schema: "drafts", payload: drafts, allowed_types: picked.types })).json();
     expect(valid).toEqual({ ok: true, errors: [] });
-    const notAllowed = (await (await post("/logic/validate-ai", { schema: "drafts", payload: drafts, allowed_types: ["feature", "pain_solution", "offer_message"] })).json()) as { ok: boolean };
+    const notAllowed = (await (await post("/logic/validate-ai", { schema: "drafts", payload: drafts, allowed_types: ["aida_curiosity", "aida_pain"] })).json()) as { ok: boolean };
     expect(notAllowed.ok).toBe(false);
     expect((await post("/logic/validate-ai", { schema: "drafts", payload: drafts, allowed_types: ["customer_story"] })).status).toBe(400);
     expect((await post("/logic/pick-post-types", { restock: 5 })).status).toBe(400);
@@ -673,7 +673,7 @@ describe("logic routes", () => {
   it("drafts-context gives the write_drafts prompt variables and 400 on a bad body", async () => {
     const body = {
       sku: "GF393",
-      types: ["feature", "pain_solution", "offer_message"],
+      types: ["aida_curiosity", "aida_pain", "aida_result"],
       brief: { name: { value: "Túi", source: "ai" }, sell_price_usd: { value: 29, source: "user" } },
       promo: null,
       fanpages: ["golden_home"],
@@ -694,17 +694,17 @@ describe("logic routes", () => {
     const draftText = (opening: string, extra = "") => `🎒 ${opening}\n${SHORT_POST.split("\n").slice(1).join("\n")}${extra}`;
     const drafts = {
       drafts: [
-        { type: "feature", text_vi: draftText("Mở một."), opening_line: "Mở một." },
-        { type: "pain_solution", text_vi: draftText("Mở hai.", " Giá $29."), opening_line: "Mở hai." },
-        { type: "offer_message", text_vi: draftText("Mở ba."), opening_line: "Mở ba." },
+        { type: "aida_curiosity", text_vi: draftText("Mở một."), opening_line: "Mở một." },
+        { type: "aida_pain", text_vi: draftText("Mở hai.", " Giá $29."), opening_line: "Mở hai." },
+        { type: "aida_result", text_vi: draftText("Mở ba."), opening_line: "Mở ba." },
       ],
     };
-    const body = { drafts, allowed_types: ["feature", "pain_solution", "offer_message"], promo: null, fanpages: ["golden_home"], history: [], days: 60 };
+    const body = { drafts, allowed_types: ["aida_curiosity", "aida_pain", "aida_result"], promo: null, fanpages: ["golden_home"], history: [], days: 60 };
     const res = (await (await post("/logic/check-drafts", body)).json()) as { ok: boolean; rewrite: { types: string[] }; checks: { ok: boolean }[] };
     expect(res.ok).toBe(false);
     expect(res.checks.map((check) => check.ok)).toEqual([true, false, true]);
-    expect(res.rewrite.types).toEqual(["pain_solution"]);
-    const fixed = { drafts: [{ type: "pain_solution", text_vi: draftText("Mở hai."), opening_line: "Mở hai." }] };
+    expect(res.rewrite.types).toEqual(["aida_pain"]);
+    const fixed = { drafts: [{ type: "aida_pain", text_vi: draftText("Mở hai."), opening_line: "Mở hai." }] };
     const merged = (await (await post("/logic/check-drafts", { ...body, rewritten: fixed })).json()) as { ok: boolean };
     expect(merged.ok).toBe(true);
     expect((await post("/logic/check-drafts", { ...body, fanpages: [] })).status).toBe(400);
@@ -725,12 +725,12 @@ describe("logic routes", () => {
     const rest = SHORT_POST.split("\n").slice(1).join("\n");
     const drafts = {
       drafts: [
-        { type: "feature", text_vi: `🎒 Mở một.\n${rest} Nhẹ chỉ 350g.`, opening_line: "Mở một." },
-        { type: "pain_solution", text_vi: `🎒 Mở hai.\n${rest}`, opening_line: "Mở hai." },
-        { type: "offer_message", text_vi: `🎒 Mở ba.\n${rest}`, opening_line: "Mở ba." },
+        { type: "aida_curiosity", text_vi: `🎒 Mở một.\n${rest} Nhẹ chỉ 350g.`, opening_line: "Mở một." },
+        { type: "aida_pain", text_vi: `🎒 Mở hai.\n${rest}`, opening_line: "Mở hai." },
+        { type: "aida_result", text_vi: `🎒 Mở ba.\n${rest}`, opening_line: "Mở ba." },
       ],
     };
-    const base = { drafts, allowed_types: ["feature", "pain_solution", "offer_message"], promo: null, fanpages: ["golden_home"], history: [], days: 60 };
+    const base = { drafts, allowed_types: ["aida_curiosity", "aida_pain", "aida_result"], promo: null, fanpages: ["golden_home"], history: [], days: 60 };
     expect(((await (await post("/logic/check-drafts", base)).json()) as { ok: boolean }).ok).toBe(false);
     const brief = { material: { value: "da 350g", source: "user" } };
     expect(((await (await post("/logic/check-drafts", { ...base, brief })).json()) as { ok: boolean }).ok).toBe(true);

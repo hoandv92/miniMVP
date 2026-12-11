@@ -233,7 +233,7 @@ describe("recentOpenings", () => {
 describe("buildDraftsContext", () => {
   const base = {
     sku: "GF393",
-    types: ["scarcity", "feature", "pain_solution"],
+    types: ["aida_result", "aida_curiosity", "aida_pain"],
     brief: BRIEF,
     promo: "Giảm 30% cho 50 khách đầu tiên",
     fanpages: ["golden_home"],
@@ -275,7 +275,7 @@ describe("buildDraftsContext", () => {
     const brief = JSON.parse(result.variables.brief_json) as Record<string, unknown>;
     expect(brief).toEqual({ name: "Túi đeo chéo", category: "bag", colors: ["đen", "nâu"], sizes: [], selling_points: ["gọn nhẹ", "da mềm", "khóa chắc"] });
     expect(result.variables.brief_json).not.toMatch(/sell_price|budget|promo|fanpages|29/u);
-    expect(result.variables.post_types).toBe("1. scarcity (khan hiếm: số lượng hoặc hạn chót có thật); 2. feature (giới thiệu tính năng); 3. pain_solution (nỗi đau và giải pháp)");
+    expect(result.variables.post_types).toBe("1. aida_result (AIDA, hook từ kết quả hoặc được khen); 2. aida_curiosity (AIDA, hook gợi tò mò); 3. aida_pain (AIDA, hook từ nỗi đau được giải)");
     expect(result.variables.promo).toBe("Giảm 30% cho 50 khách đầu tiên");
     expect(result.variables.allowed_numbers).toBe("không có");
     expect(result.variables.recent_openings).toBe("- Bạn đã từng mệt mỏi?");
@@ -297,17 +297,17 @@ describe("buildDraftsContext", () => {
 
   it("returns a Vietnamese label for every picked type", () => {
     expect(buildDraftsContext(base).type_labels_vi).toEqual({
-      scarcity: "khan hiếm: số lượng hoặc hạn chót có thật",
-      feature: "giới thiệu tính năng",
-      pain_solution: "nỗi đau và giải pháp",
+      aida_result: "AIDA, hook từ kết quả hoặc được khen",
+      aida_curiosity: "AIDA, hook gợi tò mò",
+      aida_pain: "AIDA, hook từ nỗi đau được giải",
     });
   });
 });
 
 describe("checkDrafts", () => {
-  const types = ["feature", "pain_solution", "offer_message"];
+  const types = ["aida_curiosity", "aida_pain", "aida_result"];
   const history = [{ fanpage: "golden_home", opening_line: "Túi nặng làm mỏi vai mỗi ngày?", posted_at: daysAgo(3) }];
-  const good = [draft("feature", "Túi nhỏ mà chứa được cả thế giới."), draft("pain_solution", "Vai mỏi vì túi to?"), draft("offer_message", "Nhắn tin để nhận ưu đãi hôm nay.")];
+  const good = [draft("aida_curiosity", "Túi nhỏ mà chứa được cả thế giới."), draft("aida_pain", "Vai mỏi vì túi to?"), draft("aida_result", "Nhắn tin để nhận ưu đãi hôm nay.")];
   const base = { allowed_types: types, promo: "Giảm 30% cho 50 khách đầu tiên", fanpages: ["golden_home", "homehub"], history, days: 60, now: NOW };
 
   it("passes three clean drafts", () => {
@@ -321,26 +321,26 @@ describe("checkDrafts", () => {
 
   it("reports per draft: money in one, an opening used by one of the fanpages in another", () => {
     const bad = [
-      draft("feature", "Túi nhỏ mà chứa được cả thế giới.", `${BODY} Chỉ $29.`),
+      draft("aida_curiosity", "Túi nhỏ mà chứa được cả thế giới.", `${BODY} Chỉ $29.`),
       good[1],
-      draft("offer_message", "Túi nặng làm mỏi vai mỗi ngày?"),
+      draft("aida_result", "Túi nặng làm mỏi vai mỗi ngày?"),
     ];
     const result = checkDrafts({ ...base, drafts: { drafts: bad } });
     expect(result.ok).toBe(false);
-    expect(result.checks[0]).toMatchObject({ index: 0, type: "feature", ok: false });
+    expect(result.checks[0]).toMatchObject({ index: 0, type: "aida_curiosity", ok: false });
     expect(result.checks[0]?.errors.map((error) => error.code)).toContain("MONEY_IN_POST");
     expect(result.checks[1]).toMatchObject({ ok: true, errors: [] });
     expect(result.checks[2]?.errors.map((error) => error.code)).toEqual(["OPENING_DUPLICATE"]);
-    expect(result.rewrite.types).toEqual(["feature", "offer_message"]);
-    expect(result.rewrite.intro).toContain("feature, offer_message");
-    expect(result.rewrite.errors[0]?.path).toBe("drafts[0] (feature)");
-    expect(result.rewrite.errors.at(-1)?.path).toBe("drafts[2] (offer_message)");
+    expect(result.rewrite.types).toEqual(["aida_curiosity", "aida_result"]);
+    expect(result.rewrite.intro).toContain("aida_curiosity, aida_result");
+    expect(result.rewrite.errors[0]?.path).toBe("drafts[0] (aida_curiosity)");
+    expect(result.rewrite.errors.at(-1)?.path).toBe("drafts[2] (aida_result)");
     expect(result.rewrite.errors.every((error) => error.path.startsWith("drafts[0]") || error.path.startsWith("drafts[2]"))).toBe(true);
     expect(result.rewrite.errors.find((error) => error.code === "OPENING_DUPLICATE")?.message_vi).toContain("golden_home");
   });
 
   it("the promo numbers are allowed in a post", () => {
-    const withPromo = [draft("feature", "Túi nhỏ mà chứa được cả thế giới.", `${BODY} Giảm 30% cho 50 khách đầu tiên.`), good[1], good[2]];
+    const withPromo = [draft("aida_curiosity", "Túi nhỏ mà chứa được cả thế giới.", `${BODY} Giảm 30% cho 50 khách đầu tiên.`), good[1], good[2]];
     expect(checkDrafts({ ...base, drafts: { drafts: withPromo } }).ok).toBe(true);
     expect(checkDrafts({ ...base, promo: null, drafts: { drafts: withPromo } }).ok).toBe(false);
   });
@@ -352,30 +352,30 @@ describe("checkDrafts", () => {
     expect(messages).toHaveLength(2);
     expect(messages[0]).toContain("golden_home");
     expect(messages[1]).toContain("homehub");
-    const empty = checkDrafts({ ...base, drafts: { drafts: [{ type: "feature", text_vi: BODY, opening_line: "🔥🔥" }, good[1], good[2]] } });
+    const empty = checkDrafts({ ...base, drafts: { drafts: [{ type: "aida_curiosity", text_vi: BODY, opening_line: "🔥🔥" }, good[1], good[2]] } });
     expect(empty.schema_errors.map((error) => error.code)).toContain("OPENING_LINE_INVALID");
   });
 
   it("merges a rewrite into the failing draft only, then passes", () => {
-    const bad = [draft("feature", "Túi nhỏ mà chứa được cả thế giới.", `${BODY} Chỉ $29.`), good[1], good[2]];
-    const rewritten = { drafts: [good[0], draft("pain_solution", "Câu này không được thay vì bài này đã đạt.")] };
+    const bad = [draft("aida_curiosity", "Túi nhỏ mà chứa được cả thế giới.", `${BODY} Chỉ $29.`), good[1], good[2]];
+    const rewritten = { drafts: [good[0], draft("aida_pain", "Câu này không được thay vì bài này đã đạt.")] };
     const result = checkDrafts({ ...base, drafts: { drafts: bad }, rewritten });
     expect(result.ok).toBe(true);
     expect(result.drafts).toEqual(good);
   });
 
   it("a rewrite that still fails, or misses the failing type, keeps failing", () => {
-    const bad = [draft("feature", "Túi nhỏ mà chứa được cả thế giới.", `${BODY} Chỉ $29.`), good[1], good[2]];
-    const stillBad = checkDrafts({ ...base, drafts: { drafts: bad }, rewritten: { drafts: [draft("feature", "Mới.", `${BODY} Giá 29 đô.`)] } });
+    const bad = [draft("aida_curiosity", "Túi nhỏ mà chứa được cả thế giới.", `${BODY} Chỉ $29.`), good[1], good[2]];
+    const stillBad = checkDrafts({ ...base, drafts: { drafts: bad }, rewritten: { drafts: [draft("aida_curiosity", "Mới.", `${BODY} Giá 29 đô.`)] } });
     expect(stillBad.ok).toBe(false);
     expect(stillBad.checks[0]?.errors.map((error) => error.code)).toContain("MONEY_IN_POST");
     const missing = checkDrafts({ ...base, drafts: { drafts: bad }, rewritten: { drafts: [] } });
     expect(missing.ok).toBe(false);
-    expect(missing.rewrite.types).toEqual(["feature"]);
+    expect(missing.rewrite.types).toEqual(["aida_curiosity"]);
   });
 
   it("a rewrite that is not a drafts object is a schema error", () => {
-    const bad = [draft("feature", "Túi nhỏ mà chứa được cả thế giới.", `${BODY} Chỉ $29.`), good[1], good[2]];
+    const bad = [draft("aida_curiosity", "Túi nhỏ mà chứa được cả thế giới.", `${BODY} Chỉ $29.`), good[1], good[2]];
     const result = checkDrafts({ ...base, drafts: { drafts: bad }, rewritten: "oops" });
     expect(result.ok).toBe(false);
     expect(result.schema_errors.map((error) => error.code)).toContain("REWRITE_INVALID");
@@ -386,11 +386,11 @@ describe("checkDrafts", () => {
     expect(result.ok).toBe(false);
     expect(result.schema_errors.map((error) => error.code)).toContain("DRAFT_TYPE_DUPLICATE");
     expect(result.checks).toEqual([]);
-    const wrongType = checkDrafts({ ...base, allowed_types: ["feature", "pain_solution", "restock"], drafts: { drafts: good } });
+    const wrongType = checkDrafts({ ...base, allowed_types: ["aida_curiosity", "aida_pain", "restock"], drafts: { drafts: good } });
     expect(wrongType.schema_errors.map((error) => error.code)).toContain("DRAFT_TYPE_NOT_ALLOWED");
   });
   it("says whether another rewrite can help: failing valid drafts yes; a pass, or a schema error, no", () => {
-    const failing = checkDrafts({ ...base, drafts: { drafts: [draft("feature", "Túi nhỏ mà chứa được cả thế giới.", `${BODY} Chỉ $29.`), good[1], good[2]] } });
+    const failing = checkDrafts({ ...base, drafts: { drafts: [draft("aida_curiosity", "Túi nhỏ mà chứa được cả thế giới.", `${BODY} Chỉ $29.`), good[1], good[2]] } });
     expect(failing.can_rewrite).toBe(true);
     expect(checkDrafts({ ...base, drafts: { drafts: good } }).can_rewrite).toBe(false);
     expect(checkDrafts({ ...base, drafts: { drafts: [good[0], good[0], good[2]] } }).can_rewrite).toBe(false);
@@ -398,7 +398,7 @@ describe("checkDrafts", () => {
   });
 
   it("the rewrite request quotes each failing draft and asks to fix only the faulty lines (fix 2026-11-26)", () => {
-    const tooLong = draft("feature", "Túi nhỏ mà chứa được cả thế giới.", `${BODY} Chỉ $29.`);
+    const tooLong = draft("aida_curiosity", "Túi nhỏ mà chứa được cả thế giới.", `${BODY} Chỉ $29.`);
     const result = checkDrafts({ ...base, drafts: { drafts: [tooLong, good[1], good[2]] } });
     expect(result.rewrite.intro).toContain(tooLong.text_vi);
     expect(result.rewrite.intro).not.toContain(good[1]?.text_vi ?? "missing");
@@ -409,14 +409,14 @@ describe("checkDrafts", () => {
 
   it("a second opening too close to the first is rewritten, the first one stays (amend 2026-11-26)", () => {
     const close = [
-      draft("feature", "Chiếc túi khiến bộ đồ ngày thường trông có gu hẳn."),
-      draft("pain_solution", "Chiếc túi khiến bộ đồ ngày thường bỗng gọn gàng và có gu hơn hẳn."),
+      draft("aida_curiosity", "Chiếc túi khiến bộ đồ ngày thường trông có gu hẳn."),
+      draft("aida_pain", "Chiếc túi khiến bộ đồ ngày thường bỗng gọn gàng và có gu hơn hẳn."),
       good[2],
     ];
     const result = checkDrafts({ ...base, drafts: { drafts: close } });
     expect(result.checks[0]?.ok).toBe(true);
     expect(result.checks[1]?.errors.map((error) => error.code)).toEqual(["OPENING_SIMILAR_IN_ROUND"]);
-    expect(result.rewrite.types).toEqual(["pain_solution"]);
+    expect(result.rewrite.types).toEqual(["aida_pain"]);
     const fixed = checkDrafts({ ...base, drafts: { drafts: close }, rewritten: { drafts: [good[1]] } });
     expect(fixed.ok).toBe(true);
   });
@@ -424,16 +424,16 @@ describe("checkDrafts", () => {
   it("the first draft follows the page structure (4 lines), the others may use up to 6", () => {
     const five = `${BODY}
 🌿 Khóa kéo trơn tru, dùng lâu vẫn đẹp.`;
-    const first = checkDrafts({ ...base, drafts: { drafts: [draft("feature", "Túi nhỏ mà chứa được cả thế giới.", five), good[1], good[2]] } });
+    const first = checkDrafts({ ...base, drafts: { drafts: [draft("aida_curiosity", "Túi nhỏ mà chứa được cả thế giới.", five), good[1], good[2]] } });
     expect(first.checks[0]?.errors.map((error) => error.code)).toEqual(["PAGE_FORMULA_LINES"]);
-    expect(first.rewrite.types).toEqual(["feature"]);
-    const later = checkDrafts({ ...base, drafts: { drafts: [good[0], draft("pain_solution", "Vai mỏi vì túi to?", five), good[2]] } });
+    expect(first.rewrite.types).toEqual(["aida_curiosity"]);
+    const later = checkDrafts({ ...base, drafts: { drafts: [good[0], draft("aida_pain", "Vai mỏi vì túi to?", five), good[2]] } });
     expect(later.ok).toBe(true);
   });
 
   it("numbers of brief fields a person wrote are allowed, those the AI suggested are not", () => {
     const extra = `${BODY} Nhẹ chỉ 350g.`;
-    const withNumber = [draft("feature", "Túi nhỏ mà chứa được cả thế giới.", extra), good[1], good[2]];
+    const withNumber = [draft("aida_curiosity", "Túi nhỏ mà chứa được cả thế giới.", extra), good[1], good[2]];
     const user = { material: { value: "da bò 350g", source: "user" } };
     const ai = { material: { value: "da bò 350g", source: "ai" } };
     expect(checkDrafts({ ...base, brief: user, drafts: { drafts: withNumber } }).ok).toBe(true);
@@ -497,7 +497,7 @@ describe("a new post NN >= 02 (/write, TXT-3, Task 8)", () => {
   it("buildDraftsContext reads only the feedback of post NN and puts the idea first as a direction", () => {
     const base = {
       sku: "GF393",
-      types: ["feature", "pain_solution", "offer_message"],
+      types: ["aida_curiosity", "aida_pain", "aida_result"],
       brief: BRIEF,
       promo: null,
       fanpages: ["golden_home"],

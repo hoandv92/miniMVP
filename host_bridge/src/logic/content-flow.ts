@@ -18,6 +18,9 @@ export const DEFAULT_MAX_CONTENT_ROUNDS = 3;
 const MIN_SETTING = 1;
 const MAX_CONTENT_ROUNDS_CEILING = 20;
 const MAX_OPENING_HISTORY_DAYS = 365;
+/** Photos of the product sent with the drafts request (TXT-1, amend 2026-12-11): `settings.write_max_images`. */
+export const DEFAULT_WRITE_MAX_IMAGES = 3;
+const MAX_WRITE_MAX_IMAGES = 6;
 const FIRST_ROUND = 1;
 /** content_writing only starts on a SKU in this status (image_generation and /retry put it there). */
 export const CONTENT_STATUS = "content";
@@ -50,12 +53,14 @@ const text = (value: unknown): string => String(value ?? "").trim();
 export interface ContentSettings {
   max_content_rounds: number;
   opening_history_days: number;
+  write_max_images: number;
   start_round: number;
 }
 
 export interface ContentSettingsInput {
   max_content_rounds?: unknown;
   opening_history_days?: unknown;
+  write_max_images?: unknown;
   start_round?: unknown;
 }
 
@@ -82,14 +87,15 @@ function boundedInteger(raw: unknown, fallback: number, label: string, max: numb
   return value;
 }
 
-/** Reads `settings.max_content_rounds` (1–20, default 3), `opening_history_days` (1–365, default 60) and the round to start at. */
+/** Reads `settings.max_content_rounds` (1–20, default 3), `opening_history_days` (1–365, default 60), `write_max_images` (1–6, default 3) and the round to start at. */
 export function resolveContentSettings(input: ContentSettingsInput): ContentSettingsResult {
   try {
     const max_content_rounds = boundedInteger(input.max_content_rounds, DEFAULT_MAX_CONTENT_ROUNDS, "max_content_rounds", MAX_CONTENT_ROUNDS_CEILING);
     const opening_history_days = boundedInteger(input.opening_history_days, OPENING_HISTORY_DAYS, "opening_history_days", MAX_OPENING_HISTORY_DAYS);
+    const write_max_images = boundedInteger(input.write_max_images, DEFAULT_WRITE_MAX_IMAGES, "write_max_images", MAX_WRITE_MAX_IMAGES);
     const rawStart = Number(input.start_round ?? FIRST_ROUND);
     const start_round = Number.isFinite(rawStart) && rawStart >= FIRST_ROUND ? Math.min(Math.floor(rawStart), max_content_rounds) : FIRST_ROUND;
-    return { ok: true, settings: { max_content_rounds, opening_history_days, start_round } };
+    return { ok: true, settings: { max_content_rounds, opening_history_days, write_max_images, start_round } };
   } catch (error) {
     if (error instanceof SettingError) {
       return failure(
@@ -255,7 +261,7 @@ export function checkContentInput(input: ContentInput): ContentInputResult {
   if (text_model === "") {
     return failure("TEXT_MODEL_MISSING", `${tag}Thiếu settings.gemini_model_text trong bảng settings của n8n.`);
   }
-  const resolved = resolveContentSettings({ max_content_rounds: settings.max_content_rounds, opening_history_days: settings.opening_history_days, start_round: input.start_round });
+  const resolved = resolveContentSettings({ max_content_rounds: settings.max_content_rounds, opening_history_days: settings.opening_history_days, write_max_images: settings.write_max_images, start_round: input.start_round });
   if (!resolved.ok) {
     return failure(resolved.error.code, tag + resolved.error.message_vi, resolved.error.action_vi);
   }

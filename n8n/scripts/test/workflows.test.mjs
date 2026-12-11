@@ -1428,20 +1428,49 @@ describe("content_writing workflow (P4 Task 10, TXT-1, TXT-2)", () => {
     );
   });
 
-  it("Build drafts Gemini request fills write_drafts.md from host_bridge values and limits the types to the picked ones", async () => {
+  it("Build drafts Gemini request fills write_drafts.md from host_bridge values, limits the types and sends the product photos", async () => {
     const wf = await load("content_writing");
     const node = nodeOf(wf, "Build drafts Gemini request");
     const variables = { brief_json: '{"name":"Túi"}', post_types: "1. feature", promo: "Giảm 30%", recent_openings: "- Câu cũ", feedback: "Vòng 1: ngắn hơn" };
-    const out = run(node, { "Round loop state": st, "Pick post types": ok({ types: build.types }) }, ok({ variables, type_labels_vi: labels }))[0].json;
+    const photos = ok({ images: [{ mime_type: "image/jpeg", data_base64: "AAA" }, { mime_type: "image/png", data_base64: "BBB" }] });
+    const refs = { "Round loop state": st, "Pick post types": ok({ types: build.types }), "Drafts context": ok({ variables, type_labels_vi: labels }) };
+    const out = run(node, refs, photos)[0].json;
     assert.equal(out.prompt_base, 'B={"name":"Túi"} R=RULES T=1. feature P=Giảm 30% O=- Câu cũ F=Vòng 1: ngắn hơn');
     assert.deepEqual(out.gemini_body.generationConfig.responseSchema.properties.drafts.items.properties.type.enum, build.types);
     assert.equal(out.text_model, "gemini-text");
     assert.equal(out.brief_json, '{"name":"Túi"}');
+    // TXT-1 (amend 2026-12-11): the text part first, then every photo as inline_data.
+    assert.deepEqual(out.gemini_body.contents[0].parts, [
+      { text: out.prompt_base },
+      { inline_data: { mime_type: "image/jpeg", data: "AAA" } },
+      { inline_data: { mime_type: "image/png", data: "BBB" } },
+    ]);
+    assert.deepEqual(out.image_parts, out.gemini_body.contents[0].parts.slice(1));
     assert.throws(
-      () => run(node, { "Round loop state": st, "Pick post types": { statusCode: 400, body: { error: { message_vi: "Thân sai" } } } }, ok({ variables })),
+      () => run(node, { ...refs, "Pick post types": { statusCode: 400, body: { error: { message_vi: "Thân sai" } } } }, photos),
       /\[sku=GF393\] Lỗi gọi \/logic\/pick-post-types: Thân sai/,
     );
-    assert.throws(() => run(node, { "Round loop state": st, "Pick post types": ok({ types: build.types }) }, { statusCode: 502 }), /\[sku=GF393\] Lỗi gọi \/logic\/drafts-context: HTTP 502/);
+    assert.throws(() => run(node, { ...refs, "Drafts context": { statusCode: 502 } }, photos), /\[sku=GF393\] Lỗi gọi \/logic\/drafts-context: HTTP 502/);
+    assert.throws(() => run(node, refs, { statusCode: 422, body: { error: { message_vi: "Thiếu ảnh", action_vi: "Bỏ ảnh vào 00_source." } } }), /\[sku=GF393\] Không đọc được ảnh sản phẩm để viết bài: Thiếu ảnh Bỏ ảnh vào 00_source\./);
+    assert.throws(() => run(node, refs, ok({ images: [] })), /Không đọc được ảnh sản phẩm/);
+  });
+
+  it("Read product photos asks host_bridge for write_max_images photos of 00_source; every later drafts request keeps them", async () => {
+    const wf = await load("content_writing");
+    const read = nodeOf(wf, "Read product photos");
+    assert.equal(read.parameters.url, "http://host.docker.internal:8790/files/read-images");
+    assert.deepEqual(body(read, { "Round loop state": { ...st, write_max_images: 4 } }, {}), { sku: "GF393", pick_source: true, max_count: 4 });
+    const connectsTo = (from) => wf.connections[from].main[0].map((c) => c.node);
+    assert.deepEqual(connectsTo("Drafts context"), ["Read product photos"]);
+    assert.deepEqual(connectsTo("Read product photos"), ["Build drafts Gemini request"]);
+    const withPhotos = { ...build, image_parts: [{ inline_data: { mime_type: "image/jpeg", data: "AAA" } }] };
+    const retry = run(nodeOf(wf, "Build retry Gemini drafts"), { "Build drafts Gemini request": withPhotos }, ok({ prompt: "P" }))[0].json;
+    assert.deepEqual(retry.gemini_body.contents[0].parts, [{ text: "P" }, ...withPhotos.image_parts]);
+    const inspected = { rewrite: { types: ["pain_solution"], intro: "I", errors: [] } };
+    const rewrite = run(nodeOf(wf, "Build rewrite Gemini request"), { "Build drafts Gemini request": withPhotos, "Inspect draft checks": inspected }, ok({ prompt: "P" }))[0].json;
+    assert.deepEqual(rewrite.gemini_body.contents[0].parts, [{ text: "P" }, ...withPhotos.image_parts]);
+    const rewrite2 = run(nodeOf(wf, "Build rewrite Gemini request 2"), { "Build drafts Gemini request": withPhotos, "Require drafts pass": inspected }, ok({ prompt: "P" }))[0].json;
+    assert.deepEqual(rewrite2.gemini_body.contents[0].parts, [{ text: "P" }, ...withPhotos.image_parts]);
   });
 
   it("the Gemini answers are read by host_bridge and validated with their context", async () => {

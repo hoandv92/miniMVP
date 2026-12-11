@@ -47,14 +47,14 @@ const BRIEF = {
 
 describe("resolveContentSettings", () => {
   it("fills the defaults when the settings are empty", () => {
-    expect(resolveContentSettings({})).toEqual({ ok: true, settings: { max_content_rounds: DEFAULT_MAX_CONTENT_ROUNDS, opening_history_days: 60, start_round: 1 } });
+    expect(resolveContentSettings({})).toEqual({ ok: true, settings: { max_content_rounds: DEFAULT_MAX_CONTENT_ROUNDS, opening_history_days: 60, write_max_images: 3, start_round: 1 } });
     expect(DEFAULT_MAX_CONTENT_ROUNDS).toBe(3);
   });
 
   it("reads numbers and numeric strings", () => {
     expect(resolveContentSettings({ max_content_rounds: "5", opening_history_days: "90", start_round: 2 })).toEqual({
       ok: true,
-      settings: { max_content_rounds: 5, opening_history_days: 90, start_round: 2 },
+      settings: { max_content_rounds: 5, opening_history_days: 90, write_max_images: 3, start_round: 2 },
     });
   });
 
@@ -77,6 +77,15 @@ describe("resolveContentSettings", () => {
       }
     }
     expect(resolveContentSettings({ opening_history_days: 365 })).toMatchObject({ ok: true });
+  });
+
+  it("reads write_max_images (1..6, default 3) and names it when invalid", () => {
+    expect(resolveContentSettings({ write_max_images: "5" })).toMatchObject({ ok: true, settings: { write_max_images: 5 } });
+    for (const bad of [0, 7, "x", 1.5]) {
+      const result = resolveContentSettings({ write_max_images: bad });
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.error.message_vi).toContain("write_max_images");
+    }
   });
 
   it("start_round is at least 1 and never above max_content_rounds", () => {
@@ -134,6 +143,7 @@ describe("checkContentInput", () => {
         text_model: "gemini-x",
         max_content_rounds: 3,
         opening_history_days: 60,
+        write_max_images: 3,
         start_round: 1,
         fanpages: ["golden_home"],
         promo: "Giảm 30% cho 50 khách đầu tiên",

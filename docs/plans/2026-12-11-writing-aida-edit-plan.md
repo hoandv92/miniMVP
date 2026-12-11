@@ -29,7 +29,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** mở `sop/writing_rules.md` → thấy mục AIDA và luật chi tiết thật.
 - **Planned commit:** `chore(sop): AIDA drafts that name real product details`
 
-### [ ] Task 3: Send the reference photos with every drafts request
+### [x] Task 3: Send the reference photos with every drafts request
 - **Criteria:** `TXT-1`
 - **Tier:** standard
 - **Check:** Verify

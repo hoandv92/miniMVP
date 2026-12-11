@@ -512,7 +512,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst st = $('Round loop state').first().json;\nconst tag = '[sku=' + st.sku + '] ' + TASK_TAG + '';\nconst unwrap = (res, route) => {\n  if (res.error || res.statusCode !== 200 || !res.body) {\n    throw new Error(tag + 'Lỗi gọi ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n  }\n  return res.body;\n};\n// The 3 types (TXT-2) and every prompt value (brief without money, recent openings, feedback) come from host_bridge.\nconst picked = unwrap($('Pick post types').first().json ?? {}, '/logic/pick-post-types');\nconst context = unwrap($input.first().json ?? {}, '/logic/drafts-context');\nconst v = context.variables;\nconst fill = (tpl, map) => Object.entries(map).reduce((acc, [k, val]) => acc.split(k).join(val), tpl);\nconst prompt = fill(st.drafts_prompt, {\n  '{{brief_json}}': v.brief_json,\n  '{{writing_rules}}': st.writing_rules,\n  '{{post_types}}': v.post_types,\n  '{{promo}}': v.promo,\n  '{{allowed_numbers}}': v.allowed_numbers,\n  '{{recent_openings}}': v.recent_openings,\n  '{{feedback}}': v.feedback,\n});\nconst responseSchema = {\n  type: 'OBJECT',\n  required: ['drafts'],\n  properties: {\n    drafts: {\n      type: 'ARRAY',\n      items: {\n        type: 'OBJECT',\n        required: ['type', 'text_vi', 'opening_line'],\n        properties: { type: { type: 'STRING', enum: picked.types }, text_vi: { type: 'STRING' }, opening_line: { type: 'STRING' } },\n      },\n    },\n  },\n};\nreturn [{\n  json: {\n    sku: st.sku,\n    text_model: st.text_model,\n    round: st.round,\n    types: picked.types,\n    type_labels_vi: context.type_labels_vi,\n    brief_json: v.brief_json,\n    prompt_base: prompt,\n    response_schema: responseSchema,\n    gemini_body: { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json', responseSchema } },\n    started_ms: Date.now(),\n  },\n}];\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst st = $('Round loop state').first().json;\nconst tag = '[sku=' + st.sku + '] ' + TASK_TAG + '';\nconst unwrap = (res, route) => {\n  if (res.error || res.statusCode !== 200 || !res.body) {\n    throw new Error(tag + 'Lỗi gọi ' + route + ': ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n  }\n  return res.body;\n};\n// The 3 types (TXT-2) and every prompt value (brief without money, recent openings, feedback) come from host_bridge.\nconst picked = unwrap($('Pick post types').first().json ?? {}, '/logic/pick-post-types');\nconst context = unwrap($('Drafts context').first().json ?? {}, '/logic/drafts-context');\n// TXT-1 (amend 2026-12-11): the real photos of the product go with every drafts request, so the post names details that can be seen.\nconst photoRes = $input.first().json ?? {};\nif (photoRes.error || photoRes.statusCode !== 200 || !Array.isArray(photoRes.body?.images) || photoRes.body.images.length === 0) {\n  throw new Error(tag + 'Không đọc được ảnh sản phẩm để viết bài: ' + [photoRes.body?.error?.message_vi, photoRes.body?.error?.action_vi].filter(Boolean).join(' ') + (photoRes.error?.message ? ' ' + photoRes.error.message : '') + ' (HTTP ' + (photoRes.statusCode ?? 'ERR') + ')');\n}\nconst imageParts = photoRes.body.images.map((img) => ({ inline_data: { mime_type: img.mime_type, data: img.data_base64 } }));\nconst v = context.variables;\nconst fill = (tpl, map) => Object.entries(map).reduce((acc, [k, val]) => acc.split(k).join(val), tpl);\nconst prompt = fill(st.drafts_prompt, {\n  '{{brief_json}}': v.brief_json,\n  '{{writing_rules}}': st.writing_rules,\n  '{{post_types}}': v.post_types,\n  '{{promo}}': v.promo,\n  '{{allowed_numbers}}': v.allowed_numbers,\n  '{{recent_openings}}': v.recent_openings,\n  '{{feedback}}': v.feedback,\n});\nconst responseSchema = {\n  type: 'OBJECT',\n  required: ['drafts'],\n  properties: {\n    drafts: {\n      type: 'ARRAY',\n      items: {\n        type: 'OBJECT',\n        required: ['type', 'text_vi', 'opening_line'],\n        properties: { type: { type: 'STRING', enum: picked.types }, text_vi: { type: 'STRING' }, opening_line: { type: 'STRING' } },\n      },\n    },\n  },\n};\nreturn [{\n  json: {\n    sku: st.sku,\n    text_model: st.text_model,\n    round: st.round,\n    types: picked.types,\n    type_labels_vi: context.type_labels_vi,\n    brief_json: v.brief_json,\n    prompt_base: prompt,\n    response_schema: responseSchema,\n    image_parts: imageParts,\n    gemini_body: { contents: [{ role: 'user', parts: [{ text: prompt }, ...imageParts] }], generationConfig: { responseMimeType: 'application/json', responseSchema } },\n    started_ms: Date.now(),\n  },\n}];\n"
       },
       "id": "562f730d-81aa-5df4-9f85-e2b4afbc69dd",
       "name": "Build drafts Gemini request",
@@ -748,7 +748,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst build = $('Build drafts Gemini request').first().json;\n// The retry prompt (original prompt, intro, reason the last answer was empty, every error) is written by host_bridge (POST /logic/build-retry-prompt).\nconst built = $input.first().json ?? {};\nif (built.error || built.statusCode !== 200 || typeof built.body?.prompt !== 'string') {\n  throw new Error('[sku=' + build.sku + '] ' + TASK_TAG + 'Lỗi gọi /logic/build-retry-prompt: ' + (built.error?.message || ('HTTP ' + (built.statusCode ?? 'ERR'))));\n}\nconst geminiBody = {\n  contents: [{ role: 'user', parts: [{ text: built.body.prompt }] }],\n  generationConfig: { responseMimeType: 'application/json', responseSchema: build.response_schema },\n};\nreturn [{ json: { ...build, gemini_body: geminiBody, started_ms: Date.now() } }];\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst build = $('Build drafts Gemini request').first().json;\n// The retry prompt (original prompt, intro, reason the last answer was empty, every error) is written by host_bridge (POST /logic/build-retry-prompt).\nconst built = $input.first().json ?? {};\nif (built.error || built.statusCode !== 200 || typeof built.body?.prompt !== 'string') {\n  throw new Error('[sku=' + build.sku + '] ' + TASK_TAG + 'Lỗi gọi /logic/build-retry-prompt: ' + (built.error?.message || ('HTTP ' + (built.statusCode ?? 'ERR'))));\n}\nconst geminiBody = {\n  contents: [{ role: 'user', parts: [{ text: built.body.prompt }, ...(build.image_parts ?? [])] }],\n  generationConfig: { responseMimeType: 'application/json', responseSchema: build.response_schema },\n};\nreturn [{ json: { ...build, gemini_body: geminiBody, started_ms: Date.now() } }];\n"
       },
       "id": "67ef0d1a-b7f3-5588-814c-647c6bc531aa",
       "name": "Build retry Gemini drafts",
@@ -1023,7 +1023,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst build = $('Build drafts Gemini request').first().json;\nconst checks = $('Inspect draft checks').first().json;\nconst built = $input.first().json ?? {};\n// Only the failing drafts are rewritten, once; the prompt is written by host_bridge (POST /logic/build-retry-prompt).\nif (built.error || built.statusCode !== 200 || typeof built.body?.prompt !== 'string') {\n  throw new Error('[sku=' + build.sku + '] ' + TASK_TAG + 'Lỗi gọi /logic/build-retry-prompt (viết lại bài trượt): ' + (built.error?.message || ('HTTP ' + (built.statusCode ?? 'ERR'))));\n}\nconst responseSchema = {\n  type: 'OBJECT',\n  required: ['drafts'],\n  properties: {\n    drafts: {\n      type: 'ARRAY',\n      items: {\n        type: 'OBJECT',\n        required: ['type', 'text_vi', 'opening_line'],\n        properties: { type: { type: 'STRING', enum: checks.rewrite.types }, text_vi: { type: 'STRING' }, opening_line: { type: 'STRING' } },\n      },\n    },\n  },\n};\nreturn [{\n  json: {\n    sku: build.sku,\n    text_model: build.text_model,\n    gemini_body: { contents: [{ role: 'user', parts: [{ text: built.body.prompt }] }], generationConfig: { responseMimeType: 'application/json', responseSchema } },\n    started_ms: Date.now(),\n  },\n}];\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst build = $('Build drafts Gemini request').first().json;\nconst checks = $('Inspect draft checks').first().json;\nconst built = $input.first().json ?? {};\n// Only the failing drafts are rewritten, once; the prompt is written by host_bridge (POST /logic/build-retry-prompt).\nif (built.error || built.statusCode !== 200 || typeof built.body?.prompt !== 'string') {\n  throw new Error('[sku=' + build.sku + '] ' + TASK_TAG + 'Lỗi gọi /logic/build-retry-prompt (viết lại bài trượt): ' + (built.error?.message || ('HTTP ' + (built.statusCode ?? 'ERR'))));\n}\nconst responseSchema = {\n  type: 'OBJECT',\n  required: ['drafts'],\n  properties: {\n    drafts: {\n      type: 'ARRAY',\n      items: {\n        type: 'OBJECT',\n        required: ['type', 'text_vi', 'opening_line'],\n        properties: { type: { type: 'STRING', enum: checks.rewrite.types }, text_vi: { type: 'STRING' }, opening_line: { type: 'STRING' } },\n      },\n    },\n  },\n};\nreturn [{\n  json: {\n    sku: build.sku,\n    text_model: build.text_model,\n    gemini_body: { contents: [{ role: 'user', parts: [{ text: built.body.prompt }, ...(build.image_parts ?? [])] }], generationConfig: { responseMimeType: 'application/json', responseSchema } },\n    started_ms: Date.now(),\n  },\n}];\n"
       },
       "id": "86bbaa97-d4e8-5794-9547-f3340495562d",
       "name": "Build rewrite Gemini request",
@@ -2469,7 +2469,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst build = $('Build drafts Gemini request').first().json;\nconst checks = $('Require drafts pass').first().json;\nconst built = $input.first().json ?? {};\n// Second rewrite of the drafts that still fail (amend 2026-11-26); the prompt is written by host_bridge (POST /logic/build-retry-prompt).\nif (built.error || built.statusCode !== 200 || typeof built.body?.prompt !== 'string') {\n  throw new Error('[sku=' + build.sku + '] ' + TASK_TAG + 'Lỗi gọi /logic/build-retry-prompt (viết lại bài trượt): ' + (built.error?.message || ('HTTP ' + (built.statusCode ?? 'ERR'))));\n}\nconst responseSchema = {\n  type: 'OBJECT',\n  required: ['drafts'],\n  properties: {\n    drafts: {\n      type: 'ARRAY',\n      items: {\n        type: 'OBJECT',\n        required: ['type', 'text_vi', 'opening_line'],\n        properties: { type: { type: 'STRING', enum: checks.rewrite.types }, text_vi: { type: 'STRING' }, opening_line: { type: 'STRING' } },\n      },\n    },\n  },\n};\nreturn [{\n  json: {\n    sku: build.sku,\n    text_model: build.text_model,\n    gemini_body: { contents: [{ role: 'user', parts: [{ text: built.body.prompt }] }], generationConfig: { responseMimeType: 'application/json', responseSchema } },\n    started_ms: Date.now(),\n  },\n}];\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst build = $('Build drafts Gemini request').first().json;\nconst checks = $('Require drafts pass').first().json;\nconst built = $input.first().json ?? {};\n// Second rewrite of the drafts that still fail (amend 2026-11-26); the prompt is written by host_bridge (POST /logic/build-retry-prompt).\nif (built.error || built.statusCode !== 200 || typeof built.body?.prompt !== 'string') {\n  throw new Error('[sku=' + build.sku + '] ' + TASK_TAG + 'Lỗi gọi /logic/build-retry-prompt (viết lại bài trượt): ' + (built.error?.message || ('HTTP ' + (built.statusCode ?? 'ERR'))));\n}\nconst responseSchema = {\n  type: 'OBJECT',\n  required: ['drafts'],\n  properties: {\n    drafts: {\n      type: 'ARRAY',\n      items: {\n        type: 'OBJECT',\n        required: ['type', 'text_vi', 'opening_line'],\n        properties: { type: { type: 'STRING', enum: checks.rewrite.types }, text_vi: { type: 'STRING' }, opening_line: { type: 'STRING' } },\n      },\n    },\n  },\n};\nreturn [{\n  json: {\n    sku: build.sku,\n    text_model: build.text_model,\n    gemini_body: { contents: [{ role: 'user', parts: [{ text: built.body.prompt }, ...(build.image_parts ?? [])] }], generationConfig: { responseMimeType: 'application/json', responseSchema } },\n    started_ms: Date.now(),\n  },\n}];\n"
       },
       "id": "8c4fe86e-23e5-5425-87db-896316d6283e",
       "name": "Build rewrite Gemini request 2",
@@ -2919,6 +2919,44 @@
         11000,
         1300
       ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/read-images",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify((() => { const st = $('Round loop state').first().json; return { sku: st.sku, pick_source: true, max_count: st.write_max_images }; })()) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "cc6afbba-43b1-57fa-b65d-5e5a71757a1f",
+      "name": "Read product photos",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3410,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     }
   ],
   "connections": {
@@ -3096,7 +3134,7 @@
       "main": [
         [
           {
-            "node": "Build drafts Gemini request",
+            "node": "Read product photos",
             "type": "main",
             "index": 0
           }
@@ -4194,6 +4232,17 @@
         [
           {
             "node": "Track task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read product photos": {
+      "main": [
+        [
+          {
+            "node": "Build drafts Gemini request",
             "type": "main",
             "index": 0
           }

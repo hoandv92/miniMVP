@@ -8,6 +8,7 @@
   { "key": "quick_reply_images", "value": "6" },
   { "key": "max_image_rounds", "value": "10" },
   { "key": "max_content_rounds", "value": "3" },
+  { "key": "write_max_images", "value": "3" },
   { "key": "trash_days", "value": "7" },
   { "key": "approval_remind_hours", "value": "12" },
   { "key": "approval_expire_hours", "value": "48" },

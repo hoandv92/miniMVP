@@ -101,6 +101,16 @@ describe("logic routes", () => {
     expect((await post("/logic/round-note", { round: 1, max_image_rounds: 10, images: [{ index: 3, width: "x", height: 1 }] })).status).toBe(400);
   });
 
+  it("score-batches plans the scoring batches and refuses a bad body (NOUP-10)", async () => {
+    const ok = await post("/logic/score-batches", { reference_bytes: 1_000_000, images: [1, 2, 3, 4, 5, 6].map((index) => ({ index, bytes: 5_500_000 })) });
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ ok: true, batches: [[1, 2, 3], [4, 5, 6]] });
+    const tooBig = await post("/logic/score-batches", { reference_bytes: 17_000_000, images: [{ index: 1, bytes: 5_500_000 }] });
+    expect(tooBig.status).toBe(200);
+    expect(((await tooBig.json()) as { ok: boolean }).ok).toBe(false);
+    expect((await post("/logic/score-batches", { reference_bytes: "x", images: [] })).status).toBe(400);
+  });
+
   it("round-context echoes carry, and match-round-files orders the files", async () => {
     const ctx = await post("/logic/round-context", {
       sku: "A0123",

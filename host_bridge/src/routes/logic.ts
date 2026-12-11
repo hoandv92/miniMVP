@@ -20,6 +20,7 @@ import { checkIntakeInput, checkRoundInput } from "../logic/inputs.js";
 import { buildRoundContext, matchRoundFiles } from "../logic/round-context.js";
 import { ideaHint, planImageSet, startImageSet } from "../logic/image-set.js";
 import { pickScenes } from "../logic/scenes.js";
+import { planScoringBatches } from "../logic/score-batches.js";
 import { PostLayout, checkPost } from "../logic/post-check.js";
 import { OPENING_HISTORY_DAYS, checkOpening } from "../logic/opening.js";
 import { POST_TYPES, pickPostTypes } from "../logic/post-types.js";
@@ -68,6 +69,8 @@ export const ROUTE_LOGIC_IMAGE_SETTINGS = "/logic/image-settings";
 export const ROUTE_LOGIC_NEXT_ROUND = "/logic/next-round";
 /** Reminder / last-round line of the image review message (IMG-4). */
 export const ROUTE_LOGIC_ROUND_NOTE = "/logic/round-note";
+/** How a round's images are split into scoring batches (NOUP-10). */
+export const ROUTE_LOGIC_SCORE_BATCHES = "/logic/score-batches";
 export const ROUTE_LOGIC_RESTORE_ROUND = "/logic/restore-round";
 export const ROUTE_LOGIC_ROUND_CONTEXT = "/logic/round-context";
 export const ROUTE_LOGIC_CHECK_INTAKE_INPUT = "/logic/check-intake-input";
@@ -310,6 +313,10 @@ const roundNoteBody = z.strictObject({
   round: z.number().int().min(1).max(MAX_ROUNDS + 1),
   max_image_rounds: z.number().int().min(1).max(MAX_ROUNDS),
   images: z.array(roundImageSize).max(MAX_IMAGE_COUNT).optional(),
+});
+const scoreBatchesBody = z.strictObject({
+  reference_bytes: z.number().int().min(0).max(1_000_000_000),
+  images: z.array(z.strictObject({ index: z.number().int().min(1).max(MAX_IMAGE_COUNT), bytes: z.number().int().min(0).max(1_000_000_000).nullable() })).max(MAX_IMAGE_COUNT),
 });
 const restoreRoundBody = z.strictObject({
   start_round: z.number().int().min(1).max(MAX_ROUNDS),
@@ -1294,6 +1301,14 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
       throw bodyShapeError(body.error);
     }
     sendJson(res, HttpStatus.Ok, roundNote(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_SCORE_BATCHES) {
+    const body = scoreBatchesBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, planScoringBatches(body.data));
     return true;
   }
   if (ctx.path === ROUTE_LOGIC_RESTORE_ROUND) {

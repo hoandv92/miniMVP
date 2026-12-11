@@ -105,7 +105,7 @@
 - **How to see:** không nhìn thấy được; test đạt.
 - **Planned commit:** `feat(files): image-sizes also answers the file size in bytes`
 
-### [ ] Task 9: Luật chia lượt chấm điểm (`/logic/score-batches`)
+### [x] Task 9: Luật chia lượt chấm điểm (`/logic/score-batches`)
 - **Criteria:** `NOUP-10`, `NOUP-11`
 - **Tier:** standard
 - **Check:** TDD

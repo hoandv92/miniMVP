@@ -1,17 +1,16 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-11 23:46` (`/bap-plan`)
-- **Active Branch:** `feat/video-intake`
-- **Current Phase:** `READY_TO_SHIP` (VIN video intake; NOUP và WMK đã APPROVED, plan sau khi VIN gộp)
-- **Active Spec File:** `docs/specs/2026-12-11-video-intake.md` (`VIN`), `docs/specs/2026-12-11-watermark-removal.md` (`WMK`), `docs/specs/2026-12-11-drop-2k-upscale.md` (`NOUP`); cả ba APPROVED
-- **Active Plan File:** `docs/plans/2026-12-11-video-intake-plan.md`
-- **Task Progress:** `4/4`
-- **Last Commit:** `feat(n8n): intake reply reports the videos moved and skipped (Task 4)` docs(state): pause after pushing the workflows and restarting host_bridge (main, đã push origin)
+- **Updated At:** `2026-12-11` (`/bap-ship`)
+- **Active Branch:** `main`
+- **Current Phase:** `IDLE` (VIN đã gộp và push; NOUP và WMK APPROVED, chưa plan)
+- **Active Spec File:** `none` (VIN đã gộp; `WMK` và `NOUP` APPROVED chờ plan)
+- **Active Plan File:** `none`
+- **Task Progress:** `0/0`
+- **Last Commit:** `6d1f2d5` docs(state): reset state after releasing video intake (main, đã push origin; merge `8e892ac`)
 
 ## Next Action
-- **Việc đang mở (2026-12-11, `/bap-spec`):** 3 spec APPROVED, mỗi việc một nhánh riêng, plan theo thứ tự sau khi Bắp Đại Ca duyệt: (1) `VIN` video `SKU_NN` → `video\` (nhỏ, độc lập); (2) `NOUP` bỏ nâng 2K (cần chạy thật xác nhận Nano Banana 3 ra 2048 và tên menu model, rồi `/bap-amend` `FLW-8`); (3) `WMK` xoá dấu sao (cần ADR ngôn ngữ trước; viên "AI" hoãn). Mặt nạ đo ở `D:\camflow\inbox\_watermark_ref\`; ghi nhớ `flow-watermark-model.md`. Bộ phát hiện chưa tin cậy (nền sáng phẳng), phải đo trên tập có nhãn.
-- Tiếp theo: `/bap-start` rồi `/intake GF393` (hoặc SKU mới) để thử luật số trần.
+- **Tiếp theo (2026-12-11):** `VIN` đã gộp. Còn: đẩy `sku_intake` lên n8n và khởi động lại host_bridge (chờ Bắp Đại Ca), rồi thử `/intake` có `SKU_01.mp4`. Plan tiếp: `NOUP` (bỏ nâng 2K; cần chạy thật Nano Banana 3 ra 2048 và tên menu), rồi `WMK` (cần ADR ngôn ngữ trước). Mặt nạ ở `D:/camflow/inbox/_watermark_ref/`, ghi nhớ `flow-watermark-model.md`.
 - Đã đẩy lại 3 workflow và khởi động lại host_bridge (2026-12-11, idle). Việc tiếp: thử thật luật số trần trên một SKU mới có thông số kiểu "Bộ gồm 3 món" hoặc "Bluetooth 5.4" (GF393 trong inbox là ứng viên). Chưa làm: thông báo chặn số nêu luật cụm số và cặp chữ, `IMAGE_FACTS_KEY` khai báo hai lần, trần 100 cho `check-post`, đo thời gian kho nặng (H0316), người đọc Khmer kiểm, `/retry write NN` ghi nhầm nguồn `ai`. Ý tưởng còn lại ở `docs/ideas/2026-12-11-process-optimization.md` (menu và task board, P8, P9).
 - Còn mở: `/retry write NN` lúc dịch Khmer ghi nhầm `post_source: ai`; chặn giá, link, tên shop, chỗ trống, số lạ chưa thử tay trên Telegram; `post_02` của H0422 là dữ liệu thử; runbook `tasks.md` ghi `meta_dry_run = true` lệch với STATE (thật: `false`).
 

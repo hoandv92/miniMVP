@@ -9,6 +9,8 @@ export const DEFAULT_MAX_IMAGE_ROUNDS = 10;
 /** From this round on, the review message reminds that the set has gone through many rounds. */
 export const IMAGE_ROUND_REMINDER_FROM = 3;
 export const DEFAULT_QUICK_REPLY_IMAGES = 6;
+/** Nano Banana 3 gives 2048 px images (NOUP-1/2); a shorter long side means the model fell back (e.g. to 2.1 at 1024). */
+export const EXPECTED_IMAGE_LONG_SIDE_PX = 2048;
 const MIN_SETTING = 1;
 const MAX_SETTING = 20;
 const FIRST_ROUND = 1;
@@ -142,22 +144,45 @@ export function restoreRound(input: RestoreInput): RestoreResult {
   return { redo_images, feedback_text: text };
 }
 
+export interface RoundImageSize {
+  /** Position in the set (1-based), as the reviewer sees it. */
+  index: number;
+  width: number;
+  height: number;
+}
+
 export interface RoundNoteInput {
   round: number;
   max_image_rounds: number;
+  /** Sizes of the round's images (NOUP-3); omitted when the caller does not know them. */
+  images?: RoundImageSize[];
 }
 
-/** Extra line of the review message (IMG-4): a reminder from round 3, and a warning on the last round under the safety cap. */
-export function roundNote(input: RoundNoteInput): { note_vi: string | null } {
+/** Warning line for images whose long side is under `EXPECTED_IMAGE_LONG_SIDE_PX`; `null` when none is. */
+function sizeWarning(images: readonly RoundImageSize[] | undefined): string | null {
+  const small = (images ?? []).filter((image) => Math.max(image.width, image.height) < EXPECTED_IMAGE_LONG_SIDE_PX);
+  if (small.length === 0) {
+    return null;
+  }
+  const sizes = [...new Set(small.map((image) => `${image.width}×${image.height}`))].join(", ");
+  return `⚠️ Ảnh ${small.map((image) => image.index).join(", ")} chỉ ${sizes} (cần ${EXPECTED_IMAGE_LONG_SIDE_PX}). Kiểm model trong settings.flow_model.`;
+}
+
+function roundLine(input: RoundNoteInput): string | null {
   if (input.round >= input.max_image_rounds) {
-    return {
-      note_vi: `⚠️ Đây là vòng cuối theo trần an toàn (settings.max_image_rounds = ${input.max_image_rounds}). Muốn thêm vòng thì tăng số này rồi /retry; hoặc bấm "Lấy prompt" để làm tay.`,
-    };
+    return `⚠️ Đây là vòng cuối theo trần an toàn (settings.max_image_rounds = ${input.max_image_rounds}). Muốn thêm vòng thì tăng số này rồi /retry; hoặc bấm "Lấy prompt" để làm tay.`;
   }
   if (input.round >= IMAGE_ROUND_REMINDER_FROM) {
-    return {
-      note_vi: `⏳ Đã ${input.round} vòng. Nếu lỗi cứ lặp lại, cân nhắc "Làm lại cả bộ" (bối cảnh mới) hoặc bấm "Lấy prompt" để làm tay.`,
-    };
+    return `⏳ Đã ${input.round} vòng. Nếu lỗi cứ lặp lại, cân nhắc "Làm lại cả bộ" (bối cảnh mới) hoặc bấm "Lấy prompt" để làm tay.`;
   }
-  return { note_vi: null };
+  return null;
+}
+
+/**
+ * Extra lines of the review message: a size warning (NOUP-3), then a reminder from round 3 (IMG-4) or a warning on the last
+ * round under the safety cap.
+ */
+export function roundNote(input: RoundNoteInput): { note_vi: string | null } {
+  const lines = [sizeWarning(input.images), roundLine(input)].filter((line): line is string => line !== null);
+  return { note_vi: lines.length === 0 ? null : lines.join("\n") };
 }

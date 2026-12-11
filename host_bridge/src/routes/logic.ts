@@ -305,7 +305,12 @@ const nextRoundBody = z.strictObject({
   redo: z.array(z.number().int().min(1).max(MAX_IMAGE_COUNT)).max(MAX_IMAGE_COUNT).optional(),
   items: z.array(feedbackLine).max(MAX_FILE_LIST).optional(),
 });
-const roundNoteBody = z.strictObject({ round: z.number().int().min(1).max(MAX_ROUNDS + 1), max_image_rounds: z.number().int().min(1).max(MAX_ROUNDS) });
+const roundImageSize = z.strictObject({ index: z.number().int().min(1).max(MAX_IMAGE_COUNT), width: z.number().int().min(0), height: z.number().int().min(0) });
+const roundNoteBody = z.strictObject({
+  round: z.number().int().min(1).max(MAX_ROUNDS + 1),
+  max_image_rounds: z.number().int().min(1).max(MAX_ROUNDS),
+  images: z.array(roundImageSize).max(MAX_IMAGE_COUNT).optional(),
+});
 const restoreRoundBody = z.strictObject({
   start_round: z.number().int().min(1).max(MAX_ROUNDS),
   images_per_set: z.number().int().min(1).max(MAX_IMAGE_COUNT),

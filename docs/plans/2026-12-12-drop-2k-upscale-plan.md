@@ -28,7 +28,7 @@
 - **How to see:** Flow: Project của SKU thử có ảnh mới ghi Nano Banana 3; thư mục `D:\camflow\sku\<SKU>\02_images\round_N\` có ảnh 2048×2048 (Thuộc tính → Chi tiết).
 - **Planned commit:** `docs(runbook): Nano Banana 3 run gives 2048 square images`
 
-### [ ] Task 2: Cảnh báo ảnh dưới 2048 trong tin duyệt
+### [x] Task 2: Cảnh báo ảnh dưới 2048 trong tin duyệt
 - **Criteria:** `NOUP-3`
 - **Tier:** standard
 - **Check:** TDD

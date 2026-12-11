@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_MAX_IMAGE_ROUNDS, FULL_REDO_FEEDBACK, IMAGE_ROUND_REMINDER_FROM, nextRound, resolveImageSettings, restoreRound, roundNote } from "../src/logic/image-rounds.js";
+import { DEFAULT_MAX_IMAGE_ROUNDS, EXPECTED_IMAGE_LONG_SIDE_PX, FULL_REDO_FEEDBACK, IMAGE_ROUND_REMINDER_FROM, nextRound, resolveImageSettings, restoreRound, roundNote } from "../src/logic/image-rounds.js";
 
 describe("resolveImageSettings", () => {
   it("fills the defaults when the settings are empty", () => {
@@ -101,5 +101,21 @@ describe("open review rounds (IMG-4, amend 2026-12-02)", () => {
     expect(roundNote({ round: IMAGE_ROUND_REMINDER_FROM, max_image_rounds: 10 }).note_vi).toMatch(/Đã 3 vòng/);
     expect(roundNote({ round: 4, max_image_rounds: 10 }).note_vi).toMatch(/Làm lại cả bộ|Lấy prompt/);
     expect(roundNote({ round: 10, max_image_rounds: 10 }).note_vi).toMatch(/vòng cuối.*max_image_rounds/);
+  });
+
+  it("warns about images under 2048 px (NOUP-3) and stays silent when every image is full size or no sizes are sent", () => {
+    const full = [{ index: 1, width: 2048, height: 2048 }, { index: 2, width: EXPECTED_IMAGE_LONG_SIDE_PX, height: 2048 }];
+    expect(roundNote({ round: 1, max_image_rounds: 10, images: full })).toEqual({ note_vi: null });
+    expect(roundNote({ round: 1, max_image_rounds: 10, images: [] })).toEqual({ note_vi: null });
+    const small = roundNote({ round: 1, max_image_rounds: 10, images: [{ index: 2, width: 1024, height: 1024 }, { index: 5, width: 1024, height: 1024 }, { index: 6, width: 2048, height: 2048 }] }).note_vi;
+    expect(small).toContain("Ảnh 2, 5");
+    expect(small).toContain("1024×1024");
+    expect(small).toContain("flow_model");
+    expect(small).not.toContain("6");
+  });
+
+  it("puts the size warning before the round reminder on the same note", () => {
+    const note = roundNote({ round: 3, max_image_rounds: 10, images: [{ index: 1, width: 1024, height: 1024 }] }).note_vi ?? "";
+    expect(note.indexOf("Ảnh 1")).toBeLessThan(note.indexOf("Đã 3 vòng"));
   });
 });

@@ -97,6 +97,8 @@ describe("logic routes", () => {
     expect(await (await post("/logic/round-note", { round: 2, max_image_rounds: 10 })).json()).toEqual({ note_vi: null });
     expect(((await (await post("/logic/round-note", { round: 4, max_image_rounds: 10 })).json()) as { note_vi: string }).note_vi).toMatch(/Đã 4 vòng/);
     expect((await post("/logic/round-note", { round: 0, max_image_rounds: 10 })).status).toBe(400);
+    expect(((await (await post("/logic/round-note", { round: 1, max_image_rounds: 10, images: [{ index: 3, width: 1024, height: 1024 }] })).json()) as { note_vi: string }).note_vi).toContain("Ảnh 3");
+    expect((await post("/logic/round-note", { round: 1, max_image_rounds: 10, images: [{ index: 3, width: "x", height: 1 }] })).status).toBe(400);
   });
 
   it("round-context echoes carry, and match-round-files orders the files", async () => {

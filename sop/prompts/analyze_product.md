@@ -1,6 +1,6 @@
 <!-- Phân tích sản phẩm → schema `brief` (docs/contracts/ai_calls.md mục 1). Biến (viết không có ngoặc nhọn để workflow không thay vào chú thích): product_info_text, source_file_names, categories -->
 You are a product analyst for an online shop selling to Cambodia.
-Look at the attached product photos and the seller notes below. Describe ONLY what you can see or what the notes state.
+Look at the attached product photos (up to 14; many are description photos with printed text, often Chinese) and the seller notes below. Describe ONLY what you can see, what is printed on the photos, or what the notes state.
 
 Seller notes (product_info.txt):
 {{product_info_text}}
@@ -16,8 +16,11 @@ Rules:
 - "selling_points": 3 to 5 short Vietnamese points, no money amounts.
 - "age_min" and "age_max": integers between 13 and 65 with age_min < age_max.
 - "fragile_details" = small details an image AI is likely to draw wrong (logo on the product, buttons, zippers, printed text, number of parts).
-- Pick 2–3 distinct "reference_images" copied verbatim from Source file names (each attached photo is preceded by "Image file: <name>"): sharp, product fully visible, plain background preferred.
+- "analysis_images": the 2 to 6 photos that taught you most about the product, copied verbatim from Source file names (each attached photo is preceded by "Image file: <name>"); it must include every file of "reference_images".
+- Pick 2–3 distinct "reference_images" copied verbatim from Source file names, chosen among "analysis_images": the product fully visible and sharp, little or no printed text on the photo, plain background preferred. Never pick a photo that is mostly text (spec table, size chart, banner) and never pick a .png file when other formats exist (.png files are often AI images downloaded from Flow).
+- "image_facts": read the text printed on the photos (translate Chinese into Vietnamese) and list technical specs only, one short Vietnamese sentence each (at most 120 characters, at most 20 sentences): dimensions, weight, battery type or capacity, connection version, frequency ranges, power, capacity, material, what is in the box, parts that detach, supported cards or ports. Keep every number exactly as printed (same digits, same units; never round, never convert, never write "about", "approximately", "equivalent"). "image_fact_sources": the file name each sentence was read from, same length and same order as "image_facts".
+- Never put in "image_facts": prices, discounts, promotions, percentages, warranty, return or refund promises, delivery time, deadlines, shop or brand or manufacturer names, model numbers, phone numbers, links, or marketing slogans. If a photo conflicts with the seller notes, follow the seller notes. If you cannot read a spec clearly, leave it out instead of guessing.
 - Vietnamese for name, colors and selling_points; Vietnamese or English is fine for material, shape and fragile_details.
 
 Return JSON only, matching this shape:
-{"name":"","category":"","colors":[],"sizes":[],"gender":"all|male|female","age_min":18,"age_max":40,"selling_points":[],"material":"","shape":"","fragile_details":[],"reference_images":[]}
+{"name":"","category":"","colors":[],"sizes":[],"gender":"all|male|female","age_min":18,"age_max":40,"selling_points":[],"material":"","shape":"","fragile_details":[],"reference_images":[],"analysis_images":[],"image_facts":[],"image_fact_sources":[]}

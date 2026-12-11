@@ -25,7 +25,7 @@ Nguồn: spec cam-flow TXT-1 … TXT-8, tiêu chuẩn nội dung và giọng vă
 
 ### Chi tiết thật (nhìn ảnh sản phẩm)
 - Ảnh gốc của sản phẩm được đính kèm. **Mỗi bài nêu ít nhất 2 chi tiết có thật** thấy được trên ảnh hoặc có trong thông tin sản phẩm (hình dáng, chất liệu, màu, bộ phận, cách dùng, họa tiết), kèm lợi ích khách nhận được.
-- Chỉ tả điều **thấy được hoặc đã ghi**: không bịa tính năng, công suất, kích thước, xuất xứ, chất liệu mà ảnh và thông tin không cho thấy. Con số vẫn chỉ theo luật dưới đây.
+- Chỉ tả điều **thấy được hoặc đã ghi**: không bịa tính năng, công suất, kích thước, xuất xứ, chất liệu mà ảnh và thông tin không cho thấy. Con số vẫn chỉ theo luật dưới đây. Thông số kỹ thuật trong `image_facts` (đã được Bắp Đại Ca xác nhận) là chi tiết thật, dùng được cả chữ số của chúng.
 - Ba bài dùng **các chi tiết khác nhau** khi sản phẩm có nhiều chi tiết; không bài nào chỉ nói chung chung như "đẹp", "sang trọng", "tiện" mà không gắn chi tiết.
 
 ### Kiểu bài: AIDA, ba góc hook (amend 2026-12-11)
@@ -41,14 +41,14 @@ Nguồn: spec cam-flow TXT-1 … TXT-8, tiêu chuẩn nội dung và giọng vă
 ### Khung code kiểm (trượt thì phải viết lại)
 - 150–280 ký tự, 4–6 dòng, mỗi dòng một ý; mỗi câu tối đa 18 chữ.
 - 3–5 emoji khác nhau, mỗi emoji chỉ ở đầu dòng; không dùng emoji số (1️⃣, 2️⃣…) vì bị tính là chữ số.
-- Không giá, không số tiền, không ký hiệu tiền tệ. Chữ số chỉ cho các số có trong đoạn khuyến mãi hoặc mục "Số được phép"; số khác viết bằng chữ hoặc bỏ. Đoạn khuyến mãi (nếu có) lồng vào tự nhiên, giữ nguyên mọi số.
+- Không giá, không số tiền, không ký hiệu tiền tệ. Chữ số chỉ cho các số có trong đoạn khuyến mãi hoặc mục "Số được phép" (gồm số của `image_facts` đã xác nhận), giữ đúng con số và đơn vị, không làm tròn, không "khoảng", không "tương đương"; số khác viết bằng chữ hoặc bỏ. Đoạn khuyến mãi (nếu có) lồng vào tự nhiên, giữ nguyên mọi số.
 - Không từ sáo rỗng: chất lượng cao, chất lượng số 1, hoàn hảo, hoàn mỹ, đẳng cấp, thượng lưu, đỉnh cao, siêu phẩm, tốt nhất thị trường, rẻ nhất, rẻ vô địch, số 1.
 - Không câu cam kết (cam kết, bảo hành, đổi trả) và không nhắc kiểm hàng trong bài đăng (chỉ ở mẫu /SKU). Lời kích cầu chung (ưu đãi, khuyến mãi, giá tốt, nhắn ngay) thì được dùng.
 - Không link, không bảo khách bình luận số điện thoại, không tên shop, không mã SKU (code tự thêm `(SKU)` ở cuối).
 
 ## Mẫu trả lời nhanh /SKU
 - Tin 1 (giới thiệu): chào khách bằng `#{FULL_NAME}`, giới thiệu sản phẩm và 2–3 điểm bán, **có một câu cho khách được kiểm hàng trước khi thanh toán** (dùng cụm "kiểm hàng" hoặc "kiểm tra hàng"), 40–80 chữ.
-- Xưng "em", gọi khách "anh/chị". Giọng ấm áp, tự nhiên như đang trò chuyện, cùng cảm xúc với bài đăng khách vừa xem; điểm bán nói theo cảm giác và kết quả khách nhận được, không liệt kê thông số khô (amend 2026-11-26, giọng văn cảm xúc cho mẫu /SKU).
+- Xưng "em", gọi khách "anh/chị". Giọng ấm áp, tự nhiên như đang trò chuyện, cùng cảm xúc với bài đăng khách vừa xem; điểm bán nói theo cảm giác và kết quả khách nhận được, không liệt kê thông số khô (amend 2026-11-26, giọng văn cảm xúc cho mẫu /SKU); được nêu 1–3 thông số kỹ thuật thật của `image_facts` đã xác nhận, mỗi thông số một cụm ngắn gắn với lợi ích, amend 2026-12-11).
 - Thứ tự gửi cho khách: ảnh, rồi tin 1, rồi tin 2.
 - Tin 2 (giá, CTA): `{PROMO}` nếu có (chỉ là lời kích cầu, không đổi giá), rồi `{PRICE}` (một giá duy nhất; viết "giá chỉ {PRICE}", không viết "chỉ còn" hay "tiết kiệm" vì không có giá gốc), rồi câu chốt:
   - nhiều màu: hỏi màu;
@@ -56,6 +56,6 @@ Nguồn: spec cam-flow TXT-1 … TXT-8, tiêu chuẩn nội dung và giọng vă
   - vừa nhiều màu vừa nhiều size: chỉ hỏi màu;
   - không phân loại: hỏi số điện thoại và địa chỉ.
 - Được dùng lời kích cầu và lời trấn an chung để khách yên tâm đặt hàng (ví dụ "ưu đãi hấp dẫn", "cam kết chất lượng", "hỗ trợ đổi hàng tận tâm"), kể cả khi không có `promo`. Không có chỗ trống cam kết: lời cam kết, nếu có, chỉ nằm ở mẫu trả lời nhanh này, không bao giờ ở bài đăng fanpage.
-- Tuyệt đối không viết chữ số, giá, số tiền hay thời hạn cụ thể (số ngày, số tháng, số lần) ngoài các chỗ trống: mọi con số chỉ đến từ `product_info.txt`.
+- Không viết giá, số tiền hay thời hạn cụ thể (số ngày, số tháng, số lần) ngoài các chỗ trống: giá và khuyến mãi chỉ đến từ `product_info.txt`. Chữ số chỉ cho thông số kỹ thuật của `image_facts` đã xác nhận (mục "Số được phép"), đúng từng con số và đơn vị (amend 2026-12-11); mọi số khác bỏ hoặc viết bằng chữ không có số liệu.
 - Không nhắc phí giao hàng hay miễn phí giao hàng (nhân viên tính).
 - Không làm mẫu `/fbSKU` trong mini-MVP.

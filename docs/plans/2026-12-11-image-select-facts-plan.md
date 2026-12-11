@@ -64,7 +64,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được (test xanh).
 - **Planned commit:** `feat(logic): numbers of confirmed image facts are allowed in posts and quick replies`
 
-### [ ] Task 6: Analysis and writing prompts
+### [x] Task 6: Analysis and writing prompts
 - **Criteria:** `INT-2`, `INT-5`, `TXT-1`, `TXT-2`
 - **Tier:** standard
 - **Check:** Verify

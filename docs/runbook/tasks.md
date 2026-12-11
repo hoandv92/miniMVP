@@ -122,3 +122,5 @@ SKU thử: **H0421** (`image_facts` đã xác nhận: nhựa ABS, 1L, TYPE-C, 16
 - Bản Khmer chưa có người đọc tiếng Khmer kiểm; chỉ qua KM-2 (kiểm máy).
 - Telegram inbox báo một lỗi mạng thoáng qua ngay sau khi khởi động lại (`TELEGRAM_NETWORK`, `consecutive_failures: 1`), bot vẫn trả lời bình thường sau đó.
 - Còn mở: bảng Xác nhận có thể vượt 4096 ký tự; không có cách xoá hết `image_facts`; chưa đo thời gian phân tích với kho nặng (H0316 khoảng 13,9 MB); `/retry <SKU> write NN` ghi nhầm `post_source: ai`; bài dán giữ khoảng trắng đầu dòng.
+
+**Số trần của `image_facts` (Task 16–17, amend lần ba)**: số không đơn vị đi cùng chữ đứng cạnh nó trong thông số (`3 món`, `bluetooth 5.4`). Chưa có cổng thật: H0421 không có số trần nào (1L, 160*125*150mm có đơn vị), nên luật này mới kiểm bằng test đơn vị (`logic-image-figures`, `logic-content-flow`, `logic-user-post`, `ai-quick-replies-schema`). Cần một SKU có thông số kiểu "Bộ gồm 3 món" hoặc "Bluetooth 5.4" (H0422 có "Bluetooth 5.4" và dải tần) để thử thật: dán bài "Kết nối 5.4 ổn định" (phải bị chặn) và "Bluetooth 5.4 ổn định" (phải được nhận). Bản Khmer không ghép chữ, chỉ đòi đúng nguyên số.

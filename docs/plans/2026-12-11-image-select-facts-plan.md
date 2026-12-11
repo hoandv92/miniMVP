@@ -185,7 +185,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được (test xanh).
 - **Planned commit:** `feat(logic): a bare number of an image fact is allowed only beside its own word`
 
-### [ ] Task 17: Prompts say a bare number keeps its word
+### [x] Task 17: Prompts say a bare number keeps its word
 - **Criteria:** `INT-5`, `TXT-1`, `TXT-2`, `KM-1`
 - **Tier:** light
 - **Check:** Verify

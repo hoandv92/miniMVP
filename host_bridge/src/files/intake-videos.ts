@@ -4,6 +4,12 @@ import { planIntakeVideos, type SkippedVideo, VideoSkipReason } from "../logic/v
 import type { IntakeFs } from "./intake.js";
 
 const UNKNOWN_ERROR = "lỗi không rõ";
+/** Stands in for the file name when the folder itself cannot be read. */
+const SOURCE_LABEL = "00_source";
+
+function errorCodeOf(error: unknown): string {
+  return (error as NodeJS.ErrnoException | null)?.code ?? UNKNOWN_ERROR;
+}
 
 export interface IntakeVideosResult {
   moved: string[];
@@ -28,24 +34,29 @@ async function exists(path: string): Promise<boolean> {
  * reported and the others still move: the SKU folder is already taken in at this point, so failing would only strand it.
  */
 export async function moveIntakeVideos(sku: string, sourceDir: string, videoDir: string, ops: Pick<IntakeFs, "rename">): Promise<IntakeVideosResult> {
-  const names = (await readdir(sourceDir, { withFileTypes: true }))
-    .filter((entry) => entry.isFile())
-    .map((entry) => entry.name)
-    .sort();
+  let names: string[];
+  try {
+    names = (await readdir(sourceDir, { withFileTypes: true }))
+      .filter((entry) => entry.isFile())
+      .map((entry) => entry.name)
+      .sort();
+  } catch (error) {
+    return { moved: [], skipped: [{ file: SOURCE_LABEL, reason: VideoSkipReason.MoveFailed, detail: errorCodeOf(error) }] };
+  }
   const plan = planIntakeVideos(sku, names);
   const moved: string[] = [];
   const skipped: SkippedVideo[] = [...plan.skip];
   for (const name of plan.move) {
     const target = join(videoDir, name);
-    if (await exists(target)) {
-      skipped.push({ file: name, reason: VideoSkipReason.AlreadyInVideo });
-      continue;
-    }
     try {
+      if (await exists(target)) {
+        skipped.push({ file: name, reason: VideoSkipReason.AlreadyInVideo });
+        continue;
+      }
       await ops.rename(join(sourceDir, name), target);
       moved.push(name);
     } catch (error) {
-      skipped.push({ file: name, reason: VideoSkipReason.MoveFailed, detail: (error as NodeJS.ErrnoException | null)?.code ?? UNKNOWN_ERROR });
+      skipped.push({ file: name, reason: VideoSkipReason.MoveFailed, detail: errorCodeOf(error) });
     }
   }
   return { moved, skipped };

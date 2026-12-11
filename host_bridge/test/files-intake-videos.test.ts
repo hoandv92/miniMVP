@@ -125,6 +125,27 @@ describe("moveIntakeVideos", () => {
   });
 });
 
+describe("moveIntakeVideos never throws once the SKU is taken in (VIN-7)", () => {
+  const ops: IntakeFs = { rename: (from, to) => rename(from, to), cp: async () => undefined };
+
+  it("reports an unreadable 00_source instead of throwing", async () => {
+    const result = await moveIntakeVideos("T0107", join(root, "missing"), join(root, "video"), ops);
+    expect(result.moved).toEqual([]);
+    expect(result.skipped).toEqual([{ file: "00_source", reason: VideoSkipReason.MoveFailed, detail: "ENOENT" }]);
+  });
+
+  it("reports a target that cannot even be checked as a failed move of that file only", async () => {
+    const source = join(root, "src");
+    mkdirSync(source, { recursive: true });
+    writeFileSync(join(source, "T0108_01.mp4"), "one");
+    writeFileSync(join(root, "not-a-folder"), "x");
+    const result = await moveIntakeVideos("T0108", source, join(root, "not-a-folder"), ops);
+    expect(result.moved).toEqual([]);
+    expect(result.skipped).toEqual([{ file: "T0108_01.mp4", reason: VideoSkipReason.MoveFailed, detail: expect.any(String) }]);
+    expect(existsSync(join(source, "T0108_01.mp4"))).toBe(true);
+  });
+});
+
 describe("intake then pick (VIN-6)", () => {
   it("a SKU_NN video taken in at intake is the one video the SKU posts with", async () => {
     seed("T0106", { "T0106_01.mp4": "clip-bytes", "product_info.txt": "fanpages: k\n" });

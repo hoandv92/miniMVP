@@ -1,7 +1,7 @@
 # Feature Spec: Chuyển video `SKU_NN` sang thư mục `video` lúc intake
 - **Spec ID:** `VIN`
 - **Date:** 2026-12-11
-- **Status:** `APPROVED` (Bắp Đại Ca duyệt 2026-12-11; chưa có plan)
+- **Status:** `APPROVED` (Bắp Đại Ca duyệt 2026-12-11; plan `docs/plans/2026-12-11-video-intake-plan.md`)
 
 ## 1. Goal & scope (YAGNI)
 - **Problem:** Bắp Đại Ca bỏ video của SKU vào `inbox\<SKU>\` cùng ảnh nguồn. Hiện video nằm lẫn trong `00_source` và `VID-1` chỉ nhận video ở đó khi **có đúng một file**. Muốn có nhiều video cho một SKU thì phải chép tay vào `video\`.
@@ -38,7 +38,7 @@
 - [ ] `VIN-4` Trùng tên đích: `video\GF393_01.mp4` đã có thì file ở `00_source` giữ nguyên, file đích không đổi, và có trong `videos_skipped` với lý do. Intake vẫn thành công.
 - [ ] `VIN-5` Phản hồi intake có `videos_moved` (danh sách tên đã chuyển, theo thứ tự `NN`) và `videos_skipped` (file video sai tên hoặc trùng, kèm lý do tiếng Việt). SKU không có video thì cả hai là mảng rỗng.
 - [ ] `VIN-6` `VID-1` không đổi: test hiện có của `files/videos.ts` và của việc chọn video chạy xanh không sửa một dòng; thêm một test cho SKU có `video\GF393_01.mp4` vừa chuyển để `listSkuVideos` thấy file đó.
-- [ ] `VIN-7` Không có SKU nào bị hỏng nửa chừng: nếu chuyển một video lỗi (file bị khoá), intake báo lỗi tiếng Việt nêu file nào, các file đã chuyển được liệt kê, và không xoá hay đổi tên file nào khác.
+- [ ] `VIN-7` Không có SKU nào bị hỏng nửa chừng: một video không chuyển được (file bị khoá) hay thư mục không đọc được **không làm intake thất bại** (SKU đã chuyển xong, báo lỗi sẽ chặn `/intake` lại). Intake trả `200`, file đó nằm trong `videos_skipped` với lý do `move_failed` và mã lỗi, các file khác vẫn chuyển, không xoá hay đổi tên file nào khác.
 - [ ] `VIN-8` Hợp đồng `docs/contracts/host_bridge_api.md` ghi hai trường mới trong cùng commit với mã.
 - [ ] `VIN-9` Tin Telegram trả lời `/intake` có một dòng tiếng Việt khi `videos_moved` hoặc `videos_skipped` khác rỗng (ví dụ "Đã chuyển 2 video sang video; bỏ qua 1: GF393_1.mp4 sai tên"); không có dòng này khi cả hai rỗng.
 

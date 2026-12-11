@@ -1252,6 +1252,7 @@ describe("content_writing workflow (P4 Task 10, TXT-1, TXT-2)", () => {
     return JSON.parse(new Function("$", "$json", `return (${expr.slice(3, -2)});`)(fake(refs), json));
   };
   const ok = (b) => ({ statusCode: 200, body: b });
+  const targets = (wf, name) => (wf.connections[name]?.main ?? []).map((out) => out.map((t) => t.node));
 
   const words = "Chiếc túi gọn nhẹ, da mềm, khóa chắc, nhắn tin để được tư vấn màu.";
   const drafts = [
@@ -1631,9 +1632,13 @@ describe("content_writing workflow (P4 Task 10, TXT-1, TXT-2)", () => {
       { label: "Bài 2", choice: "d2" },
       { label: "Bài 3", choice: "d3" },
       { label: "Viết lại", choice: "fb" },
+      // TXT-4 (amend 2026-12-11): Sửa asks for a whole post (hook of one draft, body of another).
+      { label: "Sửa", choice: "edit" },
     ]);
+    assert.ok(prompt.buttons.length + 1 <= 9, "request_approval takes 1-9 buttons of the caller; Huỷ is added by it");
     assert.match(prompt.text, /Bài 3 \(ưu đãi, nhắn tin nhận giá\)\n\nNhắn tin nhận ưu đãi\./);
     assert.match(prompt.text, /Viết lại rồi gõ góp ý/);
+    assert.match(prompt.text, /\nMuốn ghép hook bài này với thân bài khác: bấm Sửa rồi dán bài hoàn chỉnh\.$/);
     assert.doesNotMatch(prompt.text + messages.map((m) => m.json.text).join(""), /\$|đô|USD/);
     assert.doesNotMatch(prompt.text, /model dự phòng/);
   });
@@ -1657,11 +1662,12 @@ describe("content_writing workflow (P4 Task 10, TXT-1, TXT-2)", () => {
     // TSK-2: Huỷ (cancel) stops quietly, before the fallback.
     assert.deepEqual(
       nodeOf(wf, "Route draft choice").parameters.rules.values.map((r) => r.outputKey),
-      ["d1", "d2", "d3", "fb", "expired", "cancel"],
+      ["d1", "d2", "d3", "fb", "expired", "cancel", "edit"],
     );
+    // TXT-4: Sửa (edit) goes to /logic/check-user-post before the chosen post.
     assert.deepEqual(
       wf.connections["Route draft choice"].main.map((targets) => targets.map((t) => t.node)),
-      [["Prepare chosen post"], ["Prepare chosen post"], ["Prepare chosen post"], ["Insert content feedback"], ["Stop on expired"], ["Stop on cancel"], ["Reject unknown choice"]],
+      [["Prepare chosen post"], ["Prepare chosen post"], ["Prepare chosen post"], ["Insert content feedback"], ["Stop on expired"], ["Stop on cancel"], ["Build user post check"], ["Reject unknown choice"]],
     );
     assert.throws(() => run(nodeOf(wf, "Reject unknown choice"), { "Round loop state": st }, { choice: "zz" }), /\[sku=GF393\] Lựa chọn duyệt bài không hợp lệ: "zz"/);
     const insert = nodeOf(wf, "Insert content feedback").parameters.columns.value;
@@ -1703,6 +1709,149 @@ describe("content_writing workflow (P4 Task 10, TXT-1, TXT-2)", () => {
     assert.throws(() => run(verify, refs({ statusCode: 500 }), { statusCode: 200 }), /\[sku=GF393\] Không ghi được 03_content\/quick_reply_1_vi\.txt/);
     assert.throws(() => run(verify, refs({ statusCode: 200 }), { statusCode: 500 }), /\[sku=GF393\] Không ghi được 03_content\/quick_reply_2_vi\.txt/);
     assert.equal(nodeOf(wf, "Mark SKU translating").parameters.columns.value.status, "translating");
+  });
+
+  // TXT-4 (amend 2026-12-11): Sửa takes a whole post pasted by Bắp Đại Ca; /logic/check-user-post blocks money, links, shop names.
+  const pasted = { choice: "edit", answer_text: "Túi gọn cho mọi chuyến đi.\nDa mềm, khóa chắc. (GF393)", now_iso: "2026-12-11T01:00:00.000Z" };
+  const fanpagesJson = JSON.stringify({
+    golden_home: { display_name: "Golden Home", shop_name_km: "ហាងមាស", page_code: "GOLDENHOME" },
+    homehub: { display_name: "HomeHub", shop_name_km: "" },
+  });
+  const userCheckRefs = (extra = {}) => ({
+    "Round loop state": st,
+    "Drafts context": ok({ variables: { allowed_numbers: "30; 50" } }),
+    "Read fanpages": ok({ text: fanpagesJson }),
+    "Load post history": [{}, { fanpage: "golden_home", sku: "A0001", opening_line: "Túi nhỏ mà chứa nhiều.", posted_at: "2026-12-01T00:00:00.000Z", post_id: "p1" }, { fanpage: null, opening_line: null, posted_at: null }],
+    ...extra,
+  });
+  const cleanPost = "Túi gọn cho mọi chuyến đi.\nDa mềm, khóa chắc.";
+  const userWarning = { code: "POST_TOO_LONG", message_vi: "Bài có 301 ký tự, vượt tối đa 280 ký tự." };
+  const checkedOk = ok({ ok: true, text_vi: cleanPost, opening_line: "Túi gọn cho mọi chuyến đi.", warnings: [userWarning] });
+  const checkedBlocked = ok({
+    ok: false,
+    errors: [
+      { code: "MONEY_IN_POST", message_vi: "Bài có số tiền <$29>.", action_vi: "Bỏ giá khỏi bài, rồi dán lại bài." },
+      { code: "SHOP_NAME_IN_POST", message_vi: 'Bài có tên shop "Golden Home".', action_vi: "Bỏ tên shop khỏi bài đăng, rồi dán lại bài." },
+    ],
+  });
+  const ifValue = (node, json) => new Function("$json", `return (${node.parameters.conditions.conditions[0].leftValue.slice(3, -2)});`)(json);
+
+  it("Sửa: the pasted post goes to /logic/check-user-post with the SKU's promo, numbers, shop names, fanpages and opening history", async () => {
+    const wf = await load("content_writing");
+    const node = nodeOf(wf, "Check user post");
+    assert.equal(node.type, "n8n-nodes-base.httpRequest");
+    assert.equal(node.parameters.url, "http://host.docker.internal:8790/logic/check-user-post");
+    const sibling = nodeOf(wf, "Drafts context");
+    assert.deepEqual(node.credentials, sibling.credentials);
+    assert.deepEqual([node.parameters.authentication, node.parameters.genericAuthType], [sibling.parameters.authentication, sibling.parameters.genericAuthType]);
+    assert.deepEqual(node.parameters.options, { timeout: 30000, response: { response: { fullResponse: true, neverError: true } } });
+    assert.deepEqual([node.retryOnFail, node.maxTries, node.waitBetweenTries, node.executeOnce], [true, 3, 1500, true]);
+    // The body is shaped in a Code node (fanpages.json is parsed there), the HTTP node only sends it.
+    assert.deepEqual(targets(wf, "Build user post check"), [["Check user post"]]);
+    const shape = nodeOf(wf, "Build user post check");
+    assert.equal(shape.type, "n8n-nodes-base.code");
+    const checkBody = (refs) => body(node, {}, run(shape, refs, pasted)[0].json);
+    assert.deepEqual(checkBody(userCheckRefs()), {
+      text: pasted.answer_text,
+      sku: "GF393",
+      promo: st.promo,
+      allowed_numbers: ["30", "50"],
+      shop_names: ["Golden Home", "ហាងមាស"],
+      fanpages: ["golden_home"],
+      history: [{ fanpage: "golden_home", opening_line: "Túi nhỏ mà chứa nhiều.", posted_at: "2026-12-01T00:00:00.000Z" }],
+      days: 60,
+    });
+    // No number written by the operator ("không có"), an unreadable fanpages.json, an empty history: still a valid body.
+    const bare = checkBody(userCheckRefs({ "Drafts context": ok({ variables: { allowed_numbers: "không có" } }), "Read fanpages": { statusCode: 500 }, "Load post history": [{}] }));
+    assert.deepEqual([bare.allowed_numbers, bare.shop_names, bare.history], [[], [], []]);
+    assert.deepEqual(checkBody(userCheckRefs({ "Read fanpages": ok({ text: "{not json" }) })).shop_names, []);
+    const twoPages = checkBody(userCheckRefs({ "Round loop state": { ...st, fanpages: ["golden_home", "homehub"] } }));
+    assert.deepEqual(twoPages.shop_names, ["Golden Home", "ហាងមាស", "HomeHub"]);
+  });
+
+  it("Sửa: a blocked post lists every reason, then the same draft choice is asked again without any Gemini call", async () => {
+    const wf = await load("content_writing");
+    assert.deepEqual(targets(wf, "Check user post"), [["Inspect user post check"]]);
+    assert.deepEqual(targets(wf, "Inspect user post check"), [["User post ok?"]]);
+    assert.deepEqual(targets(wf, "User post ok?"), [["Prepare chosen post"], ["Build user post blocked notice"]]);
+    assert.deepEqual(targets(wf, "Build user post blocked notice"), [["Send user post blocked notice"]]);
+    assert.deepEqual(targets(wf, "Send user post blocked notice"), [["Build approval prompt"]]);
+    const inspect = nodeOf(wf, "Inspect user post check");
+    assert.throws(() => run(inspect, { "Round loop state": st }, { statusCode: 400, body: { error: { message_vi: "Thân sai" } } }), /^Error: \[sku=GF393\] Lỗi gọi \/logic\/check-user-post: Thân sai/);
+    assert.throws(() => run(inspect, { "Round loop state": st }, { error: { message: "ECONNREFUSED" } }), /\[sku=GF393\] Lỗi gọi \/logic\/check-user-post: ECONNREFUSED/);
+    const blocked = run(inspect, { "Round loop state": st }, checkedBlocked)[0].json;
+    assert.deepEqual(blocked, { choice: "edit", ok: false, errors: checkedBlocked.body.errors });
+    assert.equal(ifValue(nodeOf(wf, "User post ok?"), blocked), false);
+    const notice = run(nodeOf(wf, "Build user post blocked notice"), { "Round loop state": st }, blocked)[0].json;
+    assert.equal(notice.chat_id, "77");
+    assert.equal(
+      notice.notice_text,
+      [
+        "⚠️ SKU GF393: bài Bắp Đại Ca dán chưa dùng được.",
+        "- Bài có số tiền &lt;$29&gt;. Bỏ giá khỏi bài, rồi dán lại bài.",
+        '- Bài có tên shop "Golden Home". Bỏ tên shop khỏi bài đăng, rồi dán lại bài.',
+        "Bài sẽ được hỏi lại ngay bên dưới.",
+      ].join("\n"),
+    );
+    const send = nodeOf(wf, "Send user post blocked notice");
+    assert.equal(send.type, "n8n-nodes-base.telegram");
+    assert.deepEqual(send.credentials, nodeOf(wf, "Send content done notice").credentials);
+    assert.equal(send.parameters.text, "={{ $('Build user post blocked notice').first().json.notice_text }}");
+    assert.equal(send.parameters.chatId, "={{ $('Build user post blocked notice').first().json.chat_id }}");
+    // A lost notice must not lose the review: the choice is asked again anyway.
+    assert.equal(send.onError, "continueRegularOutput");
+    // Every node between the paste and the new question: none calls Gemini, none starts a new round.
+    const seen = [];
+    const queue = ["Build user post check"];
+    while (queue.length > 0) {
+      const name = queue.shift();
+      if (seen.includes(name) || name === "Build approval prompt" || name === "Prepare chosen post") continue;
+      seen.push(name);
+      queue.push(...targets(wf, name).flat());
+    }
+    assert.deepEqual(seen, ["Build user post check", "Check user post", "Inspect user post check", "User post ok?", "Build user post blocked notice", "Send user post blocked notice"]);
+    for (const name of seen) {
+      const n = nodeOf(wf, name);
+      assert.doesNotMatch(`${name} ${n.parameters.url ?? ""}`, /gemini|Round loop state|Advance content round/i, name);
+    }
+  });
+
+  it("Sửa: an accepted post becomes the chosen post (post_vi.txt, quick replies, Khmer) marked post_source user with its warnings", async () => {
+    const wf = await load("content_writing");
+    const inspect = nodeOf(wf, "Inspect user post check");
+    const accepted = run(inspect, { "Round loop state": st }, checkedOk)[0].json;
+    assert.deepEqual(accepted, { choice: "edit", ok: true, text_vi: cleanPost, opening_line: "Túi gọn cho mọi chuyến đi.", warnings: [userWarning] });
+    assert.equal(ifValue(nodeOf(wf, "User post ok?"), accepted), true);
+    // A reply without the cleaned text is a broken answer, not an empty post.
+    assert.throws(() => run(inspect, { "Round loop state": st }, ok({ ok: true, text_vi: "", opening_line: "", warnings: [] })), /\[sku=GF393\] Lỗi gọi \/logic\/check-user-post: /);
+    const prepNode = nodeOf(wf, "Prepare chosen post");
+    const prep = run(prepNode, { "Round loop state": st, "Verify drafts written": { drafts } }, accepted)[0].json;
+    assert.deepEqual(prep.chosen, { type: "user_edit", text_vi: cleanPost, opening_line: "Túi gọn cho mọi chuyến đi." });
+    assert.equal(prep.chosen_no, null);
+    assert.equal(prep.post_source, "user");
+    assert.deepEqual(prep.user_warnings, [userWarning.message_vi]);
+    assert.deepEqual(prep.write_body, { sku: "GF393", path: "03_content/post_vi.txt", content: cleanPost, sku_pattern: st.sku_pattern });
+    // An AI draft (d1-d3) is unchanged and marked post_source ai.
+    const d1 = run(prepNode, { "Round loop state": st, "Verify drafts written": { drafts } }, { choice: "d1", answer_text: "" })[0].json;
+    assert.deepEqual([d1.chosen_no, d1.chosen, d1.post_source, d1.user_warnings], [1, drafts[0], "ai", []]);
+    assert.deepEqual(d1.write_body, { sku: "GF393", path: "03_content/post_vi.txt", content: drafts[0].text_vi, sku_pattern: st.sku_pattern });
+    // The same downstream nodes run: post_vi.txt, the quick replies written from this post, the done notice, khmer_translation.
+    assert.deepEqual(targets(wf, "Prepare chosen post"), [["Write post_vi.txt"]]);
+    assert.deepEqual(run(nodeOf(wf, "Verify post written"), { "Prepare chosen post": prep }, { statusCode: 200 })[0].json, prep);
+    const req = run(nodeOf(wf, "Build quick reply Gemini request"), { "Round loop state": st, "Build drafts Gemini request": build, "Prepare chosen post": prep }, {})[0].json;
+    assert.equal(req.prompt_base, `C=${cleanPost} B={"name":"Túi"} HP=có CR=hỏi khách chọn màu nào`);
+    const verify = nodeOf(wf, "Verify quick replies written");
+    const done = run(verify, { "Round loop state": st, "Prepare chosen post": prep, "Build drafts Gemini request": build, "Write quick_reply_1_vi.txt": { statusCode: 200 } }, { statusCode: 200 })[0].json;
+    assert.match(done.notice_text, /^✅ SKU GF393: đã nhận bài Bắp Đại Ca sửa và viết xong 2 tin mẫu trả lời\.\nĐã lưu 03_content\/post_vi\.txt/);
+    assert.match(done.notice_text, /Trạng thái: translating\.\nCảnh báo khung bài \(vẫn đi tiếp\):\n- Bài có 301 ký tự, vượt tối đa 280 ký tự\.$/);
+    assert.deepEqual([done.post_source, done.user_warnings], ["user", [userWarning.message_vi]]);
+    const quiet = run(verify, { "Round loop state": st, "Prepare chosen post": { ...prep, user_warnings: [] }, "Build drafts Gemini request": build, "Write quick_reply_1_vi.txt": { statusCode: 200 } }, { statusCode: 200 })[0].json;
+    assert.doesNotMatch(quiet.notice_text, /Cảnh báo/);
+    const khmer = run(nodeOf(wf, "Prepare khmer_translation input"), { "Verify quick replies written": done }, {})[0].json;
+    assert.deepEqual(khmer, { sku: "GF393", post_source: "user", user_warnings: [userWarning.message_vi] });
+    const aiDone = run(verify, { "Round loop state": st, "Prepare chosen post": d1, "Build drafts Gemini request": build, "Write quick_reply_1_vi.txt": { statusCode: 200 } }, { statusCode: 200 })[0].json;
+    assert.match(aiDone.notice_text, /^✅ SKU GF393: đã chọn Bài 1 \(giới thiệu tính năng\) và viết xong 2 tin mẫu trả lời\.\nĐã lưu 03_content\/post_vi\.txt, quick_reply_1_vi\.txt, quick_reply_2_vi\.txt\. Trạng thái: translating\.$/);
+    assert.deepEqual(run(nodeOf(wf, "Prepare khmer_translation input"), { "Verify quick replies written": aiDone }, {})[0].json, { sku: "GF393", post_source: "ai", user_warnings: [] });
   });
 
   it("Viết lại: host_bridge decides the next round; past max_content_rounds the SKU is blocked with a Vietnamese message", async () => {
@@ -2258,7 +2407,8 @@ describe("khmer_translation is started after content_writing and by /retry (P4 T
       },
       { first: () => ({ json: {} }) },
     );
-    assert.deepEqual(out, [{ json: { sku: "GF393" } }]);
+    // TXT-4: an AI draft is marked post_source ai, without warnings.
+    assert.deepEqual(out, [{ json: { sku: "GF393", post_source: "ai", user_warnings: [] } }]);
   });
 
   it("telegram_poller sends kind retry_translation to a reset to translating and a fresh khmer_translation run", async () => {
@@ -4007,11 +4157,28 @@ describe("new post NN >= 02 on demand: /write SKU [idea] (TXT-3, TSK-1, Task 8)"
     assert.deepEqual(done.post_run, postRun);
     assert.throws(() => runAll(nodeOf(wf, "Verify quick replies written"), verifyRefs({ statusCode: 500 }), [{ statusCode: 200 }]), /Không ghi được 03_content\/post_02\/quick_reply_1_vi\.txt/);
     const khmer = runAll(nodeOf(wf, "Prepare khmer_translation input"), { "Verify quick replies written": done }, [{}])[0].json;
-    assert.deepEqual(khmer, { sku: "GF393", post: 2, task_id: "GF393-write-02" });
+    assert.deepEqual(khmer, { sku: "GF393", post: 2, task_id: "GF393-write-02", post_source: "ai", user_warnings: [] });
     const rounds = runAll(nodeOf(wf, "Check content rounds left"), { "Round loop state": st, "Unpack draft choice": { answer_text: "vui hơn" } }, [ok({ has_more: false, next_round: 4 })])[0].json;
     const alert = runAll(nodeOf(wf, "Build content fallback alert"), {}, [rounds])[0].json;
     assert.match(alert.notice_text, /^⛔ SKU GF393 · bài 02 đã dùng hết 3 vòng/);
     assert.match(alert.notice_text, /Gõ \/retry GF393 write 02 để AI viết thêm/);
+  });
+
+  it("Sửa on post NN (TXT-4): the blocked notice and the done notice name the post; the pasted post goes to its folder and its task", async () => {
+    const wf = await load("content_writing");
+    const st = { ...cfg2, brief: {}, fanpages: ["golden_home"], opening_history_days: 60, promo: null, restock: false, quick_reply_variables: {} };
+    const blocked = runAll(nodeOf(wf, "Inspect user post check"), { "Round loop state": st }, [ok({ ok: false, errors: [{ code: "LINK_IN_POST", message_vi: "Bài có link.", action_vi: "Bỏ link." }] })])[0].json;
+    const notice = runAll(nodeOf(wf, "Build user post blocked notice"), { "Round loop state": st }, [blocked])[0].json;
+    assert.match(notice.notice_text, /^⚠️ SKU GF393 · bài 02: bài Bắp Đại Ca dán chưa dùng được\.\n- Bài có link\. Bỏ link\.\nBài sẽ được hỏi lại ngay bên dưới\.$/);
+    assert.equal(notice.chat_id, "7");
+    assert.throws(() => runAll(nodeOf(wf, "Inspect user post check"), { "Round loop state": st, "When called": { sku: "GF393", post: 2, task_id: "GF393-write-02" } }, [{ statusCode: 502 }]), /^Error: \[sku=GF393\] \[task=GF393-write-02\] Lỗi gọi \/logic\/check-user-post: HTTP 502/);
+    const accepted = runAll(nodeOf(wf, "Inspect user post check"), { "Round loop state": st }, [ok({ ok: true, text_vi: "Bài dán", opening_line: "Bài dán", warnings: [] })])[0].json;
+    const chosen = runAll(nodeOf(wf, "Prepare chosen post"), { "Round loop state": st, "Verify drafts written": { drafts } }, [accepted])[0].json;
+    assert.deepEqual(chosen.write_body, { sku: "GF393", path: "03_content/post_02/post_vi.txt", content: "Bài dán", sku_pattern: st.sku_pattern });
+    const done = runAll(nodeOf(wf, "Verify quick replies written"), { "Round loop state": st, "Prepare chosen post": chosen, "Build drafts Gemini request": build, "Write quick_reply_1_vi.txt": { statusCode: 200 } }, [{ statusCode: 200 }])[0].json;
+    assert.match(done.notice_text, /^✅ SKU GF393 · bài 02: đã nhận bài Bắp Đại Ca sửa và viết xong 2 tin mẫu trả lời\.\nĐã lưu 03_content\/post_02\/post_vi\.txt/);
+    const khmer = runAll(nodeOf(wf, "Prepare khmer_translation input"), { "Verify quick replies written": done }, [{}])[0].json;
+    assert.deepEqual(khmer, { sku: "GF393", post: 2, task_id: "GF393-write-02", post_source: "user", user_warnings: [] });
   });
 
   it("khmer_translation translates post NN on its task, writes its folder, ends its task and never starts the video watch", async () => {
@@ -4827,8 +4994,8 @@ describe("Huỷ on every review: ask once, then close the task (TSK-2, piece C)"
     assert.deepEqual(targets(image, "Stop on cancel"), []);
     const content = await load("content_writing");
     const contentKeys = nodeOf(content, "Route draft choice").parameters.rules.values.map((r) => r.outputKey);
-    assert.deepEqual(contentKeys, ["d1", "d2", "d3", "fb", "expired", "cancel"]);
-    assert.deepEqual(targets(content, "Route draft choice").slice(4), [["Stop on expired"], ["Stop on cancel"], ["Reject unknown choice"]]);
+    assert.deepEqual(contentKeys, ["d1", "d2", "d3", "fb", "expired", "cancel", "edit"]);
+    assert.deepEqual(targets(content, "Route draft choice").slice(4), [["Stop on expired"], ["Stop on cancel"], ["Build user post check"], ["Reject unknown choice"]]);
     assert.equal(nodeOf(content, "Stop on cancel").type, "n8n-nodes-base.noOp");
     assert.deepEqual(targets(content, "Stop on cancel"), []);
   });

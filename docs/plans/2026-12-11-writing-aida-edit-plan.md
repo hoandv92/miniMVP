@@ -73,7 +73,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** sau Task 8: `03_content/checks.json` (hoặc `post_NN/checks.json`) có `post_source`.
 - **Planned commit:** `feat(logic): record the post source and warnings in checks.json`
 
-### [ ] Task 7: Edit branch in content_writing
+### [x] Task 7: Edit branch in content_writing
 - **Criteria:** `TXT-4`
 - **Tier:** deep
 - **Check:** Verify

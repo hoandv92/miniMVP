@@ -1,16 +1,16 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-11 13:50` (`/bap-ship`)
+- **Updated At:** `2026-12-11 14:20` (`/bap-amend`)
 - **Active Branch:** `main`
-- **Current Phase:** `IDLE` (việc 2 bài viết AIDA và nút Sửa đã gộp, đã push)
-- **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md`
+- **Current Phase:** `SPEC_AMENDED` (việc 3: chọn ảnh và `image_facts`; chờ `/bap-plan`)
+- **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (`INT-2`, `INT-4`, `INT-5`, `TXT-1`, `TXT-2`, `KM-1`, `TXT-4`, `IMG-3` amend 2026-12-11)
 - **Active Plan File:** `none`
 - **Task Progress:** `0/0`
 - **Last Commit:** `fix(logic): block a number outside the promo in a pasted post to match the Khmer check`
 
 ## Next Action
-- Việc 3 (chọn ảnh và đọc chữ trên ảnh, `image_facts`): Bắp Đại Ca đã duyệt 6 điểm và bảng tác động; MeoHuHong làm tiếp `/bap-amend` (sửa spec `INT-2`, thêm `INT-4`, `INT-5`, đổi `TXT-1`, `TXT-2`, `KM-1`, `TXT-4`, `IMG-3`, change log), rồi `/bap-plan` trên nhánh `feat/image-select-facts`, task đầu là chạy thật đo thời gian 10 ảnh. Các việc khác ở `docs/ideas/2026-12-11-process-optimization.md`.
+- Việc 3 (chọn ảnh và đọc chữ trên ảnh, `image_facts`): Bắp Đại Ca đã duyệt 6 điểm và bảng tác động; spec đã amend (`/bap-amend` xong); tiếp `/bap-plan` trên nhánh `feat/image-select-facts`, task đầu là chạy thật đo thời gian 10 ảnh. Các việc khác ở `docs/ideas/2026-12-11-process-optimization.md`.
 - Còn mở: `/retry write NN` lúc dịch Khmer ghi nhầm `post_source: ai`; chặn giá, link, tên shop, chỗ trống, số lạ chưa thử tay trên Telegram; `post_02` của H0422 là dữ liệu thử; runbook `tasks.md` ghi `meta_dry_run = true` lệch với STATE (thật: `false`).
 
 ## Open items

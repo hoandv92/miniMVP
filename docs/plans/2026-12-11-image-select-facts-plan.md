@@ -97,7 +97,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** Telegram: `/intake SKU` (SKU mới) → bảng đề xuất có dòng `image_facts` kèm tên ảnh.
 - **Planned commit:** `feat(n8n): the confirmation table lists image facts and confirming keeps them`
 
-### [ ] Task 9: Writing uses the chosen reference photos and the facts
+### [x] Task 9: Writing uses the chosen reference photos and the facts
 - **Criteria:** `TXT-1`, `TXT-2`, `TXT-4`
 - **Tier:** standard
 - **Check:** Verify

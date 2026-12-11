@@ -169,6 +169,8 @@ export interface ContentConfig extends ContentSettings {
   promo: string | null;
   restock: boolean;
   has_promo: boolean;
+  /** Photos of `00_source` the analysis chose as reference (INT-2); empty for a SKU analysed before that. */
+  reference_images: string[];
   /** Ready-made values of sop/prompts/write_quick_reply.md (no policy, amend 2026-11-25). */
   quick_reply_variables: { has_promo: string; closing_rule: string };
   /** Post NN >= 02 only (TXT-3): folder, label, approvals stage, task and idea; absent for post 01, whose config is unchanged. */
@@ -221,6 +223,12 @@ export function skuFanpages(row: Row, fanpagesJsonText: string, sku: string): Sk
     return failure("FANPAGE_UNKNOWN", `${tag}Fanpage ${unknown.join(", ")} không có trong sop/fanpages.json.`, "Thêm fanpage vào sop/fanpages.json hoặc sửa dòng fanpages của SKU.");
   }
   return { ok: true, pages, fanpages };
+}
+
+/** The photos of `00_source` the analysis chose as reference (INT-2): the writer sends these; empty when the brief has none (an older SKU). */
+function referenceImages(brief: Row): string[] {
+  const value = itemValue(brief.reference_images);
+  return Array.isArray(value) ? value.filter((file): file is string => typeof file === "string" && file.trim() !== "").map((file) => file.trim()) : [];
 }
 
 /** Checks a content_writing start: SKU, row and status, chat, model, settings, fanpages and the brief facts. */
@@ -294,6 +302,7 @@ export function checkContentInput(input: ContentInput): ContentInputResult {
       promo,
       restock,
       has_promo,
+      reference_images: referenceImages(brief),
       quick_reply_variables: {
         has_promo: has_promo ? YES_VI : NO_VI,
         closing_rule: closingRule(itemValue(brief.colors), itemValue(brief.sizes)),

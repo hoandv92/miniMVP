@@ -150,9 +150,19 @@ describe("checkContentInput", () => {
         promo: "Giảm 30% cho 50 khách đầu tiên",
         restock: false,
         has_promo: true,
+        reference_images: [],
         quick_reply_variables: { has_promo: "có", closing_rule: closingRule(["đen", "nâu"], []) },
       },
     });
+  });
+
+  it("returns the reference photos the analysis chose, so the writer sends those and not a guess by weight (INT-2, TXT-1)", () => {
+    const refs = { value: ["主图/主图_03.jpg", "主图/主图_04.jpg"], source: "ai" };
+    const ok = checkContentInput(input({ brief: { ...BRIEF, reference_images: refs } }));
+    expect(ok).toMatchObject({ ok: true, config: { reference_images: ["主图/主图_03.jpg", "主图/主图_04.jpg"] } });
+    for (const bad of [undefined, { value: [], source: "ai" }, { value: "x.jpg", source: "ai" }, { value: [1, "", "  "], source: "ai" }]) {
+      expect(checkContentInput(input({ brief: { ...BRIEF, reference_images: bad } }))).toMatchObject({ ok: true, config: { reference_images: [] } });
+    }
   });
 
   it("ignores old policy fields of fanpages.json: no has_policy at all (amend 2026-11-25)", () => {

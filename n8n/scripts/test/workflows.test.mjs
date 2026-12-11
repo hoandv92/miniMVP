@@ -7627,3 +7627,31 @@ describe("launch_runner runs pancake_quick_reply after the first post (PCK-1, P7
     assert.equal(run(notice, { "Pick launch": { ...post, run_no: 2 }, "Check finish": finish }, {}).text, "✅ Đã đăng.");
   });
 });
+
+describe("sku_intake reports the videos moved at intake (VIN-9)", () => {
+  async function node(name) {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const wf = JSON.parse(readFileSync(fileURLToPath(new URL("../../workflows/sku_intake.json", import.meta.url)), "utf8"));
+    return wf.nodes.find((n) => n.name === name);
+  }
+  const parsed = { statusCode: 200, body: { fields: { fanpages: ["koko"], sell_price_usd: 9 } } };
+
+  it("Verify intake carries videos_note_vi from host_bridge, null when absent", async () => {
+    const n = await node("Verify intake");
+    const run = (body) =>
+      new Function("$", "$input", n.parameters.jsCode)(() => ({ first: () => ({ json: { sku: "GM300" } }) }), { first: () => ({ json: { statusCode: 200, body: { sku: "GM300", source_files: [], ...body } } }) });
+    assert.equal(run({ videos_note_vi: "Đã chuyển 1 video sang video" })[0].json.videos_note_vi, "Đã chuyển 1 video sang video");
+    assert.equal(run({})[0].json.videos_note_vi, null);
+  });
+
+  it("the Telegram notice adds the note on its own line, escaped, and is unchanged without it", async () => {
+    const n = await node("Verify product info");
+    const run = (ctx) => new Function("$", "$input", n.parameters.jsCode)(() => ({ first: () => ({ json: ctx }) }), { first: () => ({ json: parsed }) })[0].json.ack_text;
+    const plain = run({ sku: "GM300", is_retry: false });
+    assert.equal(plain, "⏳ Đã nhận GM300 (koko, $9) — AI đang phân tích ảnh sản phẩm...");
+    assert.equal(run({ sku: "GM300", is_retry: false, videos_note_vi: null }), plain);
+    const withNote = run({ sku: "GM300", is_retry: false, videos_note_vi: "Đã chuyển 1 video sang video; bỏ qua 1: a<b>.mp4 (sai tên)" });
+    assert.equal(withNote, `${plain}\n🎞 Đã chuyển 1 video sang video; bỏ qua 1: a&lt;b&gt;.mp4 (sai tên)`);
+  });
+});

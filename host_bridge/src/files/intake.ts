@@ -1,8 +1,11 @@
 import { cp, mkdir, readdir, readFile, rename, rm, stat } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
+import { type SkippedVideo, videoIntakeNote } from "../logic/video-intake.js";
 import { FilesError, FilesErrorCode } from "./errors.js";
+import { moveIntakeVideos } from "./intake-videos.js";
 import { DataArea, resolveSkuPath } from "./paths.js";
 import { CONTENT_DIR, IMAGES_DIR } from "./versions.js";
+import { VIDEO_DIR } from "./videos.js";
 
 /** Folders created next to `00_source` when a SKU is taken in (docs/specs/mini-mvp-detail.md section 6). */
 export const SKU_SUBFOLDERS = ["01_analysis", IMAGES_DIR, CONTENT_DIR, "04_launch", "05_result", "video"] as const;
@@ -28,6 +31,10 @@ export interface IntakeResult {
   sku: string;
   source_files: SourceFile[];
   product_info_text: string | null;
+  /** VIN-5: `SKU_NN.mp4` files moved into `video\`, the video files left in `00_source` with the reason, and the Telegram line. */
+  videos_moved: string[];
+  videos_skipped: SkippedVideo[];
+  videos_note_vi: string | null;
 }
 
 /** The file-system calls the intake needs; tests replace them to simulate another drive or a failure. */
@@ -166,8 +173,9 @@ export async function intakeSku(dataRoot: string, sku: string, options: IntakeOp
     throw new FilesError(FilesErrorCode.IntakeFailed, `Không chuyển được inbox\\${sku} sang sku (${errnoCode(error) ?? "lỗi không rõ"}).`, "Đóng chương trình đang mở file trong thư mục đó (trình xem ảnh, trình phát video) rồi chạy /intake lại; thư mục inbox còn nguyên.");
   }
 
+  const videos = await moveIntakeVideos(sku, sourceDir, join(skuDir, VIDEO_DIR), ops);
   const source_files = await listFiles(sourceDir);
   const infoPath = join(sourceDir, PRODUCT_INFO_FILE);
   const product_info_text = (await exists(infoPath)) ? decodeText(await readFile(infoPath)) : null;
-  return { sku, source_files, product_info_text };
+  return { sku, source_files, product_info_text, videos_moved: videos.moved, videos_skipped: videos.skipped, videos_note_vi: videoIntakeNote(videos.moved, videos.skipped) };
 }

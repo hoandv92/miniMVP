@@ -104,3 +104,21 @@ SKU thử: **H0421** (cốc khuấy đa năng, `inbox` có 11 ảnh JPG/JPEG, 5 
 - Thời gian bước phân tích chưa đo: log n8n không có dòng `analyze_product` cho H0421. Task 1 đã đo 28–37 giây cho 10 ảnh.
 - Sau Xác nhận, Flow thật chạy và Bắp Đại Ca đã duyệt bộ ảnh vòng 1 (nâng 2K), nên H0421 không còn là SKU thử khô.
 - Còn mở từ trước: `/retry <SKU> write NN` ghi nhầm `post_source: ai`.
+
+## Kết quả cổng cụm số của image_facts (Task 15, INT-5, TXT-1, TXT-2, KM-1, TXT-4), 2026-12-11
+
+SKU thử: **H0421** (`image_facts` đã xác nhận: nhựa ABS, 1L, TYPE-C, 160*125*150mm). Đẩy lại `sku_intake`, `content_writing`, `khmer_translation` lên n8n và khởi động lại host_bridge lúc flow `idle` (có cả bản sửa `efeb6c0`, fallback `pick_source` cho SKU cũ).
+
+| Phép thử | Cách làm | Kết quả |
+|---|---|---|
+| Số rời lấy từ cụm | Sửa, dán bài có "Nhấn nhẹ **1** nút" (fact có "1L") | Đạt: bị chặn, nêu số "1" |
+| Số rời lấy từ bộ kích thước | Dán bài có "Thân ca **cao 22cm**" | Đạt: bị chặn, nêu số "22" |
+| Cụm số nguyên | Dán bài có "Ca **dung tích 1L**" | Đạt: nhận bài; `post_03/checks.json` `post_source: user`, cảnh báo khung duy nhất là 328 ký tự (vượt 280, cho phép tới 420) |
+| Mẫu `/SKU` | Tự động | Đạt: tin giới thiệu nêu "dung tích 1L" đúng cụm, không chữ số rời, có câu kiểm hàng; tin giá chỉ có `{PRICE}` (`$15` sau khi điền) |
+| Khmer | Tự động | Đạt: qua KM-2; bài và tin giới thiệu giữ "1L", "TYPE-C", "ABS" bằng chữ Latin, bài kết thúc `(H0421)` |
+
+**Lệch và việc còn lại**
+- Thông báo chặn số còn nói chung ("con số không nằm trong đoạn khuyến mãi hay thông tin sản phẩm do người bán ghi: 1"), chưa giải thích luật cụm số. Nên đổi thành "số 1 chỉ được viết nguyên cụm như `1L`" ở một lần sửa riêng.
+- Bản Khmer chưa có người đọc tiếng Khmer kiểm; chỉ qua KM-2 (kiểm máy).
+- Telegram inbox báo một lỗi mạng thoáng qua ngay sau khi khởi động lại (`TELEGRAM_NETWORK`, `consecutive_failures: 1`), bot vẫn trả lời bình thường sau đó.
+- Còn mở: bảng Xác nhận có thể vượt 4096 ký tự; không có cách xoá hết `image_facts`; chưa đo thời gian phân tích với kho nặng (H0316 khoảng 13,9 MB); `/retry <SKU> write NN` ghi nhầm `post_source: ai`; bài dán giữ khoảng trắng đầu dòng.

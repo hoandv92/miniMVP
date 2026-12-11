@@ -163,7 +163,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được (sau Task 15 thấy qua Telegram).
 - **Planned commit:** `feat(n8n): pass the allowed figures to the checks and keep them in the prompts`
 
-### [ ] Task 15: Real check of the figures rule
+### [x] Task 15: Real check of the figures rule
 - **Criteria:** `INT-5`, `TXT-1`, `TXT-2`, `KM-1`
 - **Tier:** light
 - **Check:** Verify

@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-11 23:43` (`/bap-plan`)
+- **Updated At:** `2026-12-11 23:44` (`/bap-plan`)
 - **Active Branch:** `feat/video-intake`
 - **Current Phase:** `READY_TO_BUILD` (VIN video intake; NOUP và WMK đã APPROVED, plan sau khi VIN gộp)
 - **Active Spec File:** `docs/specs/2026-12-11-video-intake.md` (`VIN`), `docs/specs/2026-12-11-watermark-removal.md` (`WMK`), `docs/specs/2026-12-11-drop-2k-upscale.md` (`NOUP`); cả ba APPROVED
 - **Active Plan File:** `docs/plans/2026-12-11-video-intake-plan.md`
-- **Task Progress:** `1/4`
-- **Last Commit:** `feat(logic): name rule for SKU_NN videos taken in at intake (Task 1)` docs(state): pause after pushing the workflows and restarting host_bridge (main, đã push origin)
+- **Task Progress:** `2/4`
+- **Last Commit:** `feat(files): intake moves SKU_NN mp4 videos into the video folder (Task 2)` docs(state): pause after pushing the workflows and restarting host_bridge (main, đã push origin)
 
 ## Next Action
 - **Việc đang mở (2026-12-11, `/bap-spec`):** 3 spec APPROVED, mỗi việc một nhánh riêng, plan theo thứ tự sau khi Bắp Đại Ca duyệt: (1) `VIN` video `SKU_NN` → `video\` (nhỏ, độc lập); (2) `NOUP` bỏ nâng 2K (cần chạy thật xác nhận Nano Banana 3 ra 2048 và tên menu model, rồi `/bap-amend` `FLW-8`); (3) `WMK` xoá dấu sao (cần ADR ngôn ngữ trước; viên "AI" hoãn). Mặt nạ đo ở `D:\camflow\inbox\_watermark_ref\`; ghi nhớ `flow-watermark-model.md`. Bộ phát hiện chưa tin cậy (nền sáng phẳng), phải đo trên tập có nhãn.

@@ -25,7 +25,7 @@
 - **How to see:** không nhìn thấy được (luật thuần); `npm --prefix host_bridge test` có test `logic-video-intake` đạt.
 - **Planned commit:** `feat(logic): name rule for SKU_NN videos taken in at intake`
 
-### [ ] Task 2: Intake chuyển video sang `video\` và trả kết quả
+### [x] Task 2: Intake chuyển video sang `video\` và trả kết quả
 - **Criteria:** `VIN-1`, `VIN-3`, `VIN-4`, `VIN-5`, `VIN-7`, `VIN-8`
 - **Tier:** standard
 - **Check:** TDD

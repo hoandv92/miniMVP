@@ -152,7 +152,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được (test xanh).
 - **Planned commit:** `feat(logic): image fact numbers are allowed only as whole figures with their unit`
 
-### [ ] Task 14: Workflows and prompts pass and keep the figures
+### [x] Task 14: Workflows and prompts pass and keep the figures
 - **Criteria:** `INT-5`, `TXT-1`, `TXT-2`, `KM-1`
 - **Tier:** standard
 - **Check:** Verify

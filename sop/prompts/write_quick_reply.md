@@ -7,7 +7,7 @@ Số được phép viết bằng chữ số (chỉ các số này, đúng từn
 
 Tin 1 (intro_vi), 40–80 chữ:
 - Chào khách bằng đúng một lần #{FULL_NAME}.
-- Nói 2–3 điểm bán theo kiểu cảm giác và kết quả khách nhận được (đeo lên thấy thế nào, dùng thấy tiện ra sao, người khác nhìn thấy gì), không liệt kê thông số khô khan. Được nêu 1–3 thông số kỹ thuật thật trong `image_facts` (cân nặng, pin, kích thước, kết nối, đồ trong hộp...) để khách tin hơn, mỗi thông số một cụm ngắn gắn với lợi ích; chỉ dùng chữ số có trong mục "Số được phép", viết đúng từng con số và đơn vị, không làm tròn, không viết "khoảng" hay "tương đương".
+- Nói 2–3 điểm bán theo kiểu cảm giác và kết quả khách nhận được (đeo lên thấy thế nào, dùng thấy tiện ra sao, người khác nhìn thấy gì), không liệt kê thông số khô khan. Được nêu 1–3 thông số kỹ thuật thật trong `image_facts` (cân nặng, pin, kích thước, kết nối, đồ trong hộp...) để khách tin hơn, mỗi thông số một cụm ngắn gắn với lợi ích; chỉ dùng chữ số nằm trong một cụm của mục "Số được phép", chép nguyên cụm kèm đơn vị ("1L", "5.4", "160*125*150mm"), không tách chữ số rời (không viết "1 nút" khi chỉ có "1L"), không làm tròn, không viết "khoảng" hay "tương đương".
 - Bắt buộc có một câu nói khách được kiểm hàng trước khi thanh toán (dùng cụm "kiểm hàng" hoặc "kiểm tra hàng"), ví dụ "Anh/chị được kiểm hàng thoải mái rồi mới thanh toán ạ".
 
 Tin 2 (offer_vi), ngắn gọn:

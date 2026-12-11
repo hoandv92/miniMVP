@@ -1551,10 +1551,11 @@ describe("content_writing workflow (P4 Task 10, TXT-1, TXT-2)", () => {
     });
     const qrBuild = { sku: "GF393", has_promo: true };
     for (const name of ["Validate quick reply (try 1)", "Validate quick reply (try 2)"]) {
-      assert.deepEqual(body(nodeOf(wf, name), { "Build quick reply Gemini request": qrBuild, "Drafts context": ok({ allowed_numbers: ["18650"] }) }, { ai_payload: { intro_vi: "a" } }), {
+      assert.deepEqual(body(nodeOf(wf, name), { "Build quick reply Gemini request": qrBuild, "Drafts context": ok({ allowed_numbers: ["18650"], allowed_figures: ["1 l"] }) }, { ai_payload: { intro_vi: "a" } }), {
         schema: "quick_replies",
         payload: { intro_vi: "a" },
         allowed_numbers: ["18650"],
+        allowed_figures: ["1 l"],
         has_promo: true,
       }, name);
     }
@@ -1784,7 +1785,7 @@ describe("content_writing workflow (P4 Task 10, TXT-1, TXT-2)", () => {
   });
   const userCheckRefs = (extra = {}) => ({
     "Round loop state": st,
-    "Drafts context": ok({ variables: { allowed_numbers: "30; 50" }, allowed_numbers: ["30", "50"] }),
+    "Drafts context": ok({ variables: { allowed_numbers: "1 l; 30; 50" }, allowed_numbers: ["30", "50"], allowed_figures: ["1 l"] }),
     "Read fanpages": ok({ text: fanpagesJson }),
     "Load post history": [{}, { fanpage: "golden_home", sku: "A0001", opening_line: "Túi nhỏ mà chứa nhiều.", posted_at: "2026-12-01T00:00:00.000Z", post_id: "p1" }, { fanpage: null, opening_line: null, posted_at: null }],
     ...extra,
@@ -1821,6 +1822,7 @@ describe("content_writing workflow (P4 Task 10, TXT-1, TXT-2)", () => {
       sku: "GF393",
       promo: st.promo,
       allowed_numbers: ["30", "50"],
+      allowed_figures: ["1 l"],
       shop_names: ["Golden Home", "ហាងមាស"],
       fanpages: ["golden_home"],
       history: [{ fanpage: "golden_home", opening_line: "Túi nhỏ mà chứa nhiều.", posted_at: "2026-12-01T00:00:00.000Z" }],
@@ -2233,8 +2235,12 @@ describe("khmer_translation workflow (P4 Task 11, KM-1)", () => {
       promo_vi: cfg.promo_vi,
       post_vi: st.source_vi.post_vi,
       user_numbers: [],
+      user_figures: [],
       has_promo: true,
     });
+    // The whole figures of the confirmed image facts go on to the check of every fanpage (INT-5, amend 2026-12-11).
+    const withFigures = body(nodeOf(wf, "Khmer fanpage inputs"), { "Collect Vietnamese texts": { ...st, user_figures: ["1 l", "5.4"] } }, { ai_payload: translation });
+    assert.deepEqual(withFigures.user_figures, ["1 l", "5.4"]);
     const split = nodeOf(wf, "Split fanpages");
     assert.deepEqual(run(split, { "Collect Vietnamese texts": st }, ok({ items: pages })).map((i) => i.json.fanpage), ["golden_home", "homehub"]);
     assert.throws(() => run(split, { "Collect Vietnamese texts": st }, ok({ items: [] })), /\[sku=GF393\] Lỗi gọi \/logic\/khmer-fanpage-inputs/);

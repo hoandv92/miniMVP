@@ -7,6 +7,7 @@ Rules:
 - Code fills the placeholders after translation: {PRICE} becomes the one price, {PROMO} the promotion. Never write a price, an amount of money, a currency sign or a currency word yourself.
 - Translate promotion or reassuring wording (offers, quality commitment) naturally, but never add a number, a duration (days, months) or a commitment that the Vietnamese text does not have.
 - Keep every number in the promotion text exactly the same. Do not add any other number anywhere.
+- A technical figure with its unit ("1L", "5.4", "560 g", "160*125*150mm", "87~108 MHz") stays exactly as written, in Latin digits and Latin unit: do not translate the unit (never "1 លីត្រ"), do not convert, round or split it.
 - Do not write a shop name or a product code (SKU); code adds the product code at the end of the post.
 - Do not mention a shipping fee.
 - post_vi has several lines: keep EXACTLY the same number of lines in post_km, one Khmer line for each Vietnamese line, with the same line breaks. Keep each emoji at the start of its line, unchanged.

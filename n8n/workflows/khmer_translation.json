@@ -763,7 +763,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify((() => { const st = $('Collect Vietnamese texts').first().json; return { sku: st.sku, sku_pattern: st.sku_pattern, translation: $json.ai_payload, fanpages: st.fanpages, price: st.price, promo_vi: st.promo_vi, post_vi: st.source_vi.post_vi, user_numbers: st.user_numbers ?? [], has_promo: st.has_promo }; })()) }}",
+        "jsonBody": "={{ JSON.stringify((() => { const st = $('Collect Vietnamese texts').first().json; return { sku: st.sku, sku_pattern: st.sku_pattern, translation: $json.ai_payload, fanpages: st.fanpages, price: st.price, promo_vi: st.promo_vi, post_vi: st.source_vi.post_vi, user_numbers: st.user_numbers ?? [], user_figures: st.user_figures ?? [], has_promo: st.has_promo }; })()) }}",
         "options": {
           "timeout": 30000,
           "response": {

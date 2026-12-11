@@ -1,15 +1,14 @@
 # Luật viết (SOP)
 
-Nguồn: spec cam-flow TXT-1 … TXT-8, tiêu chuẩn nội dung và giọng văn cảm xúc (amend 2026-11-25). Workflow đưa file này vào prompt viết bài.
+Nguồn: spec cam-flow TXT-1 … TXT-8, tiêu chuẩn nội dung và giọng văn cảm xúc (amend 2026-11-25), AIDA và chi tiết thật từ ảnh (amend 2026-12-11). Workflow đưa file này vào prompt viết bài.
 
 ## Bài đăng (tiếng Việt, sau đó dịch Khmer)
 
 ### Giọng văn: bán bằng cảm xúc
 - Khách mua bằng cảm xúc. Viết như người bán đang hào hứng kể cho khách nghe: tự nhiên, gần gũi, thuyết phục, gợi tò mò để khách muốn nhắn tin xem ngay.
-- Mỗi dòng nói **cảm giác hoặc kết quả** khách nhận được; tính năng chỉ là lý do đi kèm. Chuỗi: cảm giác ← lợi ích ← tính năng. Ví dụ: không viết "da PU chống thấm", viết "mưa bất chợt cũng chẳng lo, đồ bên trong vẫn khô".
-- **Không chép nguyên cụm chữ** của thông tin sản phẩm. Nói lại bằng lời người bán, hình ảnh đời thường, chữ gợi giác quan (êm, nhẹ tênh, gọn, mát, thơm, sáng bừng, cầm chắc tay).
+- Mỗi dòng nói **cảm giác hoặc kết quả** khách nhận được, và **gắn với một chi tiết thật của sản phẩm** (xem mục "Chi tiết thật"). Chuỗi: chi tiết thấy được → lợi ích → cảm giác. Ví dụ: không viết "đồ dùng đẹp, tiện", viết "mưa bất chợt cũng chẳng lo, lớp da PU phủ kín nên đồ bên trong vẫn khô".
+- Nói lại bằng lời người bán, hình ảnh đời thường, chữ gợi giác quan (êm, nhẹ tênh, gọn, mát, thơm, sáng bừng, cầm chắc tay). Được dùng tên bộ phận, chất liệu, hình dáng của sản phẩm; không chép nguyên một cụm thông số kỹ thuật dài.
 - **Câu hook (dòng 1)** gợi cảm xúc từ một điểm nổi bật: tò mò, muốn có, tự tin, được khen. Chỉ cần tên loại sản phẩm ("chiếc túi", "chiếc chảo"), không cần tên đầy đủ hay thông số. Không đại từ nhân xưng ở dòng 1 (anh, chị, em, bạn, mình, tôi, chúng tôi, các bạn, nàng, chàng, quý khách).
-- **Ba bài, ba đòn bẩy cảm xúc khác nhau**, ví dụ: tự tin và được khen; tiện và nhẹ nhõm; tò mò muốn xem ngay; niềm vui nhỏ mỗi ngày. Không dùng khan hiếm giả.
 - Dùng từ đúng ngành: đồ điện tử và gia dụng không dùng từ thời trang (tôn dáng, phối đồ, quý cô); mỹ phẩm không nói đường may.
 - Các dòng sau câu hook xưng "em", gọi khách "anh/chị"; không "chúng tôi", "bạn", "shop".
 
@@ -24,9 +23,19 @@ Nguồn: spec cam-flow TXT-1 … TXT-8, tiêu chuẩn nội dung và giọng vă
 > 🪴 Dáng mảnh, đặt đâu cũng thành góc đẹp để chụp ảnh.
 > 📩 Nhắn em để xem đèn bật lên trông thế nào nhé!
 
-### Kiểu bài và cấu trúc
-- Mỗi vòng 3 bài, 3 kiểu khác nhau. Luôn dùng được: `feature` (giới thiệu tính năng), `pain_solution` (nỗi đau và giải pháp: hook vẫn là điểm nổi bật, nỗi đau ở dòng 2), `offer_message` (ưu đãi, nhắn tin nhận giá). Có điều kiện: `scarcity` (chỉ khi `promo` có số lượng hoặc hạn chót), `restock` (chỉ khi `restock: yes`). Không có kiểu chuyện khách hàng.
-- **Bài thứ nhất theo cấu trúc page, đúng 4 dòng:** câu hook; lợi ích 1; lợi ích 2; một lời mời nhắn tin. Hai bài còn lại tự do trong khung dưới, kết bằng một lời mời nhắn tin.
+### Chi tiết thật (nhìn ảnh sản phẩm)
+- Ảnh gốc của sản phẩm được đính kèm. **Mỗi bài nêu ít nhất 2 chi tiết có thật** thấy được trên ảnh hoặc có trong thông tin sản phẩm (hình dáng, chất liệu, màu, bộ phận, cách dùng, họa tiết), kèm lợi ích khách nhận được.
+- Chỉ tả điều **thấy được hoặc đã ghi**: không bịa tính năng, công suất, kích thước, xuất xứ, chất liệu mà ảnh và thông tin không cho thấy. Con số vẫn chỉ theo luật dưới đây.
+- Ba bài dùng **các chi tiết khác nhau** khi sản phẩm có nhiều chi tiết; không bài nào chỉ nói chung chung như "đẹp", "sang trọng", "tiện" mà không gắn chi tiết.
+
+### Kiểu bài: AIDA, ba góc hook (amend 2026-12-11)
+- Mỗi vòng 3 bài, **cả 3 theo AIDA**: dòng 1 hook (Attention), các dòng giữa gợi hứng thú và khao khát (Interest, Desire), dòng cuối **một** lời mời nhắn tin (Action). Ba bài khác nhau ở **góc hook**:
+  - `aida_curiosity`: hook gợi tò mò, muốn xem ngay một điểm nổi bật.
+  - `aida_pain`: hook là điểm nổi bật cũng là lời giải cho một phiền toái nhỏ của khách (nỗi đau ở dòng 2, không mở bằng câu hỏi kể khổ).
+  - `aida_result`: hook là kết quả khách nhận được, hoặc cảm giác được khen, tự tin.
+- Ba hook phải **khác hẳn nhau** (khác điểm nổi bật hoặc khác cách nói); khách sẽ lấy hook bài này ghép vào thân bài kia, nên thân bài phải đứng độc lập, không phụ thuộc hook.
+- **Bài thứ nhất đúng 4 dòng:** hook (A); lợi ích 1 (I); lợi ích 2 (D); một lời mời nhắn tin (Action). Hai bài còn lại tự do trong khung dưới, vẫn đủ A, I, D, Action và kết bằng một lời mời nhắn tin.
+- Khuyến mãi (`promo`) và hàng về lại (`restock: yes`), **chỉ khi có trong dữ liệu**, lồng tự nhiên vào dòng Desire hoặc Action, giữ nguyên mọi con số của `promo`. Không có thì không nhắc, không khan hiếm giả. Không có kiểu chuyện khách hàng.
 - Bài luôn mới: không lặp câu mở đầu của các bài đã đăng trong 60 ngày.
 
 ### Khung code kiểm (trượt thì phải viết lại)

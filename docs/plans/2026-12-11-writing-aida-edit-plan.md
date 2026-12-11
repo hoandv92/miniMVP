@@ -18,7 +18,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được (test xanh, `python .hooks/kit.py check`).
 - **Planned commit:** `feat(logic): three AIDA post types with different hooks`
 
-### [ ] Task 2: Writing rules and drafts prompt for AIDA and real details
+### [x] Task 2: Writing rules and drafts prompt for AIDA and real details
 - **Criteria:** `TXT-1`
 - **Tier:** standard
 - **Check:** Verify

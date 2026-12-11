@@ -1,80 +1,42 @@
 import { describe, expect, it } from "vitest";
-import { ALWAYS_POST_TYPES, POST_TYPES, POST_TYPES_PER_ROUND, pickPostTypes, promoHasScarcity } from "../src/logic/post-types.js";
+import { ALWAYS_POST_TYPES, POST_TYPES, POST_TYPES_PER_ROUND, POST_TYPE_LABELS_VI, PostType, pickPostTypes } from "../src/logic/post-types.js";
 
-describe("promoHasScarcity", () => {
-  it.each([
-    "Giảm 30% cho 50 khách đầu tiên",
-    "Tặng túi vải đến hết 30/11",
-    "Chỉ còn 20 suất ưu đãi",
-    "còn 20 suất",
-    "Giới hạn 100 sản phẩm",
-    "Ưu đãi trong 3 ngày",
-    "Áp dụng đến hết ngày 5",
-    "Giảm 20% hết tháng 12",
-    "Giảm 10% đến 30/11/2026",
-    "Giảm 30% cho 𝟓𝟎 khách đầu tiên",
-  ])("finds a quantity or a deadline in %j", (promo) => {
-    expect(promoHasScarcity(promo)).toBe(true);
+describe("post types (TXT-1, AIDA)", () => {
+  it("has exactly the three AIDA hook angles", () => {
+    expect([...POST_TYPES].sort()).toEqual(["aida_curiosity", "aida_pain", "aida_result"]);
+    expect(PostType.Curiosity).toBe("aida_curiosity");
+    expect(PostType.Pain).toBe("aida_pain");
+    expect(PostType.Result).toBe("aida_result");
+    expect(POST_TYPES_PER_ROUND).toBe(3);
+    expect([...ALWAYS_POST_TYPES].sort()).toEqual([...POST_TYPES].sort());
   });
 
-  it.each(["Giảm 30%", "Giảm 12.5% toàn bộ", "Mua 2 tặng 1", "Freeship nội thành", "", "Số lượng có hạn"])("finds none in %j", (promo) => {
-    expect(promoHasScarcity(promo)).toBe(false);
+  it("names every type in Vietnamese and never has a customer story or a scarcity type", () => {
+    for (const type of POST_TYPES) {
+      expect(POST_TYPE_LABELS_VI[type]).toMatch(/AIDA/);
+    }
+    expect(POST_TYPES.join(",")).not.toMatch(/story|customer|scarcity|restock|feature|offer/);
   });
 });
 
 describe("pickPostTypes", () => {
-  it("uses the three always-available types when nothing else applies", () => {
-    const result = pickPostTypes({ seed: "A0123:1" });
-    expect([...result.types].sort()).toEqual([...ALWAYS_POST_TYPES].sort());
-    expect(result.available).toEqual([...ALWAYS_POST_TYPES]);
-  });
-
-  it("adds scarcity only when the promo has a quantity or a deadline", () => {
-    expect(pickPostTypes({ promo: "Giảm 30%", seed: 1 }).types).not.toContain("scarcity");
-    const result = pickPostTypes({ promo: "Giảm 30% cho 50 khách đầu tiên", seed: 1 });
-    expect(result.types).toContain("scarcity");
-    expect(result.available).toContain("scarcity");
-  });
-
-  it.each([true, "yes", "YES", " true "])("adds restock when restock is %j", (restock) => {
-    expect(pickPostTypes({ restock, seed: 1 }).types).toContain("restock");
-  });
-
-  it.each([false, "no", "", undefined, "maybe"])("leaves restock out when restock is %j", (restock) => {
-    expect(pickPostTypes({ restock, seed: 1 }).types).not.toContain("restock");
-  });
-
-  it("includes both conditional types and one always-available type", () => {
-    const result = pickPostTypes({ promo: "còn 20 suất", restock: "yes", seed: "x" });
-    expect(result.types).toHaveLength(POST_TYPES_PER_ROUND);
-    expect(result.types).toEqual(expect.arrayContaining(["scarcity", "restock"]));
-    const rest = result.types.filter((type) => type !== "scarcity" && type !== "restock");
-    expect(rest).toHaveLength(1);
-    expect(ALWAYS_POST_TYPES).toContain(rest[0]);
-  });
-
-  it("always returns exactly 3 distinct known types, never a customer story", () => {
+  it("returns the three AIDA types, whatever the promo and restock", () => {
     const inputs = [{}, { promo: "còn 20 suất" }, { restock: true }, { promo: "đến hết 30/11", restock: "yes" }];
     for (const input of inputs) {
       for (let seed = 0; seed < 30; seed += 1) {
-        const { types } = pickPostTypes({ ...input, seed });
-        expect(types).toHaveLength(POST_TYPES_PER_ROUND);
-        expect(new Set(types).size).toBe(POST_TYPES_PER_ROUND);
-        for (const type of types) {
-          expect(POST_TYPES).toContain(type);
-        }
-        expect(types.join(",")).not.toMatch(/story|customer/);
+        const result = pickPostTypes({ ...input, seed });
+        expect([...result.types].sort()).toEqual([...POST_TYPES].sort());
+        expect(result.available).toEqual([...POST_TYPES]);
       }
     }
   });
 
-  it("is deterministic for a seed and varies the filler across seeds", () => {
-    const input = { promo: "còn 20 suất" };
-    expect(pickPostTypes({ ...input, seed: "GM300:2" })).toEqual(pickPostTypes({ ...input, seed: "GM300:2" }));
-    const fillers = new Set<string>();
+  it("is deterministic for a seed and varies the order across seeds", () => {
+    expect(pickPostTypes({ seed: "GM300:2" })).toEqual(pickPostTypes({ seed: "GM300:2" }));
+    const orders = new Set<string>();
     for (let seed = 0; seed < 40; seed += 1) {
-      fillers.add([...pickPostTypes({ ...input, seed }).types].sort().join(","));
+      orders.add(pickPostTypes({ seed }).types.join(","));
     }
-    expect(fillers.size).toBeGreaterThan(1);
+    expect(orders.size).toBeGreaterThan(1);
   });
 });

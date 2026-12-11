@@ -109,6 +109,11 @@ function textLines(text: string): string[] {
     .filter((line) => WORD.test(line) || [...graphemes.segment(line)].some(({ segment }) => isPictographic(segment)));
 }
 
+/** Characters of a post as `checkPost` counts them: the non-empty lines joined by one line break (an SKU written by the author is left out). */
+export function countPostChars(text: string): number {
+  return [...textLines(takeOutSku(normaliseDigits(text)).rest).join("\n")].length;
+}
+
 /** Number of lines with a letter, a digit or an emoji; used to keep a translation on the same lines as its source. */
 export function countTextLines(text: string): number {
   return textLines(text).length;

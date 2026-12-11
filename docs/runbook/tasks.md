@@ -64,3 +64,20 @@ Luật sáng tạo nằm ở `sop/image_rules.md`, `sop/prompts/image_script.md`
 - Bối cảnh đời thật, không studio, không lookbook; nền đơn giản, ít chi tiết, ít cây; không người khác; sản phẩm là trung tâm.
 - Câu tiếng Anh bắt buộc chép vào prompt nằm trong `sop/image_rules.md`; prompt nhắm khoảng 300, tối đa 360 ký tự.
 - Bảng `scenes`: tắt các cảnh đông người, chợ, studio; thêm `travel_spot`, `home_entry`.
+
+## Kết quả cổng bài viết AIDA và nút Sửa (Task 8, TXT-1, TXT-4), 2026-12-11
+SKU H0422 (HomeHub), `/write`, chỉ viết bài, không đăng. `meta_dry_run = true`. Đã đẩy `content_writing` và `khmer_translation` lên n8n, khởi động lại host_bridge (một lần sau Task 7, một lần sau Task 9), thêm dòng `settings.write_max_images = 3`.
+
+| Phép kiểm | Cách làm | Kết quả |
+| --- | --- | --- |
+| 3 bài AIDA, 3 góc hook | `/write H0422` (bài 02, bài 03, hai vòng) | Đạt: kiểu `aida_curiosity`, `aida_pain`, `aida_result` ở cả 3 lượt `drafts.json`; mỗi bài nêu chi tiết thấy được trên ảnh (phễu kèn, vỏ vân gỗ, núm xoay mạ vàng, ăng ten kéo dài, đĩa than). Bắp Đại Ca đánh giá bài sát sản phẩm hơn trước (lời Bắp Đại Ca, 2026-12-11) |
+| Ảnh vào bước viết | Nhật ký host_bridge | Đạt: `/files/read-images` của H0422 trước lời gọi Gemini viết nháp (3 lần trong ngày) |
+| Nút Sửa, bài dán được nhận | Dán bài ghép (lần đầu bị dán lặp ba lần) | Đạt: `/logic/check-user-post` trả `ok` kèm cảnh báo; `post_02/post_vi.txt` là bài dán; 2 tin mẫu viết theo bài dán; Khmer qua KM-2; `post_02/checks.json` có `post_source: user` và 5 cảnh báo; tin xong liệt kê cảnh báo |
+| Bài dán dài hơn 420 ký tự (amend lần hai) | Dán bài dài hơn 420 ký tự sau khi khởi động lại host_bridge (11:49) | Đạt theo xác nhận của Bắp Đại Ca ("đạt"); bài bị chặn không tạo file (khớp: không có thư mục mới ngoài `post_02`, `post_03`); `check-user-post` trả 200 nên log không có dấu hiệu riêng. Giá và link chưa thử riêng trên Telegram, đã có test đơn vị và test route |
+| Bài do AI chọn không bị ảnh hưởng | `post_03` chọn bài nháp | Đạt: `post_03/checks.json` ghi `post_source: ai`, không có cảnh báo |
+
+**Lệch và việc còn lại**
+- `post_02` của H0422 là bài dán lặp ba lần (753 ký tự), lưu trước khi có luật chặn quá 420 ký tự; là dữ liệu thử, không đăng.
+- Bài dán ghi trước tiên chưa thử riêng: chặn giá, link, tên shop trên Telegram (chỉ có test).
+- `/retry <SKU> write NN` lúc đang dịch Khmer không mang nguồn bài, nên `checks.json` ghi `post_source: ai` cho bài do Bắp Đại Ca sửa (chưa sửa).
+- Tên shop bị chặn lấy từ `display_name`, `name`, `shop_name`, `shop_name_km` của fanpage: bài dán có đúng chữ tên trang (ví dụ "HomeHub") bị chặn.

@@ -1,16 +1,16 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-11 09:20` (`/bap-pause`)
-- **Active Branch:** `main`
-- **Current Phase:** `IDLE` (LCH-3 đã gộp vào main; P6 Task 24 xong)
-- **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (`LCH-3`, amend 2026-12-10)
-- **Active Plan File:** `docs/plans/2026-11-27-p6-ads-plan.md` (Phần G: Task 25–27 xong)
-- **Task Progress:** `26/27` (P6 Task 24 xong 2026-12-11)
-- **Last Commit:** `5764f2c` docs(state): p6 real gate done (chưa push; `34cad7b` ghi runbook Task 24)
+- **Updated At:** `2026-12-11 11:59` (`/bap-plan`)
+- **Active Branch:** `feat/writing-aida-edit` (từ `main`, chưa gộp)
+- **Current Phase:** `READY_TO_SHIP` (việc 2: bài viết AIDA nhìn ảnh, nút Sửa)
+- **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (`TXT-1` amend 2026-12-11, `TXT-4`)
+- **Active Plan File:** `docs/plans/2026-12-11-writing-aida-edit-plan.md`
+- **Task Progress:** `9/9`
+- **Last Commit:** `fix(logic): block a number outside the promo in a pasted post to match the Khmer check`
 
 ## Next Action
-- `/bap-start`. P6 xong. Việc còn: P8 (chưa có plan viết lại), P9 tùy chọn, mục "Nên cân nhắc" của review. Chưa push 3 commit main (`44e0a88`, `34cad7b`, `5764f2c`); chờ Bắp Đại Ca quyết.
+- `/bap-code all` cho plan bài viết. Các việc khác (ảnh, menu, báo cáo, vận hành) ở `docs/ideas/2026-12-11-process-optimization.md`, làm sau theo mục 10. Main còn 5 commit chưa push (`44e0a88`, `34cad7b`, `5764f2c`, `cc5a72c`, `069f678`).
 - Chưa commit (cấu hình Bắp Đại Ca yêu cầu 2026-12-11): `.claude/settings.json` (`autoCompactWindow: 1000000`) và `.hooks/hook_config.json` (`clear_hint_tokens: 400000`). Cần Bắp Đại Ca duyệt trước khi commit (file thuộc bộ kit).
 
 
@@ -38,4 +38,4 @@
 - Gate: quick = `python .hooks/kit.py check`; full adds `validate-workflows.mjs` and validator tests. Kit commands use the `bap-` prefix.
 - `D:\camflow` is runtime data, outside the repo; never commit it.
 - 2026-12-04: Agent không mở Settings (FLW-3); ảnh kiểm tỉ lệ `settings.image_aspect_ratio` = `1:1` (FLW-9), ảnh cũ 3:4 giữ nguyên; cột `key` settings không có khoảng trắng thừa.
-<!-- PreCompact Checkpoint: 2026-12-10 19:34:23 | Branch: feat/telegram-latency | Commit: a6d96a1 -->
+<!-- PreCompact Checkpoint: 2026-12-11 12:54:27 | Branch: feat/writing-aida-edit | Commit: 619a173 -->

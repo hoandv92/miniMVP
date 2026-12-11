@@ -278,11 +278,17 @@ export interface KhmerFanpageCheck {
   files: string[];
 }
 
+export type PostSource = "ai" | "user";
+
 export interface KhmerChecks {
   sku: string;
   price: string;
   checked_at: string;
   ok: boolean;
+  /** Who wrote the post being translated (TXT-4, amend 2026-12-11): the AI drafts (`ai`, also for files written before) or the operator's pasted post (`user`). */
+  post_source: PostSource;
+  /** Frame warnings of the operator's post (`/logic/check-user-post`); absent when there are none. */
+  user_warnings?: string[];
   layout: "single" | "per_fanpage";
   fanpages: KhmerFanpageCheck[];
 }
@@ -297,6 +303,10 @@ export interface KhmerResultsInput {
   results: readonly KhmerFanpageResult[];
   /** Post being translated (TXT-3): absent or 1 = `03_content/`, NN >= 2 = `03_content/post_NN/`. */
   post?: number;
+  /** Who wrote the post (TXT-4); absent = `ai`. */
+  post_source?: PostSource;
+  /** Frame warnings of the operator's post, written to `checks.json` when there is any. */
+  user_warnings?: readonly string[];
 }
 
 export interface KhmerResults {
@@ -370,7 +380,17 @@ export function buildKhmerResults(input: KhmerResultsInput): KhmerResults {
   if (ok) {
     for (const page of pages) page.check.files = fanpageFiles(page.check.fanpage, layout, post);
   }
-  const checks: KhmerChecks = { sku: input.sku, price: formatPrice(input.price) ?? String(input.price ?? ""), checked_at: input.now, ok, layout, fanpages: pages.map((page) => page.check) };
+  const warnings = (input.user_warnings ?? []).filter((warning) => warning.trim() !== "");
+  const checks: KhmerChecks = {
+    sku: input.sku,
+    price: formatPrice(input.price) ?? String(input.price ?? ""),
+    checked_at: input.now,
+    ok,
+    post_source: input.post_source ?? "ai",
+    ...(warnings.length > 0 ? { user_warnings: warnings } : {}),
+    layout,
+    fanpages: pages.map((page) => page.check),
+  };
 
   if (!ok) {
     const tag = `[sku=${input.sku}] `;

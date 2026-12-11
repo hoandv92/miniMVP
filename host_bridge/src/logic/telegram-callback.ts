@@ -37,7 +37,11 @@ const NEEDS_TEXT: Readonly<Record<string, string>> = {
   fb: "Gõ góp ý theo từng ảnh, ví dụ:\n2,4: tay méo; 4: sai màu nắp",
 };
 const NEEDS_TEXT_BY_STAGE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  [STAGE_CONTENT]: { fb: "Gõ góp ý cho lần viết lại, ví dụ:\nmở đầu bằng câu hỏi, nhấn mạnh da mềm" },
+  [STAGE_CONTENT]: {
+    fb: "Gõ góp ý cho lần viết lại, ví dụ:\nmở đầu bằng câu hỏi, nhấn mạnh da mềm",
+    // TXT-4 (amend 2026-12-11): Sửa asks for the whole post, not a line to patch.
+    edit: "Dán bài hoàn chỉnh của Bắp Đại Ca (không cần mã SKU, code tự thêm). Giá, link, tên shop sẽ bị chặn; phần khung bài chỉ cảnh báo.",
+  },
   [INTAKE_INFO_STAGE]: {
     many: "Gõ các khóa fanpage (đúng như trên các nút), cách nhau bằng dấu phẩy.",
     price: "Gõ giá bán bằng USD, chỉ số, ví dụ 17 hoặc 19.5.",

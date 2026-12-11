@@ -116,7 +116,7 @@
 - **How to see:** không nhìn thấy được; test đạt.
 - **Planned commit:** `feat(logic): plan the scoring batches of a round (3 images, byte budget)`
 
-### [ ] Task 10: `image_round` chấm theo lượt và gộp kết quả
+### [x] Task 10: `image_round` chấm theo lượt và gộp kết quả
 - **Criteria:** `NOUP-10`
 - **Tier:** deep
 - **Check:** TDD (`n8n/scripts/test/workflows.test.mjs`) và Verify (`validate-workflows.mjs`)

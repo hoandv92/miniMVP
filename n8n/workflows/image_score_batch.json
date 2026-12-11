@@ -1,0 +1,667 @@
+{
+  "id": "rtV5tATbkO92jTJe",
+  "name": "image_score_batch",
+  "nodes": [
+    {
+      "id": "4e9d425f-1a12-403f-aa8d-aed11db36458",
+      "name": "When called",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "56c22693-0058-4f2f-bef3-0542c6fe701b",
+      "name": "Read images for scoring",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/read-images",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.read_images_body) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "f6c2edc5-a7a3-4f5a-8465-e3af95898a68",
+      "name": "Build score Gemini request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\n// One scoring batch of image_round (NOUP-10): the reference photos, then the batch's images under their place in the set.\nconst batch = $('When called').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + batch.sku + '] ' + TASK_TAG + '';\nif (res.error || res.statusCode !== 200 || !Array.isArray(res.body?.images)) {\n  const errObj = res.body?.error;\n  if (errObj?.message_vi) {\n    const clean = (s) => String(s ?? '').replace(/\"/g, \"'\");\n    throw new Error(tag + JSON.stringify({ code: String(errObj.code || 'READ_IMAGES_ERROR'), message_vi: clean(errObj.message_vi), action_vi: clean(errObj.action_vi || '') }));\n  }\n  throw new Error(tag + 'Không đọc được ảnh ' + batch.expected_shots.join(', ') + ' của vòng ' + batch.round + ' để chấm điểm: ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\n\nconst images = res.body.images;\nif (images.length !== batch.read_images_body.paths.length) {\n  throw new Error(tag + 'Số ảnh trả về (' + images.length + ') không khớp số ảnh cần chấm (' + batch.read_images_body.paths.length + ').');\n}\nconst refImages = images.slice(0, batch.reference_count);\nconst genImages = images.slice(batch.reference_count);\n\nconst imageParts = [];\nrefImages.forEach((img, idx) => {\n  imageParts.push({ text: 'Reference product image ' + (idx + 1) + ' (' + img.sku_path + '):' });\n  imageParts.push({ inline_data: { mime_type: img.mime_type, data: img.data_base64 } });\n});\ngenImages.forEach((img, idx) => {\n  const imageNo = batch.expected_shots[idx];\n  imageParts.push({ text: 'Generated image to score (image_no = ' + imageNo + ', file = ' + img.sku_path + '):' });\n  imageParts.push({ inline_data: { mime_type: img.mime_type, data: img.data_base64 } });\n});\n\nconst responseSchema = {\n  type: 'OBJECT',\n  required: ['images'],\n  properties: {\n    images: {\n      type: 'ARRAY',\n      items: {\n        type: 'OBJECT',\n        required: ['image_no', 'pass', 'issues', 'confidence'],\n        properties: {\n          image_no: { type: 'INTEGER' },\n          pass: { type: 'BOOLEAN' },\n          issues: { type: 'ARRAY', items: { type: 'STRING' } },\n          confidence: { type: 'NUMBER' },\n        },\n      },\n    },\n  },\n};\n\nconst geminiBody = {\n  contents: [{ role: 'user', parts: [{ text: batch.prompt_base }, ...imageParts] }],\n  generationConfig: { responseMimeType: 'application/json', responseSchema },\n};\n\nreturn [{\n  json: {\n    sku: batch.sku,\n    vision_model: batch.vision_model,\n    expected_shots: batch.expected_shots,\n    prompt_base: batch.prompt_base,\n    image_parts: imageParts,\n    response_schema: responseSchema,\n    gemini_body: geminiBody,\n    started_ms: Date.now(),\n  },\n}];\n"
+      }
+    },
+    {
+      "id": "00590432-f5d1-4e22-a91e-d4db7b48ca18",
+      "name": "Call Gemini scores (try 1)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/gemini/generate",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $json.sku, model: $json.vision_model, contents: $json.gemini_body.contents, generationConfig: $json.gemini_body.generationConfig }) }}",
+        "options": {
+          "timeout": 240000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true
+    },
+    {
+      "id": "2707831b-fd88-56ac-81c7-0f4784e22b05",
+      "name": "Parse AI reply scores (try 1)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/parse-ai-reply",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ relay: { statusCode: $json.statusCode ?? null, body: $json.body, error: $json.error ?? null }, sku: $('Build score Gemini request').first().json.sku, step: 'score_images', try_num: 1 }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "27724dde-9e07-4315-97ef-a45ffc0850ad",
+      "name": "Parse Gemini scores (try 1)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst ctx = $('Build score Gemini request').first().json;\n// Reading the Gemini answer (relay errors, thinking parts, JSON or text) is done by host_bridge (POST /logic/parse-ai-reply).\nconst parsed = $input.first().json ?? {};\nif (parsed.error || parsed.statusCode !== 200 || !parsed.body) {\n  throw new Error('[sku=' + ctx.sku + '] ' + TASK_TAG + 'Lỗi gọi /logic/parse-ai-reply: ' + (parsed.error?.message || ('HTTP ' + (parsed.statusCode ?? 'ERR'))));\n}\nif (parsed.body.ok !== true) {\n  throw new Error('[sku=' + ctx.sku + '] ' + TASK_TAG + '' + JSON.stringify(parsed.body.error));\n}\nconst payload = parsed.body.payload;\nconst finishReason = parsed.body.finish_reason;\nconst usage = parsed.body.usage;\nconsole.log(JSON.stringify({ sku: ctx.sku, step: 'score_images', try: 1, images: ctx.expected_shots, model: ctx.vision_model, key_index: usage.key_index, pool: usage.pool, duration_ms: Date.now() - ctx.started_ms, prompt_tokens: usage.prompt_tokens, candidate_tokens: usage.candidate_tokens, thought_tokens: usage.thought_tokens, total_tokens: usage.total_tokens, finish_reason: finishReason }));\nreturn [{\n  json: {\n    sku: ctx.sku,\n    vision_model: ctx.vision_model,\n    expected_shots: ctx.expected_shots,\n    ai_payload: payload,\n    finish_reason: finishReason,\n  },\n}];"
+      }
+    },
+    {
+      "id": "abd92840-1eab-40fa-bc19-120154fbb62a",
+      "name": "Validate scores (try 1)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/validate-ai",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ schema: 'scores', payload: $json.ai_payload, expected_shots: $json.expected_shots }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "f7ea7eac-727b-49ad-82b1-b2d9d1cd1124",
+      "name": "Check scores valid (try 1)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst parsed = $('Parse Gemini scores (try 1)').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + parsed.sku + '] ' + TASK_TAG + '';\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n  throw new Error(tag + 'Lỗi gọi /logic/validate-ai cho scores (lần 1): ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconsole.log(JSON.stringify({ sku: parsed.sku, step: 'score_images_validate', try: 1, images: parsed.expected_shots, ok: res.body.ok, error_count: (res.body.errors ?? []).length }));\nreturn [{ json: { ok: res.body.ok, errors: res.body.errors ?? [] } }];"
+      }
+    },
+    {
+      "id": "fa183a1c-c561-4bd8-9634-03867433ba6d",
+      "name": "If scores valid",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1760,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "797d5d22-d57a-4079-8a27-b1e6719419d6",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "5a0340f4-cc5b-4cdd-9692-26f26765b42f",
+      "name": "Pass valid scores (try 1)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        -140
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return [{ json: { ai_payload: $('Parse Gemini scores (try 1)').first().json.ai_payload } }];"
+      }
+    },
+    {
+      "id": "0ea88959-8c59-5bd5-8c66-7f1aace41f0b",
+      "name": "Build retry scores prompt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        140
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/build-retry-prompt",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ prompt_base: $('Build score Gemini request').first().json.prompt_base, intro: 'Lần chấm điểm trước bị lỗi kiểm tra schema scores, hãy sửa triệt để các lỗi sau và trả đủ điểm cho đúng các image_no ' + $('Build score Gemini request').first().json.expected_shots.join(', ') + ':', previous_finish_reason: $('Parse Gemini scores (try 1)').first().json.ai_payload === null ? $('Parse Gemini scores (try 1)').first().json.finish_reason : null, errors: $('Check scores valid (try 1)').first().json.errors ?? [] }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "815facbb-dbc7-4ce3-a091-40e65ee7916d",
+      "name": "Build retry Gemini scores",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        140
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst build = $('Build score Gemini request').first().json;\n// The retry prompt (original prompt, intro, reason the last answer was empty, every validation error) is written by host_bridge (POST /logic/build-retry-prompt).\nconst built = $input.first().json ?? {};\nif (built.error || built.statusCode !== 200 || typeof built.body?.prompt !== 'string') {\n  throw new Error('[sku=' + build.sku + '] ' + TASK_TAG + 'Lỗi gọi /logic/build-retry-prompt: ' + (built.error?.message || ('HTTP ' + (built.statusCode ?? 'ERR'))));\n}\nconst retryPrompt = built.body.prompt;\nconst geminiBody = {\n  contents: [{ role: 'user', parts: [{ text: retryPrompt }, ...build.image_parts] }],\n  generationConfig: { responseMimeType: 'application/json', responseSchema: build.response_schema },\n};\nreturn [{\n  json: {\n    sku: build.sku,\n    vision_model: build.vision_model,\n    expected_shots: build.expected_shots,\n    gemini_body: geminiBody,\n    started_ms: Date.now(),\n  },\n}];"
+      }
+    },
+    {
+      "id": "151132b2-aa8e-4554-82d7-5d91aa011702",
+      "name": "Call Gemini scores (try 2)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2420,
+        140
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/gemini/generate",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $json.sku, model: $json.vision_model, contents: $json.gemini_body.contents, generationConfig: $json.gemini_body.generationConfig }) }}",
+        "options": {
+          "timeout": 240000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true
+    },
+    {
+      "id": "04151ec7-d544-5fe6-8cb4-75c45e3c54a0",
+      "name": "Parse AI reply scores (try 2)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2640,
+        140
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/parse-ai-reply",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ relay: { statusCode: $json.statusCode ?? null, body: $json.body, error: $json.error ?? null }, sku: $('Build retry Gemini scores').first().json.sku, step: 'score_images', try_num: 2 }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "e8e0bab3-ca03-4270-a9c1-e9497854986a",
+      "name": "Parse Gemini scores (try 2)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        140
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst ctx = $('Build retry Gemini scores').first().json;\n// Reading the Gemini answer (relay errors, thinking parts, JSON or text) is done by host_bridge (POST /logic/parse-ai-reply).\nconst parsed = $input.first().json ?? {};\nif (parsed.error || parsed.statusCode !== 200 || !parsed.body) {\n  throw new Error('[sku=' + ctx.sku + '] ' + TASK_TAG + 'Lỗi gọi /logic/parse-ai-reply: ' + (parsed.error?.message || ('HTTP ' + (parsed.statusCode ?? 'ERR'))));\n}\nif (parsed.body.ok !== true) {\n  throw new Error('[sku=' + ctx.sku + '] ' + TASK_TAG + '' + JSON.stringify(parsed.body.error));\n}\nconst payload = parsed.body.payload;\nconst finishReason = parsed.body.finish_reason;\nconst usage = parsed.body.usage;\nconsole.log(JSON.stringify({ sku: ctx.sku, step: 'score_images', try: 2, images: ctx.expected_shots, model: ctx.vision_model, key_index: usage.key_index, pool: usage.pool, duration_ms: Date.now() - ctx.started_ms, prompt_tokens: usage.prompt_tokens, candidate_tokens: usage.candidate_tokens, thought_tokens: usage.thought_tokens, total_tokens: usage.total_tokens, finish_reason: finishReason }));\nreturn [{\n  json: {\n    sku: ctx.sku,\n    vision_model: ctx.vision_model,\n    expected_shots: ctx.expected_shots,\n    ai_payload: payload,\n    finish_reason: finishReason,\n  },\n}];"
+      }
+    },
+    {
+      "id": "6886c50c-dec1-4bad-b079-3aed7ffe151b",
+      "name": "Validate scores (try 2)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3080,
+        140
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/validate-ai",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ schema: 'scores', payload: $json.ai_payload, expected_shots: $json.expected_shots }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "f47c56da-a159-465a-af5a-823e6eae9042",
+      "name": "Require valid scores",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3300,
+        140
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst parsed = $('Parse Gemini scores (try 2)').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + parsed.sku + '] ' + TASK_TAG + '';\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n  throw new Error(tag + 'Lỗi gọi /logic/validate-ai cho scores (lần 2): ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconsole.log(JSON.stringify({ sku: parsed.sku, step: 'score_images_validate', try: 2, images: parsed.expected_shots, ok: res.body.ok, error_count: (res.body.errors ?? []).length }));\nif (!res.body.ok) {\n  const msg = (res.body.errors ?? []).map((e) => (e.path || 'scores') + ': ' + e.message_vi).join('; ');\n  throw new Error(tag + 'Điểm chấm ảnh AI sai định dạng sau 2 lần gọi (ảnh ' + parsed.expected_shots.join(', ') + '): ' + msg);\n}\nreturn [{ json: { ai_payload: parsed.ai_payload } }];"
+      }
+    },
+    {
+      "id": "c06ce4b8-cb03-4b19-a2b1-6ba0ca5c6d94",
+      "name": "Batch scores",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3520,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// The answer of this batch for image_round (NOUP-10): its image numbers and its validated scores (try 1 or try 2).\nreturn [{ json: { expected_shots: $('When called').first().json.expected_shots, ai_payload: $input.first().json.ai_payload } }];"
+      }
+    }
+  ],
+  "connections": {
+    "When called": {
+      "main": [
+        [
+          {
+            "node": "Read images for scoring",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read images for scoring": {
+      "main": [
+        [
+          {
+            "node": "Build score Gemini request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build score Gemini request": {
+      "main": [
+        [
+          {
+            "node": "Call Gemini scores (try 1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Gemini scores (try 1)": {
+      "main": [
+        [
+          {
+            "node": "Parse AI reply scores (try 1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI reply scores (try 1)": {
+      "main": [
+        [
+          {
+            "node": "Parse Gemini scores (try 1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Gemini scores (try 1)": {
+      "main": [
+        [
+          {
+            "node": "Validate scores (try 1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate scores (try 1)": {
+      "main": [
+        [
+          {
+            "node": "Check scores valid (try 1)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check scores valid (try 1)": {
+      "main": [
+        [
+          {
+            "node": "If scores valid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If scores valid": {
+      "main": [
+        [
+          {
+            "node": "Pass valid scores (try 1)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build retry scores prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pass valid scores (try 1)": {
+      "main": [
+        [
+          {
+            "node": "Batch scores",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build retry scores prompt": {
+      "main": [
+        [
+          {
+            "node": "Build retry Gemini scores",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build retry Gemini scores": {
+      "main": [
+        [
+          {
+            "node": "Call Gemini scores (try 2)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Gemini scores (try 2)": {
+      "main": [
+        [
+          {
+            "node": "Parse AI reply scores (try 2)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI reply scores (try 2)": {
+      "main": [
+        [
+          {
+            "node": "Parse Gemini scores (try 2)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Gemini scores (try 2)": {
+      "main": [
+        [
+          {
+            "node": "Validate scores (try 2)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate scores (try 2)": {
+      "main": [
+        [
+          {
+            "node": "Require valid scores",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Require valid scores": {
+      "main": [
+        [
+          {
+            "node": "Batch scores",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "y6By28m847mwyJwJ"
+  }
+}

@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-12 00:44` (`/bap-plan`)
+- **Updated At:** `2026-12-12 06:36` (`/bap-plan`)
 - **Active Branch:** `feat/drop-2k-upscale`
 - **Current Phase:** `READY_TO_BUILD` (NOUP amend 2026-12-12: thêm Task 8–11, chấm điểm theo lượt 3 ảnh; `flow_model` đang Nano Banana 3 nên mọi lượt sinh ảnh mới lỗi ở bước chấm cho tới Task 10)
 - **Active Spec File:** `docs/specs/2026-12-11-drop-2k-upscale.md` (`NOUP`); `WMK` APPROVED chờ plan
 - **Active Plan File:** `docs/plans/2026-12-12-drop-2k-upscale-plan.md`
-- **Task Progress:** `9/11`
-- **Last Commit:** `feat(logic): plan the scoring batches of a round (3 images, byte budget) (Task 9)` docs(state): reset state after releasing video intake (main, đã push origin; merge `8e892ac`)
+- **Task Progress:** `10/11`
+- **Last Commit:** `feat(n8n): score a round's images in batches of 3 and merge the results (Task 10)` docs(state): reset state after releasing video intake (main, đã push origin; merge `8e892ac`)
 
 ## Next Action
 - **Tiếp theo (2026-12-11):** `VIN` đã gộp. Còn: đẩy `sku_intake` lên n8n và khởi động lại host_bridge (chờ Bắp Đại Ca), rồi thử `/intake` có `SKU_01.mp4`. Plan tiếp: `NOUP` (bỏ nâng 2K; cần chạy thật Nano Banana 3 ra 2048 và tên menu), rồi `WMK` (cần ADR ngôn ngữ trước). Mặt nạ ở `D:/camflow/inbox/_watermark_ref/`, ghi nhớ `flow-watermark-model.md`.
@@ -38,4 +38,4 @@
 - Gate: quick = `python .hooks/kit.py check`; full adds `validate-workflows.mjs` and validator tests. Kit commands use the `bap-` prefix.
 - `D:\camflow` is runtime data, outside the repo; never commit it.
 - 2026-12-04: Agent không mở Settings (FLW-3); ảnh kiểm tỉ lệ `settings.image_aspect_ratio` = `1:1` (FLW-9), ảnh cũ 3:4 giữ nguyên; cột `key` settings không có khoảng trắng thừa.
-<!-- PreCompact Checkpoint: 2026-12-11 21:18:00 | Branch: main | Commit: 3953c14 -->
+<!-- PreCompact Checkpoint: 2026-12-12 01:39:09 | Branch: feat/drop-2k-upscale | Commit: 9b5c594 -->

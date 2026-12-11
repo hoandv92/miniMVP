@@ -191,7 +191,7 @@ describe("files routes", () => {
 
     const imgs = await post("/files/read-images", { sku: "R0001", pick_source: true });
     expect(imgs.status).toBe(200);
-    expect(((await imgs.json()) as { images: { path: string }[] }).images.map((i) => i.path)).toEqual(["b.png", "a.jpg"]);
+    expect(((await imgs.json()) as { images: { path: string }[] }).images.map((i) => i.path)).toEqual(["a.jpg", "b.png"]);
     expect((await post("/files/read-images", { sku: "R0001" })).status).toBe(400);
 
     const refs = await post("/files/copy-references", { sku: "R0001", source_files: ["a.jpg", "b.png"] });

@@ -20,7 +20,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** mở `docs/runbook/gemini.md` → mục "Đo phân tích 10 ảnh" có thời gian và nhận xét độ đọc chữ.
 - **Planned commit:** `chore(host_bridge): measure one analysis call with ten source photos`
 
-### [ ] Task 2: Filter and order the source photos (INT-4)
+### [x] Task 2: Filter and order the source photos (INT-4)
 - **Criteria:** `INT-4`, `IMG-3`
 - **Tier:** standard
 - **Check:** TDD

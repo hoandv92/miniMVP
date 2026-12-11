@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { copySkuReferences, readSkuImages, readSkuJson, readSkuText, readSopFile } from "../src/files/analysis.js";
+import { DEFAULT_MAX_SOURCE_IMAGES, DEFAULT_MAX_SOURCE_INLINE_BYTES, copySkuReferences, readSkuImages, readSkuJson, readSkuText, readSopFile } from "../src/files/analysis.js";
 import { FilesError, FilesErrorCode } from "../src/files/errors.js";
 import { intakeSku } from "../src/files/intake.js";
 import { PathGuardError } from "../src/files/paths.js";
@@ -91,7 +91,7 @@ describe("readSkuImages", () => {
     expect(Buffer.from(res.images[0]?.data_base64 ?? "", "base64").length).toBe(12_000);
   });
 
-  it("deduplicates identical source files, deprioritizes SKU-label/cover/copy files, and caps default pick at 5 images", async () => {
+  it("deduplicates identical source files, deprioritizes SKU-label/cover/copy files, and leaves them out while 2 or more normal photos exist", async () => {
     const inbox = join(root, "inbox", "H018");
     mkdirSync(join(inbox, "Chính"), { recursive: true });
     mkdirSync(join(inbox, "Chi tiết"), { recursive: true });
@@ -111,7 +111,7 @@ describe("readSkuImages", () => {
     await intakeSku(root, "H018");
 
     const res = await readSkuImages(root, "H018", { pickSource: true });
-    expect(res.images).toHaveLength(5);
+    expect(res.images).toHaveLength(6);
     const chosen = res.images.map((i) => i.path);
     expect(chosen[0]).toBe("Chính/Chính_06.jpg");
     expect(chosen).not.toContain("Mã SKU/Mã SKU_01.jpg");
@@ -120,6 +120,44 @@ describe("readSkuImages", () => {
     expect(chosen).not.toContain("Screenshot 2026-10-03.png");
     expect(chosen).not.toContain("1 (2).png");
     expect(res.product_info_text).toBe("fanpages: koko\nsell_price_usd: 11\n");
+  });
+
+  it("reads up to 14 photos within 14 MB by default (INT-4)", async () => {
+    const inbox = join(root, "inbox", "D0014");
+    mkdirSync(inbox, { recursive: true });
+    for (let idx = 1; idx <= 16; idx += 1) {
+      writeFileSync(join(inbox, `p${String(idx).padStart(2, "0")}.jpg`), Buffer.alloc(6_000 + idx * 100, idx));
+    }
+    await intakeSku(root, "D0014");
+    const res = await readSkuImages(root, "D0014", { pickSource: true });
+    expect(res.images).toHaveLength(14);
+    expect(DEFAULT_MAX_SOURCE_IMAGES).toBe(14);
+    expect(DEFAULT_MAX_SOURCE_INLINE_BYTES).toBe(14_000_000);
+  });
+
+  it("leaves png files out while 2 or more jpg/jpeg/webp photos exist, and uses them only to reach 2 photos (INT-4)", async () => {
+    const inbox = join(root, "inbox", "E0001");
+    mkdirSync(inbox, { recursive: true });
+    writeFileSync(join(inbox, "flow_2K.png"), Buffer.alloc(40_000, 41));
+    writeFileSync(join(inbox, "flow2_2K.png"), Buffer.alloc(39_000, 42));
+    writeFileSync(join(inbox, "a.jpg"), Buffer.alloc(8_000, 43));
+    writeFileSync(join(inbox, "b.webp"), Buffer.alloc(7_000, 44));
+    await intakeSku(root, "E0001");
+    expect((await readSkuImages(root, "E0001", { pickSource: true })).images.map((i) => i.path)).toEqual(["a.jpg", "b.webp"]);
+
+    const one = join(root, "inbox", "E0002");
+    mkdirSync(one, { recursive: true });
+    writeFileSync(join(one, "flow_2K.png"), Buffer.alloc(40_000, 51));
+    writeFileSync(join(one, "a.jpg"), Buffer.alloc(8_000, 52));
+    await intakeSku(root, "E0002");
+    expect((await readSkuImages(root, "E0002", { pickSource: true })).images.map((i) => i.path).sort()).toEqual(["a.jpg", "flow_2K.png"]);
+
+    const onlyPng = join(root, "inbox", "E0003");
+    mkdirSync(onlyPng, { recursive: true });
+    writeFileSync(join(onlyPng, "x.png"), Buffer.alloc(9_000, 61));
+    writeFileSync(join(onlyPng, "y.png"), Buffer.alloc(8_000, 62));
+    await intakeSku(root, "E0003");
+    expect((await readSkuImages(root, "E0003", { pickSource: true })).images).toHaveLength(2);
   });
 
   it("falls back to smaller distinct product images when one oversized image leaves room for <2 images", async () => {

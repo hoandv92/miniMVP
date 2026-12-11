@@ -1,16 +1,17 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-11 19:00` (`/bap-ship`)
+- **Updated At:** `2026-12-11 20:00` (`/bap-pause`)
 - **Active Branch:** `main`
 - **Current Phase:** `IDLE` (việc 3: chọn ảnh và image_facts đã gộp, đã push)
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (`INT-2`, `INT-4`, `INT-5`, `TXT-1`, `TXT-2`, `KM-1`, `TXT-4`, `IMG-3` amend 2026-12-11)
 - **Active Plan File:** `none`
 - **Task Progress:** `0/0`
-- **Last Commit:** `chore(sop): a bare number keeps the word it stands with (Task 17)`
+- **Last Commit:** `b3efbe0` docs(state): reset state after releasing image selection and image facts (main, đã push origin)
 
 ## Next Action
-- Cần Bắp Đại Ca duyệt: đẩy lại workflow `sku_intake`, `content_writing`, `khmer_translation` và khởi động lại host_bridge (chưa khởi động lại kể từ `e930f5d`), rồi thử thật luật số trần trên một SKU có thông số kiểu "Bộ gồm 3 món" hoặc "Bluetooth 5.4". Chưa làm: thông báo chặn số nêu luật cụm số và cặp chữ, `IMAGE_FACTS_KEY` khai báo hai lần, trần 100 cho `check-post`, đo thời gian kho nặng (H0316), người đọc Khmer kiểm, `/retry write NN` ghi nhầm nguồn `ai`. Ý tưởng còn lại ở `docs/ideas/2026-12-11-process-optimization.md` (menu và task board, P8, P9).
+- Tiếp theo: `/bap-start` rồi `/intake GF393` (hoặc SKU mới) để thử luật số trần.
+- Đã đẩy lại 3 workflow và khởi động lại host_bridge (2026-12-11, idle). Việc tiếp: thử thật luật số trần trên một SKU mới có thông số kiểu "Bộ gồm 3 món" hoặc "Bluetooth 5.4" (GF393 trong inbox là ứng viên). Chưa làm: thông báo chặn số nêu luật cụm số và cặp chữ, `IMAGE_FACTS_KEY` khai báo hai lần, trần 100 cho `check-post`, đo thời gian kho nặng (H0316), người đọc Khmer kiểm, `/retry write NN` ghi nhầm nguồn `ai`. Ý tưởng còn lại ở `docs/ideas/2026-12-11-process-optimization.md` (menu và task board, P8, P9).
 - Còn mở: `/retry write NN` lúc dịch Khmer ghi nhầm `post_source: ai`; chặn giá, link, tên shop, chỗ trống, số lạ chưa thử tay trên Telegram; `post_02` của H0422 là dữ liệu thử; runbook `tasks.md` ghi `meta_dry_run = true` lệch với STATE (thật: `false`).
 
 ## Open items

@@ -79,3 +79,38 @@ describe("stripFigures", () => {
     expect(stripFigures("Pin ១៨៦៥០", [])).toBe("Pin 18650");
   });
 });
+
+describe("figures glued to letters stay whole (review 2026-12-11, INT-5)", () => {
+  it.each([
+    ["Chống nước IPX7", ["ipx7"]],
+    ["Âm lượng 85dB", ["85 db"]],
+    ["Pin 50Wh", ["50 wh"]],
+    ["Chịu nhiệt 50°C", ["50 °c"]],
+    ["Cổng USB3 và màn hình 3D", ["usb3", "3d"]],
+    ["Màn 6.5inch", ["6.5 inch"]],
+  ])("reads %s", (fact, expected) => {
+    expect(figuresOf(fact)).toEqual(expected);
+  });
+
+  it("a digit taken out of a glued figure is stray: '7 ngày' next to IPX7, '85 ngày' next to 85dB", () => {
+    const waterproof = figuresOf("Chống nước IPX7");
+    expect(stripFigures("Chống nước IPX7", waterproof)).not.toMatch(/\p{N}/u);
+    expect(stripFigures("Chống nước ipx7, bảo hành 7 ngày", waterproof)).toMatch(/7 ngày/u);
+    const sound = figuresOf("Âm lượng 85dB");
+    expect(stripFigures("Âm lượng 85 dB", sound)).not.toMatch(/\p{N}/u);
+    expect(stripFigures("Giao 85 ngày", sound)).toMatch(/85/u);
+    const heat = figuresOf("Chịu nhiệt 50°C");
+    expect(stripFigures("Chịu nhiệt 50°C", heat)).not.toMatch(/\p{N}/u);
+    expect(stripFigures("Giao 50 ngày", heat)).toMatch(/50/u);
+  });
+
+  it("letters in front of a number are never a figure of their own: 'IPX7' gives no '7'", () => {
+    expect(figuresOf("Chống nước IPX7")).not.toContain("7");
+    expect(stripFigures("Mã H0421", figuresOf("Dung tích 1L"))).toMatch(/0421/u);
+  });
+
+  it("a glued unit that is not in the list keeps the whole token, never the bare number", () => {
+    expect(figuresOf("Độ sáng 85abc")).toEqual(["85abc"]);
+    expect(stripFigures("Giao 85 ngày", figuresOf("Độ sáng 85abc"))).toMatch(/85/u);
+  });
+});

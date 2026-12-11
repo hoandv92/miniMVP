@@ -212,7 +212,7 @@ Data Tables là bộ nhớ chính, chỉ workflow ghi. Google Sheet và Notion c
 
 Một SKU đi qua 6 điểm Bắp Đại Ca chạm tay: gõ `/intake`, xác nhận thông tin sản phẩm, duyệt ảnh, chọn bài, thêm video, chọn giờ đăng. Sau đó là `/win` hoặc `/fail`. Mọi thứ còn lại tự chạy.
 
-1. `/intake A0123` → chuyển thư mục, kiểm `product_info.txt`, AI phân tích tối đa 10 ảnh gốc (ưu tiên `.jpg/.jpeg/.webp`, amend 2026-12-11), chọn ảnh mẫu, đọc thông số trên ảnh (`image_facts`), Bắp Đại Ca xác nhận hoặc sửa thông tin sản phẩm AI đề xuất.
+1. `/intake A0123` → chuyển thư mục, kiểm `product_info.txt`, AI phân tích tối đa 14 ảnh gốc (ưu tiên `.jpg/.jpeg/.webp`, amend 2026-12-11), chọn ảnh mẫu, đọc thông số trên ảnh (`image_facts`), Bắp Đại Ca xác nhận hoặc sửa thông tin sản phẩm AI đề xuất.
 2. Chọn bối cảnh, AI viết kịch bản 6 ảnh, Flow sinh ảnh, AI tự chấm, gửi Telegram. **Duyệt ảnh.** Có góp ý thì chỉ làm lại ảnh bị chê, tối đa 3 vòng. 5–6 ảnh đầu của bộ đã duyệt là phần ảnh của mẫu /A0123.
 3. AI nhìn ảnh gốc của sản phẩm và viết 3 bài nháp tiếng Việt theo AIDA với 3 góc hook (amend 2026-12-11), code kiểm, gửi Telegram. **Chọn bài**, yêu cầu viết lại kèm góp ý, hoặc bấm **Sửa** để dán bài hoàn chỉnh làm bài được chọn (`TXT-4`).
 4. AI viết 2 tin chữ cho mẫu /A0123 (giới thiệu; giá và CTA), dịch Khmer cả bài lẫn mẫu, code điền số và chạy phép kiểm Khmer.

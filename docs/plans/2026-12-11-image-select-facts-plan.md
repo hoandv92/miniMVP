@@ -25,11 +25,11 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **Tier:** standard
 - **Check:** TDD
 - **Files:** `host_bridge/src/files/analysis.ts`, `host_bridge/src/routes/files.ts`, `host_bridge/test/files-analysis.test.ts` (hoặc file test hiện có của `readSkuImages`); `docs/contracts/host_bridge_api.md` (`/files/read-images`)
-- **Config / constants:** `DEFAULT_MAX_SOURCE_IMAGES` 5 → 10; `DEFAULT_MAX_SOURCE_INLINE_BYTES` 4,5 MB → 14 MB (hằng có tên, trần route 20 MB giữ nguyên); `PNG` là tầng ưu tiên thấp nhất (sau file phụ); định dạng ưu tiên `.jpg/.jpeg/.webp`.
-- **Red / verification step:** test: kho có 3 `.jpg` và 5 `.png` nặng → chọn 3 jpg trước, png chỉ bổ sung tới đủ 2 ảnh; kho chỉ có png → vẫn chọn được; 12 ảnh jpg → trả đúng 10; một ảnh làm tổng vượt 14 MB bị bỏ qua, ảnh nhỏ hơn sau nó vẫn được xét; bỏ trùng SHA-256, ảnh dưới 5 KB và file phụ như cũ; dưới 2 ảnh khác nhau → `SOURCE_IMAGES_INSUFFICIENT`; `max_count`/`max_total_bytes` truyền vào vẫn thắng mặc định.
+- **Config / constants:** `DEFAULT_MAX_SOURCE_IMAGES` 5 → 14 (Bắp Đại Ca chọn 14 sau Task 1: 10 ảnh mất 28–37 s, kho H0422 có 13 ảnh JPG); `DEFAULT_MAX_SOURCE_INLINE_BYTES` 4,5 MB → 14 MB (hằng có tên, trần route 20 MB giữ nguyên); `PNG` là tầng ưu tiên thấp nhất (sau file phụ); định dạng ưu tiên `.jpg/.jpeg/.webp`.
+- **Red / verification step:** test: kho có 3 `.jpg` và 5 `.png` nặng → chọn 3 jpg trước, png chỉ bổ sung tới đủ 2 ảnh; kho chỉ có png → vẫn chọn được; 16 ảnh jpg → trả đúng 14; một ảnh làm tổng vượt 14 MB bị bỏ qua, ảnh nhỏ hơn sau nó vẫn được xét; bỏ trùng SHA-256, ảnh dưới 5 KB và file phụ như cũ; dưới 2 ảnh khác nhau → `SOURCE_IMAGES_INSUFFICIENT`; `max_count`/`max_total_bytes` truyền vào vẫn thắng mặc định.
 - **Green implementation:** thêm tầng định dạng vào `sourcePriorityTier`, đổi hai hằng số mặc định, sửa chữ mô tả trong hợp đồng.
 - **How to see:** không nhìn thấy được (test xanh, `python .hooks/kit.py check`).
-- **Planned commit:** `feat(files): prefer jpg and webp source photos and read up to ten within 14 MB`
+- **Planned commit:** `feat(files): prefer jpg and webp source photos and read up to fourteen within 14 MB`
 
 ### [ ] Task 3: Brief schema with image facts and the analysis image lists
 - **Criteria:** `INT-2`, `INT-5`
@@ -75,16 +75,16 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** mở `sop/prompts/analyze_product.md` → thấy mục `image_facts` và luật chọn ảnh.
 - **Planned commit:** `chore(sop): analysis reads facts from photos and writing uses them`
 
-### [ ] Task 7: Intake workflow sends ten photos and asks for the facts
+### [ ] Task 7: Intake workflow sends up to fourteen photos and asks for the facts
 - **Criteria:** `INT-2`, `INT-4`, `INT-5`
 - **Tier:** standard
 - **Check:** Verify
 - **Files:** `n8n/workflows/sku_intake.json`, `n8n/scripts/test/workflows.test.mjs`
-- **Config / constants:** node `Read source images` giữ `pick_source: true` (mặc định mới 10 ảnh, 14 MB); thời gian chờ node Gemini nâng theo kết quả Task 1; schema phản hồi Gemini (`responseSchema`) thêm `analysis_images`, `image_facts`, `image_fact_sources`; mỗi `inline_data` ảnh đứng sau dòng `Image file: <tên>` như cũ.
-- **Red / verification step:** test workflow: `responseSchema` có ba trường mới và `reference_images` vẫn bắt buộc; prompt điền `source_file_names` đủ ≤ 10 tên; kết quả Gemini thiếu `image_facts` vẫn đi tiếp (SKU thiếu chữ trên ảnh); `validate-workflows.mjs` và `node --test "n8n/scripts/test/*.test.mjs"` xanh.
+- **Config / constants:** node `Read source images` giữ `pick_source: true` (mặc định mới 14 ảnh, 14 MB); thời gian chờ node Gemini nâng theo kết quả Task 1; schema phản hồi Gemini (`responseSchema`) thêm `analysis_images`, `image_facts`, `image_fact_sources`; mỗi `inline_data` ảnh đứng sau dòng `Image file: <tên>` như cũ.
+- **Red / verification step:** test workflow: `responseSchema` có ba trường mới và `reference_images` vẫn bắt buộc; prompt điền `source_file_names` đủ ≤ 14 tên; kết quả Gemini thiếu `image_facts` vẫn đi tiếp (SKU thiếu chữ trên ảnh); `validate-workflows.mjs` và `node --test "n8n/scripts/test/*.test.mjs"` xanh.
 - **Green implementation:** sửa node dựng yêu cầu, schema, node phân tích kết quả; thời gian chờ theo Task 1.
 - **How to see:** không nhìn thấy được (sau Task 11 thấy trong bảng Xác nhận).
-- **Planned commit:** `feat(n8n): intake sends up to ten photos and keeps the image facts`
+- **Planned commit:** `feat(n8n): intake sends up to fourteen photos and keeps the image facts`
 
 ### [ ] Task 8: Confirmation table shows the facts and Xác nhận keeps them
 - **Criteria:** `INT-5`

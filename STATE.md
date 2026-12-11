@@ -3,16 +3,17 @@
 
 - **Updated At:** `2026-12-10 23:31` (`/bap-pause`)
 - **Active Branch:** `main`
-- **Current Phase:** `IDLE` (LCH-3 đã gộp vào main; Task 24 của P6 chưa làm)
+- **Current Phase:** `IDLE` (LCH-3 đã gộp vào main; Task 24 của P6 xong)
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (`LCH-3`, amend 2026-12-10)
 - **Active Plan File:** `docs/plans/2026-11-27-p6-ads-plan.md` (Phần G: Task 25–27 xong)
-- **Task Progress:** `26/27` (P6 Task 24 chưa làm)
+- **Task Progress:** `26/27` (P6 Task 24 xong 2026-12-11)
 - **Last Commit:** `ca3a331` docs(state): tick LCH-3, idle on main (merge `f41335d` đã push `origin/main`)
 
 ## Next Action
-- `/bap-start` (phiên mới). Việc còn lại: Task 24 của P6 (`docs/plans/2026-11-27-p6-ads-plan.md`, "Real gate, low budget") và mục "Nên cân nhắc" của review. Giờ camp lên Meta chưa đo; Bắp Đại Ca đối chiếu trên Ads Manager.
+- `/bap-start`. P6 xong (commit `34cad7b`, chưa push). Còn P8 (chưa có plan viết lại), P9 tùy chọn, mục \"Nên cân nhắc\" của review. `meta_dry_run` đã về `true` (2026-12-11).
 
 ## Open items
+- Camp `H0414 | HOMEHUB | Mess` còn nhóm `120250716633690173` và quảng cáo `120250716634470173` thừa (nhóm đã tắt, Bắp Đại Ca xoá tay). `/retry` qua ngày tạo nhóm quảng cáo trùng vì tên có ngày (runbook launch.md, Cổng thật P6).
 - Pancake: phím tắt `/H0422` đã có trên Pancake (không rõ ai tạo), hệ thống không ghi đè; trả lời nhanh H0422 chưa gắn.
 - H0422: camp `1696288140943599` lên lúc 22:27 (giờ Phnom Penh), tiền thật.
 - Telegram latency (2026-12-10): mạng từ máy tới Telegram thỉnh thoảng đứng vài giây đến vài chục giây; node Telegram của n8n gửi hỏng 2 lần trong buổi thử (H0316 tin duyệt vòng 2, `/intake H0377` câu hỏi). Chưa bật thử lại cho các node gửi tin. H0316 đang `images_review` không có lượt duyệt mở. `n8n/data_tables/settings.rows.json` còn dòng `telegram_offset` không ai đọc. Rollback qua Scheduled Task cần Bắp Đại Ca tự thêm `-- --no-telegram-inbox` vào `run-host-bridge.ps1`.

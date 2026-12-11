@@ -1,12 +1,12 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-11` (`/bap-ship`)
-- **Active Branch:** `main`
-- **Current Phase:** `IDLE` (VIN đã gộp và push; NOUP và WMK APPROVED, chưa plan)
-- **Active Spec File:** `none` (VIN đã gộp; `WMK` và `NOUP` APPROVED chờ plan)
-- **Active Plan File:** `none`
-- **Task Progress:** `0/0`
+- **Updated At:** `2026-12-12` (`/bap-plan`)
+- **Active Branch:** `feat/drop-2k-upscale`
+- **Current Phase:** `READY_TO_BUILD` (NOUP bỏ nâng 2K; Task 1 là cổng chạy thật Nano Banana 3)
+- **Active Spec File:** `docs/specs/2026-12-11-drop-2k-upscale.md` (`NOUP`); `WMK` APPROVED chờ plan
+- **Active Plan File:** `docs/plans/2026-12-12-drop-2k-upscale-plan.md`
+- **Task Progress:** `0/6`
 - **Last Commit:** `6d1f2d5` docs(state): reset state after releasing video intake (main, đã push origin; merge `8e892ac`)
 
 ## Next Action

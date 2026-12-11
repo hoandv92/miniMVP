@@ -110,6 +110,23 @@ describe("routeCallback resume / ask", () => {
     expect(String(route.question)).toContain("nhập SKU");
   });
 
+  it("Sửa on a content stage asks for the whole post (TXT-4) and waits for text", () => {
+    const route = routeCallback(input({ data: "a:ap1:edit", approvalRow: approval({ stage: "content" }), update_id: 4 }));
+    expect(route).toMatchObject({ action: "ask", choice: "edit", new_state: "awaiting_text:edit:4" });
+    expect(String(route.question)).toContain("Dán bài hoàn chỉnh");
+  });
+
+  it("Sửa on a post stage names the post and asks for the whole post (TXT-4)", () => {
+    const route = routeCallback(input({ data: "a:ap1:edit", approvalRow: approval({ stage: "content_post_02" }), update_id: 4 }));
+    expect(route).toMatchObject({ action: "ask", new_state: "awaiting_text:edit:4" });
+    expect(String(route.question)).toMatch(/^a0123 · bài 02: Dán bài hoàn chỉnh của Bắp Đại Ca/);
+  });
+
+  it("Sửa on info and intake_info keeps the old question", () => {
+    expect(String(routeCallback(input({ data: "a:ap1:edit", approvalRow: approval({ stage: "info" }) })).question)).toContain("Gõ nội dung cần sửa");
+    expect(String(routeCallback(input({ data: "a:ap1:edit", approvalRow: approval({ stage: "intake_info" }) })).question)).toContain("Gõ nội dung cần sửa");
+  });
+
   it("falls back to the choice when the button label is unknown", () => {
     const route = routeCallback(input({ data: "a:ap1:zz", message: { message_id: 1, text: "x" } }));
     expect(route.edited_text).toContain("Đã chọn: zz");

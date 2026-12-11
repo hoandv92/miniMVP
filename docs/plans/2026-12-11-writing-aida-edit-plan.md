@@ -51,7 +51,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được (test xanh).
 - **Planned commit:** `feat(logic): check a post pasted by the operator`
 
-### [ ] Task 5: Sửa button asks for the whole post
+### [x] Task 5: Sửa button asks for the whole post
 - **Criteria:** `TXT-4`
 - **Tier:** light
 - **Check:** TDD

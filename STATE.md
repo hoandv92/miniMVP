@@ -7,7 +7,7 @@
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (`TXT-1` amend 2026-12-11, `TXT-4`)
 - **Active Plan File:** `docs/plans/2026-12-11-writing-aida-edit-plan.md`
 - **Task Progress:** `9/9`
-- **Last Commit:** `docs(runbook): record the AIDA drafts and edit button check (Task 8)` docs(spec): amend TXT-1 and add TXT-4
+- **Last Commit:** `fix(logic): block a number outside the promo in a pasted post to match the Khmer check`
 
 ## Next Action
 - `/bap-code all` cho plan bài viết. Các việc khác (ảnh, menu, báo cáo, vận hành) ở `docs/ideas/2026-12-11-process-optimization.md`, làm sau theo mục 10. Main còn 5 commit chưa push (`44e0a88`, `34cad7b`, `5764f2c`, `cc5a72c`, `069f678`).
@@ -38,4 +38,4 @@
 - Gate: quick = `python .hooks/kit.py check`; full adds `validate-workflows.mjs` and validator tests. Kit commands use the `bap-` prefix.
 - `D:\camflow` is runtime data, outside the repo; never commit it.
 - 2026-12-04: Agent không mở Settings (FLW-3); ảnh kiểm tỉ lệ `settings.image_aspect_ratio` = `1:1` (FLW-9), ảnh cũ 3:4 giữ nguyên; cột `key` settings không có khoảng trắng thừa.
-<!-- PreCompact Checkpoint: 2026-12-10 19:34:23 | Branch: feat/telegram-latency | Commit: a6d96a1 -->
+<!-- PreCompact Checkpoint: 2026-12-11 12:54:27 | Branch: feat/writing-aida-edit | Commit: 619a173 -->

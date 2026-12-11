@@ -172,7 +172,7 @@ export function checkKhmerInput(input: KhmerInput): KhmerInputResult {
       price_text,
       promo_vi,
       user_numbers: userBriefTexts(brief as Record<string, unknown>),
-      user_figures: confirmedFigures(brief as Record<string, unknown>),
+      user_figures: confirmedFigures(brief as Record<string, unknown>, false),
       has_promo: promo_vi !== "",
       source_files: khmerSourceFiles(post),
       ...(post === FIRST_VERSION ? {} : { post_run: postRun(sku, post) }),

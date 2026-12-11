@@ -44,32 +44,60 @@ function canonical(numbers: string | undefined, unit: string | undefined, token:
   return unit === undefined ? body : `${body} ${unit.toLowerCase()}`;
 }
 
-/** Every figure of a text, canonical form, each once, in reading order. */
-export function figuresOf(text: string): string[] {
+const WORD_AFTER = new RegExp(`^[ ${BS}t]+(${BS}p{L}[${BS}p{L}${BS}p{N}]*)`, "u");
+const WORD_BEFORE = new RegExp(`(${BS}p{L}[${BS}p{L}${BS}p{N}]*)[ ${BS}t]+$`, "u");
+
+/**
+ * The forms a figure may take. A bare number (no unit, not glued to letters) goes with the word beside it, so "3" of "Bộ gồm 3 món"
+ * reads "3 món" and "Bluetooth 5.4" reads "bluetooth 5.4": the word right after it, else the word right before it, never across a
+ * punctuation mark. In a text the number may stand with either word (`pair`), so a text "Giao hàng trong 3 ngày" cannot use "3 món".
+ * `pair` false (the Khmer texts, whose words are not the Vietnamese ones) keeps the bare number.
+ */
+function forms(input: string, start: number, end: number, numbers: string | undefined, unit: string | undefined, token: string | undefined, pair: boolean, fact: boolean): string[] {
+  const own = canonical(numbers, unit, token);
+  if (token !== undefined || unit !== undefined || !pair) {
+    return [own];
+  }
+  const after = WORD_AFTER.exec(input.slice(end))?.[1]?.toLowerCase();
+  const before = WORD_BEFORE.exec(input.slice(0, start))?.[1]?.toLowerCase();
+  const pairs = [after === undefined ? null : `${own} ${after}`, before === undefined ? null : `${before} ${own}`].filter((item): item is string => item !== null);
+  if (pairs.length === 0) {
+    return [own];
+  }
+  return fact ? [pairs[0] as string] : pairs;
+}
+
+/** Every figure of a text, canonical form, each once, in reading order. `pair` false leaves bare numbers bare (Khmer texts). */
+export function figuresOf(text: string, pair = true): string[] {
   const found: string[] = [];
-  for (const match of normaliseText(text).matchAll(FIGURE)) {
-    const figure = canonical(match[1], match[2], match[3]);
-    if (!found.includes(figure)) {
-      found.push(figure);
+  const input = normaliseText(text);
+  for (const match of input.matchAll(FIGURE)) {
+    const start = match.index ?? 0;
+    for (const figure of forms(input, start, start + match[0].length, match[1], match[2], match[3], pair, true)) {
+      if (!found.includes(figure)) {
+        found.push(figure);
+      }
     }
   }
   return found;
 }
 
 /** The figures of several facts, each once. */
-export function figuresOfFacts(facts: readonly string[]): string[] {
-  return [...new Set(facts.flatMap((fact) => figuresOf(fact)))];
+export function figuresOfFacts(facts: readonly string[], pair = true): string[] {
+  return [...new Set(facts.flatMap((fact) => figuresOf(fact, pair)))];
 }
 
 /**
  * The text with its digits normalised and every whole figure in `allowed` blanked out. What is left is checked for stray numbers as
  * before, so "1" of "nhấn nhẹ 1 nút" stays when only the figure "1 l" is allowed. `allowed` holds figures or the facts they came from.
  */
-export function stripFigures(text: string, allowed: readonly string[]): string {
+export function stripFigures(text: string, allowed: readonly string[], pair = true): string {
   const normalised = normaliseText(text);
   if (allowed.length === 0) {
     return normalised;
   }
-  const set = new Set(allowed.flatMap((entry) => [entry, ...figuresOf(entry)]));
-  return normalised.replace(FIGURE, (whole, numbers: string | undefined, unit: string | undefined, token: string | undefined) => (set.has(canonical(numbers, unit, token)) ? " " : whole));
+  const set = new Set(allowed.flatMap((entry) => [entry, ...figuresOf(entry, pair)]));
+  return normalised.replace(FIGURE, (whole: string, numbers: string | undefined, unit: string | undefined, token: string | undefined, offset: number) =>
+    forms(normalised, offset, offset + whole.length, numbers, unit, token, pair, false).some((form) => set.has(form)) ? " " : whole,
+  );
 }

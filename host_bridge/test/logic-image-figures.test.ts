@@ -5,8 +5,8 @@ describe("figuresOf (INT-5, whole figures of an image fact)", () => {
   it.each([
     ["Dung tích 1L", ["1 l"]],
     ["Dung tích sản phẩm là 1 L.", ["1 l"]],
-    ["Bluetooth 5.4", ["5.4"]],
-    ["Pin 18650", ["18650"]],
+    ["Bluetooth 5.4", ["bluetooth 5.4"]],
+    ["Pin 18650", ["pin 18650"]],
     ["Nặng 560 g", ["560 g"]],
     ["Nặng 560g", ["560 g"]],
     ["FM 87~108 MHz", ["87~108 mhz"]],
@@ -19,13 +19,13 @@ describe("figuresOf (INT-5, whole figures of an image fact)", () => {
   });
 
   it("reads several figures of one sentence, each once, and folds full-width and Khmer digits", () => {
-    expect(figuresOf("Pin 18650, sạc 5 V, nặng 560 g, sạc 5 V")).toEqual(["18650", "5 v", "560 g"]);
+    expect(figuresOf("Pin 18650, sạc 5 V, nặng 560 g, sạc 5 V")).toEqual(["pin 18650", "5 v", "560 g"]);
     expect(figuresOf("Dung tích １Ｌ")).toEqual(["1 l"]);
     expect(figuresOf("Dung tích ១L")).toEqual(["1 l"]);
   });
 
   it("a letter right after the number is a word, not a unit ('1 lần', '5 hộp', '3 mới')", () => {
-    expect(figuresOf("Dùng 1 lần, 5 hộp, 3 mới")).toEqual(["1", "5", "3"]);
+    expect(figuresOf("Dùng 1 lần, 5 hộp, 3 mới")).toEqual(["1 lần", "5 hộp", "3 mới"]);
   });
 
   it("a sentence without a number has no figure", () => {
@@ -33,7 +33,7 @@ describe("figuresOf (INT-5, whole figures of an image fact)", () => {
   });
 
   it("collects the figures of a list of facts without duplicates", () => {
-    expect(figuresOfFacts(["Dung tích 1L", "Bluetooth 5.4", "Dung tích 1 l"])).toEqual(["1 l", "5.4"]);
+    expect(figuresOfFacts(["Dung tích 1L", "Bluetooth 5.4", "Dung tích 1 l"])).toEqual(["1 l", "bluetooth 5.4"]);
   });
 });
 
@@ -112,5 +112,52 @@ describe("figures glued to letters stay whole (review 2026-12-11, INT-5)", () =>
   it("a glued unit that is not in the list keeps the whole token, never the bare number", () => {
     expect(figuresOf("Độ sáng 85abc")).toEqual(["85abc"]);
     expect(stripFigures("Giao 85 ngày", figuresOf("Độ sáng 85abc"))).toMatch(/85/u);
+  });
+});
+
+describe("a bare number goes with the word beside it (INT-5, amend 2026-12-11, số trần)", () => {
+  it.each([
+    ["Bộ gồm 3 món", ["3 món"]],
+    ["Có 2 chế độ khuấy", ["2 chế"]],
+    ["Bluetooth 5.4", ["bluetooth 5.4"]],
+    ["Pin lithium 18650", ["lithium 18650"]],
+    ["Dải 87~108", ["dải 87~108"]],
+    ["Bộ gồm 3, kèm dây", ["gồm 3"]],
+    ["Số 7", ["số 7"]],
+  ])("reads %s", (fact, expected) => {
+    expect(figuresOf(fact)).toEqual(expected);
+  });
+
+  it("a number with a unit or glued to letters is not paired", () => {
+    expect(figuresOf("Dung tích 1L ổn")).toEqual(["1 l"]);
+    expect(figuresOf("Chống nước IPX7 tốt")).toEqual(["ipx7"]);
+  });
+
+  it("the number stands only with its own word: '3 ngày' and '3 tháng' next to '3 món' are stray", () => {
+    const set = figuresOf("Bộ gồm 3 món");
+    expect(stripFigures("Bộ gồm 3 món tiện", set)).not.toMatch(/\p{N}/u);
+    expect(stripFigures("Giao hàng trong 3 ngày", set)).toMatch(/3/u);
+    expect(stripFigures("Bảo hành 3 tháng", set)).toMatch(/3/u);
+    expect(stripFigures("Giao hàng trong 3 ngày, bảo hành 3 tháng", set).match(/3/gu)).toHaveLength(2);
+  });
+
+  it("the word may stand before the number when the fact puts it there: 'Bluetooth 5.4 ổn định' passes, 'Kết nối 5.4' does not", () => {
+    const set = figuresOf("Bluetooth 5.4");
+    expect(stripFigures("Bluetooth 5.4 ổn định", set)).not.toMatch(/\p{N}/u);
+    expect(stripFigures("Dùng Bluetooth 5.4.", set)).not.toMatch(/\p{N}/u);
+    expect(stripFigures("Kết nối 5.4 ổn định", set)).toMatch(/5/u);
+    expect(stripFigures("Pin 18650 dùng lâu", figuresOf("Pin lithium 18650"))).toMatch(/18650/u);
+    expect(stripFigures("Pin lithium 18650 dùng lâu", figuresOf("Pin lithium 18650"))).not.toMatch(/\p{N}/u);
+  });
+
+  it("case does not matter, and punctuation between the number and the next word stops the pairing", () => {
+    expect(stripFigures("BỘ GỒM 3 MÓN", figuresOf("Bộ gồm 3 món"))).not.toMatch(/\p{N}/u);
+    expect(figuresOf("Chọn 3, món nhỏ")).toEqual(["chọn 3"]);
+  });
+
+  it("the unpaired form is for the Khmer texts, whose words are not the Vietnamese ones", () => {
+    expect(figuresOf("Bộ gồm 3 món, Bluetooth 5.4, dung tích 1L", false)).toEqual(["3", "5.4", "1 l"]);
+    expect(stripFigures("ថ្ម 18650 ចំណុះ 1L", figuresOf("Pin lithium 18650, dung tích 1L", false), false)).not.toMatch(/\p{N}/u);
+    expect(stripFigures("ថ្ម 18651", figuresOf("Pin lithium 18650", false), false)).toMatch(/18651/u);
   });
 });

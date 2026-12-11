@@ -681,9 +681,9 @@ describe("logic routes", () => {
     const brief = { name: { value: "Loa", source: "ai" }, image_facts: { value: ["Pin 18650"], source: "user" }, image_fact_sources: { value: ["描述图_05.jpeg"], source: "user" } };
     const body = { sku: "H0422", types: ["aida_result"], brief, promo: null, fanpages: ["homehub"], history: [], days: 60, feedback: [] };
     const res = (await (await post("/logic/drafts-context", body)).json()) as { allowed_numbers: string[]; allowed_figures: string[]; variables: Record<string, string> };
-    expect(res.allowed_figures).toEqual(["18650"]);
+    expect(res.allowed_figures).toEqual(["pin 18650"]);
     expect(res.allowed_numbers).toEqual([]);
-    expect(res.variables.allowed_numbers).toBe("18650");
+    expect(res.variables.allowed_numbers).toBe("pin 18650");
     expect(JSON.parse(res.variables.brief_json ?? "null")).toEqual({ name: "Loa", image_facts: ["Pin 18650"] });
   });
 

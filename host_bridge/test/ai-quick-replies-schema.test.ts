@@ -115,7 +115,7 @@ describe("validateQuickReplies", () => {
     });
 
     describe("whole figures (INT-5, amend 2026-12-11)", () => {
-      const FIGURES: QuickRepliesContext = { has_promo: true, allowed_figures: ["1 l", "5.4", "18650"] };
+      const FIGURES: QuickRepliesContext = { has_promo: true, allowed_figures: ["1 l", "bluetooth 5.4", "pin 18650"] };
       it("lets the intro name a figure as a whole, in any digit script and spacing", () => {
         expect(factCodes(payload({ intro_vi: `${INTRO} Dung tích 1L, Bluetooth 5.4, pin 18650.` }), FIGURES)).toEqual([]);
         expect(factCodes(payload({ intro_vi: `${INTRO} Dung tích １ l.` }), FIGURES)).toEqual([]);

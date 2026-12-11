@@ -174,7 +174,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** Telegram: `/write H0421` rồi Sửa, dán các bài trên.
 - **Planned commit:** `docs(runbook): record the whole figures check`
 
-### [ ] Task 16: A bare number of an image fact goes with the word beside it (pure function)
+### [x] Task 16: A bare number of an image fact goes with the word beside it (pure function)
 - **Criteria:** `INT-5`
 - **Tier:** standard
 - **Check:** TDD

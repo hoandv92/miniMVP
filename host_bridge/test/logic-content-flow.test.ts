@@ -492,7 +492,7 @@ describe("userBriefTexts", () => {
       analysis_images: { value: ["描述图_05.jpeg", "主图_01.jpg"], source: "user" },
     };
     expect(userBriefTexts(confirmed)).toEqual([]);
-    expect(confirmedFigures(confirmed)).toEqual(["560 g", "18650"]);
+    expect(confirmedFigures(confirmed)).toEqual(["560 g", "pin 18650"]);
   });
 
   it("image facts the AI read but nobody confirmed (source ai, or a bare list) give no number", () => {
@@ -517,8 +517,8 @@ describe("confirmed image facts in the writing step (INT-5, TXT-1)", () => {
     expect(sent.image_facts).toEqual(FACTS);
     expect(sent).not.toHaveProperty("image_fact_sources");
     expect(result.variables.brief_json).not.toMatch(/描述图/u);
-    expect(result.variables.allowed_numbers).toBe("560 g; 18650; 87~108 mhz");
-    expect(result.allowed_figures).toEqual(["560 g", "18650", "87~108 mhz"]);
+    expect(result.variables.allowed_numbers).toBe("560 g; pin 18650; 87~108 mhz");
+    expect(result.allowed_figures).toEqual(["560 g", "pin 18650", "87~108 mhz"]);
     expect(result.allowed_numbers).toEqual([]);
   });
 
@@ -557,6 +557,15 @@ describe("confirmed image facts in the writing step (INT-5, TXT-1)", () => {
     expect(run("Bảo hành 5 ngày.")).toEqual(["NUMBER_NOT_IN_PROMO"]);
     expect(run("Cao 22cm gọn tay.")).toEqual(["NUMBER_NOT_IN_PROMO"]);
     expect(run("Dung tích 1 ml.")).toEqual(["NUMBER_NOT_IN_PROMO"]);
+  });
+
+  it("a bare number of a fact stays with its own word: '3 món' allows no '3 ngày' or '3 tháng' (INT-5, số trần)", () => {
+    const brief = { ...BRIEF, image_facts: { value: ["Bộ gồm 3 món", "Bluetooth 5.4"], source: "user" } };
+    const run = (line: string) => codesOf(checkDrafts({ ...checkBase, brief, drafts: { drafts: withLine(line) } }));
+    expect(run("Bộ gồm 3 món tiện, Bluetooth 5.4 ổn định.")).toEqual([]);
+    expect(run("Giao hàng trong 3 ngày.")).toEqual(["NUMBER_NOT_IN_PROMO"]);
+    expect(run("Bảo hành 3 tháng.")).toEqual(["NUMBER_NOT_IN_PROMO"]);
+    expect(run("Kết nối 5.4 ổn định.")).toEqual(["NUMBER_NOT_IN_PROMO"]);
   });
 
   it("figures of an unconfirmed fact allow nothing, and the numbers a person wrote keep the old digit-by-digit rule", () => {

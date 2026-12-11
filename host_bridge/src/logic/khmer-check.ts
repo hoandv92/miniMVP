@@ -163,7 +163,7 @@ export function checkKhmer(input: KhmerCheckInput): KhmerCheckResult {
       push("KHMER_MONEY_NOT_PRICE", `Bản Khmer ${key} có số tiền hoặc ký hiệu tiền tệ không phải giá ${price}: "${money}".`, `Bỏ số tiền này; tin chỉ có một giá ${price} do code điền từ sell_price_usd.`);
     }
 
-    const stray = unique(numberTokens(stripFigures(withoutPrice, input.allowed_figures ?? [])).filter((token) => !allowed.has(token)));
+    const stray = unique(numberTokens(stripFigures(withoutPrice, input.allowed_figures ?? [], false)).filter((token) => !allowed.has(token)));
     if (stray.length > 0) {
       push("KHMER_NUMBER_NOT_ALLOWED", `Bản Khmer ${key} có con số không phải giá hay số của đoạn khuyến mãi: ${stray.join(", ")}.`, "Gọi lại bước dịch Khmer kèm lỗi này; không thêm con số nào, giữ nguyên các số của đoạn khuyến mãi.");
     }

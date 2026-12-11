@@ -478,12 +478,13 @@ const IMAGE_FACTS_KEY = "image_facts";
 
 /**
  * The whole figures ("1 l", "5.4", "14.5x10.5x22 cm") of the image facts the operator confirmed (INT-5, amend 2026-12-11). They are
- * allowed only as a whole: a loose digit of one is a stray number. Unconfirmed facts give nothing.
+ * allowed only as a whole: a loose digit of one is a stray number. A bare number goes with the word beside it in the fact ("3 món",
+ * "bluetooth 5.4"); `pair` false (the Khmer texts) keeps it bare. Unconfirmed facts give nothing.
  */
-export function confirmedFigures(brief: Row | null | undefined): string[] {
+export function confirmedFigures(brief: Row | null | undefined, pair = true): string[] {
   if (brief === null || brief === undefined || !isUserItem(brief[IMAGE_FACTS_KEY])) return [];
   const value = itemValue(brief[IMAGE_FACTS_KEY]);
-  return Array.isArray(value) ? figuresOfFacts(value.filter((fact): fact is string => typeof fact === "string")) : [];
+  return Array.isArray(value) ? figuresOfFacts(value.filter((fact): fact is string => typeof fact === "string"), pair) : [];
 }
 
 /** Brief fields whose numbers are not product facts (an age range): never allowed in a post even when a person wrote them. */

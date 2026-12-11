@@ -225,8 +225,16 @@ export function skuFanpages(row: Row, fanpagesJsonText: string, sku: string): Sk
   return { ok: true, pages, fanpages };
 }
 
-/** The photos of `00_source` the analysis chose as reference (INT-2): the writer sends these; empty when the brief has none (an older SKU). */
+/**
+ * The photos of `00_source` the analysis chose as reference (INT-2): the writer sends these. Only a brief written by the new analysis
+ * counts, and it always has `analysis_images`; an older brief has `reference_images` picked by the old rule (a Flow png, a photo full of
+ * text), so it gives nothing and the writer falls back to `pick_source` (review 2026-12-11).
+ */
 function referenceImages(brief: Row): string[] {
+  const analysed = itemValue(brief.analysis_images);
+  if (!Array.isArray(analysed) || analysed.length === 0) {
+    return [];
+  }
   const value = itemValue(brief.reference_images);
   return Array.isArray(value) ? value.filter((file): file is string => typeof file === "string" && file.trim() !== "").map((file) => file.trim()) : [];
 }

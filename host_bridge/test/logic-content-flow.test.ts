@@ -158,11 +158,18 @@ describe("checkContentInput", () => {
 
   it("returns the reference photos the analysis chose, so the writer sends those and not a guess by weight (INT-2, TXT-1)", () => {
     const refs = { value: ["主图/主图_03.jpg", "主图/主图_04.jpg"], source: "ai" };
-    const ok = checkContentInput(input({ brief: { ...BRIEF, reference_images: refs } }));
+    const analysed = { value: ["主图/主图_03.jpg", "主图/主图_04.jpg", "描述图/描述图_05.jpeg"], source: "ai" };
+    const ok = checkContentInput(input({ brief: { ...BRIEF, reference_images: refs, analysis_images: analysed } }));
     expect(ok).toMatchObject({ ok: true, config: { reference_images: ["主图/主图_03.jpg", "主图/主图_04.jpg"] } });
     for (const bad of [undefined, { value: [], source: "ai" }, { value: "x.jpg", source: "ai" }, { value: [1, "", "  "], source: "ai" }]) {
-      expect(checkContentInput(input({ brief: { ...BRIEF, reference_images: bad } }))).toMatchObject({ ok: true, config: { reference_images: [] } });
+      expect(checkContentInput(input({ brief: { ...BRIEF, reference_images: bad, analysis_images: analysed } }))).toMatchObject({ ok: true, config: { reference_images: [] } });
     }
+  });
+
+  it("a SKU analysed before the amend has reference_images chosen by the old rule (it may be a Flow png): the writer falls back to pick_source (INT-2, review 2026-12-11)", () => {
+    const refs = { value: ["描述图/描述图_05.jpeg_8f1717af_2K.png", "1.png"], source: "ai" };
+    expect(checkContentInput(input({ brief: { ...BRIEF, reference_images: refs } }))).toMatchObject({ ok: true, config: { reference_images: [] } });
+    expect(checkContentInput(input({ brief: { ...BRIEF, reference_images: refs, analysis_images: { value: [], source: "ai" } } }))).toMatchObject({ ok: true, config: { reference_images: [] } });
   });
 
   it("ignores old policy fields of fanpages.json: no has_policy at all (amend 2026-11-25)", () => {

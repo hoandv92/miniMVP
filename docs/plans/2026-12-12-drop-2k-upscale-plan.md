@@ -72,7 +72,7 @@
 - **How to see:** sau khi khởi động lại host_bridge: `POST http://127.0.0.1:8790/flow/upscale` trả 404; `/flow/status` bình thường.
 - **Planned commit:** `refactor(flow): remove the 2K upscale route and service`
 
-### [ ] Task 6: Gỡ phần giao diện Flow chỉ dành cho nâng 2K
+### [x] Task 6: Gỡ phần giao diện Flow chỉ dành cho nâng 2K
 - **Criteria:** `NOUP-5`
 - **Tier:** light
 - **Check:** Verify (typecheck, lint, test)

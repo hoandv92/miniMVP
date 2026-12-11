@@ -315,18 +315,6 @@ export const listImageSources = (selector: string): string[] => {
   return sources;
 };
 
-/**
- * 2K upscale (FLW-8): scrolls the LAST media tile into view so a lazily loaded Project grid renders more tiles, and
- * returns how many tiles exist now. Scrolling only; it clicks nothing.
- */
-export const scrollTilesToEnd = (selector: string): number => {
-  const page = globalThis as unknown as PageGlobals;
-  const tiles = page.document.querySelectorAll(selector);
-  const last = tiles.length > 0 ? tiles[tiles.length - 1] : undefined;
-  last?.scrollIntoView?.({ block: "end" });
-  return tiles.length;
-};
-
 /** Every page script, for the self-containment guard test and for fakes that recognize scripts by identity. */
 export const PAGE_SCRIPTS = {
   moveCursorToEnd,
@@ -340,5 +328,4 @@ export const PAGE_SCRIPTS = {
   readComposer,
   countTextOccurrences,
   listImageSources,
-  scrollTilesToEnd,
 } as const;

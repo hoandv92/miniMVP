@@ -84,7 +84,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** `/write <SKU>` → tin chọn bài có nút Sửa → bấm, dán bài ghép → bot báo đã nhận bài, liệt kê cảnh báo (nếu có), rồi dịch Khmer như thường.
 - **Planned commit:** `feat(n8n): accept a full post from the edit button`
 
-### [ ] Task 8: Real check on one SKU
+### [x] Task 8: Real check on one SKU
 - **Criteria:** `TXT-1`, `TXT-4`
 - **Tier:** standard
 - **Check:** Verify

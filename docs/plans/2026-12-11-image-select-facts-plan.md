@@ -31,7 +31,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được (test xanh, `python .hooks/kit.py check`).
 - **Planned commit:** `feat(files): prefer jpg and webp source photos and read up to fourteen within 14 MB`
 
-### [ ] Task 3: Brief schema with image facts and the analysis image lists
+### [x] Task 3: Brief schema with image facts and the analysis image lists
 - **Criteria:** `INT-2`, `INT-5`
 - **Tier:** standard
 - **Check:** TDD

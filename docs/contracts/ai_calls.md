@@ -31,9 +31,13 @@ Quy tắc chung:
   "selling_points": ["3–5 câu ngắn, không con số tiền"],
   "material": "string", "shape": "string",
   "fragile_details": ["chi tiết dễ bị AI vẽ sai: logo, nút, khóa, chữ in"],
-  "reference_images": ["00_source/<tên file>", "... 2–3 ảnh rõ nhất"]
+  "reference_images": ["<tên file trong 00_source>", "... 2–3 ảnh rõ nhất, thấy trọn sản phẩm, ít chữ"],
+  "analysis_images": ["... 2–6 ảnh AI dùng để hiểu sản phẩm, gồm mọi ảnh của reference_images"],
+  "image_facts": ["Nặng 560 g", "Pin lithium 18650", "... thông số kỹ thuật đọc được trên ảnh, tối đa 20 câu, mỗi câu ≤ 120 ký tự"],
+  "image_fact_sources": ["<tên file>", "... cùng độ dài và thứ tự với image_facts"]
 }
 ```
+- Amend 2026-12-11 (`INT-2`, `INT-5`): `analysis_images`, `image_facts` và `image_fact_sources` không bắt buộc (SKU phân tích trước đây không có). `image_facts` chỉ ghi thông số kỹ thuật đúng con số trên ảnh; lỗi `IMAGE_FACT_FORBIDDEN` khi có giá, `%`, link, số điện thoại, bảo hành, đổi trả, giao hàng, khuyến mãi, cam kết; `IMAGE_FACT_APPROXIMATE` khi có "khoảng", "tương đương", "xấp xỉ"; `IMAGE_FACT_INVALID` khi sai dạng hoặc `image_fact_sources` lệch độ dài hay trỏ file không có trong `00_source`; `ANALYSIS_IMAGES_INVALID` khi không có 2–6 ảnh khác nhau thật hoặc thiếu một ảnh tham chiếu. Tên ảnh nguồn không bị coi là tiền hay số.
 - Kiểm: `reference_images` phải là file có thật trong `00_source`; `age_min` < `age_max`, trong khoảng 13–65; không có giá hoặc ký hiệu tiền tệ ở bất kỳ trường nào.
 
 ## 2. `image_script` → schema `script` (IMG-2)

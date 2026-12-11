@@ -103,6 +103,68 @@ describe("validateBrief", () => {
   });
 });
 
+describe("validateBrief image facts and analysis images (INT-2, INT-5)", () => {
+  const facts = ["Nặng 560 g", "Pin lithium 18650", "FM 87~108 MHz, AM 510~1730 MHz", "Kích thước 14,5 x 10,5 x 22 cm", "Bluetooth 5.4"];
+  const withFacts = (extra: Record<string, unknown> = {}) => ({ ...goodBrief(), image_facts: facts, image_fact_sources: ["Chính 1.jpg", "主图/1.webp", "Chính 1.jpg", "主图/1.webp", "Chính 1.jpg"], ...extra });
+
+  it("accepts a brief without image facts (a SKU analysed before this amend) and one with valid facts", () => {
+    expect(validateBrief(goodBrief(), CTX)).toEqual([]);
+    expect(validateBrief(withFacts(), CTX)).toEqual([]);
+    expect(validateBrief(withFacts({ image_facts: [], image_fact_sources: [] }), CTX)).toEqual([]);
+  });
+
+  it("does not read the source file names of the facts as money or numbers", () => {
+    const names = ["Chi tiết/ảnh 2.png"];
+    expect(validateBrief(withFacts({ image_facts: ["Nặng 560 g"], image_fact_sources: names }), CTX)).toEqual([]);
+  });
+
+  it.each([
+    ["a price", "Giá chỉ 29$"],
+    ["an amount", "Chỉ 250k"],
+    ["a percent", "Giảm 20%"],
+    ["a link", "Xem tại https://shop.example.com"],
+    ["a domain", "Mua tại shop.com"],
+    ["a phone number", "Gọi 0912345678"],
+    ["a warranty", "Bảo hành 12 tháng"],
+    ["a return policy", "Đổi trả trong 7 ngày"],
+    ["a delivery promise", "Giao hàng trong 2 ngày"],
+    ["a promotion", "Khuyến mãi hôm nay"],
+  ])("rejects %s in an image fact", (_label, text) => {
+    const issues = validateBrief(withFacts({ image_facts: ["Nặng 560 g", text], image_fact_sources: ["Chính 1.jpg", "Chính 1.jpg"] }), CTX);
+    expect(issues.length).toBeGreaterThan(0);
+    expect(issues.some((i) => i.path === "image_facts[1]")).toBe(true);
+  });
+
+  it("rejects approximations: 'khoảng', 'tương đương', 'xấp xỉ'", () => {
+    for (const text of ["Nặng khoảng 560 g", "Tương đương nửa ký", "Xấp xỉ 22 cm"]) {
+      const issues = validateBrief(withFacts({ image_facts: [text], image_fact_sources: ["Chính 1.jpg"] }), CTX);
+      expect(codes(issues)).toContain("IMAGE_FACT_APPROXIMATE");
+    }
+  });
+
+  it("checks the shape of image facts and their sources", () => {
+    expect(codes(validateBrief(withFacts({ image_facts: "Nặng 560 g" }), CTX))).toContain("IMAGE_FACT_INVALID");
+    expect(codes(validateBrief(withFacts({ image_facts: ["", "ok"] }), CTX))).toContain("IMAGE_FACT_INVALID");
+    expect(codes(validateBrief(withFacts({ image_facts: ["x".repeat(121)], image_fact_sources: ["Chính 1.jpg"] }), CTX))).toContain("IMAGE_FACT_INVALID");
+    expect(codes(validateBrief(withFacts({ image_facts: Array.from({ length: 21 }, (_v, i) => `Mục ${i}`), image_fact_sources: undefined }), CTX))).toContain("IMAGE_FACT_INVALID");
+    expect(codes(validateBrief(withFacts({ image_fact_sources: ["Chính 1.jpg"] }), CTX))).toContain("IMAGE_FACT_INVALID");
+    expect(codes(validateBrief(withFacts({ image_facts: ["Nặng 560 g"], image_fact_sources: ["không-có.jpg"] }), CTX))).toContain("IMAGE_FACT_INVALID");
+  });
+
+  it("allows image facts without sources (after the operator retyped them)", () => {
+    const { image_fact_sources: _sources, ...brief } = withFacts();
+    expect(validateBrief(brief, CTX)).toEqual([]);
+  });
+
+  it("checks analysis_images: 2-6 different real files that include every reference image", () => {
+    expect(validateBrief(withFacts({ analysis_images: ["Chính 1.jpg", "主图/1.webp", "Chi tiết/ảnh 2.png"] }), CTX)).toEqual([]);
+    for (const bad of [["Chính 1.jpg"], ["Chính 1.jpg", "Chính 1.jpg", "主图/1.webp"], ["Chính 1.jpg", "Chi tiết/ảnh 2.png"], ["Chính 1.jpg", "主图/1.webp", "ghost.jpg"], "x"]) {
+      expect(codes(validateBrief(withFacts({ analysis_images: bad }), CTX))).toContain("ANALYSIS_IMAGES_INVALID");
+    }
+    expect(codes(validateBrief(withFacts({ analysis_images: ["Chính 1.jpg", "主图/1.webp", "Chi tiết/ảnh 2.png", "clip.mp4", "a", "b", "c"] }), CTX))).toContain("ANALYSIS_IMAGES_INVALID");
+  });
+});
+
 describe("validateAi dispatch", () => {
   it("validates schema brief and refuses unknown schemas", () => {
     expect(validateAi("brief", goodBrief(), CTX)).toEqual({ ok: true, errors: [] });

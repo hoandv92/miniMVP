@@ -14,7 +14,7 @@
 
 ## Tasks
 
-### [ ] Task 1: Luật tên video intake và câu báo
+### [x] Task 1: Luật tên video intake và câu báo
 - **Criteria:** `VIN-2`, `VIN-5` (thứ tự, lý do), `VIN-9` (nội dung câu)
 - **Tier:** standard
 - **Check:** TDD

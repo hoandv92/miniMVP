@@ -58,7 +58,7 @@ Mỗi việc (bộ ảnh, viết bài, đăng bài; sau này quảng cáo) là m
 | `skus.status` vừa ghi | Task (lượt 01) |
 | --- | --- |
 | `images` | `images` `running`, bước `images`, vòng = `image_round` |
-| `images_review` | `images` `waiting`, bước `images_review`, vòng = `image_round`; Bắp Đại Ca duyệt xong (nâng 2K) → `running` |
+| `images_review` | `images` `waiting`, bước `images_review`, vòng = `image_round`; Bắp Đại Ca duyệt xong → `running` (không còn bước nâng 2K, `NOUP`) |
 | `content` | `images` `done`; `write` `running`, bước `content`, vòng = `content_round` |
 | `content_review` | `write` `waiting`, vòng = `content_round` |
 | `translating` | `write` `running`, bước `translating` |
@@ -166,7 +166,7 @@ Offset Telegram không nằm trong bảng này (bỏ khóa `telegram_offset`, TG
 | `recent_scene_window` | `10` | |
 | `opening_history_days` | `60` | |
 | `report_time` | `09:00` | Giả định G5 |
-| `flow_model` | (theo menu Flow lúc thử) | Tên hiển thị trong menu model. Chế độ `agent` bắt buộc có (dòng đầu kịch bản lô nêu model); để trống thì host_bridge từ chối job (`AGENT_MODEL_MISSING`) |
+| `flow_model` | `Nano Banana 3` (đổi từ "Nano Banana 2.1" khi gỡ nâng 2K, `NOUP`) | Tên hiển thị trong menu model. Chế độ `agent` bắt buộc có (dòng đầu kịch bản lô nêu model); để trống thì host_bridge từ chối job (`AGENT_MODEL_MISSING`) |
 | `flow_send_interval_ms` | `6000` | |
 | `flow_project_switch_rest_ms` | `60000` | Nghỉ trước lượt Send đầu tiên trên Project khác (0–3 600 000; `0` là tắt). n8n đưa vào `defaults.projectSwitchRestMs` của job Flow |
 | `flow_restart_browser_on_project_switch` | `true` | `true`: đóng hẳn rồi mở lại Chrome của module (cùng hồ sơ) trước lượt Send đầu tiên trên Project khác. n8n đưa vào `defaults.restartBrowserOnProjectSwitch` (kiểu boolean) của job Flow |

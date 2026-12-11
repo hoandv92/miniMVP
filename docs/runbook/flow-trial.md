@@ -667,3 +667,9 @@ Chạy qua `flow-trial.ts` (luồng chính `POST /flow/jobs`, `flowMode` `agent`
 - Ảnh `02_images/round_13/image_N1.png`: **PNG 2048×2048** (RGB), 3,6 MB. Đạt `NOUP-1` và `NOUP-2`.
 - Ảnh có **dấu sao** ở góc dưới phải đúng vị trí mặt nạ 2048 (bộ phát hiện nháp: dấu sao 3,50→1,12, viên "AI" không khớp). Số liệu cho spec `WMK`.
 - `round_13` của H0358 là dữ liệu thử.
+
+## NOUP: bỏ nâng 2K (2026-12-12)
+- Model là `Nano Banana 3` (`settings.flow_model`), ảnh ra **2048×2048** sẵn. Sau khi Bắp Đại Ca bấm Duyệt, bộ `approved\` là bản cuối: không gọi Flow, không tạo `approved\2k\`, không có tin "đang nâng 2K". Mọi bước sau (mẫu trả lời Pancake, bài, quảng cáo) đọc `approved\`.
+- `POST /flow/upscale` đã gỡ (trả `404`). SKU cũ giữ nguyên `approved\2k\` (không xoá, không sửa, không ai ghi thêm); việc dùng lại SKU cũ đọc `approved\` như SKU mới.
+- Tin duyệt ảnh có dòng "⚠️ Ảnh N chỉ 1024×1024 (cần 2048)…" khi một ảnh nhỏ hơn 2048: nghĩa là Flow đã trả ảnh model cũ. Kiểm `settings.flow_model` và giao diện Flow.
+- Lùi lại: nếu Flow bỏ Nano Banana 3, đổi `settings.flow_model` về "Nano Banana 2.1" (ảnh 1024; dấu watermark đã có mặt nạ 1024). Bước nâng 2K không còn trong mã; muốn có lại, lấy từ lịch sử git trước commit `90f76e1`.

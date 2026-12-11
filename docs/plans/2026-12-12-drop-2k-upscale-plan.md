@@ -83,7 +83,7 @@
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `refactor(flow): drop the exclusive lane and the selectors only the 2K upscale used`
 
-### [ ] Task 7: Tài liệu, spec cũ và kiểm thật sau khi gỡ
+### [x] Task 7: Tài liệu, spec cũ và kiểm thật sau khi gỡ
 - **Criteria:** `NOUP-4`, `NOUP-5`, `NOUP-6`, `NOUP-7`, `NOUP-8`, `NOUP-9`
 - **Tier:** light
 - **Check:** Verify (tìm kiếm, `check --full`, chạy thật tới bước duyệt)

@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-11 17:00` (`/bap-amend`)
+- **Updated At:** `2026-12-11 15:05` (`/bap-amend`)
 - **Active Branch:** `feat/image-select-facts` (từ `main`)
 - **Current Phase:** `SPEC_AMENDED` (việc 3: luật số cụm số của image_facts, plan thêm Task 12–15)
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (`INT-2`, `INT-4`, `INT-5`, `TXT-1`, `TXT-2`, `KM-1`, `TXT-4`, `IMG-3` amend 2026-12-11)
 - **Active Plan File:** `docs/plans/2026-12-11-image-select-facts-plan.md`
-- **Task Progress:** `11/15`
-- **Last Commit:** `docs(runbook): record the image selection and image facts check (Task 11)`
+- **Task Progress:** `12/15`
+- **Last Commit:** `feat(logic): figures of an image fact keep decimals ranges sizes and units (Task 12)`
 
 ## Next Action
 - Việc 3: spec đã amend lần hai (cụm số kèm đơn vị cho `image_facts`), plan có Task 12–15; tiếp `/bap-code all` rồi `/bap-ship`. Host_bridge chưa khởi động lại sau fix `efeb6c0` (cần duyệt). Main còn spec amend `6b41c91` chưa push.

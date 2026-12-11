@@ -130,7 +130,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** Telegram: `/intake` hoặc `/retry` SKU thử → bảng có `image_facts` → Xác nhận → `/write SKU` → bài có số kỹ thuật.
 - **Planned commit:** `docs(runbook): record the image selection and image facts check`
 
-### [ ] Task 12: Figures of an image fact (pure function)
+### [x] Task 12: Figures of an image fact (pure function)
 - **Criteria:** `INT-5`
 - **Tier:** standard
 - **Check:** TDD

@@ -1,16 +1,16 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-11 17:58` (`/bap-amend`)
-- **Active Branch:** `feat/image-select-facts` (từ `main`)
-- **Current Phase:** `READY_TO_SHIP` (việc 3: số trần của image_facts, plan thêm Task 16–17)
+- **Updated At:** `2026-12-11 19:00` (`/bap-ship`)
+- **Active Branch:** `main`
+- **Current Phase:** `IDLE` (việc 3: chọn ảnh và image_facts đã gộp, đã push)
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (`INT-2`, `INT-4`, `INT-5`, `TXT-1`, `TXT-2`, `KM-1`, `TXT-4`, `IMG-3` amend 2026-12-11)
-- **Active Plan File:** `docs/plans/2026-12-11-image-select-facts-plan.md`
-- **Task Progress:** `17/17`
+- **Active Plan File:** `none`
+- **Task Progress:** `0/0`
 - **Last Commit:** `chore(sop): a bare number keeps the word it stands with (Task 17)`
 
 ## Next Action
-- Việc 3: spec đã amend lần ba (số trần của `image_facts` đi cùng chữ đứng cạnh, B đầy đủ), plan có Task 16–17; tiếp `/bap-code all`, rồi `/bap-review` và `/bap-ship`. Host_bridge chưa khởi động lại sau commit `e930f5d`. Main còn spec amend `6b41c91` chưa push. Mục nên cân nhắc của review lần hai chưa làm (trần 100 cho check-post, `IMAGE_FACTS_KEY` khai báo hai lần, thông báo chặn số chưa nêu luật cụm số).
+- Cần Bắp Đại Ca duyệt: đẩy lại workflow `sku_intake`, `content_writing`, `khmer_translation` và khởi động lại host_bridge (chưa khởi động lại kể từ `e930f5d`), rồi thử thật luật số trần trên một SKU có thông số kiểu "Bộ gồm 3 món" hoặc "Bluetooth 5.4". Chưa làm: thông báo chặn số nêu luật cụm số và cặp chữ, `IMAGE_FACTS_KEY` khai báo hai lần, trần 100 cho `check-post`, đo thời gian kho nặng (H0316), người đọc Khmer kiểm, `/retry write NN` ghi nhầm nguồn `ai`. Ý tưởng còn lại ở `docs/ideas/2026-12-11-process-optimization.md` (menu và task board, P8, P9).
 - Còn mở: `/retry write NN` lúc dịch Khmer ghi nhầm `post_source: ai`; chặn giá, link, tên shop, chỗ trống, số lạ chưa thử tay trên Telegram; `post_02` của H0422 là dữ liệu thử; runbook `tasks.md` ghi `meta_dry_run = true` lệch với STATE (thật: `false`).
 
 ## Open items

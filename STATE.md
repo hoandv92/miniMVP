@@ -1,18 +1,17 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-11 11:59` (`/bap-plan`)
-- **Active Branch:** `feat/writing-aida-edit` (từ `main`, chưa gộp)
-- **Current Phase:** `READY_TO_SHIP` (việc 2: bài viết AIDA nhìn ảnh, nút Sửa)
-- **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (`TXT-1` amend 2026-12-11, `TXT-4`)
-- **Active Plan File:** `docs/plans/2026-12-11-writing-aida-edit-plan.md`
-- **Task Progress:** `9/9`
+- **Updated At:** `2026-12-11 13:50` (`/bap-ship`)
+- **Active Branch:** `main`
+- **Current Phase:** `IDLE` (việc 2 bài viết AIDA và nút Sửa đã gộp, đã push)
+- **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md`
+- **Active Plan File:** `none`
+- **Task Progress:** `0/0`
 - **Last Commit:** `fix(logic): block a number outside the promo in a pasted post to match the Khmer check`
 
 ## Next Action
-- `/bap-code all` cho plan bài viết. Các việc khác (ảnh, menu, báo cáo, vận hành) ở `docs/ideas/2026-12-11-process-optimization.md`, làm sau theo mục 10. Main còn 5 commit chưa push (`44e0a88`, `34cad7b`, `5764f2c`, `cc5a72c`, `069f678`).
-- Chưa commit (cấu hình Bắp Đại Ca yêu cầu 2026-12-11): `.claude/settings.json` (`autoCompactWindow: 1000000`) và `.hooks/hook_config.json` (`clear_hint_tokens: 400000`). Cần Bắp Đại Ca duyệt trước khi commit (file thuộc bộ kit).
-
+- Việc 3 (chọn ảnh và đọc chữ trên ảnh, `image_facts`): Bắp Đại Ca đã duyệt 6 điểm và bảng tác động; MeoHuHong làm tiếp `/bap-amend` (sửa spec `INT-2`, thêm `INT-4`, `INT-5`, đổi `TXT-1`, `TXT-2`, `KM-1`, `TXT-4`, `IMG-3`, change log), rồi `/bap-plan` trên nhánh `feat/image-select-facts`, task đầu là chạy thật đo thời gian 10 ảnh. Các việc khác ở `docs/ideas/2026-12-11-process-optimization.md`.
+- Còn mở: `/retry write NN` lúc dịch Khmer ghi nhầm `post_source: ai`; chặn giá, link, tên shop, chỗ trống, số lạ chưa thử tay trên Telegram; `post_02` của H0422 là dữ liệu thử; runbook `tasks.md` ghi `meta_dry_run = true` lệch với STATE (thật: `false`).
 
 ## Open items
 - Camp `H0414 | HOMEHUB | Mess` còn nhóm `120250716633690173` và quảng cáo `120250716634470173` thừa (nhóm đã tắt, Bắp Đại Ca xoá tay). `/retry` qua ngày tạo nhóm quảng cáo trùng vì tên có ngày (runbook launch.md, Cổng thật P6).

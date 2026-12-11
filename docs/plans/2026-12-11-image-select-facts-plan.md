@@ -174,6 +174,28 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** Telegram: `/write H0421` rồi Sửa, dán các bài trên.
 - **Planned commit:** `docs(runbook): record the whole figures check`
 
+### [ ] Task 16: A bare number of an image fact goes with the word beside it (pure function)
+- **Criteria:** `INT-5`
+- **Tier:** standard
+- **Check:** TDD
+- **Files:** `host_bridge/src/logic/image-figures.ts`, `host_bridge/test/logic-image-figures.test.ts`, `host_bridge/test/logic-content-flow.test.ts`, `host_bridge/test/logic-user-post.test.ts`, `host_bridge/test/ai-quick-replies-schema.test.ts`, `host_bridge/test/logic-khmer-flow.test.ts`; `docs/contracts/host_bridge_api.md`, `docs/contracts/ai_calls.md`
+- **Config / constants:** số trần là số (kể cả thập phân, khoảng, bộ kích thước) không có đơn vị trong `FIGURE_UNITS` và không dính chữ; cụm chuẩn hóa là `<số> <chữ ngay sau>` nếu sau số có khoảng trắng rồi một chữ (không qua dấu câu), nếu không thì `<chữ ngay trước> <số>`; chữ viết thường; số trần không có chữ nào cạnh (cả câu chỉ có số) giữ dạng số trần.
+- **Red / verification step:** test: "Bộ gồm 3 món" → `3 món`; "Bluetooth 5.4" → `bluetooth 5.4`; "Pin lithium 18650" → `lithium 18650`; "Có 2 chế độ khuấy" → `2 chế`; số có đơn vị ("1L") và token dính chữ ("IPX7") không đổi; `stripFigures("Giao hàng trong 3 ngày", ["3 món"])` để lại "3"; `stripFigures("Bộ gồm 3 món", ["3 món"])` xóa hết số; "Kết nối 5.4 ổn định" không khớp `bluetooth 5.4`; bài dán "Giao hàng trong 3 ngày, bảo hành 3 tháng" bị chặn khi fact là "Bộ gồm 3 món"; các test cũ về `5.4`, `18650`, `87~108` được cập nhật sang dạng có chữ cạnh.
+- **Green implementation:** mở rộng bộ tách trong `figuresOf` và so khớp trong `stripFigures` theo chữ cạnh.
+- **How to see:** không nhìn thấy được (test xanh).
+- **Planned commit:** `feat(logic): a bare number of an image fact is allowed only beside its own word`
+
+### [ ] Task 17: Prompts say a bare number keeps its word
+- **Criteria:** `INT-5`, `TXT-1`, `TXT-2`, `KM-1`
+- **Tier:** light
+- **Check:** Verify
+- **Files:** `sop/prompts/write_drafts.md`, `sop/prompts/write_quick_reply.md`, `sop/prompts/translate_khmer.md`, `sop/writing_rules.md`, `docs/runbook/tasks.md`
+- **Config / constants:** thêm một dòng: số không đơn vị (như "3 món", "Bluetooth 5.4") chép kèm đúng chữ đứng cạnh nó trong mục "Số được phép"; không dùng số đó với chữ khác ("3 ngày"). Runbook ghi rõ: H0421 không có số trần nào nên luật này kiểm bằng test đơn vị, chưa có cổng thật.
+- **Red / verification step:** đọc lại: mỗi prompt có dòng mới; `python .hooks/kit.py check` xanh.
+- **Green implementation:** thêm dòng vào prompt, SOP và ghi chú runbook.
+- **How to see:** mở `sop/writing_rules.md` → thấy dòng "số trần kèm chữ".
+- **Planned commit:** `chore(sop): a bare number keeps the word it stands with`
+
 ## Phủ tiêu chí
-- `INT-2`: Task 1, 3, 6, 7, 11 · `INT-4`: Task 2, 7, 11 · `INT-5`: Task 3, 4, 5, 6, 7, 8, 11, 12–15
+- `INT-2`: Task 1, 3, 6, 7, 11 · `INT-4`: Task 2, 7, 11 · `INT-5`: Task 3, 4, 5, 6, 7, 8, 11, 12–17
 - `TXT-1`: Task 5, 6, 9, 11 · `TXT-2`: Task 5, 6, 9, 10, 11 · `KM-1`: Task 5, 10, 11 · `TXT-4`: Task 5, 9 · `IMG-3`: Task 2 (ảnh mẫu là `reference_images`, đã đi qua `INT-2`)

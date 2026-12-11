@@ -1,16 +1,18 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-10 23:31` (`/bap-pause`)
+- **Updated At:** `2026-12-11 09:20` (`/bap-pause`)
 - **Active Branch:** `main`
-- **Current Phase:** `IDLE` (LCH-3 đã gộp vào main; Task 24 của P6 xong)
+- **Current Phase:** `IDLE` (LCH-3 đã gộp vào main; P6 Task 24 xong)
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (`LCH-3`, amend 2026-12-10)
 - **Active Plan File:** `docs/plans/2026-11-27-p6-ads-plan.md` (Phần G: Task 25–27 xong)
 - **Task Progress:** `26/27` (P6 Task 24 xong 2026-12-11)
-- **Last Commit:** `ca3a331` docs(state): tick LCH-3, idle on main (merge `f41335d` đã push `origin/main`)
+- **Last Commit:** `5764f2c` docs(state): p6 real gate done (chưa push; `34cad7b` ghi runbook Task 24)
 
 ## Next Action
-- `/bap-start`. P6 xong (commit `34cad7b`, chưa push). Còn P8 (chưa có plan viết lại), P9 tùy chọn, mục \"Nên cân nhắc\" của review. `meta_dry_run` đã về `true` (2026-12-11).
+- `/bap-start`. P6 xong. Việc còn: P8 (chưa có plan viết lại), P9 tùy chọn, mục "Nên cân nhắc" của review. Chưa push 3 commit main (`44e0a88`, `34cad7b`, `5764f2c`); chờ Bắp Đại Ca quyết.
+- Chưa commit (cấu hình Bắp Đại Ca yêu cầu 2026-12-11): `.claude/settings.json` (`autoCompactWindow: 1000000`) và `.hooks/hook_config.json` (`clear_hint_tokens: 400000`). Cần Bắp Đại Ca duyệt trước khi commit (file thuộc bộ kit).
+
 
 ## Open items
 - Camp `H0414 | HOMEHUB | Mess` còn nhóm `120250716633690173` và quảng cáo `120250716634470173` thừa (nhóm đã tắt, Bắp Đại Ca xoá tay). `/retry` qua ngày tạo nhóm quảng cáo trùng vì tên có ngày (runbook launch.md, Cổng thật P6).

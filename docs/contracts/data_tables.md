@@ -155,7 +155,7 @@ Offset Telegram không nằm trong bảng này (bỏ khóa `telegram_offset`, TG
 | `quick_reply_images` | `6` | 5–6 ảnh đầu cho mẫu `/SKU` |
 | `max_image_rounds` | `10` | Trần an toàn số vòng duyệt ảnh (IMG-4, amend 2026-12-02): vòng chỉ kết thúc khi Bắp Đại Ca bấm Duyệt; tới trần thì dừng và báo cách tăng trần hoặc làm tay. Trước 2026-12-02 là chặn cứng 3 vòng |
 | `max_content_rounds` | `3` | |
-| `write_max_images` | `3` | *(Amend 2026-12-11, INT-2)* Số ảnh tối đa gửi cho bước viết bài; ảnh là các ảnh `brief.reference_images` mà bước phân tích đã chọn (SKU phân tích trước amend, brief không có `analysis_images`, quay về cách chọn `pick_source` như trước). Mô tả cũ: số ảnh gốc của sản phẩm (`00_source`, chọn như bước phân tích: `POST /files/read-images` với `pick_source`) gửi kèm mỗi lượt viết bài nháp (TXT-1, amend 2026-12-11); số nguyên 1–6, ngoài khoảng thì `SETTING_INVALID`. Không dùng ảnh AI đã sinh. |
+| `write_max_images` | `3` | *(Amend 2026-12-11, INT-2)* Số ảnh tối đa gửi cho bước viết bài; ảnh là các ảnh `brief.reference_images` mà bước phân tích đã chọn (SKU phân tích trước amend, brief không có `analysis_images`, quay về cách chọn `pick_source` theo luật `INT-4`: ảnh JPG/WEBP trước, tối đa `write_max_images` ảnh, tổng 14 MB). Mô tả cũ: số ảnh gốc của sản phẩm (`00_source`, chọn như bước phân tích: `POST /files/read-images` với `pick_source`) gửi kèm mỗi lượt viết bài nháp (TXT-1, amend 2026-12-11); số nguyên 1–6, ngoài khoảng thì `SETTING_INVALID`. Không dùng ảnh AI đã sinh. |
 | `trash_days` | `7` | |
 | `approval_remind_hours` | `12` | |
 | `approval_expire_hours` | `48` | |

@@ -39,8 +39,8 @@ describe("readSkuImageSizes (NOUP-3)", () => {
     expect(result).toEqual({
       sku: "T0201",
       images: [
-        { index: 1, file: "02_images/round_1/image_S1.png", width: 2048, height: 2048 },
-        { index: 2, file: "02_images/round_1/image_S2.png", width: 1024, height: 1024 },
+        { index: 1, file: "02_images/round_1/image_S1.png", width: 2048, height: 2048, bytes: 33 },
+        { index: 2, file: "02_images/round_1/image_S2.png", width: 1024, height: 1024, bytes: 33 },
       ],
     });
   });
@@ -49,8 +49,8 @@ describe("readSkuImageSizes (NOUP-3)", () => {
     put("02_images/round_1/notes.txt", "hello");
     const result = await readSkuImageSizes(root, "T0201", ["02_images/round_1/missing.png", "02_images/round_1/notes.txt"]);
     expect(result.images).toEqual([
-      { index: 1, file: "02_images/round_1/missing.png", width: null, height: null },
-      { index: 2, file: "02_images/round_1/notes.txt", width: null, height: null },
+      { index: 1, file: "02_images/round_1/missing.png", width: null, height: null, bytes: null },
+      { index: 2, file: "02_images/round_1/notes.txt", width: null, height: null, bytes: 5 },
     ]);
   });
 

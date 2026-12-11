@@ -94,7 +94,7 @@
 - **How to see:** Telegram: duyệt ảnh SKU thử, không có tin nâng 2K; Explorer: `D:\camflow\sku\<SKU thử>\02_images\approved\` có ảnh 2048×2048, không có thư mục `2k`.
 - **Planned commit:** `docs(spec): FLW-8 superseded by NOUP and Nano Banana 3 as the Flow model`
 
-### [ ] Task 8: Dung lượng file trong `/files/image-sizes` (amend 2026-12-12)
+### [x] Task 8: Dung lượng file trong `/files/image-sizes` (amend 2026-12-12)
 - **Criteria:** `NOUP-10`, `NOUP-11`
 - **Tier:** light
 - **Check:** TDD

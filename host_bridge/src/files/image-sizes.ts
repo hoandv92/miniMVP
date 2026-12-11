@@ -8,6 +8,8 @@ export interface SkuImageSize {
   file: string;
   width: number | null;
   height: number | null;
+  /** File size in bytes; null when the file cannot be read. */
+  bytes: number | null;
 }
 
 export interface SkuImageSizes {
@@ -24,11 +26,12 @@ export async function readSkuImageSizes(dataRoot: string, sku: string, files: re
   const images: SkuImageSize[] = [];
   for (const [position, file] of files.entries()) {
     const full = resolveSkuPath(dataRoot, sku, file, { area: DataArea.Sku, skuPattern: options.skuPattern });
-    const size = await readFile(full).then(
-      (bytes) => readImageSize(bytes),
+    const content = await readFile(full).then(
+      (bytes) => bytes,
       () => null,
     );
-    images.push({ index: position + 1, file, width: size?.width ?? null, height: size?.height ?? null });
+    const size = content === null ? null : readImageSize(content);
+    images.push({ index: position + 1, file, width: size?.width ?? null, height: size?.height ?? null, bytes: content?.length ?? null });
   }
   return { sku, images };
 }

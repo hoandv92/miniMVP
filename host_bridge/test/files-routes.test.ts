@@ -233,8 +233,8 @@ describe("files routes", () => {
     expect(await ok.json()).toEqual({
       sku: "R0002",
       images: [
-        { index: 1, file: "02_images/round_1/image_S1.png", width: 2048, height: 2048 },
-        { index: 2, file: "02_images/round_1/gone.png", width: null, height: null },
+        { index: 1, file: "02_images/round_1/image_S1.png", width: 2048, height: 2048, bytes: 33 },
+        { index: 2, file: "02_images/round_1/gone.png", width: null, height: null, bytes: null },
       ],
     });
     expect((await post("/files/image-sizes", { sku: "R0002", files: ["../R0003/x.png"] })).status).toBe(400);

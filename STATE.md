@@ -6,7 +6,7 @@
 - **Current Phase:** `READY_TO_BUILD` (NOUP bỏ nâng 2K; Task 1 là cổng chạy thật Nano Banana 3)
 - **Active Spec File:** `docs/specs/2026-12-11-drop-2k-upscale.md` (`NOUP`); `WMK` APPROVED chờ plan
 - **Active Plan File:** `docs/plans/2026-12-12-drop-2k-upscale-plan.md`
-- **Task Progress:** `2/6`
+- **Task Progress:** `2/7`
 - **Last Commit:** `feat(logic): review note warns about images smaller than 2048 (Task 2)` docs(state): reset state after releasing video intake (main, đã push origin; merge `8e892ac`)
 
 ## Next Action

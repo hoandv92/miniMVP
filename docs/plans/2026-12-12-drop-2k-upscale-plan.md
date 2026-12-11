@@ -39,18 +39,29 @@
 - **How to see:** không nhìn thấy được cho tới Task 3 (test `roundNote` đạt).
 - **Planned commit:** `feat(logic): review note warns about images smaller than 2048`
 
-### [ ] Task 3: n8n bỏ nâng 2K và gửi kích thước ảnh cho round-note
+### [ ] Task 3: Đường đọc kích thước ảnh của vòng (`/files/image-sizes`)
+- **Criteria:** `NOUP-3`
+- **Tier:** standard
+- **Check:** TDD
+- **Files:** `host_bridge/src/files/image-sizes.ts`, `host_bridge/src/routes/files.ts`, `host_bridge/test/files-image-sizes.test.ts`, `docs/contracts/host_bridge_api.md`
+- **Config / constants:** `ROUTE_FILES_IMAGE_SIZES = "/files/image-sizes"`; dùng lại `readImageSize` của `flow/images/collector.ts`; trần số file như các route `files/*` khác.
+- **Red / verification step:** ghi chú lúc plan: manifest và phản hồi job Flow **không mang `width`/`height`** (chỉ collector biết lúc tải), nên n8n không có kích thước để gửi cho `/logic/round-note`. Test: `{sku, files: ["02_images/round_1/image_S1.png", ...]}` với PNG/JPEG thật nhỏ trong thư mục tạm → `{sku, images: [{index, file, width, height}]}` theo thứ tự đưa vào; file không có/không phải ảnh → `width`/`height` là `null` (không lỗi cả lô); đường dẫn ra ngoài thư mục SKU hoặc SKU sai → bị chặn như các route `files/*` khác.
+- **Green implementation:** đọc phần đầu file đủ cho `readImageSize`; dùng `resolveSkuPath` để chặn thoát thư mục. Thêm mục `POST /files/image-sizes` vào hợp đồng.
+- **How to see:** không nhìn thấy được; test route đạt.
+- **Planned commit:** `feat(files): read the pixel size of a round's images`
+
+### [ ] Task 4: n8n bỏ nâng 2K và gửi kích thước ảnh cho round-note
 - **Criteria:** `NOUP-3`, `NOUP-4`
 - **Tier:** standard
 - **Check:** TDD (`n8n/scripts/test/workflows.test.mjs`) và Verify (`validate-workflows.mjs`)
 - **Files:** `n8n/workflows/image_generation.json`, `n8n/scripts/test/workflows.test.mjs`, `docs/contracts/data_tables.md` (dòng 61), `docs/contracts/telegram.md` (nếu có câu nâng 2K)
 - **Config / constants:** không.
-- **Red / verification step:** test workflow: không còn node nào có tên chứa `pscale` hay URL `/flow/upscale`; sau `Verify approve round` (và nhánh `If approved ready`) đi thẳng tới bước mà `If upscale busy` (nhánh false) và `Upscale task change` đang dẫn tới (`Main set? (done)`, `Track task`), với đủ trường mà các node đó đọc (lần theo `$('…')` trong code của chúng); node `Round note` gửi `images` lấy từ kết quả vòng ảnh (lần theo `round_result` để tìm `width`/`height`; nếu kết quả vòng không mang kích thước thì lấy từ phản hồi job Flow). Xoá các test cũ chỉ kiểm node nâng 2K.
+- **Red / verification step:** test workflow: không còn node nào có tên chứa `pscale` hay URL `/flow/upscale`; sau `Verify approve round` (và nhánh `If approved ready`) đi thẳng tới bước mà `If upscale busy` (nhánh false) và `Upscale task change` đang dẫn tới (`Main set? (done)`, `Track task`), với đủ trường mà các node đó đọc (lần theo `$('…')` trong code của chúng); thêm một node HTTP gọi `/files/image-sizes` với `round_result.round_files` ngay trước `Round note`, và `Round note` gửi `images` từ kết quả đó (chỉ đổi dạng dữ liệu). Xoá các test cũ chỉ kiểm node nâng 2K.
 - **Green implementation:** xoá 10 node, nối lại cạnh, sửa node `Round note`; chỉ đổi dạng dữ liệu trong Node Code. Đẩy workflow lên n8n (`n8n/scripts/push.mjs`), `pull` lại để repo khớp, commit cùng task. Chỉ đẩy khi không có SKU đang ở `images_review` và hàng đợi Flow rỗng.
 - **How to see:** n8n: workflow `image_generation` không còn node "Call Flow upscale"; Telegram: duyệt ảnh một SKU thử → không có tin "đang nâng 2K", SKU sang bước kế ngay.
 - **Planned commit:** `feat(n8n): approval no longer upscales to 2K and passes image sizes to the review note`
 
-### [ ] Task 4: Gỡ route và dịch vụ nâng 2K khỏi host_bridge
+### [ ] Task 5: Gỡ route và dịch vụ nâng 2K khỏi host_bridge
 - **Criteria:** `NOUP-5`, `NOUP-6`, `NOUP-9`
 - **Tier:** standard
 - **Check:** Verify (typecheck, lint, test) và một test route
@@ -61,7 +72,7 @@
 - **How to see:** sau khi khởi động lại host_bridge: `POST http://127.0.0.1:8790/flow/upscale` trả 404; `/flow/status` bình thường.
 - **Planned commit:** `refactor(flow): remove the 2K upscale route and service`
 
-### [ ] Task 5: Gỡ phần giao diện Flow chỉ dành cho nâng 2K
+### [ ] Task 6: Gỡ phần giao diện Flow chỉ dành cho nâng 2K
 - **Criteria:** `NOUP-5`
 - **Tier:** light
 - **Check:** Verify (typecheck, lint, test)
@@ -72,7 +83,7 @@
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `refactor(flow): drop the exclusive lane and the selectors only the 2K upscale used`
 
-### [ ] Task 6: Tài liệu, spec cũ và kiểm thật sau khi gỡ
+### [ ] Task 7: Tài liệu, spec cũ và kiểm thật sau khi gỡ
 - **Criteria:** `NOUP-4`, `NOUP-5`, `NOUP-6`, `NOUP-7`, `NOUP-8`, `NOUP-9`
 - **Tier:** light
 - **Check:** Verify (tìm kiếm, `check --full`, chạy thật tới bước duyệt)
@@ -84,6 +95,7 @@
 - **Planned commit:** `docs(spec): FLW-8 superseded by NOUP and Nano Banana 3 as the Flow model`
 
 ## Thứ tự và kiểm cuối
-- Task 1 là cổng: không đạt thì dừng cả plan.
-- Task 2 → 3 (n8n ngưng gọi `/flow/upscale`) → 4 → 5 (gỡ phía host_bridge sau khi không còn ai gọi) → 6.
-- Sau Task 6: `python .hooks/kit.py check --full`, rồi `/bap-review` và `/bap-ship`.
+- Task 1 là cổng (đã đạt 2026-12-12).
+- Task 2 → 3 (đường đọc kích thước) → 4 (n8n ngưng gọi `/flow/upscale`) → 5 → 6 (gỡ phía host_bridge sau khi không còn ai gọi) → 7.
+- *Amend plan 2026-12-12 (lúc làm Task 3):* thêm Task 3 vì không có nguồn kích thước ảnh; các task sau đánh số lại.
+- Sau Task 7: `python .hooks/kit.py check --full`, rồi `/bap-review` và `/bap-ship`.

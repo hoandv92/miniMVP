@@ -7,6 +7,7 @@ import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { copySkuReferences, readSkuImages, readSkuJson, readSkuText, readSopFile } from "../files/analysis.js";
+import { readSkuImageSizes } from "../files/image-sizes.js";
 import { intakeSku } from "../files/intake.js";
 import { checkSkuVideo, listSkuVideos, openSkuVideo } from "../files/videos.js";
 import { approveRound, checkApprovedImages, prepareRound, readImageSetInputs, readRoundScripts } from "../files/rounds.js";
@@ -29,6 +30,8 @@ export const ROUTE_FILES_COPY_REFERENCES = "/files/copy-references";
 export const ROUTE_FILES_PREPARE_ROUND = "/files/prepare-round";
 export const ROUTE_FILES_APPROVE_ROUND = "/files/approve-round";
 export const ROUTE_FILES_CHECK_APPROVED = "/files/check-approved";
+/** Pixel size of the images of a round (NOUP-3). */
+export const ROUTE_FILES_IMAGE_SIZES = "/files/image-sizes";
 /** Telegram messages with the image prompts of a SKU (IMG-4, amend 2026-12-02). */
 export const ROUTE_FILES_IMAGE_PROMPTS = "/files/image-prompts";
 /** `/images SKU` (IMG-3, Task 7): source photo count and every scene used by any image set of the SKU. */
@@ -106,6 +109,12 @@ const checkApprovedBody = z.strictObject({
   sku: z.string().max(MAX_SKU_LENGTH),
   set: imageSet,
   images_per_set: z.number().int().min(1).max(MAX_IMAGES_PER_READ).optional(),
+  sku_pattern: skuPattern,
+});
+
+const imageSizesBody = z.strictObject({
+  sku: z.string().max(MAX_SKU_LENGTH),
+  files: z.array(z.string().min(1).max(MAX_PATH_LENGTH)).min(1).max(MAX_IMAGES_PER_READ),
   sku_pattern: skuPattern,
 });
 
@@ -291,6 +300,12 @@ export async function handleFilesRoute(req: IncomingMessage, res: ServerResponse
     const body = parse(checkApprovedBody, await readJsonObject(req));
     ctx.sku = body.sku;
     sendJson(res, HttpStatus.Ok, await checkApprovedImages(deps.dataRoot, body.sku, { imagesPerSet: body.images_per_set, skuPattern: body.sku_pattern, set: body.set }));
+    return true;
+  }
+  if (ctx.path === ROUTE_FILES_IMAGE_SIZES) {
+    const body = parse(imageSizesBody, await readJsonObject(req));
+    ctx.sku = body.sku;
+    sendJson(res, HttpStatus.Ok, await readSkuImageSizes(deps.dataRoot, body.sku, body.files, { skuPattern: body.sku_pattern }));
     return true;
   }
   return false;

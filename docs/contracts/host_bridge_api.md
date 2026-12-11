@@ -44,6 +44,9 @@ Vào: `{"sku": "A0123"}`
 ### `POST /files/find-video` (VID-1)
 Vào: `{"sku"}` → `{"status": "found|none|multiple", "path": "video/clip.mp4", "candidates": [...]}`. Thứ tự: `video\` (lấy file mới nhất nếu nhiều) → `00_source\` (chỉ khi đúng một file `.mp4`/`.mov`). Trả cả `bytes`.
 
+### `POST /files/image-sizes` (NOUP-3)
+Vào: `{"sku", "files": ["02_images/round_1/image_S1.png", ...], "sku_pattern"?}` (1–20 đường dẫn tương đối trong thư mục SKU) → `200 {"sku", "images": [{"index", "file", "width", "height"}]}`, `index` đếm từ 1 theo thứ tự gửi (đúng số ảnh người duyệt thấy), `width`/`height` là điểm ảnh đọc từ đầu file PNG/JPEG/WebP, **`null` khi file không có hoặc không phải ảnh** (không làm hỏng cả danh sách). Đường dẫn thoát khỏi thư mục SKU hoặc SKU sai → `400` (`PATH_INVALID`/`SKU_INVALID`). Dùng để n8n gửi `images` cho `/logic/round-note` (cảnh báo ảnh dưới 2048 trong tin duyệt). An toàn khi gọi lại.
+
 ### `POST /files/prepare-round` (IMG-2)
 Vào: `{"sku", "round": 2, "keep": [1, 3, 5, 6], "images_per_set"?: 6, "set"?: 1}` → tạo `02_images\round_2\` (bộ `NN ≥ 02`: `02_images\set_NN\round_2\`), chép `image_S<n>.*` (hoặc `image_<n>.*`) của vòng trước **cùng bộ** cho các số trong `keep`. Ra `200 {"sku", "round", "files": [...]}`; thiếu vòng trước → `404 ROUND_NOT_FOUND`; thiếu ảnh giữ lại → `422 ROUND_INCOMPLETE`.
 

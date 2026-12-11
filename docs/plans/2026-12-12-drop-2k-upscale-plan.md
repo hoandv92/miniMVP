@@ -39,7 +39,7 @@
 - **How to see:** không nhìn thấy được cho tới Task 3 (test `roundNote` đạt).
 - **Planned commit:** `feat(logic): review note warns about images smaller than 2048`
 
-### [ ] Task 3: Đường đọc kích thước ảnh của vòng (`/files/image-sizes`)
+### [x] Task 3: Đường đọc kích thước ảnh của vòng (`/files/image-sizes`)
 - **Criteria:** `NOUP-3`
 - **Tier:** standard
 - **Check:** TDD

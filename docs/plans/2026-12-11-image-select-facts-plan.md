@@ -130,6 +130,50 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** Telegram: `/intake` hoặc `/retry` SKU thử → bảng có `image_facts` → Xác nhận → `/write SKU` → bài có số kỹ thuật.
 - **Planned commit:** `docs(runbook): record the image selection and image facts check`
 
+### [ ] Task 12: Figures of an image fact (pure function)
+- **Criteria:** `INT-5`
+- **Tier:** standard
+- **Check:** TDD
+- **Files:** `host_bridge/src/logic/image-figures.ts` (mới), `host_bridge/test/logic-image-figures.test.ts` (mới)
+- **Config / constants:** `FIGURE_UNITS` (mm, cm, m, km, g, kg, mg, l, ml, w, kw, v, mah, ah, hz, khz, mhz, ghz, gb, mb, tb, giờ, h, phút, giây); cụm số: số có dấu thập phân (`.` hoặc `,`), khoảng (`~`, `–`, `-`), bộ kích thước (`*`, `x`, `×`) nối bằng ký hiệu đó, kèm đơn vị đứng ngay sau (có hay không dấu cách); chuẩn hóa NFKC và chữ số Khmer như `normaliseDigits`; `figuresOf(fact)` trả danh sách cụm đã chuẩn hóa; `stripFigures(text, figures)` xóa mọi chỗ khớp nguyên cụm (không phân biệt hoa thường) khỏi văn bản.
+- **Red / verification step:** test: "Dung tích 1L" → `1 l`; "Bluetooth 5.4" → `5.4`; "Pin 18650" → `18650`; "FM 87~108 MHz" → `87~108 mhz`; "Kích thước 14,5 x 10,5 x 22 cm" → một cụm `14.5x10.5x22 cm`; "160*125*150mm" → một cụm; `stripFigures("Dung tích 1 l, nhấn nhẹ 1 nút", ["1 l"])` để lại "1" của "1 nút"; "cao 22cm" không khớp cụm bộ kích thước; `14.5`/`14,5` khớp nhau; `１Ｌ` toàn độ rộng khớp `1L`; không đơn vị thì khớp đúng số, không khớp số lớn hơn chứa nó (`5.4` không khớp trong `15.45`).
+- **Green implementation:** hàm thuần, không đọc cấu hình ngoài.
+- **How to see:** không nhìn thấy được (test xanh).
+- **Planned commit:** `feat(logic): figures of an image fact keep decimals ranges sizes and units`
+
+### [ ] Task 13: Posts, quick replies and Khmer accept only whole figures
+- **Criteria:** `INT-5`, `TXT-1`, `TXT-2`, `TXT-4`, `KM-1`
+- **Tier:** deep
+- **Check:** TDD
+- **Files:** `host_bridge/src/logic/content-flow.ts`, `host_bridge/src/logic/post-check.ts`, `host_bridge/src/logic/user-post.ts`, `host_bridge/src/logic/ai-schemas/quick-replies.ts`, `host_bridge/src/logic/khmer-check.ts`, `host_bridge/src/logic/khmer-flow.ts`, `host_bridge/src/routes/logic.ts`, tests tương ứng; `docs/contracts/host_bridge_api.md`, `docs/contracts/ai_calls.md`
+- **Config / constants:** `allowed_figures` (mảng chữ) bên cạnh `allowed_numbers`; `buildDraftsContext` và `check-khmer-input` trả `allowed_figures` từ `image_facts` mang `source: user`; `allowed_numbers` không còn chứa chữ số của `image_facts`; các hàm kiểm nhận `allowed_figures`, xóa cụm khớp bằng `stripFigures` rồi kiểm số như cũ; tăng chung trần mảng `allowed_numbers`/`allowed_figures` cho mọi route về một hằng số (nâng từ 50 lên 100) theo review.
+- **Red / verification step:** test: "Nhấn nhẹ 1 nút" bị `NUMBER_NOT_IN_PROMO` khi chỉ có "1L"; "dung tích 1L" qua; "cao 22cm" bị chặn khi fact là bộ kích thước đầy đủ, "kích thước 14,5 x 10,5 x 22 cm" qua; "bảo hành 5 ngày" bị chặn khi fact là "Bluetooth 5.4", "Bluetooth 5.4" qua; mẫu `/SKU` intro, bài dán nút Sửa, KM-2 và bài AI cùng kết quả; số của `promo` và trường gõ tay vẫn theo từng chữ số; tin giá vẫn không có chữ số; tên ảnh nguồn không vào danh sách; `image_facts` chưa xác nhận không cho gì.
+- **Green implementation:** dùng `stripFigures` trong `checkPost`, `checkUserPost`, `validateQuickReplies` và `checkKhmer`.
+- **How to see:** không nhìn thấy được (test xanh).
+- **Planned commit:** `feat(logic): image fact numbers are allowed only as whole figures with their unit`
+
+### [ ] Task 14: Workflows and prompts pass and keep the figures
+- **Criteria:** `INT-5`, `TXT-1`, `TXT-2`, `KM-1`
+- **Tier:** standard
+- **Check:** Verify
+- **Files:** `n8n/workflows/content_writing.json`, `n8n/workflows/khmer_translation.json`, `n8n/scripts/test/workflows.test.mjs`, `sop/prompts/write_drafts.md`, `sop/prompts/write_quick_reply.md`, `sop/prompts/translate_khmer.md`, `sop/writing_rules.md`
+- **Config / constants:** `allowed_figures` lấy từ `Drafts context` cho `Build user post check` và `validate-ai` của mẫu `/SKU`; prompt viết bài và mẫu câu: chép nguyên cụm số kèm đơn vị (không cắt "22" ra khỏi bộ kích thước, không viết "1 nút" khi chỉ có "1L" là cụm); prompt dịch Khmer: giữ nguyên cụm số và đơn vị bằng chữ Latin (`1L`, `5.4`, `160*125*150mm`).
+- **Red / verification step:** test workflow: thân `check-user-post` và `validate-ai quick_replies` mang `allowed_figures`; prompt có mục "Cụm số được phép"; `validate-workflows.mjs` và `node --test "n8n/scripts/test/*.test.mjs"` xanh.
+- **Green implementation:** sửa node dựng thân, prompt và SOP.
+- **How to see:** không nhìn thấy được (sau Task 15 thấy qua Telegram).
+- **Planned commit:** `feat(n8n): pass the allowed figures to the checks and keep them in the prompts`
+
+### [ ] Task 15: Real check of the figures rule
+- **Criteria:** `INT-5`, `TXT-1`, `TXT-2`, `KM-1`
+- **Tier:** light
+- **Check:** Verify
+- **Files:** `docs/runbook/tasks.md`
+- **Config / constants:** Bắp Đại Ca duyệt đẩy 2 workflow, khởi động lại host_bridge lúc `idle`; SKU thử H0421 (đã có `image_facts` xác nhận).
+- **Red / verification step:** `/write H0421`: bài có "1L", "TYPE-C", "160*125*150mm" nguyên cụm và không bị chặn; bài dán có "nhấn nhẹ 1 nút" bị chặn số "1"; bài dán "cao 22cm" bị chặn; bài dán "Ca dung tích 1L" được nhận; mẫu `/H0421` và bản Khmer qua KM-2 giữ nguyên "1L".
+- **Green implementation:** Bắp Đại Ca chạy từng bước, MeoHuHong đối chiếu file và ghi runbook.
+- **How to see:** Telegram: `/write H0421` rồi Sửa, dán các bài trên.
+- **Planned commit:** `docs(runbook): record the whole figures check`
+
 ## Phủ tiêu chí
-- `INT-2`: Task 1, 3, 6, 7, 11 · `INT-4`: Task 2, 7, 11 · `INT-5`: Task 3, 4, 5, 6, 7, 8, 11
+- `INT-2`: Task 1, 3, 6, 7, 11 · `INT-4`: Task 2, 7, 11 · `INT-5`: Task 3, 4, 5, 6, 7, 8, 11, 12–15
 - `TXT-1`: Task 5, 6, 9, 11 · `TXT-2`: Task 5, 6, 9, 10, 11 · `KM-1`: Task 5, 10, 11 · `TXT-4`: Task 5, 9 · `IMG-3`: Task 2 (ảnh mẫu là `reference_images`, đã đi qua `INT-2`)

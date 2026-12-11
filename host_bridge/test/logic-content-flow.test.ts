@@ -8,6 +8,7 @@ import {
   checkContentInput,
   checkDrafts,
   closingRule,
+  confirmedFigures,
   nextContentRound,
   recentOpenings,
   resolveContentSettings,
@@ -484,18 +485,20 @@ describe("userBriefTexts", () => {
     expect(userBriefTexts(null)).toEqual([]);
   });
 
-  it("adds the confirmed image facts (source user) and never their source photo names (INT-5)", () => {
+  it("never lists the image facts: their numbers are whole figures, not loose digits (INT-5, amend 2026-12-11)", () => {
     const confirmed = {
       image_facts: { value: ["Nặng 560 g", "Pin 18650"], source: "user" },
       image_fact_sources: { value: ["描述图_05.jpeg", "描述图_07.jpeg"], source: "user" },
       analysis_images: { value: ["描述图_05.jpeg", "主图_01.jpg"], source: "user" },
     };
-    expect(userBriefTexts(confirmed)).toEqual(["Nặng 560 g", "Pin 18650"]);
+    expect(userBriefTexts(confirmed)).toEqual([]);
+    expect(confirmedFigures(confirmed)).toEqual(["560 g", "18650"]);
   });
 
   it("image facts the AI read but nobody confirmed (source ai, or a bare list) give no number", () => {
-    expect(userBriefTexts({ image_facts: { value: ["Nặng 560 g"], source: "ai" } })).toEqual([]);
-    expect(userBriefTexts({ image_facts: ["Nặng 560 g"] })).toEqual([]);
+    expect(confirmedFigures({ image_facts: { value: ["Nặng 560 g"], source: "ai" } })).toEqual([]);
+    expect(confirmedFigures({ image_facts: ["Nặng 560 g"] })).toEqual([]);
+    expect(confirmedFigures(null)).toEqual([]);
   });
 });
 
@@ -514,8 +517,9 @@ describe("confirmed image facts in the writing step (INT-5, TXT-1)", () => {
     expect(sent.image_facts).toEqual(FACTS);
     expect(sent).not.toHaveProperty("image_fact_sources");
     expect(result.variables.brief_json).not.toMatch(/描述图/u);
-    expect(result.variables.allowed_numbers).toBe("560; 18650; 87; 108");
-    expect(result.allowed_numbers).toEqual(["560", "18650", "87", "108"]);
+    expect(result.variables.allowed_numbers).toBe("560 g; 18650; 87~108 mhz");
+    expect(result.allowed_figures).toEqual(["560 g", "18650", "87~108 mhz"]);
+    expect(result.allowed_numbers).toEqual([]);
   });
 
   it("unconfirmed facts are neither shown to the writer nor allowed as numbers", () => {
@@ -523,6 +527,7 @@ describe("confirmed image facts in the writing step (INT-5, TXT-1)", () => {
     expect(JSON.parse(result.variables.brief_json)).not.toHaveProperty("image_facts");
     expect(result.variables.allowed_numbers).toBe(NO_ALLOWED_NUMBERS_VI);
     expect(result.allowed_numbers).toEqual([]);
+    expect(result.allowed_figures).toEqual([]);
   });
 
   const types = ["aida_curiosity", "aida_pain", "aida_result"];
@@ -541,6 +546,23 @@ describe("confirmed image facts in the writing step (INT-5, TXT-1)", () => {
     const result = checkDrafts({ ...checkBase, brief: withFacts("user"), drafts: { drafts: withLine("Mẫu 05 nặng 560 g.") } });
     expect(codesOf(result)).toEqual(["NUMBER_NOT_IN_PROMO"]);
     expect(result.checks[0]?.errors[0]?.message_vi).toContain("05");
+  });
+
+  it("a loose digit of a figure is a stray number: '1 nút' next to '1L', 'bảo hành 5 ngày' next to '5.4', 'cao 22cm' next to a size (INT-5, amend 2026-12-11)", () => {
+    const brief = { ...BRIEF, image_facts: { value: ["Dung tích 1L", "Bluetooth 5.4", "Kích thước 14,5 x 10,5 x 22 cm"], source: "user" } };
+    const run = (line: string) => codesOf(checkDrafts({ ...checkBase, brief, drafts: { drafts: withLine(line) } }));
+    expect(run("Ca dung tích 1L, Bluetooth 5.4.")).toEqual([]);
+    expect(run("Kích thước 14,5 x 10,5 x 22 cm gọn tay.")).toEqual([]);
+    expect(run("Nhấn nhẹ 1 nút là xong.")).toEqual(["NUMBER_NOT_IN_PROMO"]);
+    expect(run("Bảo hành 5 ngày.")).toEqual(["NUMBER_NOT_IN_PROMO"]);
+    expect(run("Cao 22cm gọn tay.")).toEqual(["NUMBER_NOT_IN_PROMO"]);
+    expect(run("Dung tích 1 ml.")).toEqual(["NUMBER_NOT_IN_PROMO"]);
+  });
+
+  it("figures of an unconfirmed fact allow nothing, and the numbers a person wrote keep the old digit-by-digit rule", () => {
+    const run = (brief: Record<string, unknown>, line: string) => codesOf(checkDrafts({ ...checkBase, brief, drafts: { drafts: withLine(line) } }));
+    expect(run({ ...BRIEF, image_facts: { value: ["Dung tích 1L"], source: "ai" } }, "Dung tích 1L.")).toEqual(["NUMBER_NOT_IN_PROMO"]);
+    expect(run({ ...BRIEF, material: { value: "da bò 350g", source: "user" } }, "Nhẹ chỉ 350 thôi.")).toEqual([]);
   });
 
   it("there is no equivalent allowance: a converted number is still a stray number", () => {

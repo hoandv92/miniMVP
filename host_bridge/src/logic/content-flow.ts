@@ -11,6 +11,7 @@ import { OPENING_HISTORY_DAYS, type OpeningHistoryItem, checkOpening, checkRound
 import { PostLayout, checkPost, numberTokens } from "./post-check.js";
 import { type PostRun, checkPostTask, contentStage, postIdeaHint, postRun } from "./post-start.js";
 import { POST_TYPE_LABELS_VI, type PostType, isRestock } from "./post-types.js";
+import { figuresOfFacts } from "./image-figures.js";
 import { ALLOWED_BRIEF_KEYS, briefForAi, isUserItem, itemValue } from "./round-context.js";
 import type { TaskRow } from "./tasks.js";
 
@@ -392,6 +393,8 @@ export interface DraftsContext {
   variables: { brief_json: string; post_types: string; promo: string; allowed_numbers: string; recent_openings: string; feedback: string };
   /** The same numbers as an array, so n8n never recomputes them (TXT-1, TXT-2, amend 2026-12-11). */
   allowed_numbers: string[];
+  /** Whole figures of the confirmed image facts, as an array (INT-5); `variables.allowed_numbers` shows them with the numbers. */
+  allowed_figures: string[];
   recent_openings: string[];
   feedback_text: string;
   type_labels_vi: Record<string, string>;
@@ -418,13 +421,16 @@ export function buildDraftsContext(input: DraftsContextInput): DraftsContext {
   const promo = text(input.promo);
   // Only the numbers go to the prompt: the whole field texts would bring the technical wording back (inspect 2026-11-26).
   const allowedNumbers = [...new Set(userBriefTexts(input.brief).flatMap((item) => numberTokens(item)))];
+  const allowedFigures = confirmedFigures(input.brief);
+  const shown = [...allowedFigures, ...allowedNumbers];
   return {
     allowed_numbers: allowedNumbers,
+    allowed_figures: allowedFigures,
     variables: {
       brief_json: JSON.stringify(writingBrief(input.brief)),
       post_types: input.types.map((type, index) => `${index + 1}. ${type} (${labelOf(type)})`).join("; "),
       promo: promo === "" ? NO_PROMO_VI : promo,
-      allowed_numbers: allowedNumbers.length > 0 ? allowedNumbers.join("; ") : NO_ALLOWED_NUMBERS_VI,
+      allowed_numbers: shown.length > 0 ? shown.join("; ") : NO_ALLOWED_NUMBERS_VI,
       recent_openings: openings.length > 0 ? openings.map((line) => `- ${line}`).join("\n") : NO_RECENT_OPENINGS_VI,
       feedback: feedback === "" ? NO_FEEDBACK_VI : feedback,
     },
@@ -468,6 +474,18 @@ export function writingBrief(brief: Row): Row {
   return out;
 }
 
+const IMAGE_FACTS_KEY = "image_facts";
+
+/**
+ * The whole figures ("1 l", "5.4", "14.5x10.5x22 cm") of the image facts the operator confirmed (INT-5, amend 2026-12-11). They are
+ * allowed only as a whole: a loose digit of one is a stray number. Unconfirmed facts give nothing.
+ */
+export function confirmedFigures(brief: Row | null | undefined): string[] {
+  if (brief === null || brief === undefined || !isUserItem(brief[IMAGE_FACTS_KEY])) return [];
+  const value = itemValue(brief[IMAGE_FACTS_KEY]);
+  return Array.isArray(value) ? figuresOfFacts(value.filter((fact): fact is string => typeof fact === "string")) : [];
+}
+
 /** Brief fields whose numbers are not product facts (an age range): never allowed in a post even when a person wrote them. */
 const NUMBER_FREE_BRIEF_KEYS: readonly string[] = ["age_min", "age_max"];
 
@@ -479,7 +497,7 @@ export function userBriefTexts(brief: Row | null | undefined): string[] {
   if (brief === null || brief === undefined) return [];
   const out: string[] = [];
   for (const key of ALLOWED_BRIEF_KEYS) {
-    if (NUMBER_FREE_BRIEF_KEYS.includes(key)) continue;
+    if (NUMBER_FREE_BRIEF_KEYS.includes(key) || key === IMAGE_FACTS_KEY) continue;
     const entry = brief[key];
     if (!isUserItem(entry)) continue;
     const value = itemValue(entry);
@@ -529,7 +547,7 @@ function draftsOf(payload: unknown): unknown[] | null {
 function checkOne(draft: Draft, index: number, input: CheckDraftsInput, history: OpeningHistoryItem[]): DraftCheck {
   // The first post of a round follows the page structure (4 lines); the other two are free within the shared format.
   const layout = index === 0 ? PostLayout.PageFormula : PostLayout.Free;
-  const errors: LogicIssue[] = [...checkPost(draft.text_vi, { promo: input.promo, allowed_numbers: userBriefTexts(input.brief), layout }).errors];
+  const errors: LogicIssue[] = [...checkPost(draft.text_vi, { promo: input.promo, allowed_numbers: userBriefTexts(input.brief), allowed_figures: confirmedFigures(input.brief), layout }).errors];
   // The schema already refused an empty opening, so each fanpage can only add its own OPENING_DUPLICATE.
   for (const fanpage of input.fanpages) {
     errors.push(...checkOpening(draft.opening_line, history, { fanpage, now: input.now, days: input.days ?? OPENING_HISTORY_DAYS }).errors);

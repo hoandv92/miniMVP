@@ -114,6 +114,22 @@ describe("validateQuickReplies", () => {
       expect(factCodes(payload({ intro_vi: `${INTRO} Pin 18650, miễn phí giao hàng.` }))).toEqual(["SHIPPING_MENTIONED"]);
     });
 
+    describe("whole figures (INT-5, amend 2026-12-11)", () => {
+      const FIGURES: QuickRepliesContext = { has_promo: true, allowed_figures: ["1 l", "5.4", "18650"] };
+      it("lets the intro name a figure as a whole, in any digit script and spacing", () => {
+        expect(factCodes(payload({ intro_vi: `${INTRO} Dung tích 1L, Bluetooth 5.4, pin 18650.` }), FIGURES)).toEqual([]);
+        expect(factCodes(payload({ intro_vi: `${INTRO} Dung tích １ l.` }), FIGURES)).toEqual([]);
+      });
+      it("a digit taken out of a figure is stray: '1 nút' next to '1L', '5 ngày' next to '5.4', '1 ml'", () => {
+        for (const text of ["Nhấn nhẹ 1 nút", "Bảo hành 5 ngày", "Dung tích 1 ml"]) {
+          expect(factCodes(payload({ intro_vi: `${INTRO} ${text}.` }), FIGURES)).toEqual(["DIGIT_IN_QUICK_REPLY"]);
+        }
+      });
+      it("the offer still has no digit even for a figure", () => {
+        expect(factCodes(payload({ offer_vi: `${OFFER_FULL} Dung tích 1L.` }), FIGURES)).toEqual(["DIGIT_IN_QUICK_REPLY"]);
+      });
+    });
+
     it("the offer still carries no digit: its numbers are only {PRICE} and {PROMO}", () => {
       expect(factCodes(payload({ offer_vi: `${OFFER_FULL} Pin 18650.` }))).toEqual(["DIGIT_IN_QUICK_REPLY"]);
     });

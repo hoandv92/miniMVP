@@ -47,6 +47,7 @@ describe("checkKhmerInput", () => {
         price_text: "$29",
         promo_vi: PROMO_VI,
         user_numbers: [],
+        user_figures: [],
         has_promo: true,
         source_files: KHMER_SOURCE_FILES,
       },
@@ -130,7 +131,7 @@ describe("khmerFanpageInputs", () => {
       fanpage,
       fill_body: { texts: { post_km: TRANSLATION.post_km, intro_km: TRANSLATION.intro_km, offer_km: TRANSLATION.offer_km }, values: { PRICE: 29, PROMO: TRANSLATION.promo_km } },
       append_base: { sku: "GF393", sku_pattern: PATTERN },
-      check_base: { sku: "GF393", price: 29, allowed_numbers: [PROMO_VI], post_vi: "" },
+      check_base: { sku: "GF393", price: 29, allowed_numbers: [PROMO_VI], allowed_figures: [], post_vi: "" },
       promo_km: TRANSLATION.promo_km,
     });
     expect(items).toEqual([item("golden_home"), item("homehub")]);
@@ -141,7 +142,7 @@ describe("khmerFanpageInputs", () => {
       baseInputs({ translation: { ...TRANSLATION, offer_km: "តម្លៃ {PRICE}", promo_km: "" }, has_promo: false, promo_vi: "" }),
     );
     expect(items[0]?.fill_body.values).toEqual({ PRICE: 29 });
-    expect(items[0]?.check_base).toEqual({ sku: "GF393", price: 29, allowed_numbers: [], post_vi: "" });
+    expect(items[0]?.check_base).toEqual({ sku: "GF393", price: 29, allowed_numbers: [], allowed_figures: [], post_vi: "" });
     expect(items[0]?.promo_km).toBe("");
   });
 
@@ -158,7 +159,7 @@ describe("khmerFanpageInputs", () => {
 
   it("passes the Vietnamese post (to keep its lines) and the texts a person wrote (their numbers stay allowed)", () => {
     const { items } = khmerFanpageInputs(baseInputs({ post_vi: "🎒 Một\n✨ Hai\n💬 Ba", user_numbers: ["da bò 350g"] }));
-    expect(items[0]?.check_base).toEqual({ sku: "GF393", price: 29, allowed_numbers: [PROMO_VI, "da bò 350g"], post_vi: "🎒 Một\n✨ Hai\n💬 Ba" });
+    expect(items[0]?.check_base).toEqual({ sku: "GF393", price: 29, allowed_numbers: [PROMO_VI, "da bò 350g"], allowed_figures: [], post_vi: "🎒 Một\n✨ Hai\n💬 Ba" });
   });
 
   it("turns the CJK full stop of a translation into the Khmer full stop in every text, as plain punctuation", () => {
@@ -200,16 +201,24 @@ describe("numbers of the confirmed image facts in the Khmer texts (KM-1, INT-5, 
   const run = (brief: Record<string, unknown>, overrides: Partial<typeof translation> = {}) => {
     const config = checkKhmerInput(input({ brief }));
     if (!config.ok) throw new Error(config.error.code);
-    const items = khmerFanpageInputs(baseInputs({ fanpages: [{ fanpage: "golden_home" }], user_numbers: config.config.user_numbers, translation: { ...translation, ...overrides } })).items;
+    const items = khmerFanpageInputs(baseInputs({ fanpages: [{ fanpage: "golden_home" }], user_numbers: config.config.user_numbers, user_figures: config.config.user_figures, translation: { ...translation, ...overrides } })).items;
     return items.map(runFanpage)[0]?.check;
   };
   const strayIn = (check: ReturnType<typeof run>) => (check?.errors ?? []).filter((error) => error.code === "KHMER_NUMBER_NOT_ALLOWED").map((error) => error.text);
 
-  it("the config carries the confirmed facts as user numbers, never their source photo names", () => {
+  it("the config carries the confirmed facts as whole figures, never as user numbers or their source photo names", () => {
     const res = checkKhmerInput(input({ brief: facts("user") }));
-    expect(res.ok && res.config.user_numbers).toEqual(["Nặng 560 g", "Pin 18650"]);
+    expect(res.ok && res.config.user_figures).toEqual(["560 g", "18650"]);
+    expect(res.ok && res.config.user_numbers).toEqual([]);
     const ai = checkKhmerInput(input({ brief: facts("ai") }));
-    expect(ai.ok && ai.config.user_numbers).toEqual([]);
+    expect(ai.ok && ai.config.user_figures).toEqual([]);
+  });
+
+  it("the check body of every fanpage carries the figures (INT-5)", () => {
+    const config = checkKhmerInput(input({ brief: facts("user") }));
+    if (!config.ok) throw new Error(config.error.code);
+    const { items } = khmerFanpageInputs(baseInputs({ user_figures: config.config.user_figures }));
+    expect(items[0]?.check_base.allowed_figures).toEqual(["560 g", "18650"]);
   });
 
   it("560 in the post and 18650 in the intro pass when the facts are confirmed", () => {
@@ -223,6 +232,12 @@ describe("numbers of the confirmed image facts in the Khmer texts (KM-1, INT-5, 
   it("a number outside price, promo and the confirmed facts is still stray, a source photo number too", () => {
     expect(strayIn(run(facts("user"), { post_km: "កាបូបតូច ទម្ងន់ 560 g ដឹក 3 ថ្ងៃ" }))).toEqual(["post_km"]);
     expect(strayIn(run(facts("user"), { intro_km: "សួស្តី #{FULL_NAME} ម៉ូដ 05" }))).toEqual(["intro_km"]);
+  });
+
+  it("only the whole figure is allowed: 560 without its unit, or 18 of 18650, is stray (INT-5, amend 2026-12-11)", () => {
+    expect(strayIn(run(facts("user"), { post_km: "កាបូបតូច ទម្ងន់ 560" }))).toEqual(["post_km"]);
+    expect(strayIn(run(facts("user"), { intro_km: "សួស្តី #{FULL_NAME} ថ្ម 18" }))).toEqual(["intro_km"]);
+    expect(strayIn(run(facts("user"), { post_km: "កាបូបតូច ទម្ងន់ 560g" }))).toEqual([]);
   });
 });
 

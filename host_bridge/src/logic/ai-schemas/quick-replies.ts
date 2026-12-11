@@ -1,3 +1,4 @@
+import { stripFigures } from "../image-figures.js";
 import { findMoney, normaliseDigits, numberTokens } from "../post-check.js";
 import { PANCAKE_FULL_NAME, PLACEHOLDER_PRICE, PLACEHOLDER_PROMO, placeholdersIn, stripPlaceholders } from "../templates.js";
 import { type AiIssue, isPlainObject, isText, issue } from "./common.js";
@@ -7,6 +8,8 @@ export interface QuickRepliesContext {
   has_promo?: boolean;
   /** Numbers of the operator-confirmed image facts: the intro may name them (TXT-2, INT-5, amend 2026-12-11). */
   allowed_numbers?: readonly string[];
+  /** Whole figures of the confirmed image facts the intro may name (INT-5, amend 2026-12-11): "1 l", "5.4"; never digit by digit. */
+  allowed_figures?: readonly string[];
 }
 
 /**
@@ -46,9 +49,9 @@ function checkOptional(name: string, expected: boolean, found: readonly string[]
  * Digits, shipping fees and money are banned in both messages. The offer carries only placeholders; the intro may also name a number
  * the operator confirmed (`allowed`), never a percentage, never money (amend 2026-12-11).
  */
-function checkWording(path: string, text: string, issues: AiIssue[], allowed: readonly string[] = []): void {
+function checkWording(path: string, text: string, issues: AiIssue[], allowed: readonly string[] = [], figures: readonly string[] = []): void {
   const normalised = normaliseDigits(text);
-  const bare = stripPlaceholders(normalised);
+  const bare = path === "intro_vi" ? stripFigures(stripPlaceholders(normalised), figures) : stripPlaceholders(normalised);
   const allowedTokens = new Set(allowed.flatMap((source) => numberTokens(source)));
   const stray = path === "intro_vi" ? numberTokens(bare).filter((token) => !allowedTokens.has(token)) : NUMBER.test(bare) ? ["·"] : [];
   const percent = /%|phần\s*trăm/iu.test(bare) && NUMBER.test(bare);
@@ -80,7 +83,7 @@ export function validateQuickReplies(payload: unknown, context: QuickRepliesCont
       issues.push(issue("FULL_NAME_COUNT", "intro_vi", `intro_vi phải có ${PANCAKE_FULL_NAME} đúng một lần.`));
     }
     checkPlaceholders("intro_vi", found, INTRO_PLACEHOLDERS, issues);
-    checkWording("intro_vi", payload.intro_vi, issues, context.allowed_numbers);
+    checkWording("intro_vi", payload.intro_vi, issues, context.allowed_numbers, context.allowed_figures);
     if (!INSPECTION_PATTERN.test(normaliseDigits(payload.intro_vi))) {
       issues.push(issue("INSPECTION_MISSING", "intro_vi", "intro_vi phải nói khách được kiểm hàng trước khi thanh toán (có cụm \"kiểm hàng\" hoặc \"kiểm tra hàng\")."));
     }

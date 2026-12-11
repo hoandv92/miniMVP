@@ -141,7 +141,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được (test xanh).
 - **Planned commit:** `feat(logic): figures of an image fact keep decimals ranges sizes and units`
 
-### [ ] Task 13: Posts, quick replies and Khmer accept only whole figures
+### [x] Task 13: Posts, quick replies and Khmer accept only whole figures
 - **Criteria:** `INT-5`, `TXT-1`, `TXT-2`, `TXT-4`, `KM-1`
 - **Tier:** deep
 - **Check:** TDD

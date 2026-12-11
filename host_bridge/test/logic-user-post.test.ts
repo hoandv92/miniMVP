@@ -96,13 +96,19 @@ describe("checkUserPost (TXT-4)", () => {
       image_facts: { value: ["Nặng 560 g", "Pin 18650"], source },
       image_fact_sources: { value: ["描述图_05.jpeg", "描述图_06.jpeg"], source },
     });
-    const allowedOf = (source: string) =>
-      buildDraftsContext({ sku: "H0422", types: ["aida_result"], brief: brief(source), promo: null, fanpages: ["homehub"], history: [], days: 60, feedback: [] }).allowed_numbers;
+    const figuresOf = (source: string) => {
+      const context = buildDraftsContext({ sku: "H0422", types: ["aida_result"], brief: brief(source), promo: null, fanpages: ["homehub"], history: [], days: 60, feedback: [] });
+      return { allowed_numbers: context.allowed_numbers, allowed_figures: context.allowed_figures };
+    };
     const pasted = `${GOOD}\n🔋 Pin 18650, nặng chỉ 560 g.`;
-    expect(checkUserPost({ ...base, text: pasted, promo: null, allowed_numbers: allowedOf("user") }).ok).toBe(true);
-    const unconfirmed = checkUserPost({ ...base, text: pasted, promo: null, allowed_numbers: allowedOf("ai") });
+    expect(checkUserPost({ ...base, text: pasted, promo: null, ...figuresOf("user") }).ok).toBe(true);
+    const unconfirmed = checkUserPost({ ...base, text: pasted, promo: null, ...figuresOf("ai") });
     expect(unconfirmed.ok === false && unconfirmed.errors.map((e) => e.code)).toEqual(["NUMBER_NOT_IN_PROMO"]);
-    const stray = checkUserPost({ ...base, text: `${pasted}\n🚚 Giao trong 3 ngày, mẫu 05.`, promo: null, allowed_numbers: allowedOf("user") });
+    // A loose digit of a figure is still stray: "5" is not "5 ngày" of a warranty, and "560" without its "g" is not "560 g".
+    const loose = checkUserPost({ ...base, text: `${GOOD}\n🔋 Pin 18650, bảo hành 5 ngày, nặng 560.`, promo: null, ...figuresOf("user") });
+    expect(loose.ok === false && loose.errors.map((e) => e.code)).toEqual(["NUMBER_NOT_IN_PROMO"]);
+    if (!loose.ok) expect(loose.errors[0]?.message_vi).toMatch(/5, 560/u);
+    const stray = checkUserPost({ ...base, text: `${pasted}\n🚚 Giao trong 3 ngày, mẫu 05.`, promo: null, ...figuresOf("user") });
     expect(stray.ok === false && stray.errors.map((e) => e.code)).toEqual(["NUMBER_NOT_IN_PROMO"]);
     if (!stray.ok) expect(stray.errors[0]?.message_vi).toMatch(/3, 05/u);
   });

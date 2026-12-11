@@ -4,7 +4,7 @@
  * reshapes data and calls these through POST /logic/...
  */
 import { FIRST_VERSION, isValidVersion, isVersionFolderName, MAX_VERSION, postDir, versionLabel } from "../files/versions.js";
-import { type ContentError, skuFanpages, userBriefTexts } from "./content-flow.js";
+import { type ContentError, confirmedFigures, skuFanpages, userBriefTexts } from "./content-flow.js";
 import { DEFAULT_SKU_PATTERN_SOURCE } from "./inputs.js";
 import type { LogicIssue } from "./issue.js";
 import { type PostRun, checkPostTask, postRun } from "./post-start.js";
@@ -86,6 +86,8 @@ export interface KhmerConfig {
   promo_vi: string;
   /** Texts of the brief fields a person wrote: their numbers may stay in the translated post (TXT-1, amend 2026-11-25). */
   user_numbers: string[];
+  /** Whole figures of the confirmed image facts (INT-5): allowed in the Khmer texts only as a whole, with their unit. */
+  user_figures: string[];
   has_promo: boolean;
   source_files: KhmerSourceFiles;
   /** Post NN >= 02 only (TXT-3): folder, label, task; absent for post 01, whose config is unchanged. */
@@ -170,6 +172,7 @@ export function checkKhmerInput(input: KhmerInput): KhmerInputResult {
       price_text,
       promo_vi,
       user_numbers: userBriefTexts(brief as Record<string, unknown>),
+      user_figures: confirmedFigures(brief as Record<string, unknown>),
       has_promo: promo_vi !== "",
       source_files: khmerSourceFiles(post),
       ...(post === FIRST_VERSION ? {} : { post_run: postRun(sku, post) }),
@@ -205,6 +208,8 @@ export interface KhmerFanpageInputsInput {
   post_vi?: string | null;
   /** Texts of the brief fields a person wrote (`KhmerConfig.user_numbers`). */
   user_numbers?: readonly string[] | null;
+  /** Whole figures of the confirmed image facts (`KhmerConfig.user_figures`). */
+  user_figures?: readonly string[] | null;
   has_promo: boolean;
 }
 
@@ -215,7 +220,7 @@ export interface KhmerFanpageItem {
   /** Fields of POST /logic/append-sku besides `text` (the filled post_km). */
   append_base: { sku: string; sku_pattern: string };
   /** Fields of POST /logic/check-khmer besides `texts`. */
-  check_base: { sku: string; price: unknown; allowed_numbers: string[]; post_vi: string };
+  check_base: { sku: string; price: unknown; allowed_numbers: string[]; allowed_figures: string[]; post_vi: string };
   /** The translated promo; checked with the other texts (its numbers must come from the Vietnamese promo). */
   promo_km: string;
 }
@@ -237,7 +242,7 @@ export function khmerFanpageInputs(input: KhmerFanpageInputsInput): { items: Khm
       fanpage: page.fanpage,
       fill_body: { texts, values },
       append_base: { sku: input.sku, sku_pattern: text(input.sku_pattern) || DEFAULT_SKU_PATTERN_SOURCE },
-      check_base: { sku: input.sku, price: input.price, allowed_numbers, post_vi: text(input.post_vi) },
+      check_base: { sku: input.sku, price: input.price, allowed_numbers, allowed_figures: [...(input.user_figures ?? [])], post_vi: text(input.post_vi) },
       promo_km,
     };
   });

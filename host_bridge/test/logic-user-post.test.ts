@@ -46,7 +46,7 @@ describe("checkUserPost (TXT-4)", () => {
   });
 
   it("only warns about the frame: lines, emoji, sentence length, cliche, pronoun in the hook, inspection, and a length up to 50% over", () => {
-    const frame = Array.from({ length: 8 }, (_v, i) => `🔥${i} Em bán hàng chất lượng cao, kiểm hàng nhé.`).join("\n");
+    const frame = Array.from({ length: 8 }, (_v, i) => `🔥${"abcdefgh"[i]} Em bán hàng chất lượng cao, kiểm hàng nhé.`).join("\n");
     const result = checkUserPost({ ...base, text: frame });
     expect(result.ok).toBe(true);
     if (result.ok) {
@@ -79,12 +79,14 @@ describe("checkUserPost (TXT-4)", () => {
     expect(tripled.ok).toBe(false);
   });
 
-  it("warns about a number outside the promo but lets the post go on", () => {
+  it("blocks a number outside the promo and the brief, as the Khmer check (KM-2) would later", () => {
     const result = checkUserPost({ ...base, text: `${GOOD}\n🎁 Tặng kèm 3 món`, promo: null });
-    expect(result.ok).toBe(true);
-    if (result.ok) expect(result.warnings.map((w) => w.code)).toContain("NUMBER_NOT_IN_PROMO");
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.errors.map((e) => e.code)).toContain("NUMBER_NOT_IN_PROMO");
     const allowed = checkUserPost({ ...base, text: `${GOOD}\n🎁 Tặng kèm 3 món`, promo: "Tặng 3 món" });
-    if (allowed.ok) expect(allowed.warnings.map((w) => w.code)).not.toContain("NUMBER_NOT_IN_PROMO");
+    expect(allowed.ok).toBe(true);
+    const fromBrief = checkUserPost({ ...base, text: `${GOOD}\n🎁 Tặng kèm 3 món`, promo: null, allowed_numbers: ["3"] });
+    expect(fromBrief.ok).toBe(true);
   });
 
   it("drops the operator's own (SKU) at the end so code can add it once", () => {

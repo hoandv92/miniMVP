@@ -213,7 +213,7 @@ Một SKU đi qua 6 điểm Bắp Đại Ca chạm tay: gõ `/intake`, xác nh�
 
 1. `/intake A0123` → chuyển thư mục, kiểm `product_info.txt`, AI phân tích, chọn ảnh mẫu, Bắp Đại Ca xác nhận hoặc sửa thông tin sản phẩm AI đề xuất.
 2. Chọn bối cảnh, AI viết kịch bản 6 ảnh, Flow sinh ảnh, AI tự chấm, gửi Telegram. **Duyệt ảnh.** Có góp ý thì chỉ làm lại ảnh bị chê, tối đa 3 vòng. 5–6 ảnh đầu của bộ đã duyệt là phần ảnh của mẫu /A0123.
-3. AI viết 3 bài nháp tiếng Việt thuộc 3 kiểu bài, code kiểm, gửi Telegram. **Chọn bài** hoặc yêu cầu viết lại kèm góp ý.
+3. AI nhìn ảnh gốc của sản phẩm và viết 3 bài nháp tiếng Việt theo AIDA với 3 góc hook (amend 2026-12-11), code kiểm, gửi Telegram. **Chọn bài**, yêu cầu viết lại kèm góp ý, hoặc bấm **Sửa** để dán bài hoàn chỉnh làm bài được chọn (`TXT-4`).
 4. AI viết 2 tin chữ cho mẫu /A0123 (giới thiệu; giá và CTA), dịch Khmer cả bài lẫn mẫu, code điền số và chạy phép kiểm Khmer.
 5. **Thêm video** nếu chưa có (mục 6). Có video thì gửi bản tóm tắt. **Chọn "Camp chạy ngay" hoặc "Camp 0:05 ngày mai"** (amend 2026-12-03: bài luôn đăng ngay, chỉ còn hỏi lịch camp); code giữ ô bài và ô camp.
 6. Tới ô bài (ngay, cách 3 phút): đăng bài kèm video → mẫu Pancake /A0123, báo Telegram mã bài. Tới ô camp (ngay sau khi có mã bài, hoặc từ 0:05 ngày mai, cách 3 phút): mẫu tin nhắn → nút Gửi tin nhắn → camp → nhóm quảng cáo → quảng cáo, báo Telegram mã camp (amend 2026-12-03).
@@ -261,7 +261,7 @@ AI chỉ điền chữ và chấm điểm. AI không tự quyết làm tiếp ha
 | Phân tích | Ảnh gốc, `product_info.txt` | `brief.json`: chất liệu, màu, hình dáng, chi tiết dễ sai, điểm bán, ngành hàng; 2–3 ảnh mẫu |
 | Kịch bản ảnh | `brief.json`, 5 bối cảnh được chọn sẵn, 10 bối cảnh vừa dùng, góp ý vòng trước | `script.json`: bối cảnh, câu chuyện, prompt cho từng ảnh |
 | Chấm ảnh | Ảnh vừa sinh, ảnh mẫu | `scores.json`: mỗi ảnh đạt hoặc không, lý do (sai màu, sai hình, có chữ, biến dạng). Chỉ là gợi ý cho người duyệt |
-| Viết bài | `brief.json`, kiểu bài, SOP viết, câu mở đầu của các bài 60 ngày qua | 3 bài tiếng Việt, không số tiền, không tên shop; ngắn 150–280 ký tự, 4–6 dòng, 3–5 emoji đầu dòng; bài thứ nhất theo cấu trúc page 4 dòng (amend 2026-11-25, tiêu chuẩn nội dung); code thêm `(SKU)` ở cuối mỗi bài |
+| Viết bài | `brief.json`, ảnh gốc `00_source` (amend 2026-12-11), kiểu bài, SOP viết, câu mở đầu của các bài 60 ngày qua | 3 bài tiếng Việt theo AIDA, 3 góc hook, mỗi bài ít nhất 2 chi tiết thấy được trên ảnh (amend 2026-12-11), không số tiền, không tên shop; ngắn 150–280 ký tự, 4–6 dòng, 3–5 emoji đầu dòng; bài thứ nhất đúng 4 dòng (amend 2026-11-25, tiêu chuẩn nội dung); code thêm `(SKU)` ở cuối mỗi bài. Bắp Đại Ca có thể bấm Sửa để dán bài của mình (`TXT-4`) |
 | Mẫu trả lời | Bài đã chọn, `brief.json` | 2 tin chữ (thứ tự gửi: ảnh, giới thiệu, giá): giới thiệu (có `#{FULL_NAME}`); giá và CTA với chỗ trống `{PRICE}` (một giá từ `product_info.txt`), `{PROMO}` (lời kích cầu, không đổi giá); không có `{POLICY}` (amend 2026-11-25, bỏ cam kết); không có phí giao hàng |
 | Dịch | Bài và 2 tin, giữ nguyên chỗ trống | Bản Khmer; code điền chỗ trống sau khi dịch |
 

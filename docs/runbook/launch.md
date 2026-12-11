@@ -113,3 +113,14 @@ SKU H0422, HomeHub, ô 23:30 (lượt 02 · bài 01), `meta_dry_run = false`. B�
 - **Chưa đo:** giờ camp thực sự lên Meta (nhật ký host_bridge không ghi); Bắp Đại Ca đối chiếu trên Ads Manager nếu cần.
 - **Còn lại:** 13 lượt `meta-reply` = 1 start + 7 phần tải + 1 finish + 4 lượt xác nhận. Nghi (chưa kiểm từng lượt) khoảng 20 giây trong 24 giây là một vòng chờ ở bước hỏi trạng thái video (còn `processing`); spec LCH-3 giữ nguyên vòng này.
 - Lưu ý P6: Reel này cần kiểm quảng cáo dùng `object_story_id` hay `video_id`.
+
+## Cổng thật P6 (Task 24), 2026-12-11
+Tài khoản quảng cáo `1696288140943599` (HomeHub). Cờ `meta_dry_run = false` trong lúc thử, Bắp Đại Ca trả về `true` sau khi xong (đã đọc lại bảng `settings`: `meta_dry_run = true`, `pancake_dry_run = false`).
+- **Bài lên ngay, camp "chạy ngay" (mục 1–2):** H0422, camp `120250710724890173`, nhóm `120250710725380173`, quảng cáo `120250710726180173`. Bắp Đại Ca xác nhận trên Ads Manager: tên, thông số, ngân sách, nút nhắn tin đúng. Ghi theo lời xác nhận của Bắp Đại Ca.
+- **Chạy lại cùng ô (mục 3): đạt.** Đặt ô camp 23 về `reserved` và task `H0422-ads-01` về `running` (`launch_runner` chỉ nhặt ô camp khi task `ads` đang `running`, `launch.ts:254`). Lượt 01:43 UTC chạy bước camp, `outbound_actions` vẫn 8 dòng, không thêm camp. Bắp Đại Ca xác nhận Ads Manager vẫn đúng một camp, một nhóm, một quảng cáo.
+- **Lỗi mạng giữa chừng rồi `/retry` (mục 4): đạt trong cùng ngày, bằng mô phỏng, không phải ngắt mạng thật.** H0414 HomeHub: đặt `campaign`, `adset:01`, `ad:01` về `started` (xoá mã), ô và task như trên.
+  - Lần 1 (01:54 UTC, ngày 11/12, camp tạo ngày 10/12): camp được tra tên ra đúng camp cũ; nhóm và quảng cáo **bị tạo trùng** (`120250716633690173`, `120250716634470173`). Nguyên nhân thấy trong Ads Manager: tên nhóm có ngày tạo (`101226` so với `111226`) nên tra tên không khớp. Bắp Đại Ca tắt nhóm trùng, chưa xoá.
+  - Lần 2 (01:59 UTC, cùng ngày 11/12): cả ba mã được tìm lại, không đối tượng mới, kể cả khi nhóm đã bị tắt.
+  - **Giới hạn đã biết:** `/retry` sau khi sang ngày khác (ví dụ qua nửa đêm) sẽ tạo nhóm và quảng cáo trùng vì tên chứa ngày. Chưa sửa; cần `/bap-amend` nếu Bắp Đại Ca muốn.
+- **Chưa kiểm:** ngắt mạng thật giữa lúc tạo camp. Mục 4 được duyệt theo cách mô phỏng (Bắp Đại Ca chọn, 2026-12-11).
+- **Dọn tay còn lại:** camp `H0414 | HOMEHUB | Mess` còn nhóm `120250716633690173` và quảng cáo `120250716634470173` thừa (nhóm đã tắt); Bắp Đại Ca xoá khi muốn.

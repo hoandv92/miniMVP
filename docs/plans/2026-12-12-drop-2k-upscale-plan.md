@@ -50,7 +50,7 @@
 - **How to see:** không nhìn thấy được; test route đạt.
 - **Planned commit:** `feat(files): read the pixel size of a round's images`
 
-### [ ] Task 4: n8n bỏ nâng 2K và gửi kích thước ảnh cho round-note
+### [x] Task 4: n8n bỏ nâng 2K và gửi kích thước ảnh cho round-note
 - **Criteria:** `NOUP-3`, `NOUP-4`
 - **Tier:** standard
 - **Check:** TDD (`n8n/scripts/test/workflows.test.mjs`) và Verify (`validate-workflows.mjs`)

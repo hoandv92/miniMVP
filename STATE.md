@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-12 00:14` (`/bap-plan`)
+- **Updated At:** `2026-12-12 00:18` (`/bap-plan`)
 - **Active Branch:** `feat/drop-2k-upscale`
 - **Current Phase:** `READY_TO_BUILD` (NOUP bỏ nâng 2K; Task 1 là cổng chạy thật Nano Banana 3)
 - **Active Spec File:** `docs/specs/2026-12-11-drop-2k-upscale.md` (`NOUP`); `WMK` APPROVED chờ plan
 - **Active Plan File:** `docs/plans/2026-12-12-drop-2k-upscale-plan.md`
-- **Task Progress:** `3/7`
-- **Last Commit:** `feat(files): read the pixel size of a round's images (Task 3)` docs(state): reset state after releasing video intake (main, đã push origin; merge `8e892ac`)
+- **Task Progress:** `4/7`
+- **Last Commit:** `feat(n8n): approval no longer upscales to 2K and passes image sizes to the review note (Task 4)` docs(state): reset state after releasing video intake (main, đã push origin; merge `8e892ac`)
 
 ## Next Action
 - **Tiếp theo (2026-12-11):** `VIN` đã gộp. Còn: đẩy `sku_intake` lên n8n và khởi động lại host_bridge (chờ Bắp Đại Ca), rồi thử `/intake` có `SKU_01.mp4`. Plan tiếp: `NOUP` (bỏ nâng 2K; cần chạy thật Nano Banana 3 ra 2048 và tên menu), rồi `WMK` (cần ADR ngôn ngữ trước). Mặt nạ ở `D:/camflow/inbox/_watermark_ref/`, ghi nhớ `flow-watermark-model.md`.

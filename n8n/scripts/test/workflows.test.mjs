@@ -361,7 +361,8 @@ describe("image_generation approval prompt wording", () => {
     // IMG-4 (amend 2026-12-02): the host_bridge round note is shown under the title; "Ảnh 1: …" is in the help line.
     assert.match(build("⏳ Đã 4 vòng."), /Duyệt ảnh vòng 1\/3\n⏳ Đã 4 vòng\./);
     assert.match(text, /"Ảnh 1: thừa logo"/);
-    assert.deepEqual(wf.connections["Approval loop state"].main[0].map((t) => t.node), ["Round note"]);
+    assert.deepEqual(wf.connections["Approval loop state"].main[0].map((t) => t.node), ["Image sizes"]);
+    assert.deepEqual(wf.connections["Image sizes"].main[0].map((t) => t.node), ["Round note"]);
     assert.deepEqual(wf.connections["Round note"].main[0].map((t) => t.node), ["Build approval prompt"]);
     assert.match(wf.nodes.find((n) => n.name === "Round note").parameters.url, /\/logic\/round-note$/);
     assert.match(text, /Ảnh 1: ĐẠT · AI tự tin 75%/);
@@ -1984,7 +1985,7 @@ describe("content_writing is started after the images and by /retry (P4 Task 10)
     const prep = nodeOf(wf, "Prepare content_writing input");
     const out = new Function("$", "$input", prep.parameters.jsCode)(
       (name) => {
-        assert.equal(name, "Evaluate upscale response");
+        assert.equal(name, "Approved done");
         return { first: () => ({ json: { outcome: "ok", sku: "GF393", chat_id: "1", notice_text: "x" } }) };
       },
       { first: () => ({ json: { ok: true } }) },
@@ -3587,7 +3588,7 @@ describe("tasks rows of the default flow and /retry, /status per task (TSK-1, Ta
   // n8n execution order v1 runs the topmost child branch first: the side branch must sit above the main next node, otherwise it
   // would run only after the rest of the workflow (an approval can wait hours).
   const HOOKS = {
-    image_generation: { "Mark SKU images": "Track task", "Mark SKU images_review": "Track task", "Block SKU max rounds": "Track task", "Mark SKU content": "Track task", "Verify approve round": "Upscale task change" },
+    image_generation: { "Mark SKU images": "Track task", "Mark SKU images_review": "Track task", "Block SKU max rounds": "Track task", "Mark SKU content": "Track task" },
     content_writing: { "Mark SKU content round": "Track task", "Mark SKU content_review": "Track task", "Mark SKU translating": "Track task", "Block SKU max content rounds": "Track task" },
     khmer_translation: { "Mark SKU waiting_video": "Track task" },
     video_watch: { "Mark SKU ready": "Track task", "Mark SKU scheduled": "Track task" },
@@ -3615,11 +3616,7 @@ describe("tasks rows of the default flow and /retry, /status per task (TSK-1, Ta
     }
   });
 
-  it("the approved image set runs again (upscale), and a launch ends the post task only when host_bridge says it was the last slot", async () => {
-    const gen = await load("image_generation");
-    assert.deepEqual(runAll(nodeOf(gen, "Upscale task change"), {}, [{ sku: "GF393", round: 3, approved_names: ["a.jpg"] }]), [
-      { json: { sku: "GF393", changes: [{ type: "images", status: "running", step: "images_review", round: 3 }] } },
-    ]);
+  it("a launch ends the post task only when host_bridge says it was the last slot", async () => {
     const launch = await load("launch_runner");
     const post = nodeOf(launch, "Post task change");
     const change = (finish) => runAll(post, { "Pick launch": { sku: "GF393", fanpage: "steelman" }, "Check finish": finish }, [{}])[0].json;
@@ -3800,7 +3797,6 @@ describe("image set NN >= 02 on demand: /images SKU [idea] (IMG-3, TSK-1, Task 7
     assert.deepEqual(runAll(nodeOf(wf, "Extra set expired"), { ...refs, "Unpack approval answer": { ap: { round: 4 } } }, [{}])[0].json.changes, [
       { type: "images", run_no: 2, status: "blocked", step: "images_review", round: 4, last_error: "Hết hạn duyệt bộ ảnh 02 vòng 4." },
     ]);
-    assert.deepEqual(runAll(nodeOf(wf, "Upscale task change"), {}, [{ sku: "GF393", round: 2, set: 2 }])[0].json.changes, [{ type: "images", run_no: 2, status: "running", step: "images_review", round: 2 }]);
   });
 
   it("image_generation sends the set to image_round and to the files and Flow routes, and names the set in its messages", async () => {
@@ -3810,7 +3806,6 @@ describe("image set NN >= 02 on demand: /images SKU [idea] (IMG-3, TSK-1, Task 7
     assert.deepEqual(input, { sku: "GF393", round: 1, set: 2, images_dir: "02_images/set_02", task_id: "GF393-images-02", idea: "bãi biển" });
     assert.deepEqual(runAll(nodeOf(wf, "Prepare image_round input"), { "Validate input and settings": set1, "Round loop state": { sku: "GF393", round: 1 } }, [{}])[0].json, { sku: "GF393", round: 1 });
     assert.match(nodeOf(wf, "Approve round").parameters.jsonBody, /set: \$\('Validate input and settings'\)\.first\(\)\.json\.set/);
-    assert.match(nodeOf(wf, "Call Flow upscale").parameters.jsonBody, /set: \$\('Validate input and settings'\)\.first\(\)\.json\.set/);
     assert.match(nodeOf(wf, "Check approved folder").parameters.jsonBody, /\$json\.set > 1 \? \{ set: \$json\.set \}/);
     assert.match(nodeOf(wf, "Read prev feedback").parameters.jsonBody, /images_dir \+ '\/round_'/);
     assert.equal(nodeOf(wf, "Insert redo row").parameters.columns.value.stage, "={{ $('Validate input and settings').first().json.approval_stage }}");
@@ -3821,15 +3816,45 @@ describe("image set NN >= 02 on demand: /images SKU [idea] (IMG-3, TSK-1, Task 7
     )[0].json;
     assert.equal(prompt.stage, "images_set_02");
     assert.match(prompt.text, /^🖼 SKU GF393 · bộ ảnh 02 · Duyệt ảnh vòng 2\/10/);
-    const evaluate = nodeOf(wf, "Evaluate upscale response");
-    const up = { sku: "GF393", chat_id: "7", quick_reply_images: 6, approved_names: ["image_1.jpg"], busy_retries: 0 };
-    const ok = runAll(evaluate, { ...ref, "Upscale loop state": up }, [{ statusCode: 200, body: { ok: true } }])[0].json;
-    assert.match(ok.notice_text, /Bộ ảnh 02 của SKU GF393 đã duyệt và nâng 2K xong \(1 ảnh trong 02_images\\set_02\\approved\\2k\\\)/);
-    assert.doesNotMatch(ok.notice_text, /content/);
-    assert.throws(() => runAll(evaluate, { ...ref, "Upscale loop state": up }, [{ statusCode: 500, body: {} }]), /\/retry GF393 images 02/);
+    const done = nodeOf(wf, "Approved done");
+    const approved = { sku: "GF393", chat_id: "7", quick_reply_images: 6, approved_names: ["image_1.jpg"], from_check_approved: false };
+    const ok = runAll(done, ref, [approved])[0].json;
+    assert.equal(ok.outcome, "ok");
+    assert.match(ok.notice_text, /Bộ ảnh 02 của SKU GF393 đã duyệt \(1 ảnh trong 02_images\\set_02\\approved\\\)/);
+    assert.doesNotMatch(ok.notice_text, /2K|content/);
     const notice = runAll(nodeOf(wf, "Build manual fallback alert"), ref, [{ exhausted_info: { sku: "GF393", chat_id: "7", images_per_set: 6, max_image_rounds: 10 } }])[0].json.notice_text;
     assert.match(notice, /GF393 · bộ ảnh 02 đã tới trần/);
     assert.match(notice, /02_images\\set_02\\approved\\ rồi gõ \/retry GF393 images 02$/);
+  });
+
+  it("image_generation no longer upscales: an approval goes straight to Approved done, and the review note gets the image sizes (NOUP-3, NOUP-4)", async () => {
+    const wf = await load("image_generation");
+    assert.deepEqual(
+      wf.nodes.filter((n) => /upscale/i.test(n.name) || /\/flow\/upscale/.test(JSON.stringify(n.parameters))).map((n) => n.name),
+      [],
+      "no node asks Flow for 2K",
+    );
+    assert.deepEqual(targets(wf, "Verify approve round"), [["Approved done"]]);
+    assert.deepEqual(targets(wf, "Prepare approved from check"), [["Approved done"]]);
+    assert.deepEqual(targets(wf, "Approved done"), [["Main set? (done)"]]);
+    assert.deepEqual(targets(wf, "If approved ready")[0], ["Prepare approved from check"]);
+    const main = runAll(nodeOf(wf, "Approved done"), { "Validate input and settings": set1 }, [{ sku: "GF393", chat_id: "7", quick_reply_images: 6, approved_names: ["a.png", "b.png"], from_check_approved: false }])[0].json;
+    assert.deepEqual(main, { outcome: "ok", sku: "GF393", chat_id: "7", notice_text: "✅ Bộ ảnh SKU GF393 đã duyệt (2 ảnh trong approved/, dùng 2 ảnh đầu cho mẫu /GF393). Trạng thái: content." });
+    const manual = runAll(nodeOf(wf, "Approved done"), { "Validate input and settings": set1 }, [{ sku: "GF393", chat_id: "7", quick_reply_images: 6, approved_names: ["a.png"], from_check_approved: true }])[0].json;
+    assert.match(manual.notice_text, /Đã nhận đủ 1 ảnh làm tay trong approved\/ của SKU GF393/);
+    for (const name of ["Send content ready notice", "Send set ready notice"]) assert.match(nodeOf(wf, name).parameters.text, /\$\('Approved done'\)/);
+    // The review note: sizes are read from the round's files, then passed on; unreadable sizes are left out.
+    assert.deepEqual(targets(wf, "Approval loop state"), [["Image sizes"]]);
+    assert.deepEqual(targets(wf, "Image sizes"), [["Round note"]]);
+    assert.match(nodeOf(wf, "Image sizes").parameters.url, /\/files\/image-sizes$/);
+    const loop = { round: 2, max_image_rounds: 10 };
+    const body = (response) => JSON.parse(new Function("$", "$json", `return ${nodeOf(wf, "Round note").parameters.jsonBody.slice(3, -2)}`)((name) => (name === "Approval loop state" ? { first: () => ({ json: loop }) } : undefined), response));
+    assert.deepEqual(body({ statusCode: 200, body: { images: [{ index: 1, width: 2048, height: 2048 }, { index: 2, width: null, height: null }, { index: 3, width: 1024, height: 1024 }] } }), {
+      round: 2,
+      max_image_rounds: 10,
+      images: [{ index: 1, width: 2048, height: 2048 }, { index: 3, width: 1024, height: 1024 }],
+    });
+    assert.deepEqual(body({ statusCode: 500, body: {} }).images, []);
   });
 
   it("errors of a set NN carry [task=SKU-images-NN] after the SKU tag; set 01 errors are unchanged", async () => {

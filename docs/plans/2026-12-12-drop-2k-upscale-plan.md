@@ -61,7 +61,7 @@
 - **How to see:** n8n: workflow `image_generation` không còn node "Call Flow upscale"; Telegram: duyệt ảnh một SKU thử → không có tin "đang nâng 2K", SKU sang bước kế ngay.
 - **Planned commit:** `feat(n8n): approval no longer upscales to 2K and passes image sizes to the review note`
 
-### [ ] Task 5: Gỡ route và dịch vụ nâng 2K khỏi host_bridge
+### [x] Task 5: Gỡ route và dịch vụ nâng 2K khỏi host_bridge
 - **Criteria:** `NOUP-5`, `NOUP-6`, `NOUP-9`
 - **Tier:** standard
 - **Check:** Verify (typecheck, lint, test) và một test route

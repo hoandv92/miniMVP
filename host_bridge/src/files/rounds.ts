@@ -38,7 +38,7 @@ export interface ApproveRoundResult {
   round: number;
   /** Relative to `<dataRoot>/sku/<SKU>/`, ordered `image_1.<ext>` .. `image_<imagesPerSet>.<ext>`. */
   files: string[];
-  /** Bare filenames inside the set's `approved/` (ready for `POST /flow/upscale` with the same `set`). */
+  /** Bare filenames inside the set's `approved/`. */
   approved_names: string[];
 }
 

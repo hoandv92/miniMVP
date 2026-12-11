@@ -16,7 +16,6 @@ import { existsSync } from "node:fs";
 import type { Page } from "playwright-core";
 import { createFlowSession, type FlowSession } from "./browser/session.js";
 import { createFlowPageDriver } from "./driver/page-driver.js";
-import { FlowUpscaleDriver } from "./driver/upscale.js";
 import { flowUploadsDir } from "./driver/staging.js";
 import { breakerFilePath, CircuitBreaker } from "./guard/breaker.js";
 import { ErrorGuard } from "./guard/error-guard.js";
@@ -32,7 +31,6 @@ import type { ImageRecord } from "./network/records.js";
 import { FlowQueue } from "./queue.js";
 import { JobRunner } from "./runner.js";
 import type { AgentCollectorFactory, RunnerObserver } from "./runner-types.js";
-import { FlowUpscaler } from "./upscale/service.js";
 
 /** The observer surface the runner, driver hooks and collectors use. */
 export interface BoundObserver extends RunnerObserver {
@@ -216,8 +214,6 @@ export interface FlowRuntimeOptions {
 export interface FlowRuntime {
   session: FlowSession<Page>;
   queue: FlowQueue;
-  /** 2K upscale of approved images (FLW-8), on the queue's single lane and the driver's UI lock. */
-  upscaler: FlowUpscaler;
   /** Everything the state files reported while loading (corrupt copies kept aside, …). */
   warnings(): StateWarning[];
 }
@@ -282,19 +278,10 @@ export async function createFlowRuntime(options: FlowRuntimeOptions): Promise<Fl
   });
   const queue = new FlowQueue({ dataRoot, runner, breaker });
   await queue.start();
-  // Same tab and UI lock as the shots; the queue's exclusive lane keeps jobs out while an upscale runs.
-  const upscaleDriver = new FlowUpscaleDriver({
-    getPage: currentPage,
-    withUiLock: (work) => driver.withUiLock(work),
-    isTainted: taint.isTainted,
-    onNavigated: () => driver.invalidateUiMemory(),
-  });
-  const upscaler = new FlowUpscaler({ dataRoot, skuPattern: options.skuPattern, lane: queue, driver: upscaleDriver, isTainted: taint.isTainted, guard });
 
   return {
     session,
     queue,
-    upscaler,
     warnings: () => [...breaker.warnings(), ...taint.warnings(), ...queue.warnings()],
   };
 }

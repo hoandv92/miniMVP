@@ -6,9 +6,8 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FlowJobInput } from "../../src/flow/job/validate.js";
 import { skuRelativePath } from "../../src/flow/runner-support.js";
-import type { UpscaleRequest } from "../../src/flow/upscale/service.js";
 import type { RequestLogger } from "../../src/http/log.js";
-import type { FlowJobsApi, FlowUpscaleApi } from "../../src/routes/flow.js";
+import type { FlowJobsApi } from "../../src/routes/flow.js";
 import { createServer, type ServerOptions } from "../../src/server.js";
 
 /** Flow routes and image names on a versioned image set (IMG-3, amend 2026-12-02). */
@@ -20,7 +19,6 @@ let server: Server | undefined;
 let baseUrl: string;
 let dataRoot: string;
 let enqueued: FlowJobInput[];
-let upscaled: UpscaleRequest[];
 
 const jobsSpy = (): FlowJobsApi => ({
   enqueue: async (job) => {
@@ -36,13 +34,6 @@ const jobsSpy = (): FlowJobsApi => ({
   },
   health: () => ({ state: "idle", reason_vi: null }),
 });
-const upscaleSpy = (): FlowUpscaleApi => ({
-  upscale: async (request) => {
-    upscaled.push(request);
-    return { sku: request.sku, results: [] };
-  },
-});
-
 async function start(options: Partial<ServerOptions> = {}): Promise<void> {
   server = createServer({ secret: SECRET, dataRoot, logger: silentLogger, ...options });
   await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
@@ -62,8 +53,7 @@ const job = (extra: Record<string, unknown> = {}) => ({
 beforeEach(async () => {
   dataRoot = mkdtempSync(join(tmpdir(), "camflow-sets-routes-"));
   enqueued = [];
-  upscaled = [];
-  await start({ flowJobs: jobsSpy(), flowUpscale: upscaleSpy() });
+  await start({ flowJobs: jobsSpy() });
 });
 
 afterEach(async () => {
@@ -93,16 +83,9 @@ describe("POST /flow/jobs with a set", () => {
   });
 });
 
-describe("POST /flow/upscale with a set", () => {
-  it("accepts an optional set and passes it to the upscaler; still refuses other fields", async () => {
-    expect((await post("/flow/upscale", { sku: "A0123", files: ["image_1.jpg"] })).status).toBe(200);
-    expect((await post("/flow/upscale", { sku: "A0123", files: ["image_1.jpg"], set: 2 })).status).toBe(200);
-    expect(upscaled).toEqual([
-      { sku: "A0123", files: ["image_1.jpg"] },
-      { sku: "A0123", files: ["image_1.jpg"], set: 2 },
-    ]);
-    expect((await post("/flow/upscale", { sku: "A0123", files: ["image_1.jpg"], set: "2" })).status).toBe(422);
-    expect((await post("/flow/upscale", { sku: "A0123", files: ["image_1.jpg"], post: 2 })).status).toBe(422);
+describe("POST /flow/upscale is gone (NOUP-6)", () => {
+  it("answers 404: Nano Banana 3 gives 2K images, so approved sets are not upscaled any more", async () => {
+    expect((await post("/flow/upscale", { sku: "A0123", files: ["image_1.jpg"] })).status).toBe(404);
   });
 });
 

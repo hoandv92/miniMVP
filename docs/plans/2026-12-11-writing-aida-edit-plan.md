@@ -62,7 +62,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được tới Task 7.
 - **Planned commit:** `feat(telegram): edit button on the draft choice asks for the full post`
 
-### [ ] Task 6: checks.json records who wrote the post
+### [x] Task 6: checks.json records who wrote the post
 - **Criteria:** `TXT-4`
 - **Tier:** standard
 - **Check:** TDD

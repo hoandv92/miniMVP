@@ -1007,6 +1007,8 @@ const khmerResultsBody = z.strictObject({
   post: versionNo,
   now: isoDateTime,
   price: priceValue,
+  post_source: z.enum(["ai", "user"]).optional(),
+  user_warnings: z.array(z.string().max(MAX_TEXT_LENGTH)).max(MAX_ROWS).optional(),
   expected_fanpages: z.array(z.string().min(1).max(MAX_FANPAGE_KEY_LENGTH)).max(MAX_FANPAGE_KEYS),
   results: z
     .array(

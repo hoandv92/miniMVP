@@ -4032,6 +4032,18 @@ describe("new post NN >= 02 on demand: /write SKU [idea] (TXT-3, TSK-1, Task 8)"
     const st = { sku: "GF393", sku_pattern: "x", chat_id: "7", text_model: "m", price: 29, fanpages: [{ fanpage: "golden_home" }], post_run: postRun };
     const collect = runAll(nodeOf(wf, "Collect Khmer checks"), { "Collect Vietnamese texts": st, "Prepare Khmer check": [{ fanpage: "golden_home", fill: {}, append: {} }] }, [ok({ ok: true })])[0].json;
     assert.equal(collect.results_body.post, 2);
+    // TXT-4 (amend 2026-12-11): the operator's own post and its frame warnings travel to /logic/khmer-results and the done notice.
+    assert.equal(collect.results_body.post_source, "ai");
+    assert.deepEqual(collect.results_body.user_warnings, []);
+    const userCall = { sku: "GF393", post: 2, post_source: "user", user_warnings: ["Bài có 301 ký tự, vượt tối đa 280 ký tự."] };
+    const collectUser = runAll(nodeOf(wf, "Collect Khmer checks"), { "Collect Vietnamese texts": st, "Prepare Khmer check": [{ fanpage: "golden_home", fill: {}, append: {} }], "When called": userCall }, [ok({ ok: true })])[0].json;
+    assert.equal(collectUser.results_body.post_source, "user");
+    assert.deepEqual(collectUser.results_body.user_warnings, userCall.user_warnings);
+    const noticeUser = runAll(nodeOf(wf, "Verify Khmer files written"), { "Collect Vietnamese texts": st, "Require Khmer checks pass": [{ path: "03_content/post_02/post_km.txt" }], "When called": userCall }, [ok({})])[0].json.notice_text;
+    assert.match(noticeUser, /Bài do Bắp Đại Ca sửa, cảnh báo khung bài/);
+    assert.match(noticeUser, /301 ký tự/);
+    const noticeClean = runAll(nodeOf(wf, "Verify Khmer files written"), { "Collect Vietnamese texts": st, "Require Khmer checks pass": [{ path: "03_content/post_02/post_km.txt" }], "When called": { ...userCall, user_warnings: [] } }, [ok({})])[0].json.notice_text;
+    assert.match(noticeClean, /không có cảnh báo khung bài/);
     const require = nodeOf(wf, "Require Khmer checks pass");
     const failed = ok({ ok: false, message_vi: "[sku=GF393] Bản dịch Khmer không qua kiểm tra KM-2.", action_vi: "/retry GF393 write 02" });
     assert.throws(() => runAll(require, { "Collect Vietnamese texts": st, "When called": { sku: "GF393", post: 2, task_id: "GF393-write-02" } }, [failed]), /^Error: \[sku=GF393\] \[task=GF393-write-02\] Bản dịch Khmer/);

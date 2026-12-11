@@ -204,10 +204,30 @@ describe("buildKhmerResults", () => {
       price: "$29",
       checked_at: NOW,
       ok: true,
+      post_source: "ai",
       layout: "single",
       fanpages: [{ fanpage: "golden_home", ok: true, errors: [], files: ["03_content/post_km.txt", "03_content/quick_reply_1_km.txt", "03_content/quick_reply_2_km.txt"] }],
     });
     expect(res.message_vi).toBe("");
+  });
+
+  it("records who wrote the post: the operator's post and its warnings go to checks.json, an AI post has no warnings (TXT-4)", () => {
+    const items = khmerFanpageInputs(baseInputs({ fanpages: [{ fanpage: "golden_home" }] })).items;
+    const base = { sku: "GF393", now: NOW, price: 29, expected_fanpages: ["golden_home"], results: items.map(runFanpage) };
+    const user = buildKhmerResults({ ...base, post_source: "user", user_warnings: ["Bài có 301 ký tự, vượt tối đa 280 ký tự."] });
+    expect(user.ok).toBe(true);
+    expect(user.checks).toMatchObject({ post_source: "user", user_warnings: ["Bài có 301 ký tự, vượt tối đa 280 ký tự."] });
+    expect(JSON.parse(user.files.at(-1)?.content ?? "{}")).toMatchObject({ post_source: "user", user_warnings: ["Bài có 301 ký tự, vượt tối đa 280 ký tự."] });
+    const noWarnings = buildKhmerResults({ ...base, post_source: "user", user_warnings: [] });
+    expect(noWarnings.checks.post_source).toBe("user");
+    expect("user_warnings" in noWarnings.checks).toBe(false);
+    const ai = buildKhmerResults(base);
+    expect(ai.checks.post_source).toBe("ai");
+    expect("user_warnings" in ai.checks).toBe(false);
+    // The failing path keeps the source too.
+    const failed = buildKhmerResults({ ...base, expected_fanpages: ["golden_home", "homehub"], post_source: "user" });
+    expect(failed.ok).toBe(false);
+    expect(failed.checks.post_source).toBe("user");
   });
 
   it("several fanpages: one folder per fanpage plus one checks.json at 03_content", () => {

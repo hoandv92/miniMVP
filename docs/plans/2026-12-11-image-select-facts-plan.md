@@ -42,7 +42,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được (test xanh).
 - **Planned commit:** `feat(logic): brief accepts image facts and the analysis image list`
 
-### [ ] Task 4: Merge, edit and confirm the image facts
+### [x] Task 4: Merge, edit and confirm the image facts
 - **Criteria:** `INT-5`
 - **Tier:** standard
 - **Check:** TDD

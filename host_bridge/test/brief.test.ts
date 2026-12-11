@@ -233,4 +233,44 @@ describe("mergeBrief", () => {
     expect(codes(result.errors)).toContain("MONEY_IN_TEXT");
     expect(result.brief).toEqual({});
   });
+  it("keeps image facts as AI suggestions until the operator confirms or edits them (INT-5)", () => {
+    const ai = { ...goodBrief(), image_facts: ["Nặng 560 g", "Kích thước 14,5 x 10,5 x 22 cm"], image_fact_sources: ["Chính 1.jpg", "主图/1.webp"], analysis_images: ["Chính 1.jpg", "主图/1.webp", "Chi tiết/ảnh 2.png"] };
+    const plain = mergeBrief({ ai_suggestion: ai, ...CTX });
+    expect(plain.errors).toEqual([]);
+    expect(plain.brief.image_facts).toEqual({ value: ["Nặng 560 g", "Kích thước 14,5 x 10,5 x 22 cm"], source: "ai" });
+    expect(plain.brief.image_fact_sources?.source).toBe("ai");
+    expect(plain.brief.analysis_images?.source).toBe("ai");
+
+    const confirmed = mergeBrief({ ai_suggestion: ai, confirm_image_facts: true, ...CTX });
+    expect(confirmed.errors).toEqual([]);
+    expect(confirmed.brief.image_facts).toEqual({ value: ["Nặng 560 g", "Kích thước 14,5 x 10,5 x 22 cm"], source: "user" });
+    expect(confirmed.brief.image_fact_sources).toEqual({ value: ["Chính 1.jpg", "主图/1.webp"], source: "ai" });
+    expect(confirmed.brief.name?.source).toBe("ai");
+    expect(confirmed.brief.selling_points?.source).toBe("ai");
+  });
+
+  it("reads an edited image_facts split by ; or new lines (not by commas) as the operator's, and drops the photo names", () => {
+    const ai = { ...goodBrief(), image_facts: ["Nặng 560 g"], image_fact_sources: ["Chính 1.jpg"] };
+    const result = mergeBrief({ ai_suggestion: ai, user_edits: { image_facts: "Nặng 560 g; Kích thước 14,5 x 10,5 cm"+String.fromCharCode(10)+"Pin 18650" }, ...CTX });
+    expect(result.errors).toEqual([]);
+    expect(result.brief.image_facts).toEqual({ value: ["Nặng 560 g", "Kích thước 14,5 x 10,5 cm", "Pin 18650"], source: "user" });
+    expect(result.brief.image_fact_sources).toBeUndefined();
+    const cleared = mergeBrief({ ai_suggestion: ai, user_edits: { image_facts: "" }, ...CTX });
+    expect(cleared.brief.image_facts).toEqual({ value: [], source: "user" });
+  });
+
+  it("still refuses a price, a percent or an approximation typed into image_facts", () => {
+    for (const text of ["Giá 5$", "Giảm 20%", "Nặng khoảng 560 g"]) {
+      const result = mergeBrief({ ai_suggestion: goodBrief(), user_edits: { image_facts: text }, ...CTX });
+      expect(result.errors.length).toBeGreaterThan(0);
+      expect(result.brief).toEqual({});
+    }
+  });
+
+  it("without image facts the confirmation flag changes nothing, and product_info image_facts win over edits", () => {
+    const none = mergeBrief({ ai_suggestion: goodBrief(), confirm_image_facts: true, ...CTX });
+    expect(none.brief.image_facts).toBeUndefined();
+    const info = mergeBrief({ product_info: { image_facts: ["Nặng 600 g"] }, ai_suggestion: { ...goodBrief(), image_facts: ["Nặng 560 g"] }, user_edits: { image_facts: "Nặng 1 kg" }, ...CTX });
+    expect(info.brief.image_facts).toEqual({ value: ["Nặng 600 g"], source: "user" });
+  });
 });

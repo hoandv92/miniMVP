@@ -194,6 +194,7 @@ const mergeBriefBody = z.strictObject({
   product_info: z.record(z.string(), z.unknown()).optional(),
   ai_suggestion: z.record(z.string(), z.unknown()).refine((value) => Object.keys(value).length <= MAX_AI_PAYLOAD_KEYS, { message: "quá nhiều khóa" }),
   user_edits: z.record(z.string(), z.string().max(MAX_TEXT_LENGTH)).optional(),
+  confirm_image_facts: z.boolean().optional(),
   ...briefContext,
 });
 const sceneRowSchema = z

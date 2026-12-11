@@ -221,6 +221,12 @@ describe("logic routes", () => {
     expect(merged.brief.colors).toEqual({ value: ["đen", "bạc"], source: "user" });
     expect(merged.brief.name?.source).toBe("ai");
     expect(merged.brief.sell_price_usd).toEqual({ value: 9, source: "user" });
+    const withFacts = { ...brief, image_facts: ["Nặng 560 g"] };
+    const confirmed = (await (await post("/logic/merge-brief", { ai_suggestion: withFacts, confirm_image_facts: true, ...ctx })).json()) as { brief: Record<string, { value: unknown; source: string }>; errors: unknown[] };
+    expect(confirmed.errors).toEqual([]);
+    expect(confirmed.brief.image_facts).toEqual({ value: ["Nặng 560 g"], source: "user" });
+    expect(confirmed.brief.name?.source).toBe("ai");
+    expect((await post("/logic/merge-brief", { ai_suggestion: brief, confirm_image_facts: "yes" })).status).toBe(400);
     expect((await post("/logic/merge-brief", { ai_suggestion: "x" })).status).toBe(400);
     expect((await post("/logic/validate-ai", { payload: {} })).status).toBe(400);
   });

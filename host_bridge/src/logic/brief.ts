@@ -15,6 +15,8 @@ export interface MergeBriefInput {
   user_edits?: Record<string, string>;
   source_files?: readonly string[];
   categories?: readonly string[];
+  /** The operator pressed Xác nhận on the table that listed `image_facts`: the facts count as written by the operator (INT-5). */
+  confirm_image_facts?: boolean;
 }
 
 export interface MergeBriefResult {
@@ -22,7 +24,7 @@ export interface MergeBriefResult {
   errors: AiIssue[];
 }
 
-type FieldKind = "text" | "list" | "gender" | "age";
+type FieldKind = "text" | "list" | "facts" | "gender" | "age";
 
 /** Brief fields a person may set, and how their text is read. `reference_images` is the AI's choice from real files only. */
 const EDITABLE_FIELDS: Record<string, FieldKind> = {
@@ -37,13 +39,18 @@ const EDITABLE_FIELDS: Record<string, FieldKind> = {
   material: "text",
   shape: "text",
   fragile_details: "list",
+  image_facts: "facts",
 };
-const AI_ONLY_FIELDS = ["reference_images"] as const;
+const AI_ONLY_FIELDS = ["reference_images", "analysis_images", "image_fact_sources"] as const;
+const IMAGE_FACTS_KEY = "image_facts";
+const IMAGE_FACT_SOURCES_KEY = "image_fact_sources";
 const BRIEF_FIELDS = [...Object.keys(EDITABLE_FIELDS), ...AI_ONLY_FIELDS];
 /** Facts that only come from product_info.txt; they are copied into the brief with source `user`. */
 const PRODUCT_FACTS = ["fanpages", "sell_price_usd", "promo", "restock", "budget_vnd", "ad_age_min", "ad_age_max", "ad_gender"] as const;
 
 const LIST_SEPARATOR = /[,;\n]+/;
+/** Facts keep their commas ("14,5 x 10,5 cm"), so only `;` and a new line separate them. */
+const FACT_SEPARATOR = /[;\n]+/;
 const INTEGER_PATTERN = /^\d+$/;
 /** Vietnamese words people type for the gender enum. */
 const GENDER_WORDS: Record<string, (typeof GENDERS)[number]> = {
@@ -66,6 +73,9 @@ function coerce(key: string, kind: FieldKind, raw: unknown): Coerced {
   const text = Array.isArray(raw) ? raw.join(", ") : String(raw).trim();
   if (kind === "list") {
     return { ok: true, value: Array.isArray(raw) ? raw.map(String) : text.split(LIST_SEPARATOR).map((part) => part.trim()).filter((part) => part !== "") };
+  }
+  if (kind === "facts") {
+    return { ok: true, value: Array.isArray(raw) ? raw.map(String) : text.split(FACT_SEPARATOR).map((part) => part.trim()).filter((part) => part !== "") };
   }
   if (kind === "gender") {
     const gender = GENDER_WORDS[text.toLowerCase()];
@@ -104,7 +114,12 @@ export function mergeBrief(input: MergeBriefInput): MergeBriefResult {
     const kind = EDITABLE_FIELDS[key];
     const fromInfo = kind && info[key] !== undefined ? info[key] : undefined;
     const fromEdit = kind && key in edits ? edits[key] : undefined;
-    const chosen = fromInfo !== undefined ? { raw: fromInfo, source: "user" as const } : fromEdit !== undefined ? { raw: fromEdit, source: "user" as const } : { raw: ai[key], source: "ai" as const };
+    if (key === IMAGE_FACT_SOURCES_KEY && (IMAGE_FACTS_KEY in edits || info[IMAGE_FACTS_KEY] !== undefined)) {
+      continue; // the photo names belong to the AI's sentences; once the operator retyped them they no longer match
+    }
+    const confirmed = key === IMAGE_FACTS_KEY && input.confirm_image_facts === true;
+    const chosen: { raw: unknown; source: BriefSource } =
+      fromInfo !== undefined ? { raw: fromInfo, source: "user" } : fromEdit !== undefined ? { raw: fromEdit, source: "user" } : { raw: ai[key], source: confirmed && ai[key] !== undefined ? "user" : "ai" };
     if (chosen.raw === undefined) {
       continue;
     }

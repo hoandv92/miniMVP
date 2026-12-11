@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-11 10:59` (`/bap-plan`)
+- **Updated At:** `2026-12-11 11:34` (`/bap-plan`)
 - **Active Branch:** `feat/writing-aida-edit` (từ `main`, chưa gộp)
 - **Current Phase:** `READY_TO_BUILD` (việc 2: bài viết AIDA nhìn ảnh, nút Sửa)
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (`TXT-1` amend 2026-12-11, `TXT-4`)
 - **Active Plan File:** `docs/plans/2026-12-11-writing-aida-edit-plan.md`
-- **Task Progress:** `7/8`
-- **Last Commit:** `feat(n8n): accept a full post from the edit button (Task 7)` docs(spec): amend TXT-1 and add TXT-4
+- **Task Progress:** `8/9`
+- **Last Commit:** `feat(logic): block a pasted post more than half over the length limit (Task 9)` docs(spec): amend TXT-1 and add TXT-4
 
 ## Next Action
 - `/bap-code all` cho plan bài viết. Các việc khác (ảnh, menu, báo cáo, vận hành) ở `docs/ideas/2026-12-11-process-optimization.md`, làm sau theo mục 10. Main còn 5 commit chưa push (`44e0a88`, `34cad7b`, `5764f2c`, `cc5a72c`, `069f678`).

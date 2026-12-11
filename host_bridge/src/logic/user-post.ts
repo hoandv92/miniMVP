@@ -1,6 +1,6 @@
 import type { LogicIssue } from "./issue.js";
 import { type OpeningHistoryRow, openingWarnings } from "./opening.js";
-import { type PostCheckOptions, checkPost } from "./post-check.js";
+import { POST_MAX_CHARS, type PostCheckOptions, checkPost, countPostChars } from "./post-check.js";
 
 /**
  * A post pasted by the operator at the "Sửa" button (TXT-4, amend 2026-12-11). The operator wrote it, so only what can hurt the page
@@ -9,6 +9,10 @@ import { type PostCheckOptions, checkPost } from "./post-check.js";
 export const BLOCKING_CODES: readonly string[] = ["POST_EMPTY", "MONEY_IN_POST", "LINK_IN_POST"];
 export const SHOP_NAME_CODE = "SHOP_NAME_IN_POST";
 export const OPENING_REPEATED_CODE = "OPENING_REPEATED";
+/** A pasted post may run this much over POST_MAX_CHARS (a warning); longer is blocked (TXT-4, amend 2026-12-11). */
+export const USER_POST_OVERSHOOT = 1.5;
+export const TOO_LONG_CODE = "POST_TOO_LONG_FOR_EDIT";
+export const USER_POST_MAX_CHARS = Math.floor(POST_MAX_CHARS * USER_POST_OVERSHOOT);
 
 export interface CheckUserPostInput {
   text: string;
@@ -61,6 +65,14 @@ export function checkUserPost(input: CheckUserPostInput): CheckUserPostResult {
   const shop = (input.shop_names ?? []).map((name) => name.trim()).filter((name) => name !== "").find((name) => wholeWord(name).test(text));
   if (shop !== undefined) {
     errors.push({ code: SHOP_NAME_CODE, message_vi: `Bài có tên shop "${shop}".`, action_vi: "Bỏ tên shop khỏi bài đăng, rồi dán lại bài." });
+  }
+  const chars = countPostChars(text);
+  if (chars > USER_POST_MAX_CHARS) {
+    errors.push({
+      code: TOO_LONG_CODE,
+      message_vi: `Bài có ${chars} ký tự, vượt mức cho phép ${USER_POST_MAX_CHARS} ký tự (khung ${POST_MAX_CHARS} ký tự, cho vượt tới 50%). Bài chưa được lưu.`,
+      action_vi: `Rút bài còn tối đa ${USER_POST_MAX_CHARS} ký tự (kiểm tra xem có dán lặp bài không), rồi dán lại.`,
+    });
   }
   if (errors.length > 0) {
     return { ok: false, errors };

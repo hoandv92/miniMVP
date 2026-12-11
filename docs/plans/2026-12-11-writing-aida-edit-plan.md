@@ -94,3 +94,14 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **Green implementation:** không có code mới; ghi kết quả và lời đánh giá của Bắp Đại Ca vào runbook.
 - **How to see:** Telegram (tin chọn bài, tin chặn, tin xong) và thư mục `D:\camflow\sku\<SKU>\03_content\post_NN\`.
 - **Planned commit:** `docs(runbook): record the AIDA drafts and edit button check`
+
+### [x] Task 9: Block a pasted post longer than 50% over the limit
+- **Criteria:** `TXT-4`
+- **Tier:** standard
+- **Check:** TDD
+- **Files:** `host_bridge/src/logic/user-post.ts`, test (`host_bridge/test/logic-user-post.test.ts`, `host_bridge/test/logic-routes.test.ts`); `docs/contracts/host_bridge_api.md`
+- **Config / constants:** `USER_POST_OVERSHOOT = 1.5` (tối đa `POST_MAX_CHARS` x 1,5 = 420 ký tự cho bài dán); mã lỗi chặn `POST_TOO_LONG_FOR_EDIT`.
+- **Red / verification step:** test: bài 281–420 ký tự → `ok` kèm cảnh báo `POST_TOO_LONG`; 421 ký tự và bài dán lặp ba lần (753) → `ok: false` với `POST_TOO_LONG_FOR_EDIT`, nêu số ký tự và mức cho phép; vẫn không chặn khi chỉ sai số dòng, emoji, câu dài.
+- **Green implementation:** thêm mã vào nhóm chặn của `checkUserPost` theo số ký tự đo như `checkPost`; hợp đồng ghi ngưỡng.
+- **How to see:** `/write SKU` → Sửa → dán bài dài hơn 420 ký tự → bot báo bị chặn và hỏi lại.
+- **Planned commit:** `feat(logic): block a pasted post more than half over the length limit`

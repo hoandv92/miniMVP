@@ -47,7 +47,7 @@
 - **How to see:** không nhìn thấy được; `npm --prefix host_bridge test` có test mới đạt và `git diff main -- host_bridge/src/files/videos.ts` rỗng.
 - **Planned commit:** `test(files): find-video picks up a video moved in at intake`
 
-### [ ] Task 4: Tin Telegram `/intake` báo video đã chuyển và bỏ qua
+### [x] Task 4: Tin Telegram `/intake` báo video đã chuyển và bỏ qua
 - **Criteria:** `VIN-9`
 - **Tier:** standard
 - **Check:** TDD (test workflow trong `n8n/scripts/test/workflows.test.mjs`) và Verify (đẩy workflow, chạy thật)

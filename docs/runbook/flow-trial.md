@@ -660,3 +660,10 @@ Bắp Đại Ca đồng ý tốn hạn mức cho 1 ảnh. Chép `H0358\02_images
 - `/health` sau đó `idle`; cầu dao `closed`.
 - Chất lượng ảnh 2K: gửi Bắp Đại Ca xem cùng ảnh gốc.
 - Thư mục thử `H0358\02_images\approved\` (1 ảnh gốc + `2k\`) vẫn nằm trên đĩa dữ liệu, ngoài repo; cần dọn trước khi duyệt vòng thật ở P3.
+
+## NOUP Task 1 (2026-12-12, lượt `H0358-r13-trial-20261211T170710`): Nano Banana 3 cho ảnh 2048×2048
+Chạy qua `flow-trial.ts` (luồng chính `POST /flow/jobs`, `flowMode` `agent`, `agentBatchSize` 3), SKU H0358, Project `H0358` có sẵn, 1 cảnh `N1`, 1:1, x1, **model "Nano Banana 3"** truyền trong job (chưa đổi `settings.flow_model`), 1 ảnh tham chiếu `Chi tiết_02.jpeg`. Bắp Đại Ca đồng ý gửi.
+- **1 lần Send**, job xong sau khoảng 80 giây (`durationMs` 70176), `completed 1/1`, cầu dao không mở, không lỗi menu model.
+- Ảnh `02_images/round_13/image_N1.png`: **PNG 2048×2048** (RGB), 3,6 MB. Đạt `NOUP-1` và `NOUP-2`.
+- Ảnh có **dấu sao** ở góc dưới phải đúng vị trí mặt nạ 2048 (bộ phát hiện nháp: dấu sao 3,50→1,12, viên "AI" không khớp). Số liệu cho spec `WMK`.
+- `round_13` của H0358 là dữ liệu thử.

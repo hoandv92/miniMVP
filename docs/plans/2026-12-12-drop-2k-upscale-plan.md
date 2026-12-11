@@ -17,7 +17,7 @@
 
 ## Tasks
 
-### [ ] Task 1: Chạy thật Nano Banana 3, đo kích thước (cổng của cả plan)
+### [x] Task 1: Chạy thật Nano Banana 3, đo kích thước (cổng của cả plan)
 - **Criteria:** `NOUP-1`, `NOUP-2`
 - **Tier:** standard
 - **Check:** Verify (chạy thật, Bắp Đại Ca có mặt)

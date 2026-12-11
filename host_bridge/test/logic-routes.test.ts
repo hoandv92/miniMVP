@@ -802,6 +802,12 @@ describe("logic routes", () => {
     const cfg = (await (await post("/logic/check-khmer-input", input)).json()) as { ok: boolean; config: Record<string, unknown> };
     expect(cfg).toMatchObject({ ok: true, config: { sku: "GF393", price: 29, price_text: "$29", promo_vi: "Giảm 30%", has_promo: true } });
     expect(cfg.config.fanpages).toEqual([{ fanpage: "golden_home" }]);
+    // Numbers of image facts count only after the operator confirmed them (INT-5): source "user" yes, source "ai" no.
+    const facts = (source: string) => ({ ...input, brief: { ...input.brief, image_facts: { value: ["Nặng 560 g"], source }, image_fact_sources: { value: ["描述图_05.jpeg"], source } } });
+    const confirmed = (await (await post("/logic/check-khmer-input", facts("user"))).json()) as { config: { user_numbers: string[] } };
+    const unconfirmed = (await (await post("/logic/check-khmer-input", facts("ai"))).json()) as { config: { user_numbers: string[] } };
+    expect(confirmed.config.user_numbers).toEqual(["Nặng 560 g"]);
+    expect(unconfirmed.config.user_numbers).toEqual([]);
     const refused = (await (await post("/logic/check-khmer-input", { ...input, sku_row: { ...input.sku_row, status: "content" } })).json()) as { error: { code: string } };
     expect(refused.error.code).toBe("STATUS_NOT_TRANSLATING");
     expect((await post("/logic/check-khmer-input", { ...input, extra: 1 })).status).toBe(400);

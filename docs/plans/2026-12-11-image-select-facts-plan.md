@@ -108,7 +108,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** sau Task 11: log host_bridge có `/files/read-images` với `paths` của SKU ngay trước lời gọi viết nháp.
 - **Planned commit:** `feat(n8n): writing sends the chosen reference photos and the confirmed facts`
 
-### [ ] Task 10: Khmer translation and quick replies accept the confirmed numbers
+### [x] Task 10: Khmer translation and quick replies accept the confirmed numbers
 - **Criteria:** `KM-1`, `TXT-2`
 - **Tier:** light
 - **Check:** Verify

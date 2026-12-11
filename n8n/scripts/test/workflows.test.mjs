@@ -1167,6 +1167,22 @@ describe("sku_intake reads Gemini answers through host_bridge (LOGIC-1)", () => 
     assert.throws(() => run({ statusCode: 200, body: { ok: false, error } }), (e) => e.message === "[sku=GM300] " + JSON.stringify(error));
   });
 
+  it("Build Gemini request asks for the analysis photos and the image facts, naming only attached files (INT-2, INT-5)", async () => {
+    const wf = await load();
+    const node = wf.nodes.find((n) => n.name === "Build Gemini request");
+    const images = [1, 2, 3].map((i) => ({ path: "p" + i + ".jpg", mime_type: "image/jpeg", data_base64: "AAA" }));
+    const verify = { sku: "GM300", chat_id: "1", vision_model: "m", product_info: {}, source_files: [], categories: ["bag"], prompt_template: "{{source_file_names}}", product_info_text: "" };
+    const out = new Function("$", "$input", node.parameters.jsCode)(() => ({ first: () => ({ json: verify }) }), { first: () => ({ json: { statusCode: 200, body: { images } } }) });
+    const schema = out[0].json.gemini_body.generationConfig.responseSchema;
+    for (const key of ["reference_images", "analysis_images", "image_facts", "image_fact_sources"]) {
+      assert.ok(schema.required.includes(key), key + " required");
+    }
+    assert.deepEqual(schema.properties.analysis_images.items.enum, ["p1.jpg", "p2.jpg", "p3.jpg"]);
+    assert.deepEqual(schema.properties.image_fact_sources.items.enum, ["p1.jpg", "p2.jpg", "p3.jpg"]);
+    assert.equal(schema.properties.image_facts.items.type, "STRING");
+    assert.equal(out[0].json.image_parts.length, 6);
+  });
+
   it("the retry prompt is built by /logic/build-retry-prompt", async () => {
     const wf = await load();
     const node = wf.nodes.find((n) => n.name === "Build retry Gemini request");

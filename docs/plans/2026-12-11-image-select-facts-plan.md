@@ -75,7 +75,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** mở `sop/prompts/analyze_product.md` → thấy mục `image_facts` và luật chọn ảnh.
 - **Planned commit:** `chore(sop): analysis reads facts from photos and writing uses them`
 
-### [ ] Task 7: Intake workflow sends up to fourteen photos and asks for the facts
+### [x] Task 7: Intake workflow sends up to fourteen photos and asks for the facts
 - **Criteria:** `INT-2`, `INT-4`, `INT-5`
 - **Tier:** standard
 - **Check:** Verify

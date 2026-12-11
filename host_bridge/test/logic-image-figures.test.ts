@@ -161,3 +161,35 @@ describe("a bare number goes with the word beside it (INT-5, amend 2026-12-11, s
     expect(stripFigures("ថ្ម 18651", figuresOf("Pin lithium 18650", false), false)).toMatch(/18651/u);
   });
 });
+
+describe("review 2026-12-11 (round three): Khmer glued digits, decimal tokens, colons", () => {
+  it("Khmer letters are a boundary, not a glued word: a number written right against Khmer text is still the figure", () => {
+    const allowed = ["18650", "560 g", "1 l", "3"];
+    for (const text of ["ថ្ម18650", "ថ្មលីចូម18650", "18650ដែល", "មាន3មុខ", "ទម្ងន់560g", "ចំណុះ1Lល្អ"]) {
+      expect(stripFigures(text, allowed, false)).not.toMatch(/\p{N}/u);
+    }
+    expect(stripFigures("ថ្ម18651", allowed, false)).toMatch(/18651/u);
+  });
+
+  it("a decimal stays inside a glued token: 'V5.4' and 'USB3.0' are whole, the '4' and the '0' never stand alone", () => {
+    expect(figuresOf("Bluetooth V5.4")).toEqual(["v5.4"]);
+    expect(figuresOf("Cổng USB3.0 và Type-C")).toEqual(["usb3.0"]);
+    expect(stripFigures("Bluetooth V5.4 ổn định", figuresOf("Bluetooth V5.4"))).not.toMatch(/\p{N}/u);
+    expect(stripFigures("Giao 4 ngày", figuresOf("Bluetooth V5.4"))).toMatch(/4/u);
+    expect(stripFigures("USB3.0 nhanh", figuresOf("Cổng USB3.0"))).not.toMatch(/\p{N}/u);
+  });
+
+  it("a colon between the word and a bare number does not break the pairing: 'Pin: 18650' reads like 'Pin 18650'", () => {
+    expect(figuresOf("Pin: 18650")).toEqual(["pin 18650"]);
+    expect(figuresOf("Bluetooth：5.4")).toEqual(["bluetooth 5.4"]);
+    expect(figuresOf("Số món: 3")).toEqual(["món 3"]);
+    expect(stripFigures("Pin 18650 bền", figuresOf("Pin: 18650"))).not.toMatch(/\p{N}/u);
+  });
+
+  it("a bare number of a colon fact stays with its word: 'Giao hàng: 3.' and 'Bảo hành (3)' are stray next to 'Số món: 3'", () => {
+    const set = figuresOf("Số món: 3");
+    expect(stripFigures("Số món: 3.", set)).not.toMatch(/\p{N}/u);
+    expect(stripFigures("Giao hàng: 3.", set)).toMatch(/3/u);
+    expect(stripFigures("Bảo hành (3)", set)).toMatch(/3/u);
+  });
+});

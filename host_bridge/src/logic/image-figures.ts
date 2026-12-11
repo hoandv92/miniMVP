@@ -16,14 +16,16 @@ const BS = String.fromCharCode(92);
 
 const NUMBER = `${BS}d+(?:[.,]${BS}d+)?`;
 const JOINER = `${BS}s*(?:[~–—-]|[*x×])${BS}s*`;
-const UNIT = `${BS}s*(${FIGURE_UNITS.join("|")})(?![${BS}p{L}${BS}p{N}])`;
+/** Only Latin letters stick to a number: Khmer and other scripts are written without spaces, so a number right against them is not glued. */
+const LATIN = `${BS}p{Script=Latin}`;
+const UNIT = `${BS}s*(${FIGURE_UNITS.join("|")})(?![${LATIN}${BS}p{N}])`;
 /**
  * A figure is either the number (or a range, or a size set) with the unit right after it, or one glued token that mixes letters and
  * digits ("IPX7", "USB3", "3D", "85abc"). A figure never starts inside a longer word or number, and a number glued to letters that are
  * not a known unit is the whole token, never the bare number: "7" of "IPX7" must not allow "bảo hành 7 ngày".
  */
 const FIGURE = new RegExp(
-  `(?<![${BS}p{L}${BS}p{N}.,])(?:(${NUMBER}(?:${JOINER}${NUMBER})*)(?:${UNIT})?(?![${BS}p{L}${BS}p{N}]|[.,]${BS}d)|(${BS}p{L}*${BS}d[${BS}p{L}${BS}p{N}]*))`,
+  `(?<![${LATIN}${BS}p{N}.,])(?:(${NUMBER}(?:${JOINER}${NUMBER})*)(?:${UNIT})?(?![${LATIN}${BS}p{N}]|[.,]${BS}d)|(${LATIN}*${BS}d[${LATIN}${BS}p{N}]*(?:[.,]${BS}d[${LATIN}${BS}p{N}]*)*))`,
   "giu",
 );
 
@@ -45,7 +47,8 @@ function canonical(numbers: string | undefined, unit: string | undefined, token:
 }
 
 const WORD_AFTER = new RegExp(`^[ ${BS}t]+(${BS}p{L}[${BS}p{L}${BS}p{N}]*)`, "u");
-const WORD_BEFORE = new RegExp(`(${BS}p{L}[${BS}p{L}${BS}p{N}]*)[ ${BS}t]+$`, "u");
+/** The word right before the number; a colon between them ("Pin: 18650") does not break the pairing. */
+const WORD_BEFORE = new RegExp(`(${BS}p{L}[${BS}p{L}${BS}p{N}]*)(?:[ ${BS}t]*[:：][ ${BS}t]*|[ ${BS}t]+)$`, "u");
 
 /**
  * The forms a figure may take. A bare number (no unit, not glued to letters) goes with the word beside it, so "3" of "Bộ gồm 3 món"

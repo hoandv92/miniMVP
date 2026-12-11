@@ -837,7 +837,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Loop entry: formats the brief table for Telegram request_approval while holding the loop context.\nconst ctx = $input.first().json;\nconst b = ctx.brief;\nconst fmt = (item) => {\n  if (!item) return '(trống)';\n  const v = item.value;\n  return Array.isArray(v) ? (v.length ? v.join(', ') : '(trống)') : String(v);\n};\nconst tag = (item) => (item?.source === 'user' ? ' [chốt]' : '');\nconst lines = [\n  '📋 Đề xuất thông tin SKU ' + ctx.sku,\n  'fanpages: ' + fmt(b.fanpages) + ' [file]',\n  'sell_price_usd: $' + fmt(b.sell_price_usd) + ' [file]',\n  'promo: ' + (fmt(b.promo) || '(không)') + ' [file]',\n  '---',\n  'name: ' + fmt(b.name) + tag(b.name),\n  'category: ' + fmt(b.category) + tag(b.category),\n  'colors: ' + fmt(b.colors) + tag(b.colors),\n  'sizes: ' + fmt(b.sizes) + tag(b.sizes),\n  'gender: ' + fmt(b.gender) + tag(b.gender),\n  'age_min: ' + fmt(b.age_min) + tag(b.age_min),\n  'age_max: ' + fmt(b.age_max) + tag(b.age_max),\n  'material: ' + fmt(b.material) + tag(b.material),\n  'shape: ' + fmt(b.shape) + tag(b.shape),\n  'selling_points: ' + (Array.isArray(b.selling_points?.value) ? b.selling_points.value.join(' | ') : fmt(b.selling_points)) + tag(b.selling_points),\n  'fragile_details: ' + fmt(b.fragile_details) + tag(b.fragile_details),\n  'reference_images: ' + fmt(b.reference_images),\n];\nif (ctx.edit_notice_vi) {\n  lines.push('', ctx.edit_notice_vi);\n}\nlines.push('', 'Bấm Xác nhận, hoặc bấm Sửa rồi nhắn mỗi dòng dạng key: value (ví dụ: colors: đen, bạc).');\nreturn [{ json: {\n  ...ctx,\n  approval_request: {\n    sku: ctx.sku,\n    stage: 'info',\n    text: lines.join('\\n'),\n    buttons: [\n      { label: 'Xác nhận', choice: 'ok' },\n      { label: 'Sửa', choice: 'edit' },\n    ],\n  },\n} }];"
+        "jsCode": "// Loop entry: formats the brief table for Telegram request_approval while holding the loop context.\nconst ctx = $input.first().json;\nconst b = ctx.brief;\nconst fmt = (item) => {\n  if (!item) return '(trống)';\n  const v = item.value;\n  return Array.isArray(v) ? (v.length ? v.join(', ') : '(trống)') : String(v);\n};\nconst tag = (item) => (item?.source === 'user' ? ' [chốt]' : '');\nconst lines = [\n  '📋 Đề xuất thông tin SKU ' + ctx.sku,\n  'fanpages: ' + fmt(b.fanpages) + ' [file]',\n  'sell_price_usd: $' + fmt(b.sell_price_usd) + ' [file]',\n  'promo: ' + (fmt(b.promo) || '(không)') + ' [file]',\n  '---',\n  'name: ' + fmt(b.name) + tag(b.name),\n  'category: ' + fmt(b.category) + tag(b.category),\n  'colors: ' + fmt(b.colors) + tag(b.colors),\n  'sizes: ' + fmt(b.sizes) + tag(b.sizes),\n  'gender: ' + fmt(b.gender) + tag(b.gender),\n  'age_min: ' + fmt(b.age_min) + tag(b.age_min),\n  'age_max: ' + fmt(b.age_max) + tag(b.age_max),\n  'material: ' + fmt(b.material) + tag(b.material),\n  'shape: ' + fmt(b.shape) + tag(b.shape),\n  'selling_points: ' + (Array.isArray(b.selling_points?.value) ? b.selling_points.value.join(' | ') : fmt(b.selling_points)) + tag(b.selling_points),\n  'fragile_details: ' + fmt(b.fragile_details) + tag(b.fragile_details),\n  'reference_images: ' + fmt(b.reference_images),\n];\nconst facts = Array.isArray(b.image_facts?.value) ? b.image_facts.value : [];\nif (facts.length > 0) {\n  lines.push('image_facts: ' + facts.join('; ') + tag(b.image_facts));\n  const sources = Array.isArray(b.image_fact_sources?.value) ? b.image_fact_sources.value : [];\n  if (sources.length === facts.length) {\n    lines.push('(ảnh nguồn: ' + facts.map((f, i) => (i + 1) + ') ' + sources[i]).join(' · ') + ')');\n  }\n} else {\n  lines.push('image_facts: (không đọc được thông số nào trên ảnh)');\n}\nif (ctx.edit_notice_vi) {\n  lines.push('', ctx.edit_notice_vi);\n}\nlines.push('', 'Bấm Xác nhận, hoặc bấm Sửa rồi nhắn mỗi dòng dạng key: value (ví dụ: colors: đen, bạc).');\nif (facts.length > 0) {\n  lines.push('Bấm Xác nhận là chốt các thông số image_facts để dùng trong bài và mẫu câu; sửa thì các câu cách nhau bằng dấu ; (không dùng dấu phẩy).');\n}\nreturn [{ json: {\n  ...ctx,\n  approval_request: {\n    sku: ctx.sku,\n    stage: 'info',\n    text: lines.join('\\n'),\n    buttons: [\n      { label: 'Xác nhận', choice: 'ok' },\n      { label: 'Sửa', choice: 'edit' },\n    ],\n  },\n} }];"
       }
     },
     {
@@ -1024,7 +1024,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "function unwrapBridge(sku, stepLabel, raw) {\n  if (raw?.error || (raw?.statusCode !== undefined && raw.statusCode !== 200)) {\n    const err = raw?.body?.error;\n    if (err && typeof err === 'object' && err.message_vi) {\n      throw new Error('[sku=' + sku + '] ' + JSON.stringify(err));\n    }\n    throw new Error('[sku=' + sku + '] Lỗi gọi host_bridge ở bước ' + stepLabel + ': ' + (raw?.error?.message || ('HTTP ' + (raw?.statusCode ?? 'ERR'))));\n  }\n  return raw?.body ?? raw;\n}\nconst prev = $('Unpack answer').first().json;\nconst copied = unwrapBridge(prev.ctx.sku, 'copy_references', $input.first().json ?? {});\nconst briefWithRefs = {\n  ...prev.ctx.brief,\n  reference_files: { value: copied.files ?? [], source: 'ai' },\n};\nconst escape = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst nameVal = String(prev.ctx.brief.name?.value ?? prev.ctx.sku);\nconst catVal = String(prev.ctx.brief.category?.value ?? '');\nconst doneText = escape('✅ Đã xác nhận SKU ' + prev.ctx.sku + ' · ' + nameVal + '\\nĐã lưu brief.json và ' + (copied.files ?? []).length + ' ảnh tham chiếu. Trạng thái: images.');\nreturn [{ json: { sku: prev.ctx.sku, chat_id: prev.ctx.chat_id, name: nameVal, category: catVal, brief_content: briefWithRefs, done_text: doneText } }];"
+        "jsCode": "function unwrapBridge(sku, stepLabel, raw) {\n  if (raw?.error || (raw?.statusCode !== undefined && raw.statusCode !== 200)) {\n    const err = raw?.body?.error;\n    if (err && typeof err === 'object' && err.message_vi) {\n      throw new Error('[sku=' + sku + '] ' + JSON.stringify(err));\n    }\n    throw new Error('[sku=' + sku + '] Lỗi gọi host_bridge ở bước ' + stepLabel + ': ' + (raw?.error?.message || ('HTTP ' + (raw?.statusCode ?? 'ERR'))));\n  }\n  return raw?.body ?? raw;\n}\nconst prev = $('Apply confirmed brief').first().json;\nconst copied = unwrapBridge(prev.ctx.sku, 'copy_references', $input.first().json ?? {});\nconst briefWithRefs = {\n  ...prev.ctx.brief,\n  reference_files: { value: copied.files ?? [], source: 'ai' },\n};\nconst escape = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst nameVal = String(prev.ctx.brief.name?.value ?? prev.ctx.sku);\nconst catVal = String(prev.ctx.brief.category?.value ?? '');\nconst doneText = escape('✅ Đã xác nhận SKU ' + prev.ctx.sku + ' · ' + nameVal + '\\nĐã lưu brief.json và ' + (copied.files ?? []).length + ' ảnh tham chiếu. Trạng thái: images.');\nreturn [{ json: { sku: prev.ctx.sku, chat_id: prev.ctx.chat_id, name: nameVal, category: catVal, brief_content: briefWithRefs, done_text: doneText } }];"
       }
     },
     {
@@ -2683,6 +2683,59 @@
         }
       },
       "onError": "continueRegularOutput"
+    },
+    {
+      "id": "70f371c2-8ea2-4cf7-9b8c-58a3521a541e",
+      "name": "Confirm brief",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        7520,
+        -160
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/merge-brief",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ product_info: $json.ctx.product_info, ai_suggestion: $json.ctx.ai_suggestion, user_edits: $json.ctx.user_edits, confirm_image_facts: true, source_files: $json.ctx.source_files, categories: $json.ctx.categories }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "0f198a38-1aea-42ac-b4bd-ff33a4357a5f",
+      "name": "Apply confirmed brief",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7730,
+        -160
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function unwrapBridge(sku, stepLabel, raw) {\n  if (raw?.error || (raw?.statusCode !== undefined && raw.statusCode !== 200)) {\n    const err = raw?.body?.error;\n    if (err && typeof err === 'object' && err.message_vi) {\n      throw new Error('[sku=' + sku + '] ' + JSON.stringify(err));\n    }\n    throw new Error('[sku=' + sku + '] Lỗi gọi host_bridge ở bước ' + stepLabel + ': ' + (raw?.error?.message || ('HTTP ' + (raw?.statusCode ?? 'ERR'))));\n  }\n  return raw?.body ?? raw;\n}\n// The answer was Xác nhận: merge once more with confirm_image_facts so the facts the operator saw count as written by them (INT-5).\nconst prev = $('Unpack answer').first().json;\nconst merged = unwrapBridge(prev.ctx.sku, 'confirm_brief', $input.first().json ?? {});\nif (!merged.brief || (merged.errors && merged.errors.length > 0)) {\n  const msg = (merged.errors ?? []).map((e) => e.message_vi).join('; ') || 'Không chốt được brief.';\n  throw new Error('[sku=' + prev.ctx.sku + '] ' + msg);\n}\nreturn [{ json: { ...prev, ctx: { ...prev.ctx, brief: merged.brief } } }];\n"
+      }
     }
   ],
   "connections": {
@@ -3093,7 +3146,7 @@
       "main": [
         [
           {
-            "node": "Copy references",
+            "node": "Confirm brief",
             "type": "main",
             "index": 0
           }
@@ -3771,6 +3824,28 @@
         [
           {
             "node": "Send intake reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirm brief": {
+      "main": [
+        [
+          {
+            "node": "Apply confirmed brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply confirmed brief": {
+      "main": [
+        [
+          {
+            "node": "Copy references",
             "type": "main",
             "index": 0
           }

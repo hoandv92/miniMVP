@@ -1183,6 +1183,44 @@ describe("sku_intake reads Gemini answers through host_bridge (LOGIC-1)", () => 
     assert.equal(out[0].json.image_parts.length, 6);
   });
 
+  it("the confirmation table lists image_facts with their photos, and a hint about ; (INT-5)", async () => {
+    const wf = await load();
+    const node = wf.nodes.find((n) => n.name === "Format proposal");
+    const brief = { name: { value: "Loa", source: "ai" }, image_facts: { value: ["Nặng 560 g", "Pin 18650"], source: "ai" }, image_fact_sources: { value: ["a.jpg", "b.jpg"], source: "ai" } };
+    const run = (b) => new Function("$", "$input", node.parameters.jsCode)(() => ({}), { first: () => ({ json: { sku: "GM300", chat_id: "1", brief: b } }) })[0].json.approval_request.text;
+    const text = run(brief);
+    assert.match(text, /image_facts: Nặng 560 g; Pin 18650/);
+    assert.match(text, /ảnh nguồn: 1\) a\.jpg · 2\) b\.jpg/);
+    assert.match(text, /dấu ;/);
+    assert.doesNotMatch(run({ ...brief, image_facts: { value: ["Nặng 560 g"], source: "user" }, image_fact_sources: undefined }), /ảnh nguồn/);
+    assert.match(run({ name: { value: "Loa", source: "ai" } }), /image_facts: \(không đọc được/);
+  });
+
+  it("Xác nhận goes through Confirm brief (merge-brief with confirm_image_facts) before the references are copied and the brief is written (INT-5)", async () => {
+    const wf = await load();
+    const route = wf.connections["Route choice"].main[0];
+    assert.deepEqual(route.map((c) => c.node), ["Confirm brief"]);
+    assert.equal(wf.connections["Confirm brief"].main[0][0].node, "Apply confirmed brief");
+    assert.equal(wf.connections["Apply confirmed brief"].main[0][0].node, "Copy references");
+    const confirm = wf.nodes.find((n) => n.name === "Confirm brief");
+    assert.match(confirm.parameters.url, /\/logic\/merge-brief$/);
+    assert.match(confirm.parameters.jsonBody, /confirm_image_facts: true/);
+    assert.match(confirm.parameters.jsonBody, /user_edits: \$json\.ctx\.user_edits/);
+    const finalize = wf.nodes.find((n) => n.name === "Finalize brief data");
+    assert.match(finalize.parameters.jsCode, /\$\('Apply confirmed brief'\)/);
+    const apply = wf.nodes.find((n) => n.name === "Apply confirmed brief");
+    const confirmed = { image_facts: { value: ["Nặng 560 g"], source: "user" } };
+    const out = new Function("$", "$input", apply.parameters.jsCode)(
+      () => ({ first: () => ({ json: { choice: "ok", ctx: { sku: "GM300", brief: { old: 1 } } } }) }),
+      { first: () => ({ json: { statusCode: 200, body: { brief: confirmed, errors: [] } } }) },
+    );
+    assert.deepEqual(out[0].json.ctx.brief, confirmed);
+    assert.throws(
+      () => new Function("$", "$input", apply.parameters.jsCode)(() => ({ first: () => ({ json: { ctx: { sku: "GM300" } } }) }), { first: () => ({ json: { statusCode: 200, body: { brief: {}, errors: [{ message_vi: "Hỏng." }] } } }) }),
+      /\[sku=GM300\] Hỏng\./,
+    );
+  });
+
   it("the retry prompt is built by /logic/build-retry-prompt", async () => {
     const wf = await load();
     const node = wf.nodes.find((n) => n.name === "Build retry Gemini request");

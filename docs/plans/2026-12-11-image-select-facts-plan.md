@@ -86,7 +86,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được (sau Task 11 thấy trong bảng Xác nhận).
 - **Planned commit:** `feat(n8n): intake sends up to fourteen photos and keeps the image facts`
 
-### [ ] Task 8: Confirmation table shows the facts and Xác nhận keeps them
+### [x] Task 8: Confirmation table shows the facts and Xác nhận keeps them
 - **Criteria:** `INT-5`
 - **Tier:** standard
 - **Check:** Verify

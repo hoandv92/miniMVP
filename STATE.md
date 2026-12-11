@@ -6,8 +6,8 @@
 - **Current Phase:** `READY_TO_BUILD` (việc 3: chọn ảnh và image_facts)
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (`INT-2`, `INT-4`, `INT-5`, `TXT-1`, `TXT-2`, `KM-1`, `TXT-4`, `IMG-3` amend 2026-12-11)
 - **Active Plan File:** `docs/plans/2026-12-11-image-select-facts-plan.md`
-- **Task Progress:** `7/11`
-- **Last Commit:** `feat(n8n): intake sends up to fourteen photos and keeps the image facts (Task 7)`
+- **Task Progress:** `8/11`
+- **Last Commit:** `feat(n8n): the confirmation table lists image facts and confirming keeps them (Task 8)`
 
 ## Next Action
 - `/bap-code all` cho plan việc 3 (Task 1 đo Gemini 10 ảnh trước; nếu quá 100 s thì dừng và hỏi Bắp Đại Ca). Spec đã amend, commit `6b41c91` trên `main` chưa push. Các việc khác ở `docs/ideas/2026-12-11-process-optimization.md`.

@@ -185,6 +185,47 @@ function runFanpage(item: ReturnType<typeof khmerFanpageInputs>["items"][number]
   return { fanpage: item.fanpage, fill, append, check };
 }
 
+describe("numbers of the confirmed image facts in the Khmer texts (KM-1, INT-5, amend 2026-12-11)", () => {
+  const facts = (source: string) => ({
+    ...BRIEF,
+    image_facts: { value: ["Nặng 560 g", "Pin 18650"], source },
+    image_fact_sources: { value: ["描述图_05.jpeg", "描述图_06.jpeg"], source },
+  });
+  const translation = {
+    post_km: "កាបូបតូច ទម្ងន់ 560 g",
+    intro_km: "សួស្តី #{FULL_NAME} ថ្ម 18650",
+    offer_km: "{PROMO} តម្លៃ {PRICE} ទាក់ទងមក",
+    promo_km: TRANSLATION.promo_km,
+  };
+  const run = (brief: Record<string, unknown>, overrides: Partial<typeof translation> = {}) => {
+    const config = checkKhmerInput(input({ brief }));
+    if (!config.ok) throw new Error(config.error.code);
+    const items = khmerFanpageInputs(baseInputs({ fanpages: [{ fanpage: "golden_home" }], user_numbers: config.config.user_numbers, translation: { ...translation, ...overrides } })).items;
+    return items.map(runFanpage)[0]?.check;
+  };
+  const strayIn = (check: ReturnType<typeof run>) => (check?.errors ?? []).filter((error) => error.code === "KHMER_NUMBER_NOT_ALLOWED").map((error) => error.text);
+
+  it("the config carries the confirmed facts as user numbers, never their source photo names", () => {
+    const res = checkKhmerInput(input({ brief: facts("user") }));
+    expect(res.ok && res.config.user_numbers).toEqual(["Nặng 560 g", "Pin 18650"]);
+    const ai = checkKhmerInput(input({ brief: facts("ai") }));
+    expect(ai.ok && ai.config.user_numbers).toEqual([]);
+  });
+
+  it("560 in the post and 18650 in the intro pass when the facts are confirmed", () => {
+    expect(run(facts("user"))).toEqual({ ok: true, errors: [] });
+  });
+
+  it("the same numbers are stray while the facts are still the AI's", () => {
+    expect(strayIn(run(facts("ai")))).toEqual(["post_km", "intro_km"]);
+  });
+
+  it("a number outside price, promo and the confirmed facts is still stray, a source photo number too", () => {
+    expect(strayIn(run(facts("user"), { post_km: "កាបូបតូច ទម្ងន់ 560 g ដឹក 3 ថ្ងៃ" }))).toEqual(["post_km"]);
+    expect(strayIn(run(facts("user"), { intro_km: "សួស្តី #{FULL_NAME} ម៉ូដ 05" }))).toEqual(["intro_km"]);
+  });
+});
+
 describe("buildKhmerResults", () => {
   it("one fanpage: files at 03_content exactly as the spec tree, checks.json last", () => {
     const items = khmerFanpageInputs(baseInputs({ fanpages: [{ fanpage: "golden_home" }] })).items;

@@ -11,7 +11,7 @@ import { OPENING_HISTORY_DAYS, type OpeningHistoryItem, checkOpening, checkRound
 import { PostLayout, checkPost, numberTokens } from "./post-check.js";
 import { type PostRun, checkPostTask, contentStage, postIdeaHint, postRun } from "./post-start.js";
 import { POST_TYPE_LABELS_VI, type PostType, isRestock } from "./post-types.js";
-import { ALLOWED_BRIEF_KEYS, briefForAi, itemValue } from "./round-context.js";
+import { ALLOWED_BRIEF_KEYS, briefForAi, isUserItem, itemValue } from "./round-context.js";
 import type { TaskRow } from "./tasks.js";
 
 export const DEFAULT_MAX_CONTENT_ROUNDS = 3;
@@ -373,6 +373,8 @@ export interface DraftsContextInput {
 export interface DraftsContext {
   /** Values of the `{{...}}` variables of sop/prompts/write_drafts.md (writing_rules is read from its file). */
   variables: { brief_json: string; post_types: string; promo: string; allowed_numbers: string; recent_openings: string; feedback: string };
+  /** The same numbers as an array, so n8n never recomputes them (TXT-1, TXT-2, amend 2026-12-11). */
+  allowed_numbers: string[];
   recent_openings: string[];
   feedback_text: string;
   type_labels_vi: Record<string, string>;
@@ -400,6 +402,7 @@ export function buildDraftsContext(input: DraftsContextInput): DraftsContext {
   // Only the numbers go to the prompt: the whole field texts would bring the technical wording back (inspect 2026-11-26).
   const allowedNumbers = [...new Set(userBriefTexts(input.brief).flatMap((item) => numberTokens(item)))];
   return {
+    allowed_numbers: allowedNumbers,
     variables: {
       brief_json: JSON.stringify(writingBrief(input.brief)),
       post_types: input.types.map((type, index) => `${index + 1}. ${type} (${labelOf(type)})`).join("; "),
@@ -461,7 +464,7 @@ export function userBriefTexts(brief: Row | null | undefined): string[] {
   for (const key of ALLOWED_BRIEF_KEYS) {
     if (NUMBER_FREE_BRIEF_KEYS.includes(key)) continue;
     const entry = brief[key];
-    if (entry === null || typeof entry !== "object" || (entry as Row).source !== "user") continue;
+    if (!isUserItem(entry)) continue;
     const value = itemValue(entry);
     if (Array.isArray(value)) out.push(...value.map(String));
     else if (typeof value === "string" || typeof value === "number") out.push(String(value));

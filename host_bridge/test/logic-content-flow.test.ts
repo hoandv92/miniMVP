@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_MAX_CONTENT_ROUNDS,
+  NO_ALLOWED_NUMBERS_VI,
   NO_FEEDBACK_VI,
   NO_RECENT_OPENINGS_VI,
   buildDraftsContext,
@@ -464,6 +465,70 @@ describe("userBriefTexts", () => {
     };
     expect(userBriefTexts(brief)).toEqual(["Túi 3 ngăn", "đen", "nâu 2"]);
     expect(userBriefTexts(null)).toEqual([]);
+  });
+
+  it("adds the confirmed image facts (source user) and never their source photo names (INT-5)", () => {
+    const confirmed = {
+      image_facts: { value: ["Nặng 560 g", "Pin 18650"], source: "user" },
+      image_fact_sources: { value: ["描述图_05.jpeg", "描述图_07.jpeg"], source: "user" },
+      analysis_images: { value: ["描述图_05.jpeg", "主图_01.jpg"], source: "user" },
+    };
+    expect(userBriefTexts(confirmed)).toEqual(["Nặng 560 g", "Pin 18650"]);
+  });
+
+  it("image facts the AI read but nobody confirmed (source ai, or a bare list) give no number", () => {
+    expect(userBriefTexts({ image_facts: { value: ["Nặng 560 g"], source: "ai" } })).toEqual([]);
+    expect(userBriefTexts({ image_facts: ["Nặng 560 g"] })).toEqual([]);
+  });
+});
+
+describe("confirmed image facts in the writing step (INT-5, TXT-1)", () => {
+  const FACTS = ["Nặng 560 g", "Pin 18650", "FM 87–108 MHz"];
+  const withFacts = (source: string) => ({
+    ...BRIEF,
+    image_facts: { value: FACTS, source },
+    image_fact_sources: { value: ["描述图_05.jpeg", "描述图_06.jpeg", "描述图_07.jpeg"], source },
+  });
+  const contextBase = { sku: "GF393", types: ["aida_result", "aida_curiosity", "aida_pain"], promo: null, fanpages: ["golden_home"], history: [], days: 60, now: NOW, feedback: [] };
+
+  it("the drafts prompt sees the confirmed facts and their numbers, never the source photo names", () => {
+    const result = buildDraftsContext({ ...contextBase, brief: withFacts("user") });
+    const sent = JSON.parse(result.variables.brief_json) as Record<string, unknown>;
+    expect(sent.image_facts).toEqual(FACTS);
+    expect(sent).not.toHaveProperty("image_fact_sources");
+    expect(result.variables.brief_json).not.toMatch(/描述图/u);
+    expect(result.variables.allowed_numbers).toBe("560; 18650; 87; 108");
+    expect(result.allowed_numbers).toEqual(["560", "18650", "87", "108"]);
+  });
+
+  it("unconfirmed facts are neither shown to the writer nor allowed as numbers", () => {
+    const result = buildDraftsContext({ ...contextBase, brief: withFacts("ai") });
+    expect(JSON.parse(result.variables.brief_json)).not.toHaveProperty("image_facts");
+    expect(result.variables.allowed_numbers).toBe(NO_ALLOWED_NUMBERS_VI);
+    expect(result.allowed_numbers).toEqual([]);
+  });
+
+  const types = ["aida_curiosity", "aida_pain", "aida_result"];
+  const checkBase = { allowed_types: types, promo: null, fanpages: ["golden_home"], history: [], days: 60, now: NOW };
+  const others = [draft("aida_pain", "Vai mỏi vì túi to?"), draft("aida_result", "Nhắn tin để nhận ưu đãi hôm nay.")];
+  const withLine = (line: string) => [draft("aida_curiosity", "Túi nhỏ mà chứa được cả thế giới.", `${BODY} ${line}`), ...others];
+  const codesOf = (result: ReturnType<typeof checkDrafts>) => result.checks[0]?.errors.map((error) => error.code) ?? [];
+
+  it("a post with 560 g passes when the fact is confirmed and is refused while it is still the AI's", () => {
+    expect(checkDrafts({ ...checkBase, brief: withFacts("user"), drafts: { drafts: withLine("Chỉ nặng 560 g.") } }).ok).toBe(true);
+    const unconfirmed = checkDrafts({ ...checkBase, brief: withFacts("ai"), drafts: { drafts: withLine("Chỉ nặng 560 g.") } });
+    expect(codesOf(unconfirmed)).toEqual(["NUMBER_NOT_IN_PROMO"]);
+  });
+
+  it("the digits of a source photo name never become allowed", () => {
+    const result = checkDrafts({ ...checkBase, brief: withFacts("user"), drafts: { drafts: withLine("Mẫu 05 nặng 560 g.") } });
+    expect(codesOf(result)).toEqual(["NUMBER_NOT_IN_PROMO"]);
+    expect(result.checks[0]?.errors[0]?.message_vi).toContain("05");
+  });
+
+  it("there is no equivalent allowance: a converted number is still a stray number", () => {
+    const result = checkDrafts({ ...checkBase, brief: withFacts("user"), drafts: { drafts: withLine("Nặng tương đương 0,56 kg.") } });
+    expect(codesOf(result)).toEqual(["NUMBER_NOT_IN_PROMO"]);
   });
 });
 

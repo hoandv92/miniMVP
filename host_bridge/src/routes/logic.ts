@@ -151,6 +151,8 @@ export const ROUTE_LOGIC_VERSION_PATHS = "/logic/version-paths";
 const DEFAULT_IMAGE_COUNT = 6;
 const MAX_IMAGE_COUNT = 20;
 const MAX_TEXT_LENGTH = 4000;
+/** Numbers the operator confirmed for one text (image facts, TXT-2, amend 2026-12-11). */
+const MAX_ALLOWED_NUMBER_ENTRIES = 50;
 /**
  * `outbound_actions.external_id` of a video_upload is now `<video_id>:<upload_session_id>` (chunked upload, decision 0009 update
  * 2026-11-27). Rows of the old resumable upload hold Meta's handle (one ~207-character line per 1 MB of video; a 45 MB video gave
@@ -180,6 +182,7 @@ const aiContext = {
   flow_mode: z.enum(FLOW_MODES).optional(),
   allowed_types: z.array(z.enum(POST_TYPES as [string, ...string[]])).max(POST_TYPES.length).optional(),
   has_promo: z.boolean().optional(),
+  allowed_numbers: z.array(z.string().max(MAX_TEXT_LENGTH)).max(MAX_ALLOWED_NUMBER_ENTRIES).optional(),
   source_vi: z
     .strictObject({
       post_vi: z.string().max(MAX_TEXT_LENGTH).optional(),
@@ -891,7 +894,6 @@ const pickPostTypesBody = z.strictObject({
 const MAX_TEMPLATE_TEXTS = 20;
 const MAX_TEXT_KEY_LENGTH = 64;
 const MAX_PRICE_TEXT_LENGTH = 32;
-const MAX_ALLOWED_NUMBER_ENTRIES = 50;
 const templateTexts = z
   .record(z.string().max(MAX_TEXT_KEY_LENGTH), z.string().max(MAX_TEXT_LENGTH))
   .refine((value) => Object.keys(value).length <= MAX_TEMPLATE_TEXTS, { message: "quá nhiều tin" });

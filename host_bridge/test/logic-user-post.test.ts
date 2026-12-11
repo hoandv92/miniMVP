@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { buildDraftsContext } from "../src/logic/content-flow.js";
 import { checkUserPost } from "../src/logic/user-post.js";
 
 const GOOD = [
@@ -87,6 +88,23 @@ describe("checkUserPost (TXT-4)", () => {
     expect(allowed.ok).toBe(true);
     const fromBrief = checkUserPost({ ...base, text: `${GOOD}\n🎁 Tặng kèm 3 món`, promo: null, allowed_numbers: ["3"] });
     expect(fromBrief.ok).toBe(true);
+  });
+
+  it("takes the numbers of the confirmed image facts, as the drafts context lists them, and still blocks a stray one (INT-5)", () => {
+    const brief = (source: string) => ({
+      name: { value: "Loa kèn", source: "user" },
+      image_facts: { value: ["Nặng 560 g", "Pin 18650"], source },
+      image_fact_sources: { value: ["描述图_05.jpeg", "描述图_06.jpeg"], source },
+    });
+    const allowedOf = (source: string) =>
+      buildDraftsContext({ sku: "H0422", types: ["aida_result"], brief: brief(source), promo: null, fanpages: ["homehub"], history: [], days: 60, feedback: [] }).allowed_numbers;
+    const pasted = `${GOOD}\n🔋 Pin 18650, nặng chỉ 560 g.`;
+    expect(checkUserPost({ ...base, text: pasted, promo: null, allowed_numbers: allowedOf("user") }).ok).toBe(true);
+    const unconfirmed = checkUserPost({ ...base, text: pasted, promo: null, allowed_numbers: allowedOf("ai") });
+    expect(unconfirmed.ok === false && unconfirmed.errors.map((e) => e.code)).toEqual(["NUMBER_NOT_IN_PROMO"]);
+    const stray = checkUserPost({ ...base, text: `${pasted}\n🚚 Giao trong 3 ngày, mẫu 05.`, promo: null, allowed_numbers: allowedOf("user") });
+    expect(stray.ok === false && stray.errors.map((e) => e.code)).toEqual(["NUMBER_NOT_IN_PROMO"]);
+    if (!stray.ok) expect(stray.errors[0]?.message_vi).toMatch(/3, 05/u);
   });
 
   it("drops the operator's own (SKU) at the end so code can add it once", () => {

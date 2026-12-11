@@ -667,6 +667,25 @@ describe("logic routes", () => {
     expect((await post("/logic/validate-ai", { schema: "quick_replies", payload: quick, has_promo: "yes" })).status).toBe(400);
   });
 
+  it("validate-ai takes the allowed_numbers of the quick replies (confirmed image facts, TXT-2 amend 2026-12-11)", async () => {
+    const quick = { intro_vi: "Chào #{FULL_NAME}! Loa pin 18650 nghe cả ngày, được kiểm hàng trước khi thanh toán.", offer_vi: "Giá {PRICE}. Chị chốt nhé?" };
+    const allowed = await (await post("/logic/validate-ai", { schema: "quick_replies", payload: quick, allowed_numbers: ["Pin 18650"] })).json();
+    expect(allowed).toEqual({ ok: true, errors: [] });
+    const without = (await (await post("/logic/validate-ai", { schema: "quick_replies", payload: quick })).json()) as { ok: boolean; errors: { code: string }[] };
+    expect(without.errors.map((error) => error.code)).toEqual(["DIGIT_IN_QUICK_REPLY"]);
+    expect((await post("/logic/validate-ai", { schema: "quick_replies", payload: quick, allowed_numbers: "18650" })).status).toBe(400);
+    expect((await post("/logic/validate-ai", { schema: "quick_replies", payload: quick, allowed_numbers: [18650] })).status).toBe(400);
+  });
+
+  it("drafts-context lists the numbers of the confirmed image facts as allowed_numbers", async () => {
+    const brief = { name: { value: "Loa", source: "ai" }, image_facts: { value: ["Pin 18650"], source: "user" }, image_fact_sources: { value: ["描述图_05.jpeg"], source: "user" } };
+    const body = { sku: "H0422", types: ["aida_result"], brief, promo: null, fanpages: ["homehub"], history: [], days: 60, feedback: [] };
+    const res = (await (await post("/logic/drafts-context", body)).json()) as { allowed_numbers: string[]; variables: Record<string, string> };
+    expect(res.allowed_numbers).toEqual(["18650"]);
+    expect(res.variables.allowed_numbers).toBe("18650");
+    expect(JSON.parse(res.variables.brief_json ?? "null")).toEqual({ name: "Loa", image_facts: ["Pin 18650"] });
+  });
+
   it("check-content-input answers the content config or a Vietnamese error, and 400 on a bad body", async () => {
     const body = {
       sku: "gf393",

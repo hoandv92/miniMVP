@@ -5,8 +5,15 @@
  */
 import { DEFAULT_PICK_COUNT } from "./scenes.js";
 
-/** Brief fields that may go to the AI. Prices, promotions, budgets and fanpages never do (spec: AI does not set numbers). */
-export const ALLOWED_BRIEF_KEYS = ["name", "category", "colors", "sizes", "gender", "age_min", "age_max", "selling_points", "material", "shape", "fragile_details"] as const;
+/**
+ * Brief fields that may go to the AI. Prices, promotions, budgets and fanpages never do (spec: AI does not set numbers), nor the
+ * photo names of `image_fact_sources` (INT-5: never a source of allowed numbers).
+ */
+export const ALLOWED_BRIEF_KEYS = ["name", "category", "colors", "sizes", "gender", "age_min", "age_max", "selling_points", "material", "shape", "fragile_details", "image_facts"] as const;
+/** Fields the AI only sees once the operator confirmed or wrote them (source `user`): unconfirmed image facts stay out (INT-5). */
+export const CONFIRMED_ONLY_BRIEF_KEYS: readonly string[] = ["image_facts"];
+/** Source of a brief item the operator confirmed or wrote. */
+export const USER_SOURCE = "user";
 const NO_FRAGILE_DETAILS_VI = "không có";
 const FIRST_IMAGE_NO = 1;
 /** Byte budget of the images sent to the scorer in one call (reference photos plus the round's images, inline base64). */
@@ -55,10 +62,19 @@ export function itemValue(entry: unknown): unknown {
   return entry !== null && typeof entry === "object" && "value" in (entry as Row) ? (entry as Row).value : entry;
 }
 
-/** The plain values of the brief fields the AI may see (ALLOWED_BRIEF_KEYS); money, promo, budget and fanpages are dropped. */
+/** Whether a brief item is `{value, source: "user"}`: the operator wrote or confirmed it. */
+export function isUserItem(entry: unknown): boolean {
+  return entry !== null && typeof entry === "object" && (entry as Row).source === USER_SOURCE;
+}
+
+/**
+ * The plain values of the brief fields the AI may see (ALLOWED_BRIEF_KEYS); money, promo, budget and fanpages are dropped, and so are
+ * the CONFIRMED_ONLY_BRIEF_KEYS fields the operator has not confirmed.
+ */
 export function briefForAi(brief: Row): Row {
   const out: Row = {};
   for (const key of ALLOWED_BRIEF_KEYS) {
+    if (CONFIRMED_ONLY_BRIEF_KEYS.includes(key) && !isUserItem(brief[key])) continue;
     const value = itemValue(brief[key]);
     if (value !== undefined) {
       out[key] = value;

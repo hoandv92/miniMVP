@@ -53,7 +53,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được (test xanh).
 - **Planned commit:** `feat(logic): confirming or editing the brief makes image facts the operator's`
 
-### [ ] Task 5: Numbers of confirmed facts are allowed in posts, replies and Khmer
+### [x] Task 5: Numbers of confirmed facts are allowed in posts, replies and Khmer
 - **Criteria:** `TXT-1`, `TXT-2`, `KM-1`, `TXT-4`
 - **Tier:** deep
 - **Check:** TDD

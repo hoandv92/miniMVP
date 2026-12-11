@@ -94,8 +94,53 @@
 - **How to see:** Telegram: duyệt ảnh SKU thử, không có tin nâng 2K; Explorer: `D:\camflow\sku\<SKU thử>\02_images\approved\` có ảnh 2048×2048, không có thư mục `2k`.
 - **Planned commit:** `docs(spec): FLW-8 superseded by NOUP and Nano Banana 3 as the Flow model`
 
+### [ ] Task 8: Dung lượng file trong `/files/image-sizes` (amend 2026-12-12)
+- **Criteria:** `NOUP-10`, `NOUP-11`
+- **Tier:** light
+- **Check:** TDD
+- **Files:** `host_bridge/src/files/image-sizes.ts`, `host_bridge/test/files-image-sizes.test.ts`, `host_bridge/test/files-routes.test.ts`, `docs/contracts/host_bridge_api.md`
+- **Config / constants:** không.
+- **Red / verification step:** mỗi mục của `images` có thêm `bytes` (dung lượng file, `null` khi không đọc được); các test cũ chỉ thêm trường mới vào kỳ vọng.
+- **Green implementation:** `stat` cùng lúc đọc kích thước; hợp đồng ghi trường `bytes`. Dùng để n8n biết dung lượng cả ảnh tham chiếu và ảnh vòng mà không phải đọc nội dung.
+- **How to see:** không nhìn thấy được; test đạt.
+- **Planned commit:** `feat(files): image-sizes also answers the file size in bytes`
+
+### [ ] Task 9: Luật chia lượt chấm điểm (`/logic/score-batches`)
+- **Criteria:** `NOUP-10`, `NOUP-11`
+- **Tier:** standard
+- **Check:** TDD
+- **Files:** `host_bridge/src/logic/score-batches.ts`, `host_bridge/src/routes/logic.ts`, `host_bridge/test/logic-score-batches.test.ts`, `host_bridge/test/logic-routes.test.ts`, `docs/contracts/host_bridge_api.md`
+- **Config / constants:** `SCORING_BATCH_SIZE = 3` (hằng có tên); dùng lại `SCORING_MAX_IMAGE_BYTES` từ `logic/round-context.ts`.
+- **Red / verification step:** `planScoringBatches({ reference_bytes: number, images: [{ index, bytes }] })` → `{ ok: true, batches: [[index…]] }` hoặc `{ ok: false, error }`. Test bảng: 6 ảnh 5,5 MB + tham chiếu 1 MB → [[1,2,3],[4,5,6]]; tham chiếu 4 MB → lượt đầu giảm còn 2 ảnh, các lượt sau cũng tính lại; 6 ảnh 1,4 MB → vẫn [[1,2,3],[4,5,6]]; thứ tự và `index` giữ nguyên; một ảnh + tham chiếu vượt ngân sách → lỗi tiếng Việt nêu số ảnh; không có ảnh → lỗi. Route nhận/validate đúng dạng, sai dạng `400`.
+- **Green implementation:** gom tham lam theo thứ tự: thêm ảnh vào lượt tới khi đủ 3 ảnh hoặc vượt `SCORING_MAX_IMAGE_BYTES` (tính cả `reference_bytes`). Hợp đồng: thêm mục `/logic/score-batches` (an toàn gọi lại).
+- **How to see:** không nhìn thấy được; test đạt.
+- **Planned commit:** `feat(logic): plan the scoring batches of a round (3 images, byte budget)`
+
+### [ ] Task 10: `image_round` chấm theo lượt và gộp kết quả
+- **Criteria:** `NOUP-10`
+- **Tier:** deep
+- **Check:** TDD (`n8n/scripts/test/workflows.test.mjs`) và Verify (`validate-workflows.mjs`)
+- **Files:** `n8n/workflows/image_round.json`, `n8n/scripts/test/workflows.test.mjs`
+- **Config / constants:** không (trần và cỡ lượt nằm ở host_bridge).
+- **Red / verification step:** lần theo chuỗi hiện có (`Collect round images` → `Read images for scoring` → `Build score Gemini request` → `Call Gemini scores (try 1)` → `Parse AI reply scores` → `Parse Gemini scores` → `Validate scores` → `If scores valid` → thử lại `try 2` → `Prepare write scores`). Cần: gọi `/files/image-sizes` (ảnh tham chiếu và ảnh vòng) rồi `/logic/score-batches`; lặp qua từng lượt (node `Split In Batches`/vòng lặp có sẵn kiểu n8n) với nhánh chấm hiện có (đọc ảnh của lượt + tham chiếu, `image_no` toàn cục, schema `images` của lượt); **`validate-ai scores` kiểm trên kết quả gộp** (đủ `images_per_set`), không trên từng lượt; lượt lỗi cú pháp thử lại một lần theo luật cũ chỉ cho lượt đó. Test node: `image_no` giữ toàn cục; gộp đúng thứ tự; một lượt trả thiếu ảnh bị bắt; lượt thử lại không chạy lại các lượt đã đạt.
+- **Green implementation:** sửa workflow bằng cách thêm vòng lặp quanh nhánh chấm, giữ tên node cũ càng nhiều càng tốt; mọi luật chia ở host_bridge, Node Code chỉ đổi dạng dữ liệu. Đẩy lên n8n, `pull` lại để file khớp, commit cùng task. Chỉ đẩy khi hàng đợi Flow rỗng và không có SKU đang chấm điểm.
+- **How to see:** `/retry H0422 images 02` trên Telegram → không còn lỗi "vượt giới hạn 18000000 byte", tới tin duyệt bộ ảnh 02.
+- **Planned commit:** `feat(n8n): score a round's images in batches of 3 and merge the results`
+
+### [ ] Task 11: Kiểm giới hạn dung lượng của Telegram, Meta, Pancake và chạy thật
+- **Criteria:** `NOUP-11`, `NOUP-12`, `NOUP-4`, `NOUP-7`
+- **Tier:** standard
+- **Check:** Verify (đọc mã và tài liệu, chạy thật với Bắp Đại Ca)
+- **Files:** `docs/runbook/flow-trial.md` (hoặc mục mới trong runbook ảnh), spec nếu phát sinh tiêu chí
+- **Config / constants:** không.
+- **Red / verification step:** với từng bước nhận ảnh trong `approved\` hay `round_N` (album Telegram `/telegram/send-media-group`, tải ảnh lên Meta cho bài và quảng cáo, mẫu trả lời nhanh Pancake): tìm trong mã chỗ giới hạn dung lượng hoặc đọc tài liệu API; ghi bảng "bước, giới hạn, ảnh 5,5 MB có vượt không, bằng chứng hoặc chưa kiểm". Chạy thật: `/retry H0422 images 02` tới tin duyệt (album gửi được cả 6 ảnh 2048), bấm Duyệt, `approved\` có ảnh 2048 và không có `2k`.
+- **Green implementation:** không có mã; nếu một bước vượt giới hạn thì dừng, báo Bắp Đại Ca và mở tiêu chí riêng.
+- **How to see:** Telegram: tin duyệt có đủ 6 ảnh, Duyệt xong không có tin nâng 2K; `D:\camflow\sku\H0422\02_images\set_02\approved\` có ảnh 2048×2048.
+- **Planned commit:** `docs(runbook): size limits of the steps that take 2048 px images`
+
 ## Thứ tự và kiểm cuối
 - Task 1 là cổng (đã đạt 2026-12-12).
 - Task 2 → 3 (đường đọc kích thước) → 4 (n8n ngưng gọi `/flow/upscale`) → 5 → 6 (gỡ phía host_bridge sau khi không còn ai gọi) → 7.
+- *Amend NOUP 2026-12-12 (sau lượt thử H0422):* thêm Task 8 → 9 → 10 → 11 (chấm điểm theo lượt 3 ảnh); Task 7 vẫn đã ký xong, kiểm thật của `NOUP-4`/`NOUP-7` chuyển sang Task 11.
 - *Amend plan 2026-12-12 (lúc làm Task 3):* thêm Task 3 vì không có nguồn kích thước ảnh; các task sau đánh số lại.
 - Sau Task 7: `python .hooks/kit.py check --full`, rồi `/bap-review` và `/bap-ship`.

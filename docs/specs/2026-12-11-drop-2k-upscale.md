@@ -1,7 +1,7 @@
 # Feature Spec: Bỏ bước nâng 2K sau khi duyệt ảnh (dùng Nano Banana 3, ảnh ra sẵn 2K)
 - **Spec ID:** `NOUP`
 - **Date:** 2026-12-11
-- **Status:** `APPROVED` (Bắp Đại Ca duyệt 2026-12-11; chưa có plan). `FLW-8` đổi thành `SUPERSEDED` qua `/bap-amend` trong plan (xem mục 3).
+- **Status:** `AMENDED (2026-12-12)` (Bắp Đại Ca duyệt 2026-12-11; amend 2026-12-12: thêm `NOUP-10..12` sau lượt thử H0422). `FLW-8` đổi thành `SUPERSEDED` qua `/bap-amend` trong plan (xem mục 3).
 
 ## 1. Goal & scope (YAGNI)
 - **Problem:** Sau khi Bắp Đại Ca duyệt ảnh, quy trình hiện gọi `POST /flow/upscale` để nâng ảnh đã duyệt lên 2K bằng nút giao diện Flow (`FLW-8`). Nano Banana 3 nay là model mặc định cho agent Flow và **chỉ xuất 2K** (nhỏ nhất 2048); Nano Banana 2.1 còn xuất 1024. Bước nâng vì vậy thừa: thêm một lượt thao tác giao diện (rủi ro lỗi, tốn hạn mức, chặn hàng đợi Flow bằng `409 FLOW_BUSY`) mà không thêm gì.
@@ -42,6 +42,9 @@
 - [ ] `NOUP-7` **Ảnh về sau:** sau khi gỡ, bước đăng bài, quảng cáo và mẫu trả lời dùng ảnh trong `approved\` và chạy đúng một SKU thử (hoặc dry-run) cho thấy mọi bước đọc được ảnh, không bước nào còn tìm `approved\2k\`.
 - [ ] `NOUP-8` **SKU cũ:** SKU có sẵn `approved\2k\` không bị xoá hay sửa; việc có chạy tiếp được hay không được ghi trong runbook (nêu rõ hiện đọc thư mục nào).
 - [ ] `NOUP-9` **Hợp đồng và spec:** các file ở mục 3 sửa trong cùng commit với mã; `FLW-8` ghi `SUPERSEDED (2026-12-11, NOUP)` trong spec chính cùng dòng change log.
+- [ ] `NOUP-10` *(Amend 2026-12-12)* **Chấm điểm theo lượt:** ảnh 2048 của một vòng (khoảng 5,5 MB/ảnh, bộ 6 ảnh khoảng 33 MB) không còn nằm gọn trong một lần gọi Gemini (trần `SCORING_MAX_IMAGE_BYTES` 18.000.000 byte, lỗi "Tổng dung lượng ảnh vượt giới hạn" ở lượt thử H0422 00:32). Bước chấm điểm (`image_round`) chia ảnh của vòng thành các lượt **tối đa 3 ảnh**, mỗi lượt vẫn kèm đủ ảnh tham chiếu và **phải dưới ngân sách byte**: nếu 3 ảnh cộng ảnh tham chiếu vượt ngân sách thì lượt đó nhận ít ảnh hơn (kể cả 1). Số thứ tự `image_no` giữ theo vị trí trong bộ (không đánh lại từ 1 mỗi lượt) và kết quả các lượt gộp lại thành một `scores.json` đủ `images_per_set` ảnh, sắp theo `image_no`, như cũ.
+- [ ] `NOUP-11` *(Amend 2026-12-12)* **Luật chia lượt có test và báo lỗi rõ:** luật chia (3 ảnh một lượt, giảm khi vượt ngân sách) là hàm thuần ở `host_bridge/src/logic/`, có test bảng (6 ảnh 5,5 MB → 2 lượt × 3; ảnh tham chiếu lớn → lượt nhỏ hơn; ảnh 1024 vẫn đúng 2 lượt × 3, không gộp thành một lượt). Một ảnh đơn lẻ cộng ảnh tham chiếu vẫn vượt ngân sách thì báo lỗi tiếng Việt nêu ảnh nào và gợi ý (giảm ảnh tham chiếu), không im lặng bỏ ảnh. Ảnh dùng để kiểm chứng: `/retry H0422 images 02` (bộ ảnh 02 vòng 1 sinh lúc 00:31) chấm được đủ 6 ảnh và tới tin duyệt.
+- [ ] `NOUP-12` *(Amend 2026-12-12)* **Các bước khác dùng ảnh 2048:** trước đây bài, quảng cáo và mẫu trả lời dùng ảnh 1024 (khoảng 1,4 MB) trong `approved\`; nay là PNG 2048 khoảng 5,5 MB. Mỗi bước nhận ảnh được kiểm giới hạn dung lượng và kết quả ghi vào runbook (bước nào, giới hạn nào, bằng chứng, hoặc "chưa kiểm"): album duyệt trên Telegram (`/telegram/send-media-group`), tải ảnh lên Meta (bài và quảng cáo), mẫu trả lời nhanh Pancake. Bước nào thực sự vượt giới hạn thì mở tiêu chí riêng (không sửa lặng lẽ trong tiêu chí này).
 
 ## 5. Edge cases
 - **Nano Banana 3 không ra đúng 2048 hoặc menu không có tên mong đợi:** dừng, không gỡ mã nâng 2K, báo Bắp Đại Ca và mở lại câu hỏi (có thể giữ bước nâng làm dự phòng).
@@ -50,10 +53,15 @@
 - **Có bước đọc `approved\2k\` mà tìm kiếm lúc soạn spec không thấy** (ví dụ qua đường dẫn ghép chuỗi): tìm lại ở plan bằng cả tên `2k` và `TWO_K`; nếu có thì bổ sung tiêu chí.
 - Tin `images_review` đang mở của SKU cũ khi triển khai: để bước duyệt cũ chạy xong rồi mới đẩy workflow (như trên).
 
+- **Ngân sách byte tính trên byte thô của file (như `SCORING_MAX_IMAGE_BYTES` hiện nay), chưa kiểm xem phần phình do base64 (khoảng 1,33 lần) có chạm giới hạn thật của Gemini không.** Nếu lượt chạy thật bị từ chối vì kích thước, hạ ngân sách (hằng có tên) chứ không đổi cách chia.
+- Mỗi vòng giờ gọi Gemini chấm 2 lần (6 ảnh / 3) thay vì 1; thử lại (`try 2`) và `validate-ai scores` phải xử lý theo lượt hoặc gộp trước khi kiểm (chốt ở plan).
+
 ## 6. Câu hỏi còn mở (chốt khi plan)
 - `queue.ts:runExclusive` còn nơi nào khác dùng.
 - Đã chốt: không giữ đường nâng 2K làm dự phòng (Bắp Đại Ca, 2026-12-11).
+- Chưa trả lời (2026-12-12): có đặt tạm `settings.flow_model` về "Nano Banana 2.1" cho tới khi `NOUP-10` xong không (ảnh 1024 chấm được như cũ, nhưng không có 2K). Hiện đang là "Nano Banana 3" và mọi lượt sinh ảnh mới sẽ lỗi ở bước chấm.
 
 ## 7. Change log
 - 2026-12-11: duyệt, chốt: tên model `Nano Banana 3`; ảnh dưới 2048 chỉ cảnh báo không chặn; SKU cũ để nguyên `approvedk\`; không giữ đường nâng dự phòng.
+- 2026-12-12: amend `NOUP-10..12`: lượt thử `/images H0422` (00:28) sinh bộ 02 đủ 6 ảnh 2048×2048 nhưng bước chấm điểm báo "Tổng dung lượng ảnh vượt giới hạn 18000000 byte" (6 ảnh khoảng 33 MB), SKU bị chặn. Bắp Đại Ca chốt (2026-12-12): chia lượt chấm, mỗi lượt xem 3 ảnh, không thêm thư viện ảnh. Thiếu sót của spec gốc: chỉ đo kích thước và dấu của một ảnh (Task 1), không kiểm giới hạn dung lượng của các bước sau.
 - 2026-12-11: created (Bắp Đại Ca: Nano Banana 3 mặc định cho agent Flow, xuất 2K sẵn; ảnh nền 2K lần đầu do Nano Banana 3, ảnh 1K do 2.1; bỏ bước nâng 2K sau duyệt; `FLW-8` và spec Flow mục 12.2 sẽ được amend khi duyệt spec).

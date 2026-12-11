@@ -119,7 +119,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được (test xanh).
 - **Planned commit:** `test(n8n): khmer check accepts the numbers of confirmed image facts`
 
-### [ ] Task 11: Real gate on Telegram
+### [x] Task 11: Real gate on Telegram
 - **Criteria:** `INT-2`, `INT-4`, `INT-5`, `TXT-1`, `TXT-2`, `KM-1`
 - **Tier:** light
 - **Check:** Verify

@@ -81,3 +81,26 @@ SKU H0422 (HomeHub), `/write`, chỉ viết bài, không đăng. `meta_dry_run =
 - Bài dán ghi trước tiên chưa thử riêng: chặn giá, link, tên shop trên Telegram (chỉ có test).
 - `/retry <SKU> write NN` lúc đang dịch Khmer không mang nguồn bài, nên `checks.json` ghi `post_source: ai` cho bài do Bắp Đại Ca sửa (chưa sửa).
 - Tên shop bị chặn lấy từ `display_name`, `name`, `shop_name`, `shop_name_km` của fanpage: bài dán có đúng chữ tên trang (ví dụ "HomeHub") bị chặn.
+
+## Kết quả cổng chọn ảnh và image_facts (Task 11, INT-2, INT-4, INT-5, TXT-1, TXT-2, KM-1, TXT-4), 2026-12-11
+
+SKU thử: **H0421** (cốc khuấy đa năng, `inbox` có 11 ảnh JPG/JPEG, 5 ảnh PNG 2K tải từ Flow, 2 video). Workflow `sku_intake` và `content_writing` đẩy lên n8n, host_bridge khởi động lại lúc flow `idle`; `meta_dry_run` và `pancake_dry_run` vẫn `false`.
+
+| Bước | Cách làm | Kết quả |
+|---|---|---|
+| Chọn ảnh (INT-4) | `/intake H0421` | Đạt: `reference_images` là `主图/主图_03.jpg` và `主图/主图_04.jpg`; `analysis_images` gồm 4 ảnh JPG; không ảnh PNG nào được dùng |
+| Đọc chữ trên ảnh (INT-5) | Bảng Xác nhận | Đạt: 4 mục, mỗi mục kèm ảnh nguồn `描述图/描述图_13.jpeg`: nhựa ABS, 1L, TYPE-C, 160*125*150mm. Đối chiếu bằng mắt với bảng thông số trên ảnh: đúng cả 4, không bịa, không giá/tên shop/số model. Sót: chức năng "khuấy/lọc/rửa" (không phải con số) |
+| Xác nhận | Bấm Xác nhận | Đạt: `brief.json` có `image_facts` với `source: user`, `image_fact_sources` vẫn `source: ai` |
+| Viết bài (TXT-1) | `/write H0421` | Đạt: 3 bài AIDA đủ 3 góc hook; bài dùng "TYPE-C", "nhựa ABS", "1L" mà không bị chặn số |
+| Bài dán có số lạ (TXT-4) | Sửa, dán bài có "Giao hàng trong 3 ngày" | Đạt: bot chặn, nêu số lạ "3" và hỏi lại ngay |
+| Bài dán hợp lệ | Sửa, dán bài có "1L" | Đạt: nhận bài; `post_02/checks.json` `post_source: user`, không cảnh báo khung |
+| Mẫu `/H0421` (TXT-2) | Tự động sau khi nhận bài | Đạt: tin giới thiệu nêu "1L" và "nhựa ABS", có câu kiểm hàng; tin giá chỉ có `{PRICE}`, không chữ số |
+| Khmer (KM-1) | Tự động | Đạt: qua KM-2 cho `homehub`; bản Khmer giữ "1L", kết thúc `(H0421)` |
+
+**Lệch và việc còn lại**
+- Luật số theo từng con số: bài AI viết "Nhấn nhẹ **1** nút" lọt kiểm vì "1" nằm trong "1L" của `image_facts`. Câu đúng sự thật, nhưng cơ chế cho lọt cả "giao trong 1 ngày". Muốn chặt hơn cần đổi riêng (chỉ nhận số đi kèm cụm đơn vị của thông số).
+- Bài dán giữ nguyên khoảng trắng đầu dòng và dòng chỉ có dấu cách (`post_vi.txt` có `  🥚` và một dòng trống chứa dấu cách); `check-user-post` chỉ bỏ khoảng trắng đầu và cuối cả bài. Nên làm sạch từng dòng ở một lần sửa riêng.
+- `analysis_images` có 4 ảnh, ít hơn mục tiêu 5–6 của spec (schema cho phép 2–6).
+- Thời gian bước phân tích chưa đo: log n8n không có dòng `analyze_product` cho H0421. Task 1 đã đo 28–37 giây cho 10 ảnh.
+- Sau Xác nhận, Flow thật chạy và Bắp Đại Ca đã duyệt bộ ảnh vòng 1 (nâng 2K), nên H0421 không còn là SKU thử khô.
+- Còn mở từ trước: `/retry <SKU> write NN` ghi nhầm `post_source: ai`.

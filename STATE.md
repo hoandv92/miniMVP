@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-11 14:28` (`/bap-plan`)
+- **Updated At:** `2026-12-11 14:48` (`/bap-plan`)
 - **Active Branch:** `feat/image-select-facts` (từ `main`)
-- **Current Phase:** `READY_TO_BUILD` (việc 3: chọn ảnh và image_facts)
+- **Current Phase:** `READY_TO_SHIP` (việc 3: chọn ảnh và image_facts)
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (`INT-2`, `INT-4`, `INT-5`, `TXT-1`, `TXT-2`, `KM-1`, `TXT-4`, `IMG-3` amend 2026-12-11)
 - **Active Plan File:** `docs/plans/2026-12-11-image-select-facts-plan.md`
-- **Task Progress:** `10/11`
-- **Last Commit:** `test(n8n): khmer check accepts the numbers of confirmed image facts (Task 10)`
+- **Task Progress:** `11/11`
+- **Last Commit:** `docs(runbook): record the image selection and image facts check (Task 11)`
 
 ## Next Action
 - `/bap-code all` cho plan việc 3 (Task 1 đo Gemini 10 ảnh trước; nếu quá 100 s thì dừng và hỏi Bắp Đại Ca). Spec đã amend, commit `6b41c91` trên `main` chưa push. Các việc khác ở `docs/ideas/2026-12-11-process-optimization.md`.

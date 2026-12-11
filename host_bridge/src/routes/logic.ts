@@ -23,6 +23,7 @@ import { pickScenes } from "../logic/scenes.js";
 import { PostLayout, checkPost } from "../logic/post-check.js";
 import { OPENING_HISTORY_DAYS, checkOpening } from "../logic/opening.js";
 import { POST_TYPES, pickPostTypes } from "../logic/post-types.js";
+import { checkUserPost } from "../logic/user-post.js";
 import { appendSku, fillTemplates } from "../logic/templates.js";
 import { checkKhmer } from "../logic/khmer-check.js";
 import { pickVideo } from "../logic/video.js";
@@ -76,6 +77,7 @@ export const ROUTE_LOGIC_BUILD_RETRY_PROMPT = "/logic/build-retry-prompt";
 export const ROUTE_LOGIC_CHECK_ROUND_INPUT = "/logic/check-round-input";
 export const ROUTE_LOGIC_MATCH_ROUND_FILES = "/logic/match-round-files";
 export const ROUTE_LOGIC_CHECK_POST = "/logic/check-post";
+export const ROUTE_LOGIC_CHECK_USER_POST = "/logic/check-user-post";
 /** Which video a SKU posts with (VID-1, P5 Task 1). */
 export const ROUTE_LOGIC_PICK_VIDEO = "/logic/pick-video";
 /** video_watch: SKUs to look at, video buttons, the schedule question (VID-1, SCH-1, P5 Task 4). */
@@ -856,6 +858,20 @@ const checkPostBody = z.strictObject({
   allowed_numbers: z.array(z.string().max(MAX_TEXT_LENGTH)).max(MAX_ROWS).optional(),
   layout: z.enum([PostLayout.Free, PostLayout.PageFormula]).optional(),
 });
+const checkUserPostBody = z.strictObject({
+  text: z.string().max(MAX_TEXT_LENGTH),
+  sku: z.string().min(1).max(64),
+  promo: z.string().max(MAX_TEXT_LENGTH).nullable().optional(),
+  allowed_numbers: z.array(z.string().max(MAX_TEXT_LENGTH)).max(MAX_ROWS).optional(),
+  layout: z.enum([PostLayout.Free, PostLayout.PageFormula]).optional(),
+  shop_names: z.array(z.string().max(MAX_TEXT_LENGTH)).max(MAX_ROWS).optional(),
+  fanpages: z.array(z.string().min(1).max(MAX_FANPAGE_KEY_LENGTH)).max(MAX_ROWS),
+  history: z
+    .array(z.object({ fanpage: z.string().max(MAX_FANPAGE_KEY_LENGTH), opening_line: z.string().max(MAX_TEXT_LENGTH), posted_at: z.string().max(64) }).passthrough())
+    .max(MAX_OPENING_HISTORY),
+  now: isoDateTime.optional(),
+  days: z.number().int().min(1).max(MAX_OPENING_DAYS).optional(),
+});
 const checkOpeningBody = z.strictObject({
   opening_line: z.string().max(MAX_TEXT_LENGTH),
   fanpage: z.string().min(1).max(MAX_FANPAGE_KEY_LENGTH),
@@ -1585,6 +1601,14 @@ export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse
       throw bodyShapeError(body.error);
     }
     sendJson(res, HttpStatus.Ok, checkPost(body.data.text_vi, { promo: body.data.promo, allowed_numbers: body.data.allowed_numbers, layout: body.data.layout }));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_CHECK_USER_POST) {
+    const body = checkUserPostBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, checkUserPost(body.data));
     return true;
   }
   if (ctx.path === ROUTE_LOGIC_CHECK_OPENING) {

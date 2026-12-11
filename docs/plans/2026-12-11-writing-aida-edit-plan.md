@@ -40,7 +40,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** sau Task 8: log host_bridge có `/files/read-images` của SKU ngay trước lời gọi viết nháp.
 - **Planned commit:** `feat(n8n): send the reference photos to the drafts writer`
 
-### [ ] Task 4: Check a post pasted by Bắp Đại Ca
+### [x] Task 4: Check a post pasted by Bắp Đại Ca
 - **Criteria:** `TXT-4`
 - **Tier:** standard
 - **Check:** TDD

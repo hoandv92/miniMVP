@@ -1,0 +1,78 @@
+import { describe, expect, it } from "vitest";
+import { checkUserPost } from "../src/logic/user-post.js";
+
+const GOOD = [
+  "📻 Góc phòng bỗng trầm ấm hẳn lên với chiếc loa kèn cổ điển.",
+  "🎶 Núm vặn vàng xoay nhẹ, tiếng nhạc cất lên trong trẻo cả buổi tối.",
+  "🪵 Thân gỗ giả vân đẹp, đặt kệ nào cũng thành điểm nhấn.",
+  "📩 Nhắn em để xem loa kèn phát nhạc thật nhé!",
+].join("\n");
+
+const base = { sku: "H0422", fanpages: ["homehub"], history: [] as { fanpage: string; opening_line: string; posted_at: string }[], shop_names: ["Nhà Xinh"] };
+
+describe("checkUserPost (TXT-4)", () => {
+  it("accepts a clean post, returns the cleaned text and its opening line, no warnings", () => {
+    const result = checkUserPost({ ...base, text: `  ${GOOD}\r\n` });
+    expect(result).toEqual({
+      ok: true,
+      text_vi: GOOD,
+      opening_line: "Góc phòng bỗng trầm ấm hẳn lên với chiếc loa kèn cổ điển.",
+      warnings: [],
+    });
+  });
+
+  it.each([
+    ["a price", `${GOOD}\nGiá chỉ $29 thôi.`, "MONEY_IN_POST"],
+    ["an amount with a unit", `${GOOD}\nChỉ 250k thôi.`, "MONEY_IN_POST"],
+    ["a currency word", `${GOOD}\nChỉ 20 USD.`, "MONEY_IN_POST"],
+    ["a link", `${GOOD}\nXem tại https://shop.example.com`, "LINK_IN_POST"],
+    ["a domain", `${GOOD}\nXem tại shop.com nhé`, "LINK_IN_POST"],
+    ["the shop name", `${GOOD}\nShop NHÀ XINH có sẵn.`, "SHOP_NAME_IN_POST"],
+  ])("blocks %s", (_label, text, code) => {
+    const result = checkUserPost({ ...base, text });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.errors.map((error) => error.code)).toContain(code);
+      expect(result.errors.every((error) => error.message_vi !== "" && error.action_vi !== "")).toBe(true);
+    }
+  });
+
+  it("blocks an empty post", () => {
+    const result = checkUserPost({ ...base, text: "  \n " });
+    expect(result).toMatchObject({ ok: false, errors: [{ code: "POST_EMPTY" }] });
+  });
+
+  it("only warns about the frame: length, lines, emoji, sentence length, cliche, pronoun in the hook, inspection, placeholder", () => {
+    const long = Array.from({ length: 8 }, (_v, i) => `🔥${i} Em bán hàng chất lượng cao cho anh chị kiểm hàng thoải mái nhé ${"rất ".repeat(20)}tốt.`).join("\n");
+    const result = checkUserPost({ ...base, text: long });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      const codes = result.warnings.map((warning) => warning.code);
+      expect(codes).toEqual(expect.arrayContaining(["POST_TOO_LONG", "TOO_MANY_LINES", "SENTENCE_TOO_LONG", "CLICHE_IN_POST", "INSPECTION_IN_POST", "HOOK_PRONOUN"]));
+      expect(result.warnings.every((warning) => warning.message_vi !== "")).toBe(true);
+    }
+  });
+
+  it("warns about a number outside the promo but lets the post go on", () => {
+    const result = checkUserPost({ ...base, text: `${GOOD}\n🎁 Tặng kèm 3 món`, promo: null });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.warnings.map((w) => w.code)).toContain("NUMBER_NOT_IN_PROMO");
+    const allowed = checkUserPost({ ...base, text: `${GOOD}\n🎁 Tặng kèm 3 món`, promo: "Tặng 3 món" });
+    if (allowed.ok) expect(allowed.warnings.map((w) => w.code)).not.toContain("NUMBER_NOT_IN_PROMO");
+  });
+
+  it("drops the operator's own (SKU) at the end so code can add it once", () => {
+    const result = checkUserPost({ ...base, text: `${GOOD}\n\n(H0422)` });
+    expect(result).toMatchObject({ ok: true, text_vi: GOOD });
+    if (result.ok) expect(result.warnings.map((w) => w.code)).not.toContain("SKU_IN_DRAFT");
+  });
+
+  it("warns when the opening was used by one of the fanpages inside 60 days, without blocking", () => {
+    const history = [{ fanpage: "homehub", opening_line: "Góc phòng bỗng trầm ấm hẳn lên với chiếc loa kèn cổ điển.", posted_at: "2026-12-10T15:06:00.000Z" }];
+    const result = checkUserPost({ ...base, text: GOOD, history, now: "2026-12-11T00:00:00.000Z" });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.warnings.map((w) => w.code)).toContain("OPENING_REPEATED");
+    const other = checkUserPost({ ...base, text: GOOD, fanpages: ["koko"], history, now: "2026-12-11T00:00:00.000Z" });
+    if (other.ok) expect(other.warnings.map((w) => w.code)).not.toContain("OPENING_REPEATED");
+  });
+});

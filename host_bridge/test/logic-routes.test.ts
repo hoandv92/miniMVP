@@ -525,6 +525,22 @@ describe("logic routes", () => {
     expect((await post("/logic/decide-outbound", { ...body, action: "post", sku_pattern: "([" })).status).toBe(400);
   });
 
+  it("check-user-post blocks money, a link and a shop name, only warns about the frame, and 400 on a bad body", async () => {
+    const good = "📻 Góc phòng bỗng trầm ấm hẳn lên với chiếc loa kèn cổ điển.\n🎶 Núm vặn vàng xoay nhẹ, tiếng nhạc cất lên trong trẻo cả buổi tối.\n🪵 Thân gỗ giả vân đẹp, đặt kệ nào cũng thành điểm nhấn.\n📩 Nhắn em để xem loa kèn phát nhạc thật nhé!";
+    const base = { sku: "H0422", fanpages: ["homehub"], history: [], shop_names: ["Nhà Xinh"] };
+    const ok = (await (await post("/logic/check-user-post", { ...base, text: `${good}\n
+(H0422)` })).json()) as { ok: boolean; text_vi: string; warnings: unknown[] };
+    expect(ok).toMatchObject({ ok: true, text_vi: good, warnings: [] });
+    const frame = (await (await post("/logic/check-user-post", { ...base, text: "Ngắn quá." })).json()) as { ok: boolean; warnings: { code: string }[] };
+    expect(frame.ok).toBe(true);
+    expect(frame.warnings.map((warning) => warning.code)).toEqual(expect.arrayContaining(["POST_TOO_SHORT", "TOO_FEW_LINES"]));
+    const blocked = (await (await post("/logic/check-user-post", { ...base, text: `${good}\nGiá $29 tại shop.com của Nhà Xinh` })).json()) as { ok: boolean; errors: { code: string; action_vi: string }[] };
+    expect(blocked.ok).toBe(false);
+    expect(blocked.errors.map((error) => error.code)).toEqual(expect.arrayContaining(["MONEY_IN_POST", "LINK_IN_POST", "SHOP_NAME_IN_POST"]));
+    expect((await post("/logic/check-user-post", { sku: "H0422" })).status).toBe(400);
+    expect((await post("/logic/check-user-post", { ...base, text: "x", extra: 1 })).status).toBe(400);
+  });
+
   it("check-post answers the problems of a draft and 400 on a bad body", async () => {
     const ok = await post("/logic/check-post", { text_vi: SHORT_POST.replace("nhé!", "nhé! Chỉ còn 50 suất."), promo: "Chỉ còn 50 suất" });
     expect(ok.status).toBe(200);

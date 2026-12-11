@@ -15,7 +15,7 @@
   "check_timeout_seconds": 600,
   "test_command_patterns": [],
   "max_state_lines_injected": 35,
-  "clear_hint_tokens": 150000,
+  "clear_hint_tokens": 400000,
   "code_extensions": [
     ".py",
     ".ts",

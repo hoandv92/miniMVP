@@ -6,6 +6,8 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type IntakeFs, intakeSku } from "../src/files/intake.js";
 import { moveIntakeVideos } from "../src/files/intake-videos.js";
+import { listSkuVideos } from "../src/files/videos.js";
+import { pickVideo } from "../src/logic/video.js";
 import { VideoSkipReason } from "../src/logic/video-intake.js";
 
 let root: string;
@@ -120,5 +122,18 @@ describe("moveIntakeVideos", () => {
     expect(result.skipped).toEqual([{ file: "T0105_02.mp4", reason: VideoSkipReason.MoveFailed, detail: "EBUSY" }]);
     expect(existsSync(join(source, "T0105_02.mp4"))).toBe(true);
     expect(existsSync(join(video, "T0105_02.mp4"))).toBe(false);
+  });
+});
+
+describe("intake then pick (VIN-6)", () => {
+  it("a SKU_NN video taken in at intake is the one video the SKU posts with", async () => {
+    seed("T0106", { "T0106_01.mp4": "clip-bytes", "product_info.txt": "fanpages: k\n" });
+    await intakeSku(root, "T0106");
+    const listed = await listSkuVideos(root, "T0106");
+    expect(listed.video).toEqual([{ name: "T0106_01.mp4", path: "video/T0106_01.mp4", bytes: "clip-bytes".length }]);
+    expect(listed.source).toEqual([]);
+    const picked = pickVideo(listed);
+    expect(picked.decision).toBe("use");
+    expect(picked.file?.path).toBe("video/T0106_01.mp4");
   });
 });

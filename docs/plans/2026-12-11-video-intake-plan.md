@@ -10,7 +10,7 @@
 - **Không ghi đè:** `rename` của Node trên Windows **ghi đè** file đích, nên phải kiểm `video\<tên>` có chưa trước khi đổi tên. `00_source` và `video\` cùng nằm trong `sku\<SKU>\`, nên luôn là đổi tên trong một ổ đĩa (không chép).
 - **File bị khoá (`VIN-7`):** intake **không thất bại** vì một video không chuyển được. Thư mục SKU đã chuyển xong lúc đó; nếu báo lỗi, n8n không ghi dòng SKU và `/intake` lần hai bị chặn `SKU_EXISTS`. Nên file đó vào `videos_skipped` với lý do tiếng Việt nêu tên file và mã lỗi, các file khác vẫn chuyển, không file nào bị xoá. Cách hiểu này thoả `VIN-7` ("báo nêu file nào, liệt kê file đã chuyển, không đụng file khác").
 - **Dòng Telegram (`VIN-9`):** host_bridge dựng sẵn câu (`videos_note_vi`, `null` khi không có gì), vì Node Code của n8n chỉ đổi dạng dữ liệu. n8n chỉ nối câu đó vào tin "⏳ Đã nhận …" (`ack_text` ở node `Verify product info` của `sku_intake`).
-- **`VID-1` khi `video\` có nhiều file** lấy file **mới nhất** (`host_bridge_api.md` mục `find-video`). Spec không đổi luật này; chỉ ghi lại để Bắp Đại Ca biết khi bỏ nhiều video vào một SKU.
+- **`VID-1` khi `video\` có nhiều file:** `pickVideo` (`logic/video.ts`) **hỏi Bắp Đại Ca chọn** bằng nút (tối đa `VIDEO_CHOICE_MAX`); spec không đổi luật này. (Dòng "lấy file mới nhất" trong `host_bridge_api.md` mục `find-video` lệch với mã; không sửa trong nhánh này.)
 
 ## Tasks
 
@@ -36,7 +36,7 @@
 - **How to see:** sau khi khởi động lại host_bridge: bỏ `GF393_01.mp4` vào `D:\camflow\inbox\<SKU thử>\` rồi `/intake <SKU thử>` → file nằm ở `D:\camflow\sku\<SKU thử>\video\`, không còn ở `00_source`.
 - **Planned commit:** `feat(files): intake moves SKU_NN mp4 videos into the video folder`
 
-### [ ] Task 3: `VID-1` thấy video vừa chuyển, không đổi hành vi cũ
+### [x] Task 3: `VID-1` thấy video vừa chuyển, không đổi hành vi cũ
 - **Criteria:** `VIN-6`
 - **Tier:** light
 - **Check:** TDD

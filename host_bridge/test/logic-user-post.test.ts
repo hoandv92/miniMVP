@@ -80,14 +80,14 @@ describe("checkUserPost (TXT-4)", () => {
     expect(tripled.ok).toBe(false);
   });
 
-  it("blocks a number outside the promo and the brief, as the Khmer check (KM-2) would later", () => {
-    const result = checkUserPost({ ...base, text: `${GOOD}\n🎁 Tặng kèm 3 món`, promo: null });
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.errors.map((e) => e.code)).toContain("NUMBER_NOT_IN_PROMO");
+  it("only warns about a number outside the promo and the brief; money stays blocked (TXT-4, amend 2026-12-12)", () => {
+    const plain = checkUserPost({ ...base, text: `${GOOD}\n🎁 2 ngăn chính, 4 đinh tán, tặng kèm 3 món`, promo: null });
+    expect(plain.ok).toBe(true);
+    if (plain.ok) expect(plain.warnings.map((w) => w.code)).toContain("NUMBER_NOT_IN_PROMO");
     const allowed = checkUserPost({ ...base, text: `${GOOD}\n🎁 Tặng kèm 3 món`, promo: "Tặng 3 món" });
-    expect(allowed.ok).toBe(true);
-    const fromBrief = checkUserPost({ ...base, text: `${GOOD}\n🎁 Tặng kèm 3 món`, promo: null, allowed_numbers: ["3"] });
-    expect(fromBrief.ok).toBe(true);
+    expect(allowed.ok && allowed.warnings.map((w) => w.code)).not.toContain("NUMBER_NOT_IN_PROMO");
+    const priced = checkUserPost({ ...base, text: `${GOOD}\n🎁 Chỉ 29 đô, 20k, $5`, promo: null });
+    expect(priced.ok === false && priced.errors.map((e) => e.code)).toEqual(["MONEY_IN_POST"]);
   });
 
   it("takes the numbers of the confirmed image facts, as the drafts context lists them, and still blocks a stray one (INT-5)", () => {
@@ -103,14 +103,11 @@ describe("checkUserPost (TXT-4)", () => {
     const pasted = `${GOOD}\n🔋 Pin 18650, nặng chỉ 560 g.`;
     expect(checkUserPost({ ...base, text: pasted, promo: null, ...figuresOf("user") }).ok).toBe(true);
     const unconfirmed = checkUserPost({ ...base, text: pasted, promo: null, ...figuresOf("ai") });
-    expect(unconfirmed.ok === false && unconfirmed.errors.map((e) => e.code)).toEqual(["NUMBER_NOT_IN_PROMO"]);
-    // A loose digit of a figure is still stray: "5" is not "5 ngày" of a warranty, and "560" without its "g" is not "560 g".
+    expect(unconfirmed.ok && unconfirmed.warnings.map((w) => w.code)).toContain("NUMBER_NOT_IN_PROMO");
+    // A loose digit of a figure is a stray number: it warns (it no longer blocks), and the message names the numbers.
     const loose = checkUserPost({ ...base, text: `${GOOD}\n🔋 Pin 18650, bảo hành 5 ngày, nặng 560.`, promo: null, ...figuresOf("user") });
-    expect(loose.ok === false && loose.errors.map((e) => e.code)).toEqual(["NUMBER_NOT_IN_PROMO"]);
-    if (!loose.ok) expect(loose.errors[0]?.message_vi).toMatch(/5, 560/u);
-    const stray = checkUserPost({ ...base, text: `${pasted}\n🚚 Giao trong 3 ngày, mẫu 05.`, promo: null, ...figuresOf("user") });
-    expect(stray.ok === false && stray.errors.map((e) => e.code)).toEqual(["NUMBER_NOT_IN_PROMO"]);
-    if (!stray.ok) expect(stray.errors[0]?.message_vi).toMatch(/3, 05/u);
+    expect(loose.ok && loose.warnings.map((w) => w.code)).toContain("NUMBER_NOT_IN_PROMO");
+    if (loose.ok) expect(loose.warnings.find((w) => w.code === "NUMBER_NOT_IN_PROMO")?.message_vi).toMatch(/5, 560/u);
   });
 
   it("drops the operator's own (SKU) at the end so code can add it once", () => {

@@ -8,6 +8,7 @@ import { type ContentError, confirmedFigures, skuFanpages, userBriefTexts } from
 import { DEFAULT_SKU_PATTERN_SOURCE } from "./inputs.js";
 import type { LogicIssue } from "./issue.js";
 import { type PostRun, checkPostTask, postRun } from "./post-start.js";
+import { numberTokens } from "./post-check.js";
 import { itemValue } from "./round-context.js";
 import type { TaskRow } from "./tasks.js";
 import { formatPrice } from "./templates.js";
@@ -234,7 +235,9 @@ export function khmerFanpageInputs(input: KhmerFanpageInputsInput): { items: Khm
   const promo_vi = text(input.promo_vi);
   const promo_km = input.has_promo ? khmerStops(input.translation.promo_km.trim()) : "";
   const texts = { post_km: khmerStops(input.translation.post_km), intro_km: khmerStops(input.translation.intro_km), offer_km: khmerStops(input.translation.offer_km) };
-  const allowed_numbers = [...(promo_vi === "" ? [] : [promo_vi]), ...(input.user_numbers ?? [])];
+  // The Vietnamese post was approved or pasted by Bắp Đại Ca (money is blocked there): its plain numbers ("2 ngăn") are not a translator's invention.
+  const post_vi = text(input.post_vi);
+  const allowed_numbers = [...(promo_vi === "" ? [] : [promo_vi]), ...(input.user_numbers ?? []), ...(numberTokens(post_vi).length > 0 ? [post_vi] : [])];
   const items = input.fanpages.map((page): KhmerFanpageItem => {
     const values: KhmerFanpageItem["fill_body"]["values"] = { PRICE: input.price };
     if (promo_km !== "") values.PROMO = promo_km;

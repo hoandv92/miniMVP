@@ -2,11 +2,11 @@
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
 - **Updated At:** `2026-12-12 06:36` (`/bap-plan`)
-- **Active Branch:** `main`
-- **Current Phase:** `IDLE` (NOUP đã gộp vào main 2026-12-12, merge e8bd957; `WMK` APPROVED chờ plan + ADR thư viện ảnh)
-- **Active Spec File:** `WMK` (`docs/specs/2026-12-11-watermark-removal.md`) chờ plan
-- **Active Plan File:** không
-- **Task Progress:** `0/0`
+- **Active Branch:** `feat/watermark-removal`
+- **Current Phase:** `READY_TO_BUILD` (WMK: Task 1 là ADR thư viện PNG, dừng chờ Bắp Đại Ca chọn)
+- **Active Spec File:** `docs/specs/2026-12-11-watermark-removal.md` (`WMK`)
+- **Active Plan File:** `docs/plans/2026-12-12-watermark-removal-plan.md`
+- **Task Progress:** `0/10`
 - **Last Commit:** `chore(release): merge feat/drop-2k-upscale` (e8bd957, đã push origin)
 
 ## Next Action

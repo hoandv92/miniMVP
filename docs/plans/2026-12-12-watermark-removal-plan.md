@@ -46,7 +46,7 @@
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(logic): sparkle watermark masks measured from Flow's flat backgrounds`
 
-### [ ] Task 4: Phép tính ngược trên điểm ảnh
+### [x] Task 4: Phép tính ngược trên điểm ảnh
 - **Criteria:** `WMK-1`
 - **Tier:** standard
 - **Check:** TDD

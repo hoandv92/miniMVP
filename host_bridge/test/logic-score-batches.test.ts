@@ -40,6 +40,9 @@ describe("planScoringBatches (NOUP-10, NOUP-11)", () => {
       expect(plan.error.code).toBe("SCORING_IMAGE_TOO_BIG");
       expect(plan.error.message_vi).toContain("Ảnh 2");
       expect(plan.error.action_vi).toMatch(/ảnh tham chiếu/);
+      expect(plan.error.action_vi).toContain("01_analysis/reference");
+      // A backslash path in a plain string once turned \r into a carriage return, so the message must hold no control character.
+      expect([...`${plan.error.message_vi}${plan.error.action_vi}`].filter((char) => char.charCodeAt(0) < 32)).toEqual([]);
     }
   });
 

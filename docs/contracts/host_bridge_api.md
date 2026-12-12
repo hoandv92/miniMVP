@@ -187,7 +187,7 @@ Hủy một job (spec Flow 11: tạm dừng / chạy tiếp / hủy theo job). V
 - Lỗi: `422 FLOW_JOB_INVALID` (thiếu `jobId` hoặc trường lạ), `400 FLOW_JOB_ID_INVALID`, `404 FLOW_JOB_NOT_FOUND`.
 
 ### `POST /flow/upscale` — đã gỡ (NOUP, 2026-12-12)
-Nano Banana 3 sinh ảnh 2048×2048 sẵn nên bước nâng 2K sau khi duyệt không còn. Đường này trả `404`; bộ `approved\` là bản cuối. Thư mục `approvedk\` của SKU cũ giữ nguyên, không ai ghi thêm. Chữ gốc của hợp đồng (FLW-8) xem lịch sử git trước commit gỡ.
+Nano Banana 3 sinh ảnh 2048×2048 sẵn nên bước nâng 2K sau khi duyệt không còn. Đường này trả `404`; bộ `approved\` là bản cuối. Thư mục `approved\2k\` của SKU cũ giữ nguyên, không ai ghi thêm. Chữ gốc của hợp đồng (FLW-8) xem lịch sử git trước commit gỡ.
 
 ### Hàng đợi, khởi động lại và file trạng thái
 - Một hàng đợi duy nhất, chạy lần lượt từng job (FIFO). Job đầu hàng ở lại trong hàng khi đang chạy hoặc tạm dừng; chỉ rời hàng khi `completed`, `cancelled` hoặc `failed`.

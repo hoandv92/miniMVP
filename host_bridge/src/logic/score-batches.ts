@@ -45,7 +45,7 @@ export function planScoringBatches(input: ScoringBatchInput): ScoringBatchPlan {
       return fail(
         "SCORING_IMAGE_TOO_BIG",
         `Ảnh ${image.index} (${megabytes(image.bytes)}) cộng ảnh tham chiếu (${megabytes(input.reference_bytes)}) vượt giới hạn ${megabytes(SCORING_MAX_IMAGE_BYTES)} của một lần chấm điểm, dù chỉ gửi một ảnh.`,
-        "Giảm số hoặc dung lượng ảnh tham chiếu của SKU (01_analysis\reference) rồi gõ /retry.",
+        "Giảm số hoặc dung lượng ảnh tham chiếu của SKU (01_analysis/reference) rồi gõ /retry.",
       );
     }
     if (current.length >= SCORING_BATCH_SIZE || used + image.bytes > SCORING_MAX_IMAGE_BYTES) {

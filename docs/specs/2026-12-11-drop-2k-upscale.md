@@ -37,7 +37,7 @@
 - [ ] `NOUP-2` **Kích thước:** ảnh từ lượt chạy thật đó, ở thư mục `round_N` của SKU, đều **2048×2048** (host_bridge hoặc `file` đo và ghi vào báo cáo). Nếu không đúng thì spec này dừng, không gỡ mã (xem mục 5).
 - [ ] `NOUP-3` **Cảnh báo:** ảnh sinh ra có cạnh nhỏ hơn 2048 thì tin duyệt có một dòng tiếng Việt nêu ảnh nào và kích thước; ảnh 2048 không có dòng này. Có test cho hàm kiểm kích thước.
 - [ ] `NOUP-4` **Quy trình:** SKU thật chạy từ intake đến duyệt: sau khi Bắp Đại Ca bấm Duyệt, `images_review` chuyển thẳng sang bước tiếp, **không** gọi Flow lần nào nữa, **không** tạo `approved\2k\`, và không có tin "đang nâng 2K" trên Telegram.
-- [ ] `NOUP-5` **Gỡ sạch:** tìm kiếm trong `host_bridge/src`, `n8n/workflows`, `docs/contracts` không còn `flow/upscale`, `FlowUpscale`, `upscaleDriver`, `Call Flow upscale`; riêng `docs/specs` còn chữ cũ có chú thích "thay thế bởi `NOUP`". `python .hooks/kit.py check --full` xanh.
+- [ ] `NOUP-5` **Gỡ sạch:** tìm kiếm trong `host_bridge/src`, `n8n/workflows`, `docs/contracts` không còn `flow/upscale`, `FlowUpscale`, `upscaleDriver`, `Call Flow upscale`; riêng `docs/specs` còn chữ cũ có chú thích "thay thế bởi `NOUP`". `python .hooks/kit.py check --full` xanh. **Ngoại lệ (Bắp Đại Ca chốt 2026-12-12):** `docs/contracts/host_bridge_api.md` giữ mục "`POST /flow/upscale` — đã gỡ" để ghi đường này trả `404` (cho `NOUP-6`); đây là chỗ duy nhất trong hợp đồng còn chữ đó.
 - [ ] `NOUP-6` **Đường dẫn gỡ:** gọi `POST /flow/upscale` trả `404` (route không còn), host_bridge khởi động bình thường, `GET /flow/status` không còn khái niệm "đang nâng 2K".
 - [ ] `NOUP-7` **Ảnh về sau:** sau khi gỡ, bước đăng bài, quảng cáo và mẫu trả lời dùng ảnh trong `approved\` và chạy đúng một SKU thử (hoặc dry-run) cho thấy mọi bước đọc được ảnh, không bước nào còn tìm `approved\2k\`.
 - [ ] `NOUP-8` **SKU cũ:** SKU có sẵn `approved\2k\` không bị xoá hay sửa; việc có chạy tiếp được hay không được ghi trong runbook (nêu rõ hiện đọc thư mục nào).
@@ -62,6 +62,6 @@
 - Chưa trả lời (2026-12-12): có đặt tạm `settings.flow_model` về "Nano Banana 2.1" cho tới khi `NOUP-10` xong không (ảnh 1024 chấm được như cũ, nhưng không có 2K). Hiện đang là "Nano Banana 3" và mọi lượt sinh ảnh mới sẽ lỗi ở bước chấm.
 
 ## 7. Change log
-- 2026-12-11: duyệt, chốt: tên model `Nano Banana 3`; ảnh dưới 2048 chỉ cảnh báo không chặn; SKU cũ để nguyên `approvedk\`; không giữ đường nâng dự phòng.
+- 2026-12-11: duyệt, chốt: tên model `Nano Banana 3`; ảnh dưới 2048 chỉ cảnh báo không chặn; SKU cũ để nguyên `approved\2k\`; không giữ đường nâng dự phòng.
 - 2026-12-12: amend `NOUP-10..12`: lượt thử `/images H0422` (00:28) sinh bộ 02 đủ 6 ảnh 2048×2048 nhưng bước chấm điểm báo "Tổng dung lượng ảnh vượt giới hạn 18000000 byte" (6 ảnh khoảng 33 MB), SKU bị chặn. Bắp Đại Ca chốt (2026-12-12): chia lượt chấm, mỗi lượt xem 3 ảnh, không thêm thư viện ảnh. Thiếu sót của spec gốc: chỉ đo kích thước và dấu của một ảnh (Task 1), không kiểm giới hạn dung lượng của các bước sau.
 - 2026-12-11: created (Bắp Đại Ca: Nano Banana 3 mặc định cho agent Flow, xuất 2K sẵn; ảnh nền 2K lần đầu do Nano Banana 3, ảnh 1K do 2.1; bỏ bước nâng 2K sau duyệt; `FLW-8` và spec Flow mục 12.2 sẽ được amend khi duyệt spec).

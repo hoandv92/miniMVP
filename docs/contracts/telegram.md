@@ -69,3 +69,4 @@ Lệnh sai cú pháp: trả lời mẫu đúng, không làm gì.
 ## Giới hạn đã biết
 - Bot chỉ tải được file tối đa 20 MB. Video lớn hơn: trả lời "Video quá 20 MB, hãy bỏ vào D:\camflow\sku\A0123\video\ rồi gõ /video A0123".
 - Một album tối đa 10 ảnh.
+- Tổng dung lượng một album tối đa 45 MB (`MAX_MEDIA_GROUP_BYTES`). Ảnh 2048×2048 của Nano Banana 3 nặng khoảng 5,5 MB: 6 ảnh (mặc định `images_per_set`) khoảng 33 MB đạt, 8 ảnh sát trần, **9 ảnh trở lên bị từ chối**. Đặt `images_per_set` trên 8 cần chia album trước (chưa làm; Bắp Đại Ca chốt 2026-12-12 chỉ ghi giới hạn).

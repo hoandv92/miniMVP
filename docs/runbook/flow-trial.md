@@ -685,7 +685,7 @@ Chạy qua `flow-trial.ts` (luồng chính `POST /flow/jobs`, `flowMode` `agent`
 ## NOUP Task 11: chạy thật `/retry H0422 images 02` (2026-12-12)
 - Lần 1 lỗi "Không đọc được dung lượng ảnh tham chiếu": host_bridge đang chạy bản trước Task 8/9 (không trả `bytes`). **Bài học triển khai: đẩy workflow lên n8n xong phải khởi động lại host_bridge nếu route đổi.**
 - Lần 2 và 3 lỗi "Telegram không trả lời" (60 s rồi 240 s) ở album 33 MB. Nguyên nhân: đường **IPv6** từ máy tới `api.telegram.org` chậm (3 MB: 31 s mặc định, 2,3 s khi ép IPv4; curl 68 KB/s với IPv6, 810 KB/s với IPv4). Máy chạy Cloudflare WARP và Tailscale; chưa tắt từng cái để xác định cái nào gây ra. Đã sửa: `server.ts` đặt `setDefaultResultOrder("ipv4first")`. Nếu album lại chậm: đo lại bằng hai lệnh curl `-4` và `-6` trên cùng file.
-- Lần 4 đạt: chấm điểm theo lượt cho đủ 6 ảnh, tin duyệt có điểm cả 6 ảnh, không cảnh báo "chỉ 1024". Bắp Đại Ca bấm Duyệt: tin "✅ Bộ ảnh 02 … đã duyệt (6 ảnh trong 02_images\set_02pproved\)", không có tin nâng 2K.
+- Lần 4 đạt: chấm điểm theo lượt cho đủ 6 ảnh, tin duyệt có điểm cả 6 ảnh, không cảnh báo "chỉ 1024". Bắp Đại Ca bấm Duyệt: tin "✅ Bộ ảnh 02 … đã duyệt (6 ảnh trong 02_images\set_02\approved\)", không có tin nâng 2K.
 - Đã kiểm trên đĩa: `approved\` có 6 PNG đều **2048×2048** (5,4–6,1 MB), không có thư mục `2k`, log host_bridge ngày 2026-12-12 không có dòng `upscale` nào. Đạt `NOUP-4`, `NOUP-7`, `NOUP-11`.
 - Chưa kiểm: tải ảnh 2048 lên Pancake (giới hạn dung lượng của Pancake chưa rõ); giới hạn base64 của Gemini (các lượt đều qua nên chưa gặp).
 - Điểm AI lần này: 5/6 ảnh "CẦN XEM" (hình mờ, áo len); là chất lượng ảnh, không liên quan việc chấm theo lượt.

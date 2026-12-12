@@ -1,5 +1,4 @@
-import { copyFile, mkdir, readFile, stat } from "node:fs/promises";
-import { appendFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { writeFileAtomic } from "../flow/store/manifest.js";
 import { LOG_DIR_NAME, LOG_TIMEZONE } from "../http/log.js";
@@ -44,17 +43,10 @@ function logDate(now: Date): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: LOG_TIMEZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 }
 
-async function exists(path: string): Promise<boolean> {
-  return stat(path).then(
-    () => true,
-    () => false,
-  );
-}
-
 /**
  * WMK-5/9/10/12: runs the watermark decision on each image of a round (paths relative to the SKU folder). Only an image the
- * detector is sure about is changed, and only after the Flow original is copied to `original/` (never overwritten, so a second
- * run keeps the first original). Every other image stays byte for byte, and each image gets one log line without pixels.
+ * detector is sure about is changed, and only after the Flow original (the bytes just read) is written to `original/`, replacing the
+ * original of an earlier generation of the same file name (a second run on an image it already cleaned finds `clean` and keeps it). Every other image stays byte for byte, and each image gets one log line without pixels.
  * A path outside the SKU folder is refused (PathGuardError).
  */
 export async function cleanRoundWatermarks(dataRoot: string, sku: string, files: readonly string[], options: CleanWatermarksOptions): Promise<CleanWatermarksResult> {
@@ -91,12 +83,9 @@ async function cleanOne(full: string, file: string, enabled: boolean): Promise<W
   if (analysis.outcome !== WatermarkOutcome.Removed || analysis.cleaned === null) return result;
   if (!enabled) return { ...result, outcome: WatermarkOutcome.Uncertain, reason: WatermarkReason.Disabled };
 
-  const originalDir = join(dirname(full), ORIGINAL_DIR_NAME);
-  const originalPath = join(originalDir, basename(full));
-  if (!(await exists(originalPath))) {
-    await mkdir(originalDir, { recursive: true });
-    await copyFile(full, originalPath);
-  }
+  // The original is the very bytes just analysed. An image that was cleaned before analyses as `clean`, so this point is reached only
+  // for a file Flow just wrote: a round run again (/retry) must replace the original of the previous generation, not keep it.
+  await writeFileAtomic(join(dirname(full), ORIGINAL_DIR_NAME, basename(full)), bytes);
   // `cleaned` comes from `decodePng`, so it has 3 or 4 channels.
   const { width, height, data } = analysis.cleaned;
   await writeFileAtomic(full, encodePng({ width, height, channels: image.channels, data }));

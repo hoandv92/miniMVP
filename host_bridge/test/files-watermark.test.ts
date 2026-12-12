@@ -10,7 +10,7 @@ import { cleanRoundWatermarks, ORIGINAL_DIR_NAME, WATERMARK_LOG_PREFIX } from ".
 import { WatermarkOutcome } from "../src/logic/watermark-detect.js";
 import type { RawImage } from "../src/logic/watermark.js";
 import { loadSparkleMask, type SparkleMask } from "../src/logic/watermark-mask.js";
-import { background, flat, stamp, stampPill } from "./watermark-images.js";
+import { background, flat, noisy, stamp, stampPill } from "./watermark-images.js";
 
 const SKU = "T0301";
 const ROUND_DIR = "02_images/round_1";
@@ -129,6 +129,20 @@ describe("cleanRoundWatermarks (WMK-5, WMK-9, WMK-10, WMK-12)", () => {
       expect(images[0]?.outcome).toBe(WatermarkOutcome.Clean);
       expect(sha(readFileSync(skuPath(`${ROUND_DIR}/image_S1.png`)))).toBe(sha(cleaned));
       expect(sha(readFileSync(skuPath(`${ROUND_DIR}/${ORIGINAL_DIR_NAME}/image_S1.png`)))).toBe(sha(original));
+    },
+    SLOW_TEST_MS,
+  );
+
+  it(
+    "keeps the original of the image it just changed when the round is run again with a new image of the same name",
+    async () => {
+      put(`${ROUND_DIR}/image_S1.png`, stamp(wood, mask));
+      await clean([`${ROUND_DIR}/image_S1.png`]);
+      // /retry: the collector writes a freshly generated image over the cleaned one, with the mark again.
+      const regenerated = put(`${ROUND_DIR}/image_S1.png`, stamp(noisy(SIZE, MID_GREY, 20, 7), mask));
+      const { images } = await clean([`${ROUND_DIR}/image_S1.png`]);
+      expect(images[0]?.outcome).toBe(WatermarkOutcome.Removed);
+      expect(sha(readFileSync(skuPath(`${ROUND_DIR}/${ORIGINAL_DIR_NAME}/image_S1.png`)))).toBe(sha(regenerated));
     },
     SLOW_TEST_MS,
   );

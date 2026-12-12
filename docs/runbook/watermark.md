@@ -46,7 +46,7 @@ Lần đo đầu (chỉ ngưỡng độ chắc 0,5) bỏ sót 7/27 ảnh có d�
 - Ảnh **làm tay** do Bắp Đại Ca tự bỏ vào `approved\` rồi `/retry` **không** đi qua bước xoá dấu. Nếu ảnh tay tải từ Flow thì vẫn còn dấu; việc kiểm là của người làm. Đây là ngoại lệ của `WMK-6`. Muốn bỏ ngoại lệ thì mở `/bap-amend`.
 
 ### Quay lại ảnh gốc (WMK-9)
-- Ảnh nào bị sửa đều có bản Flow tải về, nguyên byte, ở `<thư mục vòng>\original\<tên file>` (ví dụ `02_images\round_1\original\image_S2.png`). Không ghi đè nếu đã có, nên chạy lại không mất bản gốc.
+- Ảnh nào bị sửa đều có bản Flow tải về, nguyên byte, ở `<thư mục vòng>\original\<tên file>` (ví dụ `02_images\round_1\original\image_S2.png`). Chạy lại một ảnh đã xoá không đụng `original\` (ảnh đó phân tích ra `clean`); khi vòng chạy lại (`/retry`) với ảnh mới sinh cùng tên thì `original\` được thay bằng bản Flow vừa tải, nên luôn khớp ảnh hiện tại.
 - Lùi một ảnh: chép đè `original\image_S2.png` lên `image_S2.png` ở thư mục vòng (nếu đã duyệt thì chép lên cả `approved\image_2.png`).
 - Ảnh đã sửa **mất các khối phụ của PNG, gồm C2PA** (ADR 0016); bản trong `original\` còn đủ.
 

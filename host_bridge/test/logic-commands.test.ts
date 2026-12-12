@@ -355,6 +355,16 @@ describe("routeCommand: /retry of a post NN >= 02 (TXT-3, Task 8)", () => {
     });
   });
 
+  it("a retried translation carries who wrote the post and its frame warnings, kept on the task input", () => {
+    const input = '{"post":2,"idea":"quà tặng","post_source":"user","user_warnings":["Bài có 301 ký tự."]}';
+    expect(retry("A0123 write", [writeRow({ step: "translating", input })])).toMatchObject({
+      next: { kind: "retry_post_translation", post: 2, post_source: "user", user_warnings: ["Bài có 301 ký tự."] },
+    });
+    // A task without the keys (older rows, AI posts) stays an AI post without warnings.
+    expect(retry("A0123 write", [writeRow({ step: "translating" })])).toMatchObject({ next: { post_source: "ai", user_warnings: [] } });
+    expect(retry("A0123 write", [writeRow({ step: "translating", input: '{"post_source":"x","user_warnings":[1,"a"]}' })])).toMatchObject({ next: { post_source: "ai", user_warnings: ["a"] } });
+  });
+
   it("post 01 keeps its legacy retry; a queued retry of post NN only says it waits", () => {
     expect(retry("A0123 write 01", [writeRow({ task_id: "A0123-write-01", run_no: 1 })])).toMatchObject({ next: { kind: "retry_content", sku: "A0123", start_round: 2 } });
     const busy = [writeRow(), writeRow({ task_id: "A0123-write-03", run_no: 3, status: "running" })];

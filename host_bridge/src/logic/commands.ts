@@ -162,6 +162,21 @@ function ideaOf(input: unknown): string {
   }
 }
 
+/**
+ * Who wrote post NN and its frame warnings, as content_writing kept them on the task input (TXT-4), so a retried translation
+ * does not turn the operator's own post into an AI post. Anything missing or malformed reads as an AI post without warnings.
+ */
+function postSourceOf(input: unknown): { post_source: "ai" | "user"; user_warnings: string[] } {
+  try {
+    const parsed: unknown = JSON.parse(String(input ?? ""));
+    const fields = parsed !== null && typeof parsed === "object" ? (parsed as { post_source?: unknown; user_warnings?: unknown }) : {};
+    const warnings = Array.isArray(fields.user_warnings) ? fields.user_warnings.filter((w): w is string => typeof w === "string") : [];
+    return { post_source: fields.post_source === "user" ? "user" : "ai", user_warnings: warnings };
+  } catch {
+    return { post_source: "ai", user_warnings: [] };
+  }
+}
+
 /** The one fanpage a post run was asked for (`input.fanpages` "a" of `/post SKU a`); null for several or none (every fanpage). */
 function singleFanpageOf(input: unknown): string | null {
   try {
@@ -205,7 +220,7 @@ function retryTaskNext(sku: string, task: TaskRow, restoreStatus: TaskStatus, st
     // Post NN >= 02 (/write, TXT-3, Task 8): khmer_translation again when it stopped while translating, otherwise content_writing
     // writes post NN again from the task's round; the skus row is never touched.
     if (step === TRANSLATION_STEP) {
-      return { track: true, next: { kind: "retry_post_translation", sku, post: run, task_id: taskIdText } };
+      return { track: true, next: { kind: "retry_post_translation", sku, post: run, task_id: taskIdText, ...postSourceOf(task.input) } };
     }
     return { track: true, next: { kind: "retry_post", sku, post: run, task_id: taskIdText, idea: ideaOf(task.input), start_round: Math.max(FIRST_ROUND, startRound ?? FIRST_ROUND) } };
   }

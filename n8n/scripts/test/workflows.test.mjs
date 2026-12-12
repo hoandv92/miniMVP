@@ -4542,7 +4542,10 @@ describe("new post NN >= 02 on demand: /write SKU [idea] (TXT-3, TSK-1, Task 8)"
     const refs = { "Validate input and config": cfg2, "Round loop state": { round: 3 }, "Build content fallback alert": { last_error: "Quá 3 vòng" } };
     assert.deepEqual(runAll(nodeOf(wf, "Extra post running"), refs, [{}])[0].json, { sku: "GF393", changes: [{ type: "write", run_no: 2, status: "running", step: "content", round: 3 }] });
     assert.deepEqual(runAll(nodeOf(wf, "Extra post waiting"), refs, [{}])[0].json.changes, [{ type: "write", run_no: 2, status: "waiting", step: "content_review", round: 3 }]);
-    assert.deepEqual(runAll(nodeOf(wf, "Extra post translating"), refs, [{}])[0].json.changes, [{ type: "write", run_no: 2, status: "running", step: "translating", round: 3 }]);
+    // The post's source and frame warnings stay on the task input, so /retry write NN keeps a post of Bắp Đại Ca a user post.
+    const translated = { post_source: "user", user_warnings: ["Bài có 301 ký tự."], post_run: { post: 2, idea: "quà tặng" } };
+    assert.deepEqual(runAll(nodeOf(wf, "Extra post translating"), refs, [translated])[0].json.changes, [{ type: "write", run_no: 2, status: "running", step: "translating", round: 3, input: { post: 2, idea: "quà tặng", post_source: "user", user_warnings: ["Bài có 301 ký tự."] } }]);
+    assert.deepEqual(runAll(nodeOf(wf, "Extra post translating"), refs, [{ post_run: { post: 2, idea: "" } }])[0].json.changes[0].input, { post: 2, idea: "", post_source: "ai", user_warnings: [] });
     assert.deepEqual(runAll(nodeOf(wf, "Extra post blocked"), refs, [{}])[0].json.changes, [{ type: "write", run_no: 2, status: "blocked", step: "content_review", last_error: "Quá 3 vòng" }]);
     // An expired review blocks task NN (approval_watchdog does not block the SKU for content_post_NN); post 01 is unchanged.
     assert.deepEqual(targets(wf, "Stop on expired"), [["Extra post? (expired)"]]);
@@ -4788,10 +4791,21 @@ describe("new post NN >= 02 on demand: /write SKU [idea] (TXT-3, TSK-1, Task 8)"
       chat_id: "7",
       notice_text: "🔄 Đang viết lại bài 02 của SKU GF393 từ vòng 3...",
     });
+    assert.deepEqual(runEach(nodeOf(wf, "Build post translation retry input"), {}, { ...base, kind: "retry_post_translation", post_source: "user", user_warnings: ["Bài có 301 ký tự."] }).json, {
+      sku: "GF393",
+      post: 2,
+      task_id: "GF393-write-02",
+      post_source: "user",
+      user_warnings: ["Bài có 301 ký tự."],
+      chat_id: "7",
+      notice_text: "🔄 Đang dịch Khmer lại bài 02 của SKU GF393...",
+    });
     assert.deepEqual(runEach(nodeOf(wf, "Build post translation retry input"), {}, { ...base, kind: "retry_post_translation" }).json, {
       sku: "GF393",
       post: 2,
       task_id: "GF393-write-02",
+      post_source: "ai",
+      user_warnings: [],
       chat_id: "7",
       notice_text: "🔄 Đang dịch Khmer lại bài 02 của SKU GF393...",
     });

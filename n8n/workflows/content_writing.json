@@ -2836,7 +2836,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// TSK-1 (Task 8): post NN >= 02 is task write NN; the skus row (status, content_round) is post 01's only.\nconst pr = $('Validate input and config').first().json.post_run;\nconst round = $('Round loop state').first().json.round;\nreturn [{ json: { sku: $('Validate input and config').first().json.sku, changes: [{ type: 'write', run_no: pr.post, status: 'running', step: 'translating', round }] } }];\n"
+        "jsCode": "// TSK-1 (Task 8): post NN >= 02 is task write NN; the skus row (status, content_round) is post 01's only.\nconst pr = $('Validate input and config').first().json.post_run;\nconst round = $('Round loop state').first().json.round;\n// TXT-4: who wrote the post and its frame warnings stay on the task input, so /retry write NN translates it as the same kind of post.\nconst done = $input.first().json;\nconst input = { post: pr.post, idea: done.post_run?.idea ?? pr.idea ?? '', post_source: done.post_source ?? 'ai', user_warnings: done.user_warnings ?? [] };\nreturn [{ json: { sku: $('Validate input and config').first().json.sku, changes: [{ type: 'write', run_no: pr.post, status: 'running', step: 'translating', round, input }] } }];\n"
       }
     },
     {

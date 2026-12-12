@@ -79,7 +79,7 @@ SKU H0422 (HomeHub), `/write`, chỉ viết bài, không đăng. `meta_dry_run =
 **Lệch và việc còn lại**
 - `post_02` của H0422 là bài dán lặp ba lần (753 ký tự), lưu trước khi có luật chặn quá 420 ký tự; là dữ liệu thử, không đăng.
 - Bài dán ghi trước tiên chưa thử riêng: chặn giá, link, tên shop trên Telegram (chỉ có test).
-- `/retry <SKU> write NN` lúc đang dịch Khmer không mang nguồn bài, nên `checks.json` ghi `post_source: ai` cho bài do Bắp Đại Ca sửa (chưa sửa).
+- `/retry <SKU> write NN` lúc đang dịch Khmer không mang nguồn bài, nên `checks.json` ghi `post_source: ai` cho bài do Bắp Đại Ca sửa (đã sửa 2026-12-12, xem cuối trang).
 - Tên shop bị chặn lấy từ `display_name`, `name`, `shop_name`, `shop_name_km` của fanpage: bài dán có đúng chữ tên trang (ví dụ "HomeHub") bị chặn.
 
 ## Kết quả cổng chọn ảnh và image_facts (Task 11, INT-2, INT-4, INT-5, TXT-1, TXT-2, KM-1, TXT-4), 2026-12-11
@@ -103,7 +103,7 @@ SKU thử: **H0421** (cốc khuấy đa năng, `inbox` có 11 ảnh JPG/JPEG, 5 
 - `analysis_images` có 4 ảnh, ít hơn mục tiêu 5–6 của spec (schema cho phép 2–6).
 - Thời gian bước phân tích chưa đo: log n8n không có dòng `analyze_product` cho H0421. Task 1 đã đo 28–37 giây cho 10 ảnh.
 - Sau Xác nhận, Flow thật chạy và Bắp Đại Ca đã duyệt bộ ảnh vòng 1 (nâng 2K), nên H0421 không còn là SKU thử khô.
-- Còn mở từ trước: `/retry <SKU> write NN` ghi nhầm `post_source: ai`.
+- Đã sửa 2026-12-12: `/retry <SKU> write NN` lúc dịch Khmer giữ `post_source` và `user_warnings` từ `input` của task (nhánh `fix/retry-keeps-post-source`). Task chưa có hai khóa này (viết trước bản sửa) vẫn ra `ai`; chưa thử thật trên Telegram.
 
 ## Kết quả cổng cụm số của image_facts (Task 15, INT-5, TXT-1, TXT-2, KM-1, TXT-4), 2026-12-11
 

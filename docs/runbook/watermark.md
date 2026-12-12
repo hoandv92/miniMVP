@@ -68,4 +68,11 @@ Chạy bước xoá thật (`cleanRoundWatermarks`) trên **bản sao** 12 ảnh
 - 11 ảnh `removed`: không còn dấu sao, không còn viền; kể cả nền trắng gần như phẳng (chỉ còn viền mờ trước khi xoá) và nền tối.
 - 1 ảnh (H027, 1024, đan mây, độ chi tiết cao) `uncertain`: giữ nguyên, còn dấu, gắn cờ (đúng thiết kế an toàn).
 - Thời gian mỗi ảnh 2048: 1,1–1,9 giây (trung bình khoảng 1,4 giây, gồm đọc, giải nén, phát hiện, ghi); ảnh 1024: 0,3–0,45 giây. Dưới ngưỡng 2 giây của `WMK-10`.
-- Chưa kiểm: chạy trong quy trình thật (Task 10, cần Bắp Đại Ca bật `watermark_removal = on` và chạy một SKU).
+
+## Chạy thật trong quy trình (WMK-2, WMK-6, WMK-9, WMK-10; 2026-12-12)
+Bắp Đại Ca đồng ý bật `watermark_removal = on` (hàng chèn thẳng vào bảng `settings` của n8n; `n8n/data_tables/settings.rows.json` trong repo vẫn `off` làm mặc định cho bản cài mới) và gõ `/images H0422` (bộ 03, vòng 1, Nano Banana 3, 2048×2048), rồi bấm Duyệt trên Telegram.
+- **Xoá:** log `watermark-2026-12-12.jsonl` có 6 dòng, cả 6 ảnh `kind: sparkle`, `outcome: removed`, thời gian 1,18–1,47 giây mỗi ảnh (dưới ngưỡng 2 giây của WMK-10).
+- **Giữ gốc (WMK-9):** `02_images\set_03\round_1\original\` có đủ 6 ảnh, SHA-256 của mỗi bản gốc khác ảnh hiện tại.
+- **Quy trình (WMK-6):** `approved\image_1..6.png` có SHA-256 trùng ảnh đã xoá ở `round_1` (6/6), không có thư mục `original\` trong `approved\`. Album Telegram và chấm điểm đọc ảnh sau bước xoá.
+- **Mắt thấy (WMK-2):** ảnh ghép trước/sau ở kích thước thật (đá, loa gỗ, ván gỗ, vân gỗ, da, nền bê tông; ảnh tối, trung bình, nhiều chi tiết) không còn dấu sao hay viền nào ở bản sau.
+- **Chưa kiểm:** ảnh 1024 trong quy trình thật (chạy thật chỉ có Nano Banana 3, 2048); viên "AI" ở ảnh Nano Banana 3 (chưa gặp); công tắc `off` trong quy trình thật (chỉ có test).

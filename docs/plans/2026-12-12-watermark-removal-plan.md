@@ -112,7 +112,7 @@
 - **How to see:** n8n → workflow `image_round` có node `Clean watermarks` ngay sau bước chờ Flow.
 - **Planned commit:** `feat(n8n): clean Flow watermarks right after a round's images arrive`
 
-### [ ] Task 10: Chạy thật và so sánh trước / sau
+### [x] Task 10: Chạy thật và so sánh trước / sau
 - **Criteria:** `WMK-2`, `WMK-6`, `WMK-9` (runbook quay lại), `WMK-10` (thời gian)
 - **Tier:** standard
 - **Check:** Verify (Bắp Đại Ca xem bằng mắt)

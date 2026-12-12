@@ -128,7 +128,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** đọc `sop/writing_rules.md` mục "Kiểu bài".
 - **Planned commit:** `docs(sop): writing formula v2 with scarcity words and a concrete call to action`
 
-### [ ] Task 12: Contracts and project rule follow the new number rule
+### [x] Task 12: Contracts and project rule follow the new number rule
 - **Criteria:** `TXT-1`, `TXT-4`, `KM-1`
 - **Tier:** light
 - **Check:** Verify

@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-12 19:31` (`/bap-pause`)
+- **Updated At:** `2026-12-12 19:37` (`/bap-pause`)
 - **Active Branch:** `feat/writing-formula-v2`
 - **Current Phase:** `CODING` (amend 2026-12-12 lần hai, `TXT-5` công thức v3; Task 13–17)
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md`
 - **Active Plan File:** `docs/plans/2026-12-11-writing-aida-edit-plan.md`
-- **Task Progress:** `13/17`
-- **Last Commit:** `feat(logic): loosen the frame checks of a post and raise the limit to 450 characters (Task 13)` (3790985, đã push origin)
+- **Task Progress:** `14/17`
+- **Last Commit:** `feat(logic): send the description photos and fragile details to the writing step (Task 14)` (3790985, đã push origin)
 
 ## Next Action
 - **Tiếp theo:** `/bap-start`. Hệ thống thật: host_bridge đã khởi động lại 11:46 (nạp `original\` khi /retry và kiểm kích thước PNG từ header). Đã kiểm 2026-12-12: vòng `/images` thật của H027 trả ảnh, hết watermark (Bắp Đại Ca báo, rồi huỷ SKU). Chưa kiểm riêng nhánh `/retry` nạp `original\`.

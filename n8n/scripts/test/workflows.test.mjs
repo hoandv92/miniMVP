@@ -1841,10 +1841,11 @@ describe("content_writing workflow (P4 Task 10, TXT-1, TXT-2)", () => {
     const read = nodeOf(wf, "Read product photos");
     assert.equal(read.parameters.url, "http://host.docker.internal:8790/files/read-images");
     assert.deepEqual(body(read, { "Round loop state": { ...st, write_max_images: 4 } }, {}), { sku: "GF393", pick_source: true, max_count: 4 });
-    // The photos the analysis chose (INT-2) are sent instead, at most write_max_images of them; an older SKU without any keeps the guess.
-    assert.deepEqual(body(read, { "Round loop state": { ...st, write_max_images: 4, reference_images: ["主图/a.jpg", "b.webp"] } }, {}), { sku: "GF393", paths: ["00_source/主图/a.jpg", "00_source/b.webp"] });
-    assert.deepEqual(body(read, { "Round loop state": { ...st, write_max_images: 1, reference_images: ["a.jpg", "b.webp"] } }, {}), { sku: "GF393", paths: ["00_source/a.jpg"] });
-    assert.deepEqual(body(read, { "Round loop state": { ...st, write_max_images: 3, reference_images: [] } }, {}), { sku: "GF393", pick_source: true, max_count: 3 });
+    // The list host_bridge built (TXT-5: references, then the description photos) is sent as is, with the INT-4 byte budget; an older SKU without any keeps the guess.
+    const listed = { ...st, write_max_images: 6, write_max_total_bytes: 14_000_000, reference_images: ["主图/a.jpg"], write_images: ["主图/a.jpg", "描述图/1.jpg", "b.webp"] };
+    assert.deepEqual(body(read, { "Round loop state": listed }, {}), { sku: "GF393", paths: ["00_source/主图/a.jpg", "00_source/描述图/1.jpg", "00_source/b.webp"], max_total_bytes: 14_000_000 });
+    assert.deepEqual(body(read, { "Round loop state": { ...listed, write_max_images: 1 } }, {}), { sku: "GF393", paths: ["00_source/主图/a.jpg"], max_total_bytes: 14_000_000 });
+    assert.deepEqual(body(read, { "Round loop state": { ...st, write_max_images: 3, reference_images: ["a.jpg"], write_images: [] } }, {}), { sku: "GF393", pick_source: true, max_count: 3 });
     const connectsTo = (from) => wf.connections[from].main[0].map((c) => c.node);
     assert.deepEqual(connectsTo("Drafts context"), ["Read product photos"]);
     assert.deepEqual(connectsTo("Read product photos"), ["Build drafts Gemini request"]);

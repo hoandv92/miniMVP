@@ -714,6 +714,14 @@ describe("logic routes", () => {
     expect(ok.ok).toBe(true);
     expect(ok.config).toMatchObject({ sku: "GF393", start_round: 2, max_content_rounds: 3, opening_history_days: 60, fanpages: ["golden_home"], promo: null, restock: true, has_promo: false });
     expect(ok.config).not.toHaveProperty("has_policy");
+    // No analysis_images (SKU analysed before INT-2): no write photos, the workflow keeps pick_source (TXT-5).
+    expect(ok.config).toMatchObject({ write_max_images: 6, write_images: [], write_max_total_bytes: 14_000_000 });
+    const refs = { value: ["a.jpg", "b.jpg"], source: "ai" };
+    const analysed = { value: ["a.jpg", "c.jpg", "b.jpg", "d.jpg", "e.jpg", "f.jpg", "g.jpg", "h.jpg"], source: "ai" };
+    const photos = (await (await post("/logic/check-content-input", { ...body, brief: { ...body.brief, reference_images: refs, analysis_images: analysed } })).json()) as { config: Record<string, unknown> };
+    expect(photos.config.write_images).toEqual(["a.jpg", "b.jpg", "c.jpg", "d.jpg", "e.jpg", "f.jpg"]);
+    const three = { ...body, settings: { ...body.settings, write_max_images: "3" }, brief: { ...body.brief, reference_images: refs, analysis_images: analysed } };
+    expect(((await (await post("/logic/check-content-input", three)).json()) as { config: Record<string, unknown> }).config.write_images).toEqual(["a.jpg", "b.jpg", "c.jpg"]);
     const blocked = (await (await post("/logic/check-content-input", { ...body, sku_row: { ...body.sku_row, status: "images" } })).json()) as { ok: boolean; error: { code: string } };
     expect(blocked).toMatchObject({ ok: false, error: { code: "STATUS_NOT_CONTENT" } });
     expect((await post("/logic/check-content-input", { ...body, extra: 1 })).status).toBe(400);
@@ -740,6 +748,17 @@ describe("logic routes", () => {
     };
     const res = (await (await post("/logic/drafts-context", body)).json()) as { variables: Record<string, string>; recent_openings: string[] };
     expect(res.variables.brief_json).toBe('{"name":"Túi"}');
+    // fragile_details reach the writer (TXT-5); shape, price, budget, promo and fanpages never do.
+    const full = {
+      ...body.brief,
+      shape: { value: "hộp", source: "ai" },
+      fragile_details: { value: ["logo kim loại", "2 khóa cài"], source: "ai" },
+      budget_vnd: { value: 300000, source: "user" },
+      promo: { value: "Giảm 10%", source: "user" },
+      fanpages: { value: ["golden_home"], source: "user" },
+    };
+    const withDetails = (await (await post("/logic/drafts-context", { ...body, brief: full })).json()) as { variables: Record<string, string> };
+    expect(JSON.parse(withDetails.variables.brief_json ?? "null")).toEqual({ name: "Túi", fragile_details: ["logo kim loại", "2 khóa cài"] });
     expect(res.variables.feedback).toBe("Vòng 1: ngắn hơn");
     expect(res.recent_openings).toEqual(["Câu cũ?", "Chưa có ngày"]);
     expect((await post("/logic/drafts-context", { ...body, types: ["customer_story"] })).status).toBe(400);

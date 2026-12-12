@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_MAX_SOURCE_INLINE_BYTES } from "../src/files/analysis.js";
 import {
   DEFAULT_MAX_CONTENT_ROUNDS,
+  DEFAULT_WRITE_MAX_IMAGES,
   NO_ALLOWED_NUMBERS_VI,
   NO_FEEDBACK_VI,
   NO_RECENT_OPENINGS_VI,
@@ -49,14 +51,15 @@ const BRIEF = {
 
 describe("resolveContentSettings", () => {
   it("fills the defaults when the settings are empty", () => {
-    expect(resolveContentSettings({})).toEqual({ ok: true, settings: { max_content_rounds: DEFAULT_MAX_CONTENT_ROUNDS, opening_history_days: 60, write_max_images: 3, start_round: 1 } });
+    expect(resolveContentSettings({})).toEqual({ ok: true, settings: { max_content_rounds: DEFAULT_MAX_CONTENT_ROUNDS, opening_history_days: 60, write_max_images: 6, start_round: 1 } });
     expect(DEFAULT_MAX_CONTENT_ROUNDS).toBe(3);
+    expect(DEFAULT_WRITE_MAX_IMAGES).toBe(6);
   });
 
   it("reads numbers and numeric strings", () => {
     expect(resolveContentSettings({ max_content_rounds: "5", opening_history_days: "90", start_round: 2 })).toEqual({
       ok: true,
-      settings: { max_content_rounds: 5, opening_history_days: 90, write_max_images: 3, start_round: 2 },
+      settings: { max_content_rounds: 5, opening_history_days: 90, write_max_images: 6, start_round: 2 },
     });
   });
 
@@ -81,8 +84,9 @@ describe("resolveContentSettings", () => {
     expect(resolveContentSettings({ opening_history_days: 365 })).toMatchObject({ ok: true });
   });
 
-  it("reads write_max_images (1..6, default 3) and names it when invalid", () => {
+  it("reads write_max_images (1..6, default 6) and names it when invalid; a value in settings still wins", () => {
     expect(resolveContentSettings({ write_max_images: "5" })).toMatchObject({ ok: true, settings: { write_max_images: 5 } });
+    expect(resolveContentSettings({ write_max_images: 3 })).toMatchObject({ ok: true, settings: { write_max_images: 3 } });
     for (const bad of [0, 7, "x", 1.5]) {
       const result = resolveContentSettings({ write_max_images: bad });
       expect(result.ok).toBe(false);
@@ -145,13 +149,15 @@ describe("checkContentInput", () => {
         text_model: "gemini-x",
         max_content_rounds: 3,
         opening_history_days: 60,
-        write_max_images: 3,
+        write_max_images: 6,
         start_round: 1,
         fanpages: ["golden_home"],
         promo: "Giảm 30% cho 50 khách đầu tiên",
         restock: false,
         has_promo: true,
         reference_images: [],
+        write_images: [],
+        write_max_total_bytes: 14_000_000,
         quick_reply_variables: { has_promo: "có", closing_rule: closingRule(["đen", "nâu"], []) },
       },
     });
@@ -171,6 +177,42 @@ describe("checkContentInput", () => {
     const refs = { value: ["描述图/描述图_05.jpeg_8f1717af_2K.png", "1.png"], source: "ai" };
     expect(checkContentInput(input({ brief: { ...BRIEF, reference_images: refs } }))).toMatchObject({ ok: true, config: { reference_images: [] } });
     expect(checkContentInput(input({ brief: { ...BRIEF, reference_images: refs, analysis_images: { value: [], source: "ai" } } }))).toMatchObject({ ok: true, config: { reference_images: [] } });
+  });
+
+  describe("write_images: the photos the writer sends (TXT-5, amend 2026-12-12)", () => {
+    const refs = { value: ["主图/a.jpg", "主图/b.jpg"], source: "ai" };
+    const analysis = ["主图/a.jpg", "描述图/1.jpg", "描述图/2.jpg", "主图/b.jpg", "描述图/3.jpg", "描述图/4.jpg", "描述图/5.jpg", "描述图/6.jpg"];
+    const analysed = { value: analysis, source: "ai" };
+    const withMax = (max: number | undefined, brief: Record<string, unknown>) => checkContentInput(input({ settings: { ...settings, write_max_images: max }, brief }));
+
+    it("puts the reference photos first, then the other description photos in their order, up to write_max_images (default 6)", () => {
+      expect(withMax(undefined, { ...BRIEF, reference_images: refs, analysis_images: analysed })).toMatchObject({
+        ok: true,
+        config: { write_max_images: 6, reference_images: ["主图/a.jpg", "主图/b.jpg"], write_images: ["主图/a.jpg", "主图/b.jpg", "描述图/1.jpg", "描述图/2.jpg", "描述图/3.jpg", "描述图/4.jpg"] },
+      });
+      expect(withMax(3, { ...BRIEF, reference_images: refs, analysis_images: analysed })).toMatchObject({ ok: true, config: { write_images: ["主图/a.jpg", "主图/b.jpg", "描述图/1.jpg"] } });
+      expect(withMax(1, { ...BRIEF, reference_images: refs, analysis_images: analysed })).toMatchObject({ ok: true, config: { write_images: ["主图/a.jpg"] } });
+    });
+
+    it("never sends a photo twice, trims names and skips empty or non-text entries", () => {
+      const messy = { value: [" 描述图/1.jpg ", "主图/a.jpg", "描述图/1.jpg", "", 7, "描述图/2.jpg"], source: "ai" };
+      const result = withMax(6, { ...BRIEF, reference_images: { value: ["主图/a.jpg", " 主图/a.jpg"], source: "ai" }, analysis_images: messy });
+      expect(result).toMatchObject({ ok: true, config: { write_images: ["主图/a.jpg", "描述图/1.jpg", "描述图/2.jpg"] } });
+    });
+
+    it("keeps the description photos when the reference list is unusable", () => {
+      expect(withMax(2, { ...BRIEF, reference_images: { value: "x.jpg", source: "ai" }, analysis_images: analysed })).toMatchObject({ ok: true, config: { reference_images: [], write_images: ["主图/a.jpg", "描述图/1.jpg"] } });
+    });
+
+    it("an older SKU without analysis_images sends nothing, so the workflow falls back to pick_source", () => {
+      expect(withMax(6, { ...BRIEF, reference_images: refs })).toMatchObject({ ok: true, config: { reference_images: [], write_images: [] } });
+      expect(withMax(6, { ...BRIEF, reference_images: refs, analysis_images: { value: [], source: "ai" } })).toMatchObject({ ok: true, config: { write_images: [] } });
+    });
+
+    it("sends the INT-4 byte budget of the analysis (14 MB raw) with the list", () => {
+      expect(withMax(6, { ...BRIEF, reference_images: refs, analysis_images: analysed })).toMatchObject({ ok: true, config: { write_max_total_bytes: DEFAULT_MAX_SOURCE_INLINE_BYTES } });
+      expect(DEFAULT_MAX_SOURCE_INLINE_BYTES).toBe(14_000_000);
+    });
   });
 
   it("ignores old policy fields of fanpages.json: no has_policy at all (amend 2026-11-25)", () => {
@@ -278,7 +320,7 @@ describe("buildDraftsContext", () => {
     ],
   };
 
-  it("leaves the image-only fields shape and fragile_details out of the writing brief, keeps material", () => {
+  it("keeps fragile_details and material in the writing brief, leaves out the image-only shape and every money, promo or fanpage field (TXT-5)", () => {
     const brief = {
       ...BRIEF,
       material: { value: "da PU", source: "ai" },
@@ -287,8 +329,11 @@ describe("buildDraftsContext", () => {
     };
     const sent = JSON.parse(buildDraftsContext({ ...base, brief }).variables.brief_json) as Record<string, unknown>;
     expect(sent.material).toBe("da PU");
+    expect(sent.fragile_details).toEqual(["2 khóa cài kim loại mặt trước"]);
     expect(sent).not.toHaveProperty("shape");
-    expect(sent).not.toHaveProperty("fragile_details");
+    for (const key of ["sell_price_usd", "promo", "restock", "budget_vnd", "fanpages", "reference_images", "analysis_images"]) {
+      expect(sent).not.toHaveProperty(key);
+    }
   });
 
   it("lists the numbers a person wrote in the brief as the only digits the AI may use", () => {

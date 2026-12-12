@@ -152,7 +152,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** `/write SKU` → Sửa → dán bài 6 dòng, 380 ký tự, có nhiều `✔️` → được nhận; dán bài có "29 đô" → bị chặn.
 - **Planned commit:** `feat(logic): loosen the frame checks of a post and raise the limit to 450 characters`
 
-### [ ] Task 14: The writing step sees the description photos and the fragile details
+### [x] Task 14: The writing step sees the description photos and the fragile details
 - **Criteria:** `TXT-5`, `INT-2`, `INT-4`
 - **Tier:** deep
 - **Check:** TDD

@@ -10,7 +10,7 @@ import { POST_MAX_CHARS, type PostCheckOptions, checkPost, countPostChars } from
 export const BLOCKING_CODES: readonly string[] = ["POST_EMPTY", "MONEY_IN_POST", "LINK_IN_POST", "PLACEHOLDER_NOT_ALLOWED"];
 export const SHOP_NAME_CODE = "SHOP_NAME_IN_POST";
 export const OPENING_REPEATED_CODE = "OPENING_REPEATED";
-/** A pasted post may run this much over POST_MAX_CHARS (a warning); longer is blocked (TXT-4, amend 2026-12-11). */
+/** A pasted post may run this much over POST_MAX_CHARS (a warning); longer is blocked (TXT-4, amend 2026-12-11; 450 -> 675 since TXT-5). */
 export const USER_POST_OVERSHOOT = 1.5;
 export const TOO_LONG_CODE = "POST_TOO_LONG_FOR_EDIT";
 export const USER_POST_MAX_CHARS = Math.floor(POST_MAX_CHARS * USER_POST_OVERSHOOT);
@@ -82,7 +82,8 @@ export function checkUserPost(input: CheckUserPostInput): CheckUserPostResult {
   }
 
   const opening_line = openingOf(text);
-  const warnings: UserPostWarning[] = checked.errors.map((error) => ({ code: error.code, message_vi: error.message_vi }));
+  // Every finding of checkPost that does not block (frame errors and the cliche advice) is a warning for a pasted post.
+  const warnings: UserPostWarning[] = [...checked.errors, ...checked.warnings].map((finding) => ({ code: finding.code, message_vi: finding.message_vi }));
   for (const message_vi of openingWarnings(opening_line, input.fanpages, input.history, { now: input.now, days: input.days })) {
     warnings.push({ code: OPENING_REPEATED_CODE, message_vi });
   }

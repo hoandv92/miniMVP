@@ -8,7 +8,7 @@ import type { AiIssue } from "./ai-schemas/common.js";
 import { DEFAULT_SKU_PATTERN_SOURCE } from "./inputs.js";
 import type { LogicIssue } from "./issue.js";
 import { OPENING_HISTORY_DAYS, type OpeningHistoryItem, checkOpening, checkRoundOpenings, insideWindow, normaliseOpening, sameFanpage } from "./opening.js";
-import { PostLayout, checkPost, numberTokens } from "./post-check.js";
+import { checkPost, numberTokens } from "./post-check.js";
 import { type PostRun, checkPostTask, contentStage, postIdeaHint, postRun } from "./post-start.js";
 import { POST_TYPE_LABELS_VI, type PostType, isRestock } from "./post-types.js";
 import { figuresOfFacts } from "./image-figures.js";
@@ -451,8 +451,11 @@ export interface Draft {
 export interface DraftCheck {
   index: number;
   type: string;
+  /** True when `errors` is empty. */
   ok: boolean;
   errors: LogicIssue[];
+  /** Advice that never fails a draft nor asks for a rewrite (TXT-5): cliche, opening used before, opening close to another of the round. */
+  warnings: LogicIssue[];
 }
 
 export interface RewriteRequest {
@@ -546,22 +549,21 @@ function draftsOf(payload: unknown): unknown[] | null {
 }
 
 function checkOne(draft: Draft, index: number, input: CheckDraftsInput, history: OpeningHistoryItem[]): DraftCheck {
-  // The first post of a round follows the page structure (4 lines); the other two are free within the shared format.
-  const layout = index === 0 ? PostLayout.PageFormula : PostLayout.Free;
-  const errors: LogicIssue[] = [...checkPost(draft.text_vi, { promo: input.promo, allowed_numbers: userBriefTexts(input.brief), allowed_figures: confirmedFigures(input.brief), layout }).errors];
-  // The schema already refused an empty opening, so each fanpage can only add its own OPENING_DUPLICATE.
+  const checked = checkPost(draft.text_vi, { promo: input.promo, allowed_numbers: userBriefTexts(input.brief), allowed_figures: confirmedFigures(input.brief) });
+  const warnings: LogicIssue[] = [...checked.warnings];
+  // A repeated opening no longer fails a draft (TXT-5): the schema already refused an empty one, so each fanpage only adds its OPENING_DUPLICATE warning.
   for (const fanpage of input.fanpages) {
-    errors.push(...checkOpening(draft.opening_line, history, { fanpage, now: input.now, days: input.days ?? OPENING_HISTORY_DAYS }).errors);
+    warnings.push(...checkOpening(draft.opening_line, history, { fanpage, now: input.now, days: input.days ?? OPENING_HISTORY_DAYS }).errors);
   }
-  return { index, type: draft.type, ok: errors.length === 0, errors };
+  return { index, type: draft.type, ok: checked.errors.length === 0, errors: checked.errors, warnings };
 }
 
-/** Adds OPENING_SIMILAR_IN_ROUND to every draft whose opening is too close to an earlier draft of the round. */
+/** Adds the OPENING_SIMILAR_IN_ROUND warning to every draft whose opening is too close to an earlier draft of the round (never a failure, TXT-5). */
 function withRoundOpenings(drafts: readonly Draft[], checks: DraftCheck[]): DraftCheck[] {
   const similar = checkRoundOpenings(drafts.map((draft) => draft.opening_line));
   return checks.map((check) => {
     const extra = similar.get(check.index);
-    return extra ? { ...check, ok: false, errors: [...check.errors, ...extra] } : check;
+    return extra ? { ...check, warnings: [...check.warnings, ...extra] } : check;
   });
 }
 
@@ -579,7 +581,7 @@ function rewriteRequest(checks: readonly DraftCheck[], drafts: readonly Draft[])
     intro:
       `Các bài kiểu ${types.join(", ")} không qua kiểm tra. CHỈ viết lại đúng ${failing.length} bài này, giữ nguyên kiểu bài. ` +
       "Sửa từ bài hiện tại bên dưới, chỉ sửa đúng chỗ bị lỗi và giữ nguyên các dòng không lỗi " +
-      "(bài quá dài thì rút gọn các dòng sau, giữ nguyên câu hook nếu câu hook không bị lỗi; không thêm đại từ vào dòng đầu).\n" +
+      "(bài quá dài thì rút gọn các dòng sau, giữ nguyên câu hook nếu câu hook không bị lỗi).\n" +
       `${quoted}\n` +
       `Sửa hết các lỗi dưới đây rồi trả JSON {"drafts":[...]} chỉ gồm các bài đã sửa (không gửi lại các bài đã đạt):`,
     errors: failing.flatMap((check) =>
@@ -589,8 +591,8 @@ function rewriteRequest(checks: readonly DraftCheck[], drafts: readonly Draft[])
 }
 
 /**
- * TXT-1 gates of a round: schema (`drafts`, picked types), then `checkPost` on every text and `checkOpening` on every opening for
- * every fanpage of the SKU. With `rewritten`, the drafts that failed are replaced by the rewrite of the same type first; drafts
+ * TXT-1 gates of a round: schema (`drafts`, picked types), then `checkPost` on every text; `checkOpening` on every opening for
+ * every fanpage of the SKU and the round-opening comparison only add warnings (TXT-5). With `rewritten`, the drafts that failed are replaced by the rewrite of the same type first; drafts
  * that passed are never replaced. The workflow rewrites only `rewrite.types`, at most twice (the second time with the merged drafts as `drafts`).
  */
 export function checkDrafts(input: CheckDraftsInput): CheckDraftsResult {

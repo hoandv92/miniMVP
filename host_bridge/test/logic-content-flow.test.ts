@@ -19,7 +19,7 @@ const NOW = "2026-11-25T12:00:00.000Z";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const daysAgo = (days: number) => new Date(Date.parse(NOW) - days * DAY_MS).toISOString();
 
-/** Three body lines of the short format; a draft adds its opening as the first line (4 lines, 4 distinct emoji, 150-280 characters). */
+/** Three body lines of the short format; a draft adds its opening as the first line (4 lines, 4 line-start emoji, 150-450 characters). */
 const BODY = [
   "✨ Da mềm, đường may chắc, đeo cả ngày không mỏi vai.",
   "🔥 Màu đen dễ phối với áo sơ mi hay quần jean.",
@@ -348,7 +348,7 @@ describe("checkDrafts", () => {
     expect(result.rewrite).toEqual({ types: [], intro: "", errors: [] });
   });
 
-  it("reports per draft: money in one, an opening used by one of the fanpages in another", () => {
+  it("reports per draft: money in one fails; an opening used by one of the fanpages is only a warning (TXT-5)", () => {
     const bad = [
       draft("aida_curiosity", "Túi nhỏ mà chứa được cả thế giới.", `${BODY} Chỉ $29.`),
       good[1],
@@ -358,14 +358,49 @@ describe("checkDrafts", () => {
     expect(result.ok).toBe(false);
     expect(result.checks[0]).toMatchObject({ index: 0, type: "aida_curiosity", ok: false });
     expect(result.checks[0]?.errors.map((error) => error.code)).toContain("MONEY_IN_POST");
-    expect(result.checks[1]).toMatchObject({ ok: true, errors: [] });
-    expect(result.checks[2]?.errors.map((error) => error.code)).toEqual(["OPENING_DUPLICATE"]);
-    expect(result.rewrite.types).toEqual(["aida_curiosity", "aida_result"]);
-    expect(result.rewrite.intro).toContain("aida_curiosity, aida_result");
-    expect(result.rewrite.errors[0]?.path).toBe("drafts[0] (aida_curiosity)");
-    expect(result.rewrite.errors.at(-1)?.path).toBe("drafts[2] (aida_result)");
-    expect(result.rewrite.errors.every((error) => error.path.startsWith("drafts[0]") || error.path.startsWith("drafts[2]"))).toBe(true);
-    expect(result.rewrite.errors.find((error) => error.code === "OPENING_DUPLICATE")?.message_vi).toContain("golden_home");
+    expect(result.checks[1]).toMatchObject({ ok: true, errors: [], warnings: [] });
+    expect(result.checks[2]).toMatchObject({ ok: true, errors: [] });
+    expect(result.checks[2]?.warnings.map((warning) => warning.code)).toEqual(["OPENING_DUPLICATE"]);
+    expect(result.checks[2]?.warnings[0]?.message_vi).toContain("golden_home");
+    expect(result.rewrite.types).toEqual(["aida_curiosity"]);
+    expect(result.rewrite.intro).toContain("aida_curiosity");
+    expect(result.rewrite.errors.every((error) => error.path === "drafts[0] (aida_curiosity)")).toBe(true);
+    expect(result.rewrite.errors.map((error) => error.code)).not.toContain("OPENING_DUPLICATE");
+  });
+
+  it("passes an AI draft of formula v3: 380 characters, 6 lines, ✔️ four times, a pronoun in the hook, a 25-word sentence, a cliche and an opening used before (TXT-5)", () => {
+    const opening = "Bạn cần một chiếc túi đeo chéo gọn mà vẫn đẳng cấp?";
+    const loose = [
+      `🔥 ${opening}`,
+      "👜 Túi da mềm đứng form đựng vừa điện thoại ví chìa khóa sổ tay và cả chai nước khi bạn ra ngoài cả ngày dài.",
+      "✔️ Hai ngăn chính rộng rãi, chia đồ gọn gàng, tìm gì cũng thấy.",
+      "✔️ Bốn đinh tán ở đáy giữ túi đứng rất vững.",
+      "✔️ Dây đeo chỉnh được độ dài, đeo chéo hay đeo vai đều đẹp.",
+      "✔️ Nhắn tin cho page để nhận báo giá ưu đãi nhé!",
+    ].join("\n");
+    expect([...loose].length).toBe(380);
+    const used = [{ fanpage: "golden_home", opening_line: opening, posted_at: daysAgo(5) }];
+    const result = checkDrafts({ ...base, history: used, drafts: { drafts: [{ type: "aida_curiosity", text_vi: loose, opening_line: opening }, good[1], good[2]] } });
+    expect(result.ok).toBe(true);
+    expect(result.checks[0]).toMatchObject({ ok: true, errors: [] });
+    expect(result.checks[0]?.warnings.map((warning) => warning.code)).toEqual(["CLICHE_IN_POST", "OPENING_DUPLICATE"]);
+    expect(result.rewrite).toEqual({ types: [], intro: "", errors: [] });
+    expect(result.can_rewrite).toBe(false);
+  });
+
+  it.each([
+    ["451 characters", `${BODY}\n🌿 ${"a".repeat(451 - [...`🎒 Túi nhỏ.\n${BODY}\n🌿 `].length)}`, "POST_TOO_LONG"],
+    ["9 lines", `${BODY}\n🌿 Da mềm.\n🍀 Khóa chắc.\n🎯 Đủ màu.\nĐẹp.\nGọn.`, "TOO_MANY_LINES"],
+  ])("still fails an AI draft of %s", (_label, rest, code) => {
+    const result = checkDrafts({ ...base, drafts: { drafts: [draft("aida_curiosity", "Túi nhỏ.", rest), good[1], good[2]] } });
+    expect(result.checks[0]?.ok).toBe(false);
+    expect(result.checks[0]?.errors.map((error) => error.code)).toContain(code);
+  });
+
+  it("still fails an AI draft with a single emoji", () => {
+    const plain = BODY.replace(/^\S+ /gmu, "");
+    const result = checkDrafts({ ...base, drafts: { drafts: [draft("aida_curiosity", "Túi nhỏ mà chứa được cả thế giới, gọn gàng mỗi ngày.", plain), good[1], good[2]] } });
+    expect(result.checks[0]?.errors.map((error) => error.code)).toEqual(["TOO_FEW_EMOJI"]);
   });
 
   it("promo numbers pass in a post, with or without a promo (only money is blocked, amend 2026-12-12)", () => {
@@ -374,10 +409,12 @@ describe("checkDrafts", () => {
     expect(checkDrafts({ ...base, promo: null, drafts: { drafts: withPromo } }).ok).toBe(true);
   });
 
-  it("an opening used by two fanpages of the SKU is reported for each fanpage; an empty opening is a schema error", () => {
+  it("an opening used by two fanpages of the SKU is a warning for each fanpage; an empty opening is a schema error", () => {
     const both = [...history, { fanpage: "homehub", opening_line: "Vai mỏi vì túi to?", posted_at: daysAgo(2) }, { fanpage: "golden_home", opening_line: "vai mỏi vì túi to", posted_at: daysAgo(1) }];
     const result = checkDrafts({ ...base, history: both, drafts: { drafts: good } });
-    const messages = result.checks[1]?.errors.map((error) => error.message_vi) ?? [];
+    expect(result.ok).toBe(true);
+    expect(result.checks[1]?.errors).toEqual([]);
+    const messages = result.checks[1]?.warnings.map((warning) => warning.message_vi) ?? [];
     expect(messages).toHaveLength(2);
     expect(messages[0]).toContain("golden_home");
     expect(messages[1]).toContain("homehub");
@@ -433,31 +470,31 @@ describe("checkDrafts", () => {
     expect(result.rewrite.intro).not.toContain(good[1]?.text_vi ?? "missing");
     expect(result.rewrite.intro).toMatch(/chỉ sửa đúng chỗ bị lỗi/iu);
     expect(result.rewrite.intro).toMatch(/giữ nguyên/u);
+    // A pronoun in the hook is allowed again (TXT-5): the request no longer forbids one.
+    expect(result.rewrite.intro).not.toMatch(/đại từ/u);
     expect(result.rewrite.intro.length).toBeLessThan(4000);
   });
 
-  it("a second opening too close to the first is rewritten, the first one stays (amend 2026-11-26)", () => {
+  it("a second opening too close to the first is only a warning, nothing is rewritten (TXT-5)", () => {
     const close = [
       draft("aida_curiosity", "Chiếc túi khiến bộ đồ ngày thường trông có gu hẳn."),
       draft("aida_pain", "Chiếc túi khiến bộ đồ ngày thường bỗng gọn gàng và có gu hơn hẳn."),
       good[2],
     ];
     const result = checkDrafts({ ...base, drafts: { drafts: close } });
-    expect(result.checks[0]?.ok).toBe(true);
-    expect(result.checks[1]?.errors.map((error) => error.code)).toEqual(["OPENING_SIMILAR_IN_ROUND"]);
-    expect(result.rewrite.types).toEqual(["aida_pain"]);
-    const fixed = checkDrafts({ ...base, drafts: { drafts: close }, rewritten: { drafts: [good[1]] } });
-    expect(fixed.ok).toBe(true);
+    expect(result.ok).toBe(true);
+    expect(result.checks[0]).toMatchObject({ ok: true, warnings: [] });
+    expect(result.checks[1]).toMatchObject({ ok: true, errors: [] });
+    expect(result.checks[1]?.warnings.map((warning) => warning.code)).toEqual(["OPENING_SIMILAR_IN_ROUND"]);
+    expect(result.rewrite.types).toEqual([]);
   });
 
-  it("the first draft follows the page structure (4 lines), the others may use up to 6", () => {
+  it("the first draft may use 5 lines like the others (no page structure, TXT-5)", () => {
     const five = `${BODY}
 🌿 Khóa kéo trơn tru, dùng lâu vẫn đẹp.`;
     const first = checkDrafts({ ...base, drafts: { drafts: [draft("aida_curiosity", "Túi nhỏ mà chứa được cả thế giới.", five), good[1], good[2]] } });
-    expect(first.checks[0]?.errors.map((error) => error.code)).toEqual(["PAGE_FORMULA_LINES"]);
-    expect(first.rewrite.types).toEqual(["aida_curiosity"]);
-    const later = checkDrafts({ ...base, drafts: { drafts: [good[0], draft("aida_pain", "Vai mỏi vì túi to?", five), good[2]] } });
-    expect(later.ok).toBe(true);
+    expect(first.ok).toBe(true);
+    expect(first.checks[0]).toMatchObject({ ok: true, errors: [] });
   });
 
   it("a number that is not money passes whoever wrote the brief field (amend 2026-12-12)", () => {

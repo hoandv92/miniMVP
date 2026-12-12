@@ -87,7 +87,7 @@ const plain = (value: unknown): string => (value === undefined || value === null
 
 /**
  * LCH-2 (amend 2026-12-02): posting again on purpose (`/post`) may repeat an opening line the fanpage used within the window.
- * That is only a warning for the Telegram notice, never a block; drafts keep TXT-1 (`checkOpening`). One line per fanpage hit.
+ * That is only a warning for the Telegram notice, never a block; AI drafts get the `checkOpening` issue as a warning too (TXT-5). One line per fanpage hit.
  */
 export function openingWarnings(opening: string, fanpages: readonly string[], history: readonly OpeningHistoryRow[], options: { now?: Date | string; days?: number } = {}): string[] {
   if (normaliseOpening(opening) === "") return [];
@@ -119,7 +119,7 @@ export function openingOverlap(a: string, b: string): number {
   return shared / union.size;
 }
 
-/** For each opening too close to an earlier one of the same round, the issue to rewrite it; the earlier one stays. */
+/** For each opening too close to an earlier one of the same round, the issue about it (a warning on drafts since TXT-5); the earlier one stays. */
 export function checkRoundOpenings(openings: readonly string[]): Map<number, LogicIssue[]> {
   const issues = new Map<number, LogicIssue[]>();
   openings.forEach((opening, index) => {

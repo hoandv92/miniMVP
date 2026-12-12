@@ -141,7 +141,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 
 > Amend 2026-12-12 lần hai (`TXT-5` viết lại): Task 13 cũ (chạy thật công thức v2) chưa bắt đầu nên được thay bằng Task 13–17 dưới đây. Task 11 (SOP v2, đã xong) được viết lại ở Task 15; không bỏ tick lịch sử.
 
-### [ ] Task 13: Loosen the frame checks of an AI-written post
+### [x] Task 13: Loosen the frame checks of an AI-written post
 - **Criteria:** `TXT-5`, `TXT-1`
 - **Tier:** deep
 - **Check:** TDD

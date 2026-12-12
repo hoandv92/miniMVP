@@ -1,22 +1,19 @@
 import type { LogicIssue } from "./issue.js";
 
-/** Post format of the content standard (sop/writing_rules.md, TXT-1, amend 2026-11-25): length is in characters, without the `(SKU)` line. */
+/** Post frame of formula v3 (TXT-5, amend 2026-12-12): length is in characters, without the `(SKU)` line. */
 export const POST_MIN_CHARS = 150;
-export const POST_MAX_CHARS = 280;
+export const POST_MAX_CHARS = 450;
 export const POST_MIN_LINES = 4;
-export const POST_MAX_LINES = 6;
-export const POST_MIN_EMOJI = 3;
-export const POST_MAX_EMOJI = 5;
-export const POST_MAX_SENTENCE_WORDS = 18;
-/** The first post of a round follows the page structure: exactly this many lines (hook, benefit, benefit, call to message). */
-export const PAGE_FORMULA_LINES = 4;
+export const POST_MAX_LINES = 8;
+export const POST_MIN_EMOJI = 2;
+export const POST_MAX_EMOJI = 8;
 /** A post holds no placeholder: no shop name (amend 2026-11-25) and no price; code appends `(SKU)` after the checks. */
 export const SKU_PLACEHOLDER = "{SKU}";
 
 export const PostLayout = { Free: "free", PageFormula: "page_formula" } as const;
 export type PostLayout = (typeof PostLayout)[keyof typeof PostLayout];
 
-/** Empty claims the content standard bans (matched on lower-case text, whole words). */
+/** Empty claims the content standard advises against (lower-case text, whole words): a warning, never a failure (TXT-5). */
 export const CLICHE_PHRASES: readonly string[] = [
   "chất lượng cao",
   "chất lượng số 1",
@@ -32,10 +29,6 @@ export const CLICHE_PHRASES: readonly string[] = [
   "rẻ vô địch",
   "số 1",
 ];
-/** The first line is a hook on one standout point of the product: no personal pronoun (amend 2026-11-25, câu hook). */
-export const HOOK_PRONOUNS: readonly string[] = ["anh", "chị", "em", "bạn", "mình", "tôi", "nàng", "chàng", "quý khách"];
-/** Phrases that hold a pronoun word but are not addressing anyone ("em bé", "thân mình", "chị em"). */
-export const HOOK_PRONOUN_EXCEPTIONS: readonly string[] = ["em bé", "thân mình", "chị em", "bạn đồng hành", "một mình", "phong cách anh", "tiếng anh"];
 /** The inspection promise belongs to the /SKU quick reply only, never to a post. */
 export const INSPECTION_PHRASES: readonly string[] = ["kiểm hàng", "kiểm tra hàng", "đồng kiểm"];
 
@@ -54,7 +47,6 @@ const PLACEHOLDER = /\{[^{}]*\}/gu;
 const TRAILING_SKU = /\(\s*([A-Z][A-Z0-9]{2,15})\s*\)\s*$/u;
 const DIGIT = /\d/u;
 const WORD = /[\p{L}\p{N}]/u;
-const SENTENCE_END = /[.!?…。]+/u;
 const LINK = /https?:|www\.|(?<![\p{L}\p{N}])[a-z0-9-]+\.(?:com|net|org|vn|me|io|link|ly|co|info)(?![\p{L}\p{N}])/iu;
 const PHONE_WORD = "(?:sđt|sdt|số điện thoại|số đt)";
 const COMMENT_WORD = "(?:bình luận|comment|cmt)";
@@ -74,13 +66,16 @@ export interface PostCheckOptions {
   allowed_numbers?: readonly string[];
   /** Accepted for compatibility, unused (amend 2026-12-12). */
   allowed_figures?: readonly string[];
-  /** `page_formula` (the first post of a round) must have exactly PAGE_FORMULA_LINES lines. */
+  /** Accepted for compatibility, unused: the first post of a round has no line count of its own any more (TXT-5, amend 2026-12-12). */
   layout?: PostLayout;
 }
 
 export interface PostCheckResult {
+  /** True when `errors` is empty; `warnings` never make a post fail. */
   ok: boolean;
   errors: LogicIssue[];
+  /** Advice only (a cliche, TXT-5): shown to the reviewer, never a reason to rewrite. */
+  warnings: LogicIssue[];
 }
 
 /** NFKC folds bold, double-struck, sans-serif, full-width and superscript digits to ASCII; Khmer digits are mapped by hand. */
@@ -121,14 +116,6 @@ export function countTextLines(text: string): number {
   return textLines(text).length;
 }
 
-function countWords(text: string): number {
-  return text.split(/\s+/u).filter((token) => WORD.test(token)).length;
-}
-
-/** The same emoji with or without its variation selector or skin tone counts once ("✔" = "✔️", "👍" = "👍🏽"). */
-const EMOJI_VARIANTS = /[\u{FE0E}\u{FE0F}\u{1F3FB}-\u{1F3FF}]/gu;
-const emojiKey = (emoji: string): string => emoji.replace(EMOJI_VARIANTS, "");
-
 /** Every emoji of a line; only the first grapheme of a line is "at the start". */
 function lineEmoji(line: string): { emoji: string[]; misplaced: number } {
   const emoji: string[] = [];
@@ -139,13 +126,6 @@ function lineEmoji(line: string): { emoji: string[]; misplaced: number } {
     if (index !== 0) misplaced += 1;
   });
   return { emoji, misplaced };
-}
-
-/** Pronouns left in the hook line once the phrases of HOOK_PRONOUN_EXCEPTIONS are taken out. */
-function hookPronouns(line: string): string[] {
-  let text = line.toLowerCase();
-  for (const phrase of HOOK_PRONOUN_EXCEPTIONS) text = text.split(phrase).join(" ");
-  return HOOK_PRONOUNS.filter((pronoun) => inText(text, pronoun));
 }
 
 const inText = (haystack: string, phrase: string): boolean => new RegExp(`(?<![\\p{L}\\p{N}])${phrase.replace(/ /gu, "\\s+")}(?![\\p{L}\\p{N}])`, "iu").test(haystack);
@@ -171,14 +151,14 @@ function takeOutSku(normalised: string): { found: string[]; rest: string } {
 }
 
 /**
- * Checks a Vietnamese post draft (TXT-1): no money (other numbers are free, amend 2026-12-12), 150-280 characters in 4-6 lines,
- * 3-5 distinct emoji at line starts, sentences up to 18 words, no cliche, no inspection promise, no link, no phone-in-comment call,
- * no placeholder, no SKU. The page-formula layout needs exactly 4 lines.
+ * Checks a Vietnamese post draft (TXT-1, frame of formula v3 TXT-5): no money (other numbers are free, amend 2026-12-12),
+ * 150-450 characters in 4-8 lines, 2-8 emoji at line starts (a repeated one is fine), no inspection promise, no link,
+ * no phone-in-comment call, no placeholder, no SKU. A cliche is only a warning.
  */
-export function checkPost(text: string, options: PostCheckOptions = {}): PostCheckResult {
+export function checkPost(text: string, _options: PostCheckOptions = {}): PostCheckResult {
   const original = normaliseDigits(text);
   if (original.trim() === "") {
-    return { ok: false, errors: [issue("POST_EMPTY", "Bài viết đang trống.", "Viết lại bài theo sop/writing_rules.md.")] };
+    return { ok: false, errors: [issue("POST_EMPTY", "Bài viết đang trống.", "Viết lại bài theo sop/writing_rules.md.")], warnings: [] };
   }
   const errors: LogicIssue[] = [];
 
@@ -205,34 +185,6 @@ export function checkPost(text: string, options: PostCheckOptions = {}): PostChe
   } else if (lines.length > POST_MAX_LINES) {
     errors.push(issue("TOO_MANY_LINES", `Bài có ${lines.length} dòng, tối đa ${POST_MAX_LINES} dòng.`, `Gộp ý cho còn ${POST_MIN_LINES}-${POST_MAX_LINES} dòng.`));
   }
-  if (options.layout === PostLayout.PageFormula && lines.length !== PAGE_FORMULA_LINES) {
-    errors.push(
-      issue(
-        "PAGE_FORMULA_LINES",
-        `Bài theo cấu trúc page có ${lines.length} dòng, cần đúng ${PAGE_FORMULA_LINES} dòng.`,
-        "Viết đúng 4 dòng: mở đầu có tên sản phẩm và tình huống dùng, lợi ích 1, lợi ích 2, lời mời nhắn tin.",
-      ),
-    );
-  }
-
-  const pronouns = lines[0] === undefined ? [] : hookPronouns(lines[0]);
-  if (pronouns.length > 0) {
-    errors.push(
-      issue(
-        "HOOK_PRONOUN",
-        `Dòng đầu (câu hook) có đại từ nhân xưng: ${pronouns.join(", ")}.`,
-        "Viết lại dòng đầu thành câu khái quát về một điểm nổi bật của sản phẩm (thiết kế, chất liệu, chi tiết, công năng), không dùng đại từ.",
-      ),
-    );
-  }
-
-  const longSentences = lines.flatMap((line) => line.split(SENTENCE_END)).filter((sentence) => countWords(sentence) > POST_MAX_SENTENCE_WORDS);
-  if (longSentences.length > 0) {
-    errors.push(
-      issue("SENTENCE_TOO_LONG", `Có ${longSentences.length} câu dài hơn ${POST_MAX_SENTENCE_WORDS} chữ ("${longSentences[0]?.trim().slice(0, 40)}...").`, `Tách hoặc rút mỗi câu còn tối đa ${POST_MAX_SENTENCE_WORDS} chữ.`),
-    );
-  }
-
   const found = lines.map(lineEmoji);
   const emoji = found.flatMap((entry) => entry.emoji);
   if (emoji.length < POST_MIN_EMOJI) {
@@ -243,14 +195,12 @@ export function checkPost(text: string, options: PostCheckOptions = {}): PostChe
   if (found.some((entry) => entry.misplaced > 0)) {
     errors.push(issue("EMOJI_NOT_AT_LINE_START", "Có emoji nằm giữa hoặc cuối dòng.", "Chỉ đặt emoji ở đầu dòng, tối đa một emoji mỗi dòng."));
   }
-  if (new Set(emoji.map(emojiKey)).size < emoji.length) {
-    errors.push(issue("EMOJI_REPEATED", "Bài dùng lặp một emoji.", "Mỗi emoji chỉ dùng một lần trong bài."));
-  }
 
+  const warnings: LogicIssue[] = [];
   const lower = normalised.toLowerCase();
   const cliches = CLICHE_PHRASES.filter((phrase) => inText(lower, phrase));
   if (cliches.length > 0) {
-    errors.push(issue("CLICHE_IN_POST", `Bài dùng từ sáo rỗng: ${cliches.join(", ")}.`, "Thay bằng mô tả cụ thể về đường nét, chất liệu hay cách dùng thực tế."));
+    warnings.push(issue("CLICHE_IN_POST", `Bài dùng từ sáo rỗng: ${cliches.join(", ")}.`, "Thay bằng mô tả cụ thể về đường nét, chất liệu hay cách dùng thực tế."));
   }
   const inspection = INSPECTION_PHRASES.filter((phrase) => inText(lower, phrase));
   if (inspection.length > 0) {
@@ -268,5 +218,5 @@ export function checkPost(text: string, options: PostCheckOptions = {}): PostChe
     errors.push(issue("PLACEHOLDER_NOT_ALLOWED", `Bài có chỗ trống không được dùng: ${placeholders.join(", ")}.`, "Bỏ mọi chỗ trống {...}: bài không có tên shop, không có giá."));
   }
 
-  return { ok: errors.length === 0, errors };
+  return { ok: errors.length === 0, errors, warnings };
 }

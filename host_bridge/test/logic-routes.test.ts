@@ -8,7 +8,7 @@ const SECRET = "q".repeat(40);
 const AUTH = { "X-Bridge-Secret": SECRET, "content-type": "application/json" };
 const silentLogger: RequestLogger = { write: async () => undefined };
 
-/** A 4-line post of the short format (150-280 characters, 4 distinct line-start emoji): the page structure. */
+/** A 4-line post (150-450 characters, 4 line-start emoji). */
 const SHORT_POST = [
   "🎒 Túi đeo chéo gọn nhẹ cho buổi sáng đi làm vội.",
   "✨ Da mềm, đường may chắc, đeo cả ngày không mỏi vai.",
@@ -562,10 +562,13 @@ describe("logic routes", () => {
   it("check-post answers the problems of a draft and 400 on a bad body", async () => {
     const ok = await post("/logic/check-post", { text_vi: SHORT_POST.replace("nhé!", "nhé! Chỉ còn 50 suất."), promo: "Chỉ còn 50 suất" });
     expect(ok.status).toBe(200);
-    expect(await ok.json()).toEqual({ ok: true, errors: [] });
+    expect(await ok.json()).toEqual({ ok: true, errors: [], warnings: [] });
     const bad = (await (await post("/logic/check-post", { text_vi: SHORT_POST.replace("nhé!", "nhé! Giá $29."), promo: null })).json()) as { ok: boolean; errors: { code: string }[] };
     expect(bad.ok).toBe(false);
     expect(bad.errors.map((error) => error.code)).toEqual(["MONEY_IN_POST"]);
+    // A cliche is advisory (TXT-5): the draft passes and the cliche comes back as a warning.
+    const cliche = await (await post("/logic/check-post", { text_vi: SHORT_POST.replace("nhé!", "nhé! Phong cách đẳng cấp.") })).json();
+    expect(cliche).toMatchObject({ ok: true, errors: [], warnings: [{ code: "CLICHE_IN_POST" }] });
     expect((await post("/logic/check-post", { text: "x" })).status).toBe(400);
   });
 
@@ -766,14 +769,15 @@ describe("logic routes", () => {
   it("accepts and uses every field the content standard added (inspect 2026-11-26)", async () => {
     // check-post: allowed_numbers and allowed_figures are still accepted (compatibility); a number that is not money passes either way (amend 2026-12-12).
     const withWeight = SHORT_POST.replace("nhé!", "nhé! Nhẹ chỉ 350g.");
-    expect(await (await post("/logic/check-post", { text_vi: withWeight })).json()).toEqual({ ok: true, errors: [] });
-    expect(await (await post("/logic/check-post", { text_vi: withWeight, allowed_numbers: ["da 350g"] })).json()).toEqual({ ok: true, errors: [] });
-    expect(await (await post("/logic/check-post", { text_vi: withWeight, allowed_figures: ["350 g"] })).json()).toEqual({ ok: true, errors: [] });
+    const clean = { ok: true, errors: [], warnings: [] };
+    expect(await (await post("/logic/check-post", { text_vi: withWeight })).json()).toEqual(clean);
+    expect(await (await post("/logic/check-post", { text_vi: withWeight, allowed_numbers: ["da 350g"] })).json()).toEqual(clean);
+    expect(await (await post("/logic/check-post", { text_vi: withWeight, allowed_figures: ["350 g"] })).json()).toEqual(clean);
     const priced = (await (await post("/logic/check-post", { text_vi: SHORT_POST.replace("nhé!", "nhé! Chỉ 20k."), allowed_figures: ["350 g"] })).json()) as { errors: { code: string }[] };
     expect(priced.errors.map((error) => error.code)).toEqual(["MONEY_IN_POST"]);
     const five = `${SHORT_POST}\n🌿 Khóa kéo trơn tru, dùng lâu vẫn đẹp.`;
-    const page = (await (await post("/logic/check-post", { text_vi: five, layout: "page_formula" })).json()) as { errors: { code: string }[] };
-    expect(page.errors.map((error) => error.code)).toEqual(["PAGE_FORMULA_LINES"]);
+    // layout is still accepted but no longer checked (TXT-5): a 5-line first post passes.
+    expect(await (await post("/logic/check-post", { text_vi: five, layout: "page_formula" })).json()).toEqual(clean);
     expect((await post("/logic/check-post", { text_vi: five, layout: "grid" })).status).toBe(400);
 
     // check-drafts: brief is accepted; a number that is not money passes with or without it (amend 2026-12-12)

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { checkUserPost } from "../src/logic/user-post.js";
+import { countPostChars } from "../src/logic/post-check.js";
+import { USER_POST_MAX_CHARS, checkUserPost } from "../src/logic/user-post.js";
 
 const GOOD = [
   "📻 Góc phòng bỗng trầm ấm hẳn lên với chiếc loa kèn cổ điển.",
@@ -45,36 +46,42 @@ describe("checkUserPost (TXT-4)", () => {
     expect(result).toMatchObject({ ok: false, errors: [{ code: "POST_EMPTY" }] });
   });
 
-  it("only warns about the frame: lines, emoji, sentence length, cliche, pronoun in the hook, inspection, and a length up to 50% over", () => {
-    const frame = Array.from({ length: 8 }, (_v, i) => `🔥${"abcdefgh"[i]} Em bán hàng chất lượng cao, kiểm hàng nhé.`).join("\n");
+  it("only warns about the frame: length, lines, emoji, cliche and inspection", () => {
+    const frame = Array.from({ length: 10 }, (_v, i) => `🔥${"abcdefghij"[i]} Em bán hàng chất lượng cao, kiểm hàng nhé, giao tận nơi.`).join("\n");
     const result = checkUserPost({ ...base, text: frame });
     expect(result.ok).toBe(true);
     if (result.ok) {
       const codes = result.warnings.map((warning) => warning.code);
-      expect(codes).toEqual(expect.arrayContaining(["POST_TOO_LONG", "TOO_MANY_LINES", "CLICHE_IN_POST", "INSPECTION_IN_POST", "HOOK_PRONOUN"]));
+      expect(codes).toEqual(expect.arrayContaining(["POST_TOO_LONG", "TOO_MANY_LINES", "TOO_MANY_EMOJI", "CLICHE_IN_POST", "INSPECTION_IN_POST"]));
       expect(result.warnings.every((warning) => warning.message_vi !== "")).toBe(true);
     }
   });
 
-  it("allows a post up to 50% over 280 characters (420) with a warning and blocks a longer one (TXT-4)", () => {
+  it("allows a post up to 50% over 450 characters (675) with a warning and blocks a longer one (TXT-4, TXT-5)", () => {
     const line = "🎶 Núm vặn vàng xoay nhẹ, tiếng nhạc cất lên trong trẻo cả buổi tối.";
     const make = (chars: number): string => {
       const lines = [GOOD];
       while ([...lines.join("\n")].length < chars) lines.push(line);
       return [...lines.join("\n")].slice(0, chars).join("");
     };
-    const within = checkUserPost({ ...base, text: make(420) });
-    expect(within.ok).toBe(true);
-    if (within.ok) expect(within.warnings.map((w) => w.code)).toContain("POST_TOO_LONG");
-    const over = checkUserPost({ ...base, text: make(421) });
+    expect(USER_POST_MAX_CHARS).toBe(675);
+    for (const chars of [500, 675]) {
+      expect(countPostChars(make(chars))).toBe(chars);
+      const within = checkUserPost({ ...base, text: make(chars) });
+      expect(within.ok).toBe(true);
+      if (within.ok) expect(within.warnings.map((w) => w.code)).toContain("POST_TOO_LONG");
+    }
+    expect(countPostChars(make(676))).toBe(676);
+    const over = checkUserPost({ ...base, text: make(676) });
     expect(over.ok).toBe(false);
     if (!over.ok) {
-      expect(over.errors.map((e) => e.code)).toContain("POST_TOO_LONG_FOR_EDIT");
-      expect(over.errors[0]?.message_vi).toMatch(/421/);
-      expect(over.errors[0]?.message_vi).toMatch(/420/);
+      expect(over.errors.map((e) => e.code)).toEqual(["POST_TOO_LONG_FOR_EDIT"]);
+      expect(over.errors[0]?.message_vi).toMatch(/676/);
+      expect(over.errors[0]?.message_vi).toMatch(/675/);
+      expect(over.errors[0]?.message_vi).toMatch(/450/);
       expect(over.errors[0]?.action_vi).not.toBe("");
     }
-    // The pasted post of the real run: the same post three times (753 characters).
+    // The pasted post of the real run: the same post three times (686 characters).
     const tripled = checkUserPost({ ...base, text: [GOOD, GOOD, GOOD].join("\n") });
     expect(tripled.ok).toBe(false);
   });

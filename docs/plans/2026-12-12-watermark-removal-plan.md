@@ -57,7 +57,7 @@
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(logic): remove the sparkle by reverse alpha blending`
 
-### [ ] Task 5: Bộ phát hiện và luật quyết định
+### [x] Task 5: Bộ phát hiện và luật quyết định
 - **Criteria:** `WMK-4` (phần test), `WMK-5`
 - **Tier:** deep
 - **Check:** TDD

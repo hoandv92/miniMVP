@@ -1,41 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { type RawImage, removeSparkle } from "../src/logic/watermark.js";
 import { loadSparkleMask, SPARKLE_SIZES, type SparkleMask } from "../src/logic/watermark-mask.js";
+import { background, stamp } from "./watermark-images.js";
 
 const MAX_ERROR = 2;
-
-/** A background with noise and two gradients, deterministic. */
-function background(size: number, channels: 3 | 4): RawImage {
-  const data = new Uint8Array(size * size * channels);
-  let seed = 12345;
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
-      const noise = (seed >> 16) % 24;
-      const at = (y * size + x) * channels;
-      data[at] = Math.min(255, Math.round((x / size) * 200) + noise);
-      data[at + 1] = Math.min(255, Math.round((y / size) * 200) + noise);
-      data[at + 2] = Math.min(255, 40 + noise * 3);
-      if (channels === 4) data[at + 3] = 200;
-    }
-  }
-  return { width: size, height: size, channels, data };
-}
-
-/** The sparkle laid over a background, the way Flow does: observed = (1 - a) * background + light. */
-function stamp(image: RawImage, mask: SparkleMask): RawImage {
-  const data = Uint8Array.from(image.data);
-  for (let y = 0; y < mask.patch; y++) {
-    for (let x = 0; x < mask.patch; x++) {
-      const pixel = y * mask.patch + x;
-      const at = ((mask.y + y) * image.width + (mask.x + x)) * image.channels;
-      for (let channel = 0; channel < 3; channel++) {
-        data[at + channel] = Math.round((1 - (mask.alpha[pixel] ?? 0)) * (image.data[at + channel] ?? 0) + (mask.light[pixel] ?? 0));
-      }
-    }
-  }
-  return { ...image, data };
-}
 
 describe("removeSparkle (WMK-1)", () => {
   for (const size of SPARKLE_SIZES) {

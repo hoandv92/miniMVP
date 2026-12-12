@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-12 17:25` (`/bap-pause`)
+- **Updated At:** `2026-12-12 17:27` (`/bap-pause`)
 - **Active Branch:** `feat/writing-formula-v2`
 - **Current Phase:** `CODING` (amend 2026-12-12 `TXT-5`, chỉ chặn tiền; Task 10–13 của plan writing-aida-edit)
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md`
 - **Active Plan File:** `docs/plans/2026-12-11-writing-aida-edit-plan.md`
-- **Task Progress:** `10/13`
-- **Last Commit:** `feat(logic): block only money in posts and their Khmer translation (Task 10)` (3790985, đã push origin)
+- **Task Progress:** `11/13`
+- **Last Commit:** `docs(sop): writing formula v2 with scarcity words and a concrete call to action (Task 11)` (3790985, đã push origin)
 
 ## Next Action
 - **Tiếp theo:** `/bap-start`. Hệ thống thật: host_bridge đã khởi động lại 11:46 (nạp `original\` khi /retry và kiểm kích thước PNG từ header). Đã kiểm 2026-12-12: vòng `/images` thật của H027 trả ảnh, hết watermark (Bắp Đại Ca báo, rồi huỷ SKU). Chưa kiểm riêng nhánh `/retry` nạp `original\`.

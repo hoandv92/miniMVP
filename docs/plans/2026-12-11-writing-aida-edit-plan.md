@@ -117,7 +117,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** `/write SKU` → Sửa → dán bài có "2 ngăn chính, giảm 30%" → được nhận; dán "29 đô" → bị chặn.
 - **Planned commit:** `feat(logic): block only money in posts and their Khmer translation`
 
-### [ ] Task 11: Writing formula v2 in the rules and the drafts prompt
+### [x] Task 11: Writing formula v2 in the rules and the drafts prompt
 - **Criteria:** `TXT-5`
 - **Tier:** standard
 - **Check:** Verify

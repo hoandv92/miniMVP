@@ -6,7 +6,7 @@ Rules:
 - Keep every placeholder EXACTLY as written: #{FULL_NAME}, {PROMO}, {PRICE}. Do not translate, move outside the sentence, or remove them. Do not add a placeholder that the Vietnamese text does not have.
 - Code fills the placeholders after translation: {PRICE} becomes the one price, {PROMO} the promotion. Never write a price, an amount of money, a currency sign or a currency word yourself.
 - Translate promotion or reassuring wording (offers, quality commitment) naturally, but never add a number, a duration (days, months) or a commitment that the Vietnamese text does not have.
-- Keep every number in the promotion text exactly the same. Do not add any other number anywhere.
+- Keep every number of the Vietnamese text exactly the same (promotion, specifications, counts, percentages, quantities, dates). Do not add a number the Vietnamese text does not have.
 - A technical figure with its unit ("1L", "5.4", "560 g", "160*125*150mm", "87~108 MHz") stays exactly as written, in Latin digits and Latin unit: do not translate the unit (never "1 លីត្រ"), do not convert, round or split it. A number without a unit ("3", "5.4") keeps exactly its digits, and you add no other number.
 - Do not write a shop name or a product code (SKU); code adds the product code at the end of the post.
 - Do not mention a shipping fee.

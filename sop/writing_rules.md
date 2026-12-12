@@ -35,13 +35,18 @@ Nguồn: spec cam-flow TXT-1 … TXT-8, tiêu chuẩn nội dung và giọng vă
   - `aida_result`: hook là kết quả khách nhận được, hoặc cảm giác được khen, tự tin.
 - Ba hook phải **khác hẳn nhau** (khác điểm nổi bật hoặc khác cách nói); khách sẽ lấy hook bài này ghép vào thân bài kia, nên thân bài phải đứng độc lập, không phụ thuộc hook.
 - **Bài thứ nhất đúng 4 dòng:** hook (A); lợi ích 1 (I); lợi ích 2 (D); một lời mời nhắn tin (Action). Hai bài còn lại tự do trong khung dưới, vẫn đủ A, I, D, Action và kết bằng một lời mời nhắn tin.
-- Khuyến mãi (`promo`) và hàng về lại (`restock: yes`), **chỉ khi có trong dữ liệu**, lồng tự nhiên vào dòng Desire hoặc Action, giữ nguyên mọi con số của `promo`. Không có thì không nhắc, không khan hiếm giả. Không có kiểu chuyện khách hàng.
+- Khuyến mãi (`promo`) và hàng về lại (`restock: yes`) lồng tự nhiên vào dòng Desire hoặc Action khi có trong dữ liệu, giữ nguyên mọi con số của `promo`. **Từ ngữ khan hiếm được dùng tự do** ("hàng mới về", "số lượng có hạn", "còn ít", "hàng về lại"), không cần dữ liệu `restock` hay `promo`: hàng của shop ít mã nào cũng khan hiếm. Không có kiểu chuyện khách hàng.
+- **Công thức v2 (`TXT-5`, amend 2026-12-12):** (1) hook = tên loại sản phẩm + một điểm nổi bật, hoặc nỗi phiền nhỏ rồi giải pháp; (2) thân bài = 2 dòng chi tiết thật, mỗi dòng gắn một tình huống dùng, cộng **một dòng lựa chọn** (màu hoặc size) khi brief có `colors`/`sizes`; (3) dòng cuối = **một** lời mời nhắn tin kèm **hành động cụ thể theo loại hàng**, không viết "inbox lấy giá ưu đãi" chung chung:
+  - thời trang (áo, quần, váy): "nhắn em để tư vấn size";
+  - túi, đồng hồ, phụ kiện: "nhắn em để chọn màu" hoặc "nhắn em giữ hàng";
+  - đồ gia dụng, đồ chơi, đồ điện: "nhắn em để xem video thật";
+  - loại khác: "nhắn em để xem ảnh thật".
 - Bài luôn mới: không lặp câu mở đầu của các bài đã đăng trong 60 ngày.
 
 ### Khung code kiểm (trượt thì phải viết lại)
 - 150–280 ký tự, 4–6 dòng, mỗi dòng một ý; mỗi câu tối đa 18 chữ.
 - 3–5 emoji khác nhau, mỗi emoji chỉ ở đầu dòng; không dùng emoji số (1️⃣, 2️⃣…) vì bị tính là chữ số.
-- Không giá, không số tiền, không ký hiệu tiền tệ. Chữ số chỉ cho các số có trong đoạn khuyến mãi hoặc mục "Số được phép". Thông số của `image_facts` đã xác nhận chỉ được dùng **nguyên cụm số kèm đơn vị** ("1L", "560 g", "160*125*150mm"): không tách chữ số rời (không "cao 22cm" khi thông số là bộ kích thước đầy đủ, không "1 nút" vì có "1L"), không làm tròn, không "khoảng", không "tương đương". Số không đơn vị của thông số ("3 món", "bluetooth 5.4") phải đi kèm đúng chữ đứng cạnh nó như đã ghi, không dùng với chữ khác (không "3 ngày", "3 tháng"); số khác viết bằng chữ hoặc bỏ. Đoạn khuyến mãi (nếu có) lồng vào tự nhiên, giữ nguyên mọi số.
+- Không giá, không số tiền, không ký hiệu tiền tệ: đây là **luật số duy nhất** của bài đăng (amend 2026-12-12). Các con số khác (thông số, số đếm, phần trăm, số lượng, thời hạn) không bị code chặn; người duyệt bài là chốt cuối. Thông số của `image_facts` đã xác nhận ghi đúng như trên ảnh, không làm tròn, không "khoảng", không "tương đương".
 - Không từ sáo rỗng: chất lượng cao, chất lượng số 1, hoàn hảo, hoàn mỹ, đẳng cấp, thượng lưu, đỉnh cao, siêu phẩm, tốt nhất thị trường, rẻ nhất, rẻ vô địch, số 1.
 - Không câu cam kết (cam kết, bảo hành, đổi trả) và không nhắc kiểm hàng trong bài đăng (chỉ ở mẫu /SKU). Lời kích cầu chung (ưu đãi, khuyến mãi, giá tốt, nhắn ngay) thì được dùng.
 - Không link, không bảo khách bình luận số điện thoại, không tên shop, không mã SKU (code tự thêm `(SKU)` ở cuối).

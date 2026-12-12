@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import { type RawImage, removeSparkle } from "../src/logic/watermark.js";
 import {
   analyseWatermark,
+  isStrongSparkle,
   SPARKLE_CONFIDENCE_MIN,
   VISIBLE_MIN_CHANGE,
+  type TemplateEvidence,
   type WatermarkAnalysis,
   WatermarkOutcome,
 } from "../src/logic/watermark-detect.js";
@@ -340,4 +342,28 @@ describe("analyseWatermark: speed", () => {
     },
     SLOW_TEST_MS,
   );
+});
+
+describe("isStrongSparkle: the strength band that keeps textured sparkles (WMK-8, 2026-12-12)", () => {
+  /** Evidence of a sparkle on a textured background: right strength, precise, but the model fit and seam are only fair. */
+  const textured: TemplateEvidence = { strength: 0.95, strengthError: 0.03, detail: 10, fitRatio: 1.9, seamRatio: 1.5 };
+
+  it("accepts a strength near 1, measured precisely, with a fair fit and seam", () => {
+    expect(isStrongSparkle(textured)).toBe(true);
+  });
+
+  it("refuses the strength that a woven clean background produced by chance (0.78)", () => {
+    expect(isStrongSparkle({ ...textured, strength: 0.78, strengthError: 0.05 })).toBe(false);
+  });
+
+  it("refuses a strength far above 1 (a scaled-up copy of the mark, not Flow's own)", () => {
+    expect(isStrongSparkle({ ...textured, strength: 1.72 })).toBe(false);
+  });
+
+  it("refuses an imprecise measurement, a poor fit, a rough seam and a very detailed background", () => {
+    expect(isStrongSparkle({ ...textured, strengthError: 0.09 })).toBe(false);
+    expect(isStrongSparkle({ ...textured, fitRatio: 3 })).toBe(false);
+    expect(isStrongSparkle({ ...textured, seamRatio: 1.9 })).toBe(false);
+    expect(isStrongSparkle({ ...textured, detail: 26 })).toBe(false);
+  });
 });

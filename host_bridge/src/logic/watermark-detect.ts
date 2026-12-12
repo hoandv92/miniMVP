@@ -30,8 +30,8 @@ export interface WatermarkAnalysis {
 // ---------------------------------------------------------------------------------------------------------------------------
 
 /**
- * Minimum sparkle confidence for `removed`. Kept at 0.5 after the WMK-8 measurement of 2026-12-12 (42 labelled images: 0 false removals,
- * 7 of 27 sparkle images left `uncertain`, confidences 0.00-0.60); see docs/runbook/watermark.md. Lowering it needs a bigger labelled set.
+ * Minimum sparkle confidence for `removed`. Kept at 0.5 after the WMK-8 measurement of 2026-12-12 (42 labelled images: 0 false removals;
+ * with the strength band below, 3 of 27 sparkle images left `uncertain`); see docs/runbook/watermark.md. Lowering it needs a bigger set.
  */
 export const SPARKLE_CONFIDENCE_MIN = 0.5;
 /**
@@ -62,6 +62,21 @@ export const AI_PILL_SUSPECT_STRENGTH = 0.35;
 export const AI_PILL_STRENGTH_TOLERANCE = 0.5;
 /** PROVISIONAL. Standard error of the fitted pill strength at which its precision score reaches 0. */
 export const AI_PILL_STRENGTH_ERROR_MAX = 0.15;
+
+// The strength band. Measured 2026-12-12 on 273 real square Flow images: the fitted strength k is bimodal, 34 images at -0.1..0.2
+// (no sparkle) and 238 at 0.9..1.2 (sparkle), with only two in between (0.78 on a clean woven background, 0.87 on an upscaled
+// source). Textured sparkles score a low combined confidence because fit and seam are penalised, so a strength well inside the
+// sparkle cluster, measured precisely, with a fair fit and seam, is accepted without the combined score (docs/runbook/watermark.md).
+/** Lowest strength of the band; 0.12 above the highest clean-labelled strength seen in the cluster gap (0.78). */
+export const STRONG_STRENGTH_MIN = 0.9;
+/** Highest strength of the band; above it the mark is not Flow's own (k = 1.72 on a rescaled source). */
+export const STRONG_STRENGTH_MAX = 1.25;
+/** Largest standard error of the strength for the band. */
+export const STRONG_ERROR_MAX = 0.08;
+/** Largest model-fit ratio for the band (measured sparkles: up to 2.1). */
+export const STRONG_FIT_MAX = 2.5;
+/** Largest seam ratio for the band (measured sparkles: up to 1.5). */
+export const STRONG_SEAM_MAX = 1.6;
 
 /** Sparkle patch pixels whose opacity is below this (measurement noise only) are background samples; the rest is the mark. */
 const BACKGROUND_ALPHA_MAX = 0.01;
@@ -356,6 +371,21 @@ export function measureTemplate(image: RawImage, left: number, top: number, temp
   };
 }
 
+/**
+ * True when the strength sits well inside the sparkle cluster, is measured precisely, and the fit, seam and background detail are
+ * fair. Accepts textured sparkles that the combined confidence scores low; never a strength in the gap between the two clusters.
+ */
+export function isStrongSparkle(evidence: TemplateEvidence): boolean {
+  return (
+    evidence.strength >= STRONG_STRENGTH_MIN &&
+    evidence.strength <= STRONG_STRENGTH_MAX &&
+    evidence.strengthError <= STRONG_ERROR_MAX &&
+    evidence.fitRatio <= STRONG_FIT_MAX &&
+    evidence.seamRatio <= STRONG_SEAM_MAX &&
+    evidence.detail <= DETAIL_GRADIENT_MAX
+  );
+}
+
 /** Confidence 0..1 that the sparkle is there and matches its model: the product of four scores, each 1 when ideal. */
 export function sparkleConfidence(evidence: TemplateEvidence): number {
   const strengthScore = clamp01(1 - Math.abs(evidence.strength - 1) / STRENGTH_TOLERANCE);
@@ -431,7 +461,7 @@ export function analyseWatermark(image: RawImage): WatermarkAnalysis {
   if (evidence.strength <= CLEAN_STRENGTH_MAX && evidence.strengthError <= STRENGTH_ERROR_MAX) {
     return analysis(WatermarkKind.None, WatermarkOutcome.Clean, confidence);
   }
-  if (confidence >= SPARKLE_CONFIDENCE_MIN && evidence.detail <= DETAIL_GRADIENT_MAX) {
+  if ((confidence >= SPARKLE_CONFIDENCE_MIN && evidence.detail <= DETAIL_GRADIENT_MAX) || isStrongSparkle(evidence)) {
     return analysis(WatermarkKind.Sparkle, WatermarkOutcome.Removed, confidence, removeSparkle(image, mask));
   }
   return analysis(WatermarkKind.Sparkle, WatermarkOutcome.Uncertain, confidence);

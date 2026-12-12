@@ -151,11 +151,46 @@ export interface RoundImageSize {
   height: number;
 }
 
+/** Result of the watermark step for one image (WMK-7); the outcome names are those of `WatermarkOutcome`. */
+export interface RoundImageWatermark {
+  index: number;
+  outcome: string;
+  /** `disabled` when the removal switch is off (WMK-12). */
+  reason?: string;
+}
+
 export interface RoundNoteInput {
   round: number;
   max_image_rounds: number;
   /** Sizes of the round's images (NOUP-3); omitted when the caller does not know them. */
   images?: RoundImageSize[];
+  /** What the watermark step did to each image (WMK-7); omitted when the step did not run. */
+  watermarks?: RoundImageWatermark[];
+}
+
+/** Why an image still needs a look, per watermark outcome; images that were cleaned or are clean are not listed. */
+const WATERMARK_FLAG_TEXT: Record<string, string> = {
+  uncertain: "chưa xoá được dấu",
+  ai_pill_detected: "có viên AI",
+  unsupported_size: "kích thước chưa hỗ trợ",
+  unsupported_format: "định dạng chưa hỗ trợ",
+};
+const WATERMARK_SWITCH_OFF_TEXT = "chưa xoá (công tắc xoá dấu đang tắt)";
+const WATERMARK_DISABLED = "disabled";
+
+/** Warning line for images that still carry the Flow mark or were not checked (WMK-7); `null` when there is none. */
+function watermarkWarning(watermarks: readonly RoundImageWatermark[] | undefined): string | null {
+  const groups = new Map<string, number[]>();
+  for (const item of watermarks ?? []) {
+    const text = item.reason === WATERMARK_DISABLED ? WATERMARK_SWITCH_OFF_TEXT : WATERMARK_FLAG_TEXT[item.outcome];
+    if (text === undefined) continue;
+    groups.set(text, [...(groups.get(text) ?? []), item.index]);
+  }
+  if (groups.size === 0) {
+    return null;
+  }
+  const parts = [...groups.entries()].map(([text, indexes]) => `ảnh ${indexes.join(", ")} ${text}`);
+  return `⚠️ Dấu Flow: ${parts.join("; ")}. Xem kỹ góc dưới phải khi duyệt.`;
 }
 
 /** Warning line for images whose long side is under `EXPECTED_IMAGE_LONG_SIDE_PX`; `null` when none is. */
@@ -179,10 +214,10 @@ function roundLine(input: RoundNoteInput): string | null {
 }
 
 /**
- * Extra lines of the review message: a size warning (NOUP-3), then a reminder from round 3 (IMG-4) or a warning on the last
+ * Extra lines of the review message: a size warning (NOUP-3), a watermark flag (WMK-7), then a reminder from round 3 (IMG-4) or a warning on the last
  * round under the safety cap.
  */
 export function roundNote(input: RoundNoteInput): { note_vi: string | null } {
-  const lines = [sizeWarning(input.images), roundLine(input)].filter((line): line is string => line !== null);
+  const lines = [sizeWarning(input.images), watermarkWarning(input.watermarks), roundLine(input)].filter((line): line is string => line !== null);
   return { note_vi: lines.length === 0 ? null : lines.join("\n") };
 }

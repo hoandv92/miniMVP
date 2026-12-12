@@ -90,7 +90,7 @@
 - **How to see:** không nhìn thấy được (Task 9 mới chạy thật).
 - **Planned commit:** `feat(files): clean the Flow watermark on a round's images and keep the originals`
 
-### [ ] Task 8: Dòng cờ trong tin duyệt
+### [x] Task 8: Dòng cờ trong tin duyệt
 - **Criteria:** `WMK-7`
 - **Tier:** standard
 - **Check:** TDD

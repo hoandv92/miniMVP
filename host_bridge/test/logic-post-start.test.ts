@@ -80,8 +80,9 @@ describe("startPost (/write SKU [idea])", () => {
   });
 
   it("queues behind a write task of the SKU that is queued, running or waiting (post 01 included) and says so", () => {
+    const stateVi: Record<string, string> = { queued: "đang xếp hàng", running: "đang chạy", waiting: "đang chờ duyệt" };
     for (const status of ["queued", "running", "waiting"]) {
-      expect(start({ task_rows: [task({ status })] })).toMatchObject({ ok: true, post: 2, queued: true, change: { status: "queued" }, message_vi: "Bài 02 của GF393 xếp hàng sau: bài 01." });
+      expect(start({ task_rows: [task({ status })] })).toMatchObject({ ok: true, post: 2, queued: true, change: { status: "queued" }, message_vi: `Bài 02 của GF393 xếp hàng sau: bài 01 (${stateVi[status]}). Mỗi SKU chạy một bài một lúc; bài 02 tự chạy khi bài trước xong.` });
     }
     expect(start({ task_rows: [task({ status: "blocked" })] })).toMatchObject({ ok: true, queued: false });
     expect(start({ task_rows: [task({ type: "images", task_id: "GF393-images-02", run_no: 2, status: "running" })] })).toMatchObject({ ok: true, queued: false });

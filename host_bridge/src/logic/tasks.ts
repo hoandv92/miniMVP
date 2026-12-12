@@ -26,6 +26,12 @@ export const TaskStatus = {
 export type TaskStatus = (typeof TaskStatus)[keyof typeof TaskStatus];
 /** Statuses that hold the (sku, type) lane: a new task of that lane is queued behind them. */
 const LANE_STATUSES: readonly string[] = [TaskStatus.Queued, TaskStatus.Running, TaskStatus.Waiting];
+/** What a task holding the lane is doing, for the "xếp hàng sau" message. */
+const LANE_STATE_VI: Readonly<Record<string, string>> = {
+  [TaskStatus.Queued]: "đang xếp hàng",
+  [TaskStatus.Running]: "đang chạy",
+  [TaskStatus.Waiting]: "đang chờ duyệt",
+};
 /** Statuses of a task that has started and is not finished: while one exists, no queued task of the lane starts. */
 const STARTED_STATUSES: readonly string[] = [TaskStatus.Running, TaskStatus.Waiting];
 const FINISHED_STATUSES: readonly string[] = [TaskStatus.Done, TaskStatus.Cancelled];
@@ -245,7 +251,7 @@ export function startTask(input: StartTaskInput): StartTaskResult {
   const queued = ahead.length > 0;
   const label = `${TYPE_LABEL_VI[type]} ${pad(run_no)}`;
   const message_vi = queued
-    ? `${capitalize(label)} của ${sku} xếp hàng sau: ${ahead.map((row) => `${TYPE_LABEL_VI[type]} ${pad(runOf(row) ?? 0)}`).join(", ")}.`
+    ? `${capitalize(label)} của ${sku} xếp hàng sau: ${ahead.map((row) => `${TYPE_LABEL_VI[type]} ${pad(runOf(row) ?? 0)} (${LANE_STATE_VI[statusOf(row)] ?? statusOf(row)})`).join(", ")}. Mỗi SKU chạy một ${TYPE_LABEL_VI[type]} một lúc; ${label} tự chạy khi ${TYPE_LABEL_VI[type]} trước xong.`
     : `Bắt đầu ${label} của ${sku}.`;
   return {
     ok: true,

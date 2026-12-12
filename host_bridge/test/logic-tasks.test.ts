@@ -87,10 +87,12 @@ describe("startTask (TSK-1)", () => {
     });
   });
   it("the same type already queued, running or waiting on the SKU puts the new task in the queue", () => {
+    const stateVi = { [TaskStatus.Queued]: "đang xếp hàng", [TaskStatus.Running]: "đang chạy", [TaskStatus.Waiting]: "đang chờ duyệt" };
     for (const status of [TaskStatus.Queued, TaskStatus.Running, TaskStatus.Waiting]) {
       const result = startTask({ sku: "GF393", type: "images", rows: [task({ status })], now: NOW });
       expect(result).toMatchObject({ ok: true, queued: true, ahead: ["GF393-images-01"], task: { task_id: "GF393-images-02", status: "queued" } });
-      expect(result.ok && result.message_vi).toBe("Bộ ảnh 02 của GF393 xếp hàng sau: bộ ảnh 01.");
+      // Names the task in front with its state and says why it waits and when it starts, so the operator knows what it is waiting for.
+      expect(result.ok && result.message_vi).toBe(`Bộ ảnh 02 của GF393 xếp hàng sau: bộ ảnh 01 (${stateVi[status]}). Mỗi SKU chạy một bộ ảnh một lúc; bộ ảnh 02 tự chạy khi bộ ảnh trước xong.`);
     }
   });
   it("a different type, another SKU, a finished, blocked or cancelled task does not hold the lane", () => {

@@ -7,11 +7,11 @@
 - **Active Spec File:** không
 - **Active Plan File:** không
 - **Task Progress:** `0/0`
-- **Last Commit:** `docs(state): reset state to IDLE after releasing the watermark removal` (20540e9, đã push origin)
+- **Last Commit:** `docs(state): pause after restarting host_bridge with the watermark fixes` (3790985, đã push origin)
 
 ## Next Action
-- **Tiếp theo:** `/bap-start`. Hệ thống thật: host_bridge đã khởi động lại 11:46 (nạp `original\` khi /retry và kiểm kích thước PNG từ header). Chưa chạy lại vòng ảnh nào sau khi nạp hai bản sửa đó; cần một vòng `/images` thật để kiểm.
-- **Tiếp theo (2026-12-11):** `VIN` đã gộp. Còn: đẩy `sku_intake` lên n8n và khởi động lại host_bridge (chờ Bắp Đại Ca), rồi thử `/intake` có `SKU_01.mp4`. Plan tiếp: `NOUP` (bỏ nâng 2K; cần chạy thật Nano Banana 3 ra 2048 và tên menu), rồi `WMK` (cần ADR ngôn ngữ trước). Mặt nạ ở `D:/camflow/inbox/_watermark_ref/`, ghi nhớ `flow-watermark-model.md`.
+- **Tiếp theo:** `/bap-start`. Hệ thống thật: host_bridge đã khởi động lại 11:46 (nạp `original\` khi /retry và kiểm kích thước PNG từ header). Đã kiểm 2026-12-12: vòng `/images` thật của H027 trả ảnh, hết watermark (Bắp Đại Ca báo, rồi huỷ SKU). Chưa kiểm riêng nhánh `/retry` nạp `original\`.
+- **Đã xong (cập nhật 2026-12-12):** `VIN`, `NOUP` (bỏ nâng 2K, plan 11/11 task) và `WMK` đều đã gộp vào main. Chưa có plan mới đang mở. Mặt nạ ở `D:/camflow/inbox/_watermark_ref/`, ghi nhớ `flow-watermark-model.md`. Chưa rõ `/intake` có `SKU_01.mp4` đã thử thật chưa.
 - Đã đẩy lại 3 workflow và khởi động lại host_bridge (2026-12-11, idle). Việc tiếp: thử thật luật số trần trên một SKU mới có thông số kiểu "Bộ gồm 3 món" hoặc "Bluetooth 5.4" (GF393 trong inbox là ứng viên). Chưa làm: thông báo chặn số nêu luật cụm số và cặp chữ, `IMAGE_FACTS_KEY` khai báo hai lần, trần 100 cho `check-post`, đo thời gian kho nặng (H0316), người đọc Khmer kiểm, `/retry write NN` ghi nhầm nguồn `ai`. Ý tưởng còn lại ở `docs/ideas/2026-12-11-process-optimization.md` (menu và task board, P8, P9).
 - Còn mở: `/retry write NN` lúc dịch Khmer ghi nhầm `post_source: ai`; chặn giá, link, tên shop, chỗ trống, số lạ chưa thử tay trên Telegram; `post_02` của H0422 là dữ liệu thử; runbook `tasks.md` ghi `meta_dry_run = true` lệch với STATE (thật: `false`).
 

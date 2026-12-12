@@ -361,7 +361,8 @@ describe("image_generation approval prompt wording", () => {
     // IMG-4 (amend 2026-12-02): the host_bridge round note is shown under the title; "Ảnh 1: …" is in the help line.
     assert.match(build("⏳ Đã 4 vòng."), /Duyệt ảnh vòng 1\/3\n⏳ Đã 4 vòng\./);
     assert.match(text, /"Ảnh 1: thừa logo"/);
-    assert.deepEqual(wf.connections["Approval loop state"].main[0].map((t) => t.node), ["Round note"]);
+    assert.deepEqual(wf.connections["Approval loop state"].main[0].map((t) => t.node), ["Image sizes"]);
+    assert.deepEqual(wf.connections["Image sizes"].main[0].map((t) => t.node), ["Round note"]);
     assert.deepEqual(wf.connections["Round note"].main[0].map((t) => t.node), ["Build approval prompt"]);
     assert.match(wf.nodes.find((n) => n.name === "Round note").parameters.url, /\/logic\/round-note$/);
     assert.match(text, /Ảnh 1: ĐẠT · AI tự tin 75%/);
@@ -1055,7 +1056,10 @@ describe("image_round context rules come from host_bridge (LOGIC-1)", () => {
       () => ({ first: () => ({ json: { sku: "A0123", round: 1, sku_pattern: "p" } }) }),
       { first: () => ({ json: { statusCode: 200, body: { ok: true, ordered_round_files: ["a"], all_image_paths: ["r", "a"], max_total_bytes: 123 } } }) },
     );
-    assert.deepEqual(out[0].json.read_images_body, { sku: "A0123", paths: ["r", "a"], max_total_bytes: 123, sku_pattern: "p" });
+    // NOUP-10: the sizes of the references and the round's images are read first, to plan the scoring batches.
+    assert.deepEqual(out[0].json.image_sizes_body, { sku: "A0123", files: ["r", "a"], sku_pattern: "p" });
+    assert.equal(out[0].json.max_total_bytes, 123);
+    assert.deepEqual(out[0].json.ordered_round_files, ["a"]);
   });
 });
 
@@ -1236,15 +1240,21 @@ describe("sku_intake reads Gemini answers through host_bridge (LOGIC-1)", () => 
 });
 
 describe("image_round reads Gemini answers and writes retry prompts through host_bridge (LOGIC-1)", () => {
-  async function load() {
+  async function load(name = "image_round") {
     const { readFileSync } = await import("node:fs");
     const { fileURLToPath } = await import("node:url");
-    return JSON.parse(readFileSync(fileURLToPath(new URL("../../workflows/image_round.json", import.meta.url)), "utf8"));
+    return JSON.parse(readFileSync(fileURLToPath(new URL(`../../workflows/${name}.json`, import.meta.url)), "utf8"));
   }
 
   it("the four Parse Gemini nodes are small and fed by /logic/parse-ai-reply", async () => {
-    const wf = await load();
-    for (const name of ["Parse Gemini script (try 1)", "Parse Gemini script (try 2)", "Parse Gemini scores (try 1)", "Parse Gemini scores (try 2)"]) {
+    // NOUP-10: the scoring call lives in the image_score_batch sub-workflow (one execution per batch).
+    for (const [file, name] of [
+      ["image_round", "Parse Gemini script (try 1)"],
+      ["image_round", "Parse Gemini script (try 2)"],
+      ["image_score_batch", "Parse Gemini scores (try 1)"],
+      ["image_score_batch", "Parse Gemini scores (try 2)"],
+    ]) {
+      const wf = await load(file);
       const node = wf.nodes.find((n) => n.name === name);
       assert.doesNotMatch(node.parameters.jsCode, /JSON\.parse|\.thought\b|throwRelayGeminiError|candidates/, name);
       assert.ok(node.parameters.jsCode.split("\n").length < 30, name); // was 66 lines each
@@ -1265,19 +1275,331 @@ describe("image_round reads Gemini answers and writes retry prompts through host
   });
 
   it("the retry builders take the prompt from /logic/build-retry-prompt and send the previous finish reason only for an empty answer", async () => {
-    const wf = await load();
-    for (const [name, call] of [["Build retry Gemini script", "Build retry script prompt"], ["Build retry Gemini scores", "Build retry scores prompt"]]) {
+    for (const [file, name, call] of [
+      ["image_round", "Build retry Gemini script", "Build retry script prompt"],
+      ["image_score_batch", "Build retry Gemini scores", "Build retry scores prompt"],
+    ]) {
+      const wf = await load(file);
       const node = wf.nodes.find((n) => n.name === name);
       assert.doesNotMatch(node.parameters.jsCode, /errLines|Lần trả lời trước|Lần chấm điểm trước/, name);
       const request = wf.nodes.find((n) => n.name === call);
       assert.match(request.parameters.jsonBody, /previous_finish_reason: .*ai_payload === null/);
     }
-    const scoreNode = wf.nodes.find((n) => n.name === "Build retry Gemini scores");
+    const scoreNode = (await load("image_score_batch")).nodes.find((n) => n.name === "Build retry Gemini scores");
     const out = new Function("$", "$input", scoreNode.parameters.jsCode)(
-      () => ({ first: () => ({ json: { sku: "A0123", vision_model: "m", images_per_set: 6, image_parts: [{ i: 1 }], response_schema: {} } }) }),
+      () => ({ first: () => ({ json: { sku: "A0123", vision_model: "m", expected_shots: [4, 5, 6], image_parts: [{ i: 1 }], response_schema: {} } }) }),
       { first: () => ({ json: { statusCode: 200, body: { prompt: "RETRY" } } }) },
     );
     assert.equal(out[0].json.gemini_body.contents[0].parts[0].text, "RETRY");
+    assert.deepEqual(out[0].json.expected_shots, [4, 5, 6]);
+  });
+});
+
+describe("image_round scores a round in batches of at most 3 images (NOUP-10)", () => {
+  async function load(name) {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    return JSON.parse(readFileSync(fileURLToPath(new URL(`../../workflows/${name}.json`, import.meta.url)), "utf8"));
+  }
+  const nodeOf = (wf, name) => {
+    const found = wf.nodes.find((n) => n.name === name);
+    assert.ok(found, `node ${name} exists`);
+    return found;
+  };
+  const targets = (wf, name) => (wf.connections[name]?.main ?? []).map((out) => out.map((t) => t.node));
+  /** Fake `$`: an array value is every item of that node, anything else is its single item. */
+  const fake = (refs) => (name) => {
+    if (!(name in refs)) throw new Error(`unexpected $('${name}')`);
+    const list = Array.isArray(refs[name]) ? refs[name] : [refs[name]];
+    return { first: () => ({ json: list[0] }), all: () => list.map((json) => ({ json })), item: { json: list[0] } };
+  };
+  const runAll = (node, refs, items) => new Function("$", "$input", node.parameters.jsCode)(fake(refs), { first: () => ({ json: items[0] }), all: () => items.map((json) => ({ json })) });
+  const bodyOf = (node, refs, json) => {
+    const expr = node.parameters.jsonBody;
+    assert.ok(expr.startsWith("={{") && expr.endsWith("}}"), node.name);
+    return JSON.parse(new Function("$", "$json", `return (${expr.slice(3, -2)});`)(fake(refs), json));
+  };
+  const errorOf = (fn) => {
+    try {
+      fn();
+    } catch (error) {
+      return error.message;
+    }
+    return "";
+  };
+
+  const refs = ["01_analysis/reference/ref_1.jpg", "01_analysis/reference/ref_2.jpg"];
+  const round = ["02_images/round_1/image_S1.png", "02_images/round_1/image_S2.png", "02_images/round_1/image_S3.png", "02_images/round_1/image_S4.png", "02_images/round_1/image_S5.png", "02_images/round_1/image_S6.png"];
+  const ctx = {
+    sku: "H0422",
+    round: 1,
+    images_per_set: 6,
+    sku_pattern: "p",
+    vision_model: "vision-m",
+    reference_files: refs,
+    score_prompt: "Score. Fragile: {{fragile_details}}. Rules: {{image_rules}}",
+    fragile_details_text: "khóa kéo",
+    image_rules: "no text",
+    images_dir: "02_images",
+  };
+  const collected = { sku: "H0422", round: 1, ordered_round_files: round, all_image_paths: [...refs, ...round], max_total_bytes: 18_000_000 };
+  const MB = 1_000_000;
+  const sizes = [...refs.map((file, i) => ({ index: i + 1, file, width: 800, height: 800, bytes: 500_000 })), ...round.map((file, i) => ({ index: i + 3, file, width: 2048, height: 2048, bytes: 5.5 * MB }))];
+  const score = (n, pass = true) => ({ image_no: n, pass, issues: pass ? [] : ["sai màu"], confidence: 0.9 });
+
+  it("image_round wiring: sizes → batch plan → one sub-workflow run per batch → merge → validate the whole set → Prepare write scores", async () => {
+    const wf = await load("image_round");
+    const sub = await load("image_score_batch");
+    assert.deepEqual(targets(wf, "Match round files"), [["Collect round images"]]);
+    assert.deepEqual(targets(wf, "Collect round images"), [["Read scoring image sizes"]]);
+    assert.deepEqual(targets(wf, "Read scoring image sizes"), [["Build score batches body"]]);
+    assert.deepEqual(targets(wf, "Build score batches body"), [["Plan score batches"]]);
+    assert.deepEqual(targets(wf, "Plan score batches"), [["Split score batches"]]);
+    assert.deepEqual(targets(wf, "Split score batches"), [["Score batch"]]);
+    assert.deepEqual(targets(wf, "Score batch"), [["Merge batch scores"]]);
+    assert.deepEqual(targets(wf, "Merge batch scores"), [["Validate merged scores"]]);
+    assert.deepEqual(targets(wf, "Validate merged scores"), [["Require valid merged scores"]]);
+    assert.deepEqual(targets(wf, "Require valid merged scores"), [["Prepare write scores"]]);
+    assert.deepEqual(targets(wf, "Prepare write scores"), [["Write scores.json"]]);
+    assert.match(nodeOf(wf, "Read scoring image sizes").parameters.url, /:8790\/files\/image-sizes$/);
+    assert.match(nodeOf(wf, "Plan score batches").parameters.url, /:8790\/logic\/score-batches$/);
+    assert.match(nodeOf(wf, "Validate merged scores").parameters.url, /:8790\/logic\/validate-ai$/);
+    const call = nodeOf(wf, "Score batch");
+    assert.equal(call.type, "n8n-nodes-base.executeWorkflow");
+    assert.ok(typeof sub.id === "string" && sub.id.length > 0, "image_score_batch has an n8n id");
+    assert.deepEqual(call.parameters, { workflowId: { __rl: true, mode: "id", value: sub.id }, mode: "each", options: { waitForSubWorkflow: true } });
+    // The single Gemini call of the whole round is gone from image_round: no node scores images or retries scores here.
+    assert.deepEqual(
+      wf.nodes.filter((n) => /scores \(try [12]\)|Read images for scoring|Build score Gemini request|If scores valid|Build retry (Gemini )?scores/.test(n.name)).map((n) => n.name),
+      [],
+    );
+    for (const n of wf.nodes) {
+      assert.doesNotMatch(JSON.stringify(n.parameters), /\$\('(Build score Gemini request|Parse Gemini scores|Require valid scores|Pass valid scores|Read images for scoring)/, n.name);
+    }
+    // Every connection points at a node that exists, in both workflows.
+    for (const w of [wf, sub]) {
+      const names = new Set(w.nodes.map((n) => n.name));
+      for (const [from, conn] of Object.entries(w.connections)) {
+        assert.ok(names.has(from), `${w.name}: ${from}`);
+        for (const out of conn.main) for (const t of out) assert.ok(names.has(t.node), `${w.name}: ${from} → ${t.node}`);
+      }
+    }
+  });
+
+  it("image_score_batch is a sub-workflow with the same error workflow; a batch that fails validation retries alone inside it", async () => {
+    const wf = await load("image_round");
+    const sub = await load("image_score_batch");
+    assert.equal(sub.name, "image_score_batch");
+    assert.deepEqual(sub.settings, { executionOrder: "v1", errorWorkflow: wf.settings.errorWorkflow });
+    const trigger = sub.nodes.filter((n) => n.type === "n8n-nodes-base.executeWorkflowTrigger");
+    assert.deepEqual(trigger.map((n) => n.name), ["When called"]);
+    assert.deepEqual(targets(sub, "When called"), [["Read images for scoring"]]);
+    assert.deepEqual(targets(sub, "Read images for scoring"), [["Build score Gemini request"]]);
+    assert.deepEqual(targets(sub, "Build score Gemini request"), [["Call Gemini scores (try 1)"]]);
+    assert.deepEqual(targets(sub, "Call Gemini scores (try 1)"), [["Parse AI reply scores (try 1)"]]);
+    assert.deepEqual(targets(sub, "Parse AI reply scores (try 1)"), [["Parse Gemini scores (try 1)"]]);
+    assert.deepEqual(targets(sub, "Parse Gemini scores (try 1)"), [["Validate scores (try 1)"]]);
+    assert.deepEqual(targets(sub, "Validate scores (try 1)"), [["Check scores valid (try 1)"]]);
+    assert.deepEqual(targets(sub, "Check scores valid (try 1)"), [["If scores valid"]]);
+    assert.deepEqual(targets(sub, "If scores valid"), [["Pass valid scores (try 1)"], ["Build retry scores prompt"]]);
+    assert.deepEqual(targets(sub, "Build retry scores prompt"), [["Build retry Gemini scores"]]);
+    assert.deepEqual(targets(sub, "Build retry Gemini scores"), [["Call Gemini scores (try 2)"]]);
+    assert.deepEqual(targets(sub, "Call Gemini scores (try 2)"), [["Parse AI reply scores (try 2)"]]);
+    assert.deepEqual(targets(sub, "Parse AI reply scores (try 2)"), [["Parse Gemini scores (try 2)"]]);
+    assert.deepEqual(targets(sub, "Parse Gemini scores (try 2)"), [["Validate scores (try 2)"]]);
+    assert.deepEqual(targets(sub, "Validate scores (try 2)"), [["Require valid scores"]]);
+    assert.deepEqual(targets(sub, "Require valid scores"), [["Batch scores"]]);
+    assert.deepEqual(targets(sub, "Pass valid scores (try 1)"), [["Batch scores"]]);
+    assert.deepEqual(targets(sub, "Batch scores"), []);
+    // One execution per batch: try 2 of a batch only ever sees that batch; batches that passed are not run again.
+    assert.equal(nodeOf(wf, "Score batch").parameters.mode, "each");
+    for (const name of ["Call Gemini scores (try 1)", "Call Gemini scores (try 2)"]) {
+      const n = nodeOf(sub, name);
+      assert.match(n.parameters.url, /:8790\/gemini\/generate$/);
+      assert.notEqual(n.retryOnFail, true, name);
+    }
+    assert.ok(!sub.nodes.some((n) => n.type === "n8n-nodes-base.executeWorkflow"), "image_score_batch calls no other workflow");
+  });
+
+  it("the sizes become the /logic/score-batches body: the references' bytes summed, round images numbered from 1", async () => {
+    const wf = await load("image_round");
+    assert.deepEqual(bodyOf(nodeOf(wf, "Read scoring image sizes"), {}, { image_sizes_body: { sku: "H0422", files: [...refs, ...round], sku_pattern: "p" } }), {
+      sku: "H0422",
+      files: [...refs, ...round],
+      sku_pattern: "p",
+    });
+    const node = nodeOf(wf, "Build score batches body");
+    const refsOf = { "When called": { sku: "H0422" }, "Build round context": ctx, "Collect round images": collected };
+    const out = runAll(node, refsOf, [{ statusCode: 200, body: { sku: "H0422", images: sizes } }]);
+    assert.equal(out.length, 1);
+    assert.deepEqual(out[0].json.score_batches_body, {
+      reference_bytes: 1_000_000,
+      images: round.map((_, i) => ({ index: i + 1, bytes: 5.5 * MB })),
+    });
+    assert.deepEqual(bodyOf(nodeOf(wf, "Plan score batches"), {}, out[0].json), out[0].json.score_batches_body);
+    // An unreadable round image is passed on as null (host_bridge names it); an unreadable reference cannot be summed.
+    const missingRound = sizes.map((s) => (s.index === 5 ? { ...s, width: null, height: null, bytes: null } : s));
+    assert.equal(runAll(node, refsOf, [{ statusCode: 200, body: { images: missingRound } }])[0].json.score_batches_body.images[2].bytes, null);
+    const missingRef = sizes.map((s) => (s.index === 2 ? { ...s, bytes: null } : s));
+    assert.match(errorOf(() => runAll(node, refsOf, [{ statusCode: 200, body: { images: missingRef } }])), /^\[sku=H0422\] .*ref_2\.jpg/);
+    assert.match(errorOf(() => runAll(node, { ...refsOf, "When called": { sku: "H0422", task_id: "H0422-images-02" } }, [{ statusCode: 500, error: { message: "down" } }])), /^\[sku=H0422\] \[task=H0422-images-02\] .*image-sizes.*down$/);
+    assert.match(errorOf(() => runAll(node, refsOf, [{ statusCode: 502, body: {} }])), /^\[sku=H0422\] .*HTTP 502$/);
+    assert.match(
+      errorOf(() => runAll(node, refsOf, [{ statusCode: 400, body: { error: { code: "PATH_INVALID", message_vi: "Đường dẫn sai", action_vi: "Sửa" } } }])),
+      /^\[sku=H0422\] .*Đường dẫn sai/,
+    );
+    assert.match(errorOf(() => runAll(node, refsOf, [{ statusCode: 200, body: { images: sizes.slice(0, 4) } }])), /^\[sku=H0422\] .*4.*8/);
+  });
+
+  it("each planned batch becomes one item with its global image numbers, the references and only that batch's files", async () => {
+    const wf = await load("image_round");
+    const node = nodeOf(wf, "Split score batches");
+    const refsOf = { "When called": { sku: "H0422", task_id: "H0422-images-02" }, "Build round context": ctx, "Collect round images": collected };
+    const out = runAll(node, refsOf, [{ statusCode: 200, body: { ok: true, batches: [[1, 2, 3], [4, 5, 6]] } }]);
+    assert.equal(out.length, 2);
+    assert.deepEqual(
+      out.map((i) => i.json.expected_shots),
+      [[1, 2, 3], [4, 5, 6]],
+    );
+    const second = out[1].json;
+    assert.deepEqual(second.read_images_body, { sku: "H0422", paths: [...refs, round[3], round[4], round[5]], max_total_bytes: 18_000_000, sku_pattern: "p" });
+    assert.equal(second.reference_count, 2);
+    assert.equal(second.task_id, "H0422-images-02");
+    assert.equal(second.sku, "H0422");
+    assert.equal(second.vision_model, "vision-m");
+    assert.equal(second.prompt_base, "Score. Fragile: khóa kéo. Rules: no text");
+    // A smaller batch (budget) keeps the numbers host_bridge gave.
+    const uneven = runAll(node, refsOf, [{ statusCode: 200, body: { ok: true, batches: [[1, 2], [3, 4], [5, 6]] } }]);
+    assert.deepEqual(uneven[1].json.read_images_body.paths, [...refs, round[2], round[3]]);
+    // Set 01 has no task id: the sub-workflow then tags errors with the SKU only.
+    assert.equal(runAll(node, { ...refsOf, "When called": { sku: "H0422" } }, [{ statusCode: 200, body: { ok: true, batches: [[1]] } }])[0].json.task_id, null);
+    // A refused plan stops the round with host_bridge's message.
+    const refused = { ok: false, error: { code: "SCORING_IMAGE_TOO_BIG", message_vi: "Ảnh 4 (19.0 MB) vượt giới hạn.", action_vi: "Giảm ảnh tham chiếu rồi gõ /retry." } };
+    assert.equal(errorOf(() => runAll(node, refsOf, [{ statusCode: 200, body: refused }])), "[sku=H0422] [task=H0422-images-02] Ảnh 4 (19.0 MB) vượt giới hạn. Giảm ảnh tham chiếu rồi gõ /retry.");
+    assert.match(errorOf(() => runAll(node, refsOf, [{ statusCode: 500, error: { message: "down" } }])), /^\[sku=H0422\] \[task=H0422-images-02\] .*score-batches.*down/);
+  });
+
+  it("a batch [4,5,6] reads the references then images 4-6, labels them image_no = 4, 5, 6 and validates exactly those numbers", async () => {
+    const sub = await load("image_score_batch");
+    const batch = {
+      sku: "H0422",
+      task_id: null,
+      round: 1,
+      vision_model: "vision-m",
+      expected_shots: [4, 5, 6],
+      prompt_base: "Score.",
+      reference_count: 2,
+      read_images_body: { sku: "H0422", paths: [...refs, round[3], round[4], round[5]], max_total_bytes: 18_000_000, sku_pattern: "p" },
+    };
+    assert.deepEqual(bodyOf(nodeOf(sub, "Read images for scoring"), {}, batch), batch.read_images_body);
+    const read = batch.read_images_body.paths.map((p) => ({ path: p, sku_path: p, mime_type: "image/png", bytes: 1, data_base64: `b64:${p}` }));
+    const build = runAll(nodeOf(sub, "Build score Gemini request"), { "When called": batch }, [{ statusCode: 200, body: { images: read } }])[0].json;
+    const texts = build.gemini_body.contents[0].parts.filter((p) => typeof p.text === "string").map((p) => p.text);
+    assert.equal(texts[0], "Score.");
+    assert.match(texts[1], /^Reference product image 1 \(01_analysis\/reference\/ref_1\.jpg\):$/);
+    assert.match(texts[2], /^Reference product image 2 /);
+    assert.deepEqual(
+      texts.slice(3).map((t) => /image_no = (\d+)/.exec(t)[1]),
+      ["4", "5", "6"],
+    );
+    assert.match(texts[3], /image_S4\.png/);
+    assert.equal(build.gemini_body.contents[0].parts.filter((p) => p.inline_data).length, 5);
+    assert.deepEqual(build.expected_shots, [4, 5, 6]);
+    assert.equal(build.prompt_base, "Score.");
+    // A short read (an image dropped) stops the batch instead of shifting the numbers.
+    assert.match(errorOf(() => runAll(nodeOf(sub, "Build score Gemini request"), { "When called": batch }, [{ statusCode: 200, body: { images: read.slice(0, 4) } }])), /^\[sku=H0422\] .*\(4\).*\(5\)/);
+    // validate-ai checks the batch's own numbers (expected_shots), on both tries.
+    const parsed = { sku: "H0422", expected_shots: [4, 5, 6], ai_payload: { images: [score(4), score(5), score(6)] } };
+    for (const name of ["Validate scores (try 1)", "Validate scores (try 2)"]) {
+      const body = bodyOf(nodeOf(sub, name), {}, parsed);
+      assert.deepEqual(body, { schema: "scores", payload: parsed.ai_payload, expected_shots: [4, 5, 6] }, name);
+    }
+    const usage = { key_index: 1, pool: null, prompt_tokens: 0, candidate_tokens: 0, thought_tokens: 0, total_tokens: 0 };
+    const parse1 = runAll(nodeOf(sub, "Parse Gemini scores (try 1)"), { "When called": batch, "Build score Gemini request": build }, [{ statusCode: 200, body: { ok: true, payload: parsed.ai_payload, finish_reason: "STOP", usage } }])[0].json;
+    assert.deepEqual(parse1.expected_shots, [4, 5, 6]);
+    // The retry prompt names the batch's numbers, not 1..images_per_set.
+    const retryBody = bodyOf(
+      nodeOf(sub, "Build retry scores prompt"),
+      { "Build score Gemini request": build, "Parse Gemini scores (try 1)": { ...parse1, ai_payload: null, finish_reason: "MAX_TOKENS" }, "Check scores valid (try 1)": { ok: false, errors: [{ code: "IMAGES_MISMATCH" }] } },
+      {},
+    );
+    assert.match(retryBody.intro, /image_no 4, 5, 6:$/);
+    assert.equal(retryBody.previous_finish_reason, "MAX_TOKENS");
+    assert.equal(retryBody.prompt_base, "Score.");
+  });
+
+  it("the sub-workflow returns the batch's numbers and its validated scores, from try 1 or try 2", async () => {
+    const sub = await load("image_score_batch");
+    const payload = { images: [score(4), score(5, false), score(6)] };
+    assert.deepEqual(runAll(nodeOf(sub, "Pass valid scores (try 1)"), { "Parse Gemini scores (try 1)": { ai_payload: payload } }, [{ ok: true, errors: [] }])[0].json, { ai_payload: payload });
+    const out = runAll(nodeOf(sub, "Batch scores"), { "When called": { expected_shots: [4, 5, 6] } }, [{ ai_payload: payload }]);
+    assert.deepEqual(out, [{ json: { expected_shots: [4, 5, 6], ai_payload: payload } }]);
+    const require = nodeOf(sub, "Require valid scores");
+    const parsed2 = { sku: "H0422", expected_shots: [4, 5, 6], ai_payload: payload };
+    assert.deepEqual(runAll(require, { "When called": { task_id: "H0422-images-02" }, "Parse Gemini scores (try 2)": parsed2 }, [{ statusCode: 200, body: { ok: true, errors: [] } }])[0].json, { ai_payload: payload });
+    assert.match(
+      errorOf(() => runAll(require, { "When called": { task_id: "H0422-images-02" }, "Parse Gemini scores (try 2)": parsed2 }, [{ statusCode: 200, body: { ok: false, errors: [{ path: "images", message_vi: "Danh sách image_no không khớp" }] } }])),
+      /^\[sku=H0422\] \[task=H0422-images-02\] Điểm chấm ảnh AI sai định dạng sau 2 lần gọi \(ảnh 4, 5, 6\): images: Danh sách image_no không khớp$/,
+    );
+  });
+
+  it("the merge joins the batches sorted by image_no, then the whole set is validated with images_per_set", async () => {
+    const wf = await load("image_round");
+    const merge = nodeOf(wf, "Merge batch scores");
+    const plan = [{ expected_shots: [1, 2, 3] }, { expected_shots: [4, 5, 6] }];
+    const refsOf = { "When called": { sku: "H0422" }, "Build round context": ctx, "Split score batches": plan };
+    // Batches may come back in any order: the merge sorts by image_no.
+    const out = runAll(merge, refsOf, [
+      { expected_shots: [4, 5, 6], ai_payload: { images: [score(6), score(4), score(5, false)] } },
+      { expected_shots: [1, 2, 3], ai_payload: { images: [score(2), score(1), score(3)] } },
+    ]);
+    assert.equal(out.length, 1);
+    assert.deepEqual(
+      out[0].json.ai_payload.images.map((i) => i.image_no),
+      [1, 2, 3, 4, 5, 6],
+    );
+    assert.equal(out[0].json.ai_payload.images[4].pass, false);
+    assert.equal(out[0].json.images_per_set, 6);
+    assert.deepEqual(bodyOf(nodeOf(wf, "Validate merged scores"), {}, out[0].json), { schema: "scores", payload: out[0].json.ai_payload, images_per_set: 6 });
+    // A batch whose run returned nothing is caught here (one result per planned batch).
+    assert.match(errorOf(() => runAll(merge, refsOf, [{ expected_shots: [1, 2, 3], ai_payload: { images: [score(1), score(2), score(3)] } }])), /^\[sku=H0422\] .*1.*2/);
+    // A missing or duplicated image_no is not hidden: it reaches validate-ai, which refuses it, and the round stops.
+    const dup = runAll(merge, refsOf, [
+      { expected_shots: [1, 2, 3], ai_payload: { images: [score(1), score(2), score(3)] } },
+      { expected_shots: [4, 5, 6], ai_payload: { images: [score(4), score(4), score(6)] } },
+    ])[0].json.ai_payload.images.map((i) => i.image_no);
+    assert.deepEqual(dup, [1, 2, 3, 4, 4, 6]);
+    const missing = runAll(merge, refsOf, [
+      { expected_shots: [1, 2, 3], ai_payload: { images: [score(1), score(3)] } },
+      { expected_shots: [4, 5, 6], ai_payload: { images: [score(4), score(5), score(6)] } },
+    ])[0].json.ai_payload.images.map((i) => i.image_no);
+    assert.deepEqual(missing, [1, 3, 4, 5, 6]);
+    const require = nodeOf(wf, "Require valid merged scores");
+    const merged = { sku: "H0422", images_per_set: 6, ai_payload: { images: [score(1), score(3)] } };
+    const refused = { statusCode: 200, body: { ok: false, errors: [{ path: "images", message_vi: "Danh sách image_no không khớp hoặc bị trùng với các ảnh cần chấm (1, 2, 3, 4, 5, 6)." }] } };
+    assert.match(
+      errorOf(() => runAll(require, { "When called": { sku: "H0422" }, "Merge batch scores": merged }, [refused])),
+      /^\[sku=H0422\] .*images: Danh sách image_no không khớp hoặc bị trùng/,
+    );
+    assert.match(errorOf(() => runAll(require, { "When called": { sku: "H0422" }, "Merge batch scores": merged }, [{ statusCode: 502, error: { message: "down" } }])), /^\[sku=H0422\] .*validate-ai.*down/);
+    const good = { ...merged, ai_payload: out[0].json.ai_payload };
+    const passed = runAll(require, { "When called": { sku: "H0422" }, "Merge batch scores": good }, [{ statusCode: 200, body: { ok: true, errors: [] } }]);
+    assert.deepEqual(passed, [{ json: { ai_payload: out[0].json.ai_payload } }]);
+    // Prepare write scores writes the same scores.json as before from that item.
+    const prep = runAll(nodeOf(wf, "Prepare write scores"), { "Build round context": ctx }, [passed[0].json])[0].json;
+    assert.deepEqual(prep.write_scores_body, { sku: "H0422", path: "02_images/round_1/scores.json", content: { images: out[0].json.ai_payload.images }, sku_pattern: "p" });
+  });
+
+  it("safe host_bridge calls of the scoring retry a dropped connection; Gemini calls and the sub-workflow call do not", async () => {
+    const wf = await load("image_round");
+    const sub = await load("image_score_batch");
+    const flags = (n) => [n.retryOnFail ?? false, n.maxTries ?? null, n.waitBetweenTries ?? null];
+    for (const name of ["Read scoring image sizes", "Plan score batches", "Validate merged scores"]) assert.deepEqual(flags(nodeOf(wf, name)), [true, 3, 1500], name);
+    for (const name of ["Read images for scoring", "Validate scores (try 1)", "Validate scores (try 2)", "Parse AI reply scores (try 1)", "Build retry scores prompt"]) {
+      assert.deepEqual(flags(nodeOf(sub, name)), [true, 3, 1500], name);
+    }
+    assert.deepEqual(flags(nodeOf(wf, "Score batch")), [false, null, null]);
+    for (const n of sub.nodes.filter((x) => x.type === "n8n-nodes-base.httpRequest")) assert.equal(n.credentials?.httpHeaderAuth?.name, "host_bridge_secret", n.name);
   });
 });
 
@@ -1984,7 +2306,7 @@ describe("content_writing is started after the images and by /retry (P4 Task 10)
     const prep = nodeOf(wf, "Prepare content_writing input");
     const out = new Function("$", "$input", prep.parameters.jsCode)(
       (name) => {
-        assert.equal(name, "Evaluate upscale response");
+        assert.equal(name, "Approved done");
         return { first: () => ({ json: { outcome: "ok", sku: "GF393", chat_id: "1", notice_text: "x" } }) };
       },
       { first: () => ({ json: { ok: true } }) },
@@ -3587,7 +3909,7 @@ describe("tasks rows of the default flow and /retry, /status per task (TSK-1, Ta
   // n8n execution order v1 runs the topmost child branch first: the side branch must sit above the main next node, otherwise it
   // would run only after the rest of the workflow (an approval can wait hours).
   const HOOKS = {
-    image_generation: { "Mark SKU images": "Track task", "Mark SKU images_review": "Track task", "Block SKU max rounds": "Track task", "Mark SKU content": "Track task", "Verify approve round": "Upscale task change" },
+    image_generation: { "Mark SKU images": "Track task", "Mark SKU images_review": "Track task", "Block SKU max rounds": "Track task", "Mark SKU content": "Track task" },
     content_writing: { "Mark SKU content round": "Track task", "Mark SKU content_review": "Track task", "Mark SKU translating": "Track task", "Block SKU max content rounds": "Track task" },
     khmer_translation: { "Mark SKU waiting_video": "Track task" },
     video_watch: { "Mark SKU ready": "Track task", "Mark SKU scheduled": "Track task" },
@@ -3615,11 +3937,7 @@ describe("tasks rows of the default flow and /retry, /status per task (TSK-1, Ta
     }
   });
 
-  it("the approved image set runs again (upscale), and a launch ends the post task only when host_bridge says it was the last slot", async () => {
-    const gen = await load("image_generation");
-    assert.deepEqual(runAll(nodeOf(gen, "Upscale task change"), {}, [{ sku: "GF393", round: 3, approved_names: ["a.jpg"] }]), [
-      { json: { sku: "GF393", changes: [{ type: "images", status: "running", step: "images_review", round: 3 }] } },
-    ]);
+  it("a launch ends the post task only when host_bridge says it was the last slot", async () => {
     const launch = await load("launch_runner");
     const post = nodeOf(launch, "Post task change");
     const change = (finish) => runAll(post, { "Pick launch": { sku: "GF393", fanpage: "steelman" }, "Check finish": finish }, [{}])[0].json;
@@ -3800,7 +4118,6 @@ describe("image set NN >= 02 on demand: /images SKU [idea] (IMG-3, TSK-1, Task 7
     assert.deepEqual(runAll(nodeOf(wf, "Extra set expired"), { ...refs, "Unpack approval answer": { ap: { round: 4 } } }, [{}])[0].json.changes, [
       { type: "images", run_no: 2, status: "blocked", step: "images_review", round: 4, last_error: "Hết hạn duyệt bộ ảnh 02 vòng 4." },
     ]);
-    assert.deepEqual(runAll(nodeOf(wf, "Upscale task change"), {}, [{ sku: "GF393", round: 2, set: 2 }])[0].json.changes, [{ type: "images", run_no: 2, status: "running", step: "images_review", round: 2 }]);
   });
 
   it("image_generation sends the set to image_round and to the files and Flow routes, and names the set in its messages", async () => {
@@ -3810,7 +4127,6 @@ describe("image set NN >= 02 on demand: /images SKU [idea] (IMG-3, TSK-1, Task 7
     assert.deepEqual(input, { sku: "GF393", round: 1, set: 2, images_dir: "02_images/set_02", task_id: "GF393-images-02", idea: "bãi biển" });
     assert.deepEqual(runAll(nodeOf(wf, "Prepare image_round input"), { "Validate input and settings": set1, "Round loop state": { sku: "GF393", round: 1 } }, [{}])[0].json, { sku: "GF393", round: 1 });
     assert.match(nodeOf(wf, "Approve round").parameters.jsonBody, /set: \$\('Validate input and settings'\)\.first\(\)\.json\.set/);
-    assert.match(nodeOf(wf, "Call Flow upscale").parameters.jsonBody, /set: \$\('Validate input and settings'\)\.first\(\)\.json\.set/);
     assert.match(nodeOf(wf, "Check approved folder").parameters.jsonBody, /\$json\.set > 1 \? \{ set: \$json\.set \}/);
     assert.match(nodeOf(wf, "Read prev feedback").parameters.jsonBody, /images_dir \+ '\/round_'/);
     assert.equal(nodeOf(wf, "Insert redo row").parameters.columns.value.stage, "={{ $('Validate input and settings').first().json.approval_stage }}");
@@ -3821,19 +4137,49 @@ describe("image set NN >= 02 on demand: /images SKU [idea] (IMG-3, TSK-1, Task 7
     )[0].json;
     assert.equal(prompt.stage, "images_set_02");
     assert.match(prompt.text, /^🖼 SKU GF393 · bộ ảnh 02 · Duyệt ảnh vòng 2\/10/);
-    const evaluate = nodeOf(wf, "Evaluate upscale response");
-    const up = { sku: "GF393", chat_id: "7", quick_reply_images: 6, approved_names: ["image_1.jpg"], busy_retries: 0 };
-    const ok = runAll(evaluate, { ...ref, "Upscale loop state": up }, [{ statusCode: 200, body: { ok: true } }])[0].json;
-    assert.match(ok.notice_text, /Bộ ảnh 02 của SKU GF393 đã duyệt và nâng 2K xong \(1 ảnh trong 02_images\\set_02\\approved\\2k\\\)/);
-    assert.doesNotMatch(ok.notice_text, /content/);
-    assert.throws(() => runAll(evaluate, { ...ref, "Upscale loop state": up }, [{ statusCode: 500, body: {} }]), /\/retry GF393 images 02/);
+    const done = nodeOf(wf, "Approved done");
+    const approved = { sku: "GF393", chat_id: "7", quick_reply_images: 6, approved_names: ["image_1.jpg"], from_check_approved: false };
+    const ok = runAll(done, ref, [approved])[0].json;
+    assert.equal(ok.outcome, "ok");
+    assert.match(ok.notice_text, /Bộ ảnh 02 của SKU GF393 đã duyệt \(1 ảnh trong 02_images\\set_02\\approved\\\)/);
+    assert.doesNotMatch(ok.notice_text, /2K|content/);
     const notice = runAll(nodeOf(wf, "Build manual fallback alert"), ref, [{ exhausted_info: { sku: "GF393", chat_id: "7", images_per_set: 6, max_image_rounds: 10 } }])[0].json.notice_text;
     assert.match(notice, /GF393 · bộ ảnh 02 đã tới trần/);
     assert.match(notice, /02_images\\set_02\\approved\\ rồi gõ \/retry GF393 images 02$/);
   });
 
+  it("image_generation no longer upscales: an approval goes straight to Approved done, and the review note gets the image sizes (NOUP-3, NOUP-4)", async () => {
+    const wf = await load("image_generation");
+    assert.deepEqual(
+      wf.nodes.filter((n) => /upscale/i.test(n.name) || /\/flow\/upscale/.test(JSON.stringify(n.parameters))).map((n) => n.name),
+      [],
+      "no node asks Flow for 2K",
+    );
+    assert.deepEqual(targets(wf, "Verify approve round"), [["Approved done"]]);
+    assert.deepEqual(targets(wf, "Prepare approved from check"), [["Approved done"]]);
+    assert.deepEqual(targets(wf, "Approved done"), [["Main set? (done)"]]);
+    assert.deepEqual(targets(wf, "If approved ready")[0], ["Prepare approved from check"]);
+    const main = runAll(nodeOf(wf, "Approved done"), { "Validate input and settings": set1 }, [{ sku: "GF393", chat_id: "7", quick_reply_images: 6, approved_names: ["a.png", "b.png"], from_check_approved: false }])[0].json;
+    assert.deepEqual(main, { outcome: "ok", sku: "GF393", chat_id: "7", notice_text: "✅ Bộ ảnh SKU GF393 đã duyệt (2 ảnh trong approved/, dùng 2 ảnh đầu cho mẫu /GF393). Trạng thái: content." });
+    const manual = runAll(nodeOf(wf, "Approved done"), { "Validate input and settings": set1 }, [{ sku: "GF393", chat_id: "7", quick_reply_images: 6, approved_names: ["a.png"], from_check_approved: true }])[0].json;
+    assert.match(manual.notice_text, /Đã nhận đủ 1 ảnh làm tay trong approved\/ của SKU GF393/);
+    for (const name of ["Send content ready notice", "Send set ready notice"]) assert.match(nodeOf(wf, name).parameters.text, /\$\('Approved done'\)/);
+    // The review note: sizes are read from the round's files, then passed on; unreadable sizes are left out.
+    assert.deepEqual(targets(wf, "Approval loop state"), [["Image sizes"]]);
+    assert.deepEqual(targets(wf, "Image sizes"), [["Round note"]]);
+    assert.match(nodeOf(wf, "Image sizes").parameters.url, /\/files\/image-sizes$/);
+    const loop = { round: 2, max_image_rounds: 10 };
+    const body = (response) => JSON.parse(new Function("$", "$json", `return ${nodeOf(wf, "Round note").parameters.jsonBody.slice(3, -2)}`)((name) => (name === "Approval loop state" ? { first: () => ({ json: loop }) } : undefined), response));
+    assert.deepEqual(body({ statusCode: 200, body: { images: [{ index: 1, width: 2048, height: 2048 }, { index: 2, width: null, height: null }, { index: 3, width: 1024, height: 1024 }] } }), {
+      round: 2,
+      max_image_rounds: 10,
+      images: [{ index: 1, width: 2048, height: 2048 }, { index: 3, width: 1024, height: 1024 }],
+    });
+    assert.deepEqual(body({ statusCode: 500, body: {} }).images, []);
+  });
+
   it("errors of a set NN carry [task=SKU-images-NN] after the SKU tag; set 01 errors are unchanged", async () => {
-    for (const name of ["image_generation", "image_round"]) {
+    for (const name of ["image_generation", "image_round", "image_score_batch"]) {
       const wf = await load(name);
       for (const node of wf.nodes.filter((n) => n.parameters?.jsCode?.includes("'[sku='"))) {
         assert.ok(node.parameters.jsCode.startsWith("const TASK_TAG = "), `${name}/${node.name}`);
@@ -4555,7 +4901,7 @@ describe("post again or post a new post on demand: /post SKU [fanpage] (LCH-2, T
       return [node.retryOnFail ?? false, node.maxTries ?? null, node.waitBetweenTries ?? null];
     };
     const round = await load("image_round");
-    assert.deepEqual(retry(round, "Validate scores (try 1)"), [true, 3, 1500]);
+    assert.deepEqual(retry(round, "Validate merged scores"), [true, 3, 1500]);
     const runner = await load("launch_runner");
     assert.deepEqual(retry(runner, "Launch target"), [true, 3, 1500]);
     const poller = await load("telegram_poller");

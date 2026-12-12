@@ -115,21 +115,6 @@ export const FLOW_SELECTORS = {
   resultImage: anyOf("img.image", "img.image-thumbnail"),
   /** Every image of the page: pre-Send snapshot of what already exists (spec 9.1 `beforeImageKeys`). */
   anyImage: "img",
-  /*
-   * 2K upscale (FLW-8). Read-only probe on the real Flow, 2026-11-19 (Project H0358): a grid tile is
-   * `flow-grid-tile-container[role=group] … flow-image-tile > div.container > img.image[data-media-id=<mediaId>]`, and
-   * `data-media-id` equals the `flowMediaIds` the runner stores in manifest.json (24/24 ids of the five latest H0358 jobs were on the grid). Clicking
-   * a tile opens the detail view at `/project/<id>/edit/<editId>` (editId is NOT the mediaId). Its header has
-   * `button[aria-label="Download media"][aria-haspopup="menu"]`; the menu (`div.mat-mdc-menu-panel.flow-menu-panel`)
-   * holds three `button[role=menuitem]`, each `span.label` + `span.caption`: "1K"/"Original size", "2K"/"Upscaled",
-   * "4K"/"Upscaled". Opening the menu sent no generation request; the 2K item itself was NOT clicked in the probe.
-   */
-  /** Every image tile that carries a media id (plain CSS: a page script scrolls the last one into view). */
-  tileImage: "img[data-media-id]",
-  /** Opens the size menu of the detail view; the button itself downloads nothing. */
-  downloadMediaButton: 'button[aria-label="Download media"][aria-haspopup="menu"]:visible',
-  /** Leaves the detail view when Escape did not. */
-  detailBackButton: 'button[aria-label="Back button to go to previous page"]:visible',
 } as const;
 
 export type FlowSelectorName = keyof typeof FLOW_SELECTORS;
@@ -154,11 +139,6 @@ export const FLOW_TEXT = {
   agentChatSomethingWrong: "Something went wrong",
   agentChatErrorOccurred: "An error occurred",
   agentChatUnexpectedError: "An unexpected error occurred",
-  /** Label and caption of the 2K item in the detail view's "Download media" menu (probe 2026-11-19). */
-  twoKLabel: "2K",
-  upscaledCaption: "Upscaled",
-  /** Path segment of the image detail view: `/project/<id>/edit/<editId>`. */
-  detailPathSegment: "/edit/",
 } as const;
 
 /**
@@ -183,12 +163,4 @@ export const flowSelector = {
   aspectRatioMenuItem: (ratio: string): string => `.cdk-overlay-container [role="menuitemradio"]:has-text(${quoted(ratio)})`,
   /** An asset tile in the Project library, found by its (content-hashed) file name. */
   assetByName: (fileName: string): string => `${FLOW_SELECTORS.assetCard}:has-text(${quoted(fileName)})`,
-  /** One grid tile by its media id. The caller checks the id format first (no selector injection). */
-  tileByMediaId: (mediaId: string): string => `img[data-media-id=${quoted(mediaId)}]`,
-  /**
-   * An item of the open "Download media" menu by its exact label and caption, e.g. "2K" + "Upscaled". `:text-is` is
-   * exact, so "2K" never matches "1K" or "4K".
-   */
-  downloadSizeItem: (label: string, caption: string): string =>
-    `.cdk-overlay-container [role="menuitem"]:has(.label:text-is(${quoted(label)})):has(.caption:has-text(${quoted(caption)})):visible`,
 } as const;

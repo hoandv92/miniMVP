@@ -77,7 +77,7 @@ Gợi ý công nghệ: TypeScript + `playwright-core` (không cần tải trình
 {
   "jobId": "string, duy nhất",
   "projectKey": "string — khóa gom nhóm; 1 khóa dùng 1 Project Flow",
-  "defaults": { "aspectRatio": "3:4", "imagesPerShot": 1, "model": "Nano Banana 2.1" },
+  "defaults": { "aspectRatio": "3:4", "imagesPerShot": 1, "model": "Nano Banana 3" },
   "shots": [
     {
       "shotId": "string, duy nhất trong job",
@@ -367,6 +367,7 @@ Hàm «giải phóng mặt bằng»: bấm các nút `Close` / `Back` / `Done` c
 Cùng phiên Chrome. Settings → **Video** → **Frames** → tỉ lệ → `x1` → model; đính ảnh nguồn làm khung đầu; nhập motion prompt; Send. Chờ gói `jwpduf`/`as29s`: bản ghi video có `status 6` (đã gửi) → `2` (đang render) → `3` (xong). Khi `status === 3`: `videoUrl` ở `rec[7][0][8]`, `posterUrl` ở `rec[5][10]`, `sizeBytes` ở `rec[5][13]`, với `rec[0]=workflowId`, `rec[1]=projectId`, `rec[2]=mediaId`, `rec[5][8]=[status]`. Chờ tối đa ~180 s. **Áp dụng cùng mọi chốt chặn của ảnh** (một tab, sổ đen, cầu dao, dán Clipboard).
 
 ### 12.2 Nâng 2K
+> **Thay thế bởi `NOUP` (2026-12-11):** Nano Banana 3 sinh ảnh 2048×2048 sẵn, bước nâng 2K sau duyệt và `POST /flow/upscale` đã gỡ (`docs/specs/2026-12-11-drop-2k-upscale.md`). Phần dưới giữ để tham khảo.
 > Amend 2026-11-19 (`FLW-8`): ảnh đã duyệt được nâng 2K bằng **tính năng có sẵn trên giao diện Flow** (nút bấm). Vị trí nút phải dò trên Flow thật trước khi làm (P1 Task 17). Ghi chú bản gốc bên dưới giữ để tham khảo.
 
 Cách an toàn nhất đã dùng: **phóng lớn cục bộ** (không gọi dịch vụ ngoài). Đường gọi `…/v1/flow/upsampleImage` bằng `fetch` trong trang cần token phiên chỉ học được từ yêu cầu tới `aisandbox-pa.googleapis.com`, và là `fetch` không có reCAPTCHA — không khuyến nghị nếu không kiểm chứng.

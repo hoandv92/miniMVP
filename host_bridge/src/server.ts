@@ -1,3 +1,4 @@
+import { setDefaultResultOrder } from "node:dns";
 import { existsSync, readFileSync } from "node:fs";
 import { createServer as createHttpServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { performance } from "node:perf_hooks";
@@ -17,9 +18,9 @@ import { createTelegramClient, type TelegramApi } from "./telegram/client.js";
 import { createN8nForwarder } from "./telegram/forwarder.js";
 import { buildFailureAlertText, createInboxLogWriter, createInboxLoop, type InboxLoop, type InboxStatus } from "./telegram/inbox-loop.js";
 import { createOffsetStore } from "./telegram/offset-store.js";
-import { type FlowJobsApi, type FlowLoginSession, type FlowRouteDeps, type FlowUpscaleApi, flowHealth, handleFlowRoute } from "./routes/flow.js";
+import { type FlowJobsApi, type FlowLoginSession, type FlowRouteDeps, flowHealth, handleFlowRoute } from "./routes/flow.js";
 
-export type { FlowJobsApi, FlowLoginSession, FlowUpscaleApi } from "./routes/flow.js";
+export type { FlowJobsApi, FlowLoginSession } from "./routes/flow.js";
 
 const ROUTE_HEALTH = "/health";
 /** Start argument that leaves the Telegram inbox loop off (rollback to the n8n schedule, ADR 0014). */
@@ -44,8 +45,6 @@ export interface ServerOptions extends Pick<Config, "secret" | "dataRoot"> {
   flowSession?: FlowLoginSession;
   /** The Flow job queue. Without it, the job routes answer FLOW_UNAVAILABLE. */
   flowJobs?: FlowJobsApi;
-  /** 2K upscale of approved images (FLW-8). Without it, POST /flow/upscale answers FLOW_UNAVAILABLE. */
-  flowUpscale?: FlowUpscaleApi;
   /** Why the flow runtime is missing; `/health` then reports `flow.state=paused` with it. */
   flowUnavailableReason_vi?: string;
   /** Telegram relay (TG-3). Without it, /telegram/* answers TELEGRAM_UNAVAILABLE. */
@@ -122,7 +121,6 @@ export function createServer(options: ServerOptions): Server {
   const deps: RouteDeps = {
     flowSession: options.flowSession,
     flowJobs: options.flowJobs,
-    flowUpscale: options.flowUpscale,
     flowUnavailableReason_vi: options.flowUnavailableReason_vi,
     telegram: options.telegram,
     gemini: options.gemini,
@@ -178,7 +176,7 @@ function describeError(error: unknown): { message_vi: string; action_vi: string 
  * Builds the Flow module from its state files (no Chrome yet: Chrome starts with the first job or
  * /flow/open-login). A failure keeps host_bridge up; /health then reports `paused` with the reason.
  */
-async function startFlow(config: Config): Promise<Pick<ServerOptions, "flowSession" | "flowJobs" | "flowUpscale" | "flowUnavailableReason_vi">> {
+async function startFlow(config: Config): Promise<Pick<ServerOptions, "flowSession" | "flowJobs" | "flowUnavailableReason_vi">> {
   try {
     const runtime = await createFlowRuntime({
       dataRoot: config.dataRoot,
@@ -188,7 +186,7 @@ async function startFlow(config: Config): Promise<Pick<ServerOptions, "flowSessi
     for (const warning of runtime.warnings()) {
       console.warn(`[flow] ${warning.code}: ${warning.message_vi} ${warning.action_vi}`);
     }
-    return { flowSession: runtime.session, flowJobs: runtime.queue, flowUpscale: runtime.upscaler };
+    return { flowSession: runtime.session, flowJobs: runtime.queue };
   } catch (error) {
     const { message_vi, action_vi } = describeError(error);
     console.error(`[flow] ${FLOW_UNAVAILABLE_PREFIX_VI}: ${message_vi} ${action_vi}`);
@@ -197,6 +195,8 @@ async function startFlow(config: Config): Promise<Pick<ServerOptions, "flowSessi
 }
 
 async function main(): Promise<void> {
+  // The IPv6 route from this machine to api.telegram.org crawls (about 68 KB/s, measured 2026-12-12) while IPv4 is ~12x faster; Node picks the first address DNS returns.
+  setDefaultResultOrder("ipv4first");
   if (existsSync(ENV_FILE_URL)) {
     process.loadEnvFile(fileURLToPath(ENV_FILE_URL));
   }

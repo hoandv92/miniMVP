@@ -170,8 +170,8 @@
       }
     },
     {
-      "id": "10000001-0000-4000-8000-000000000008",
-      "name": "Prepare upscale from approved",
+      "id": "d00ad41d-b522-5a95-8726-6948081d170c",
+      "name": "Prepare approved from check",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
@@ -180,7 +180,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const cfg = $('Validate input and settings').first().json;\nconst chk = $input.first().json;\nreturn [{\n  json: {\n    sku: cfg.sku,\n    sku_pattern: cfg.sku_pattern,\n    chat_id: cfg.chat_id,\n    quick_reply_images: cfg.quick_reply_images,\n    approved_names: chk.approved_names,\n    from_check_approved: true,\n    round: cfg.sku_row_image_round,\n    busy_retries: 0,\n  },\n}];"
+        "jsCode": "const cfg = $('Validate input and settings').first().json;\nconst chk = $input.first().json;\nreturn [{\n  json: {\n    sku: cfg.sku,\n    sku_pattern: cfg.sku_pattern,\n    chat_id: cfg.chat_id,\n    quick_reply_images: cfg.quick_reply_images,\n    approved_names: chk.approved_names,\n    from_check_approved: true,\n    round: cfg.sku_row_image_round,\n  },\n}];"
       }
     },
     {
@@ -476,7 +476,7 @@
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "options": {
-          "timeout": 90000,
+          "timeout": 270000,
           "response": {
             "response": {
               "fullResponse": true,
@@ -756,45 +756,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst prev = $('Unpack approval answer').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + prev.ap.sku + '] ' + TASK_TAG + '';\nif (res.error || res.statusCode !== 200 || !Array.isArray(res.body?.approved_names) || res.body.approved_names.length === 0) {\n  const err = res.body?.error;\n  if (err && typeof err === 'object') {\n    throw new Error(tag + JSON.stringify(err));\n  }\n  throw new Error(tag + 'Không chốt được bộ ảnh duyệt vòng ' + prev.ap.round + ': ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nconst escape = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nreturn [{\n  json: {\n    sku: prev.ap.sku,\n    sku_pattern: prev.ap.sku_pattern,\n    chat_id: prev.ap.chat_id,\n    quick_reply_images: prev.ap.quick_reply_images,\n    round: prev.ap.round,\n    approved_names: res.body.approved_names,\n    from_check_approved: false,\n    busy_retries: 0,\n    set: $('Validate input and settings').first().json.set,\n    notice_text: escape('⏳ Đã duyệt bộ ảnh vòng ' + prev.ap.round + ' của ' + prev.ap.sku + $('Validate input and settings').first().json.set_label + '. Đang nâng chất lượng 2K trên Flow...'),\n  },\n}];"
-      }
-    },
-    {
-      "id": "10000001-0000-4000-8000-000000000030",
-      "name": "Send upscale starting notice",
-      "type": "n8n-nodes-base.telegram",
-      "typeVersion": 1.2,
-      "position": [
-        5980,
-        -240
-      ],
-      "parameters": {
-        "chatId": "={{ $json.chat_id }}",
-        "text": "={{ $json.notice_text }}",
-        "additionalFields": {
-          "appendAttribution": false,
-          "parse_mode": "HTML"
-        }
-      },
-      "credentials": {
-        "telegramApi": {
-          "name": "telegram_bot"
-        }
-      },
-      "onError": "continueRegularOutput"
-    },
-    {
-      "id": "10000001-0000-4000-8000-000000000031",
-      "name": "Prepare upscale after approve",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        6200,
-        -240
-      ],
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "const v = $('Verify approve round').first().json;\nreturn [{\n  json: {\n    sku: v.sku,\n    sku_pattern: v.sku_pattern,\n    chat_id: v.chat_id,\n    quick_reply_images: v.quick_reply_images,\n    approved_names: v.approved_names,\n    from_check_approved: false,\n    round: v.round,\n    busy_retries: 0,\n  },\n}];"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst prev = $('Unpack approval answer').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + prev.ap.sku + '] ' + TASK_TAG + '';\nif (res.error || res.statusCode !== 200 || !Array.isArray(res.body?.approved_names) || res.body.approved_names.length === 0) {\n  const err = res.body?.error;\n  if (err && typeof err === 'object') {\n    throw new Error(tag + JSON.stringify(err));\n  }\n  throw new Error(tag + 'Không chốt được bộ ảnh duyệt vòng ' + prev.ap.round + ': ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nreturn [{\n  json: {\n    sku: prev.ap.sku,\n    sku_pattern: prev.ap.sku_pattern,\n    chat_id: prev.ap.chat_id,\n    quick_reply_images: prev.ap.quick_reply_images,\n    round: prev.ap.round,\n    approved_names: res.body.approved_names,\n    from_check_approved: false,\n    set: $('Validate input and settings').first().json.set,\n  },\n}];"
       }
     },
     {
@@ -1338,131 +1300,6 @@
       }
     },
     {
-      "id": "10000001-0000-4000-8000-000000000055",
-      "name": "Upscale loop state",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        6500,
-        -240
-      ],
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "// Upscale retry entry point (waits 20s up to 20 times on 409 FLOW_BUSY).\nreturn [{ json: $input.first().json }];"
-      }
-    },
-    {
-      "id": "10000001-0000-4000-8000-000000000056",
-      "name": "Call Flow upscale",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        6720,
-        -240
-      ],
-      "parameters": {
-        "method": "POST",
-        "url": "http://host.docker.internal:8790/flow/upscale",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
-        "options": {
-          "timeout": 900000,
-          "response": {
-            "response": {
-              "fullResponse": true,
-              "neverError": true
-            }
-          }
-        },
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ sku: $json.sku, files: $json.approved_names, ...($('Validate input and settings').first().json.set > 1 ? { set: $('Validate input and settings').first().json.set } : {}) }) }}"
-      },
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "bTxQuMBtuUO8EsYr",
-          "name": "host_bridge_secret"
-        }
-      },
-      "onError": "continueRegularOutput",
-      "executeOnce": true
-    },
-    {
-      "id": "10000001-0000-4000-8000-000000000057",
-      "name": "Evaluate upscale response",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        6940,
-        -240
-      ],
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst up = $('Upscale loop state').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + up.sku + '] ' + TASK_TAG + '';\nconst escape = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n\nconst cfg = $('Validate input and settings').first().json;\nconst approvedWin = String(cfg.approved_dir).split('/').join('\\\\');\nif (res.statusCode === 200 && res.body?.ok && cfg.set > 1) {\n  // Set NN >= 02 (IMG-3): for the Pancake template or manual use; the main status does not change.\n  const msg = '✅ Bộ ảnh ' + cfg.set_no + ' của SKU ' + up.sku + ' đã duyệt và nâng 2K xong (' + up.approved_names.length + ' ảnh trong ' + approvedWin + '\\\\2k\\\\), dùng cho mẫu Pancake hoặc lấy dùng tay.';\n  return [{ json: { outcome: 'ok', sku: up.sku, chat_id: up.chat_id, notice_text: escape(msg) } }];\n}\nif (res.statusCode === 200 && res.body?.ok) {\n  const qrCount = Math.min(up.quick_reply_images, up.approved_names.length);\n  const msg = '✅ Bộ ảnh SKU ' + up.sku + ' đã duyệt và nâng 2K xong (' + up.approved_names.length + ' ảnh trong approved/2k/, dùng ' + qrCount + ' ảnh đầu cho mẫu /' + up.sku + '). Trạng thái: content.';\n  return [{ json: { outcome: 'ok', sku: up.sku, chat_id: up.chat_id, notice_text: escape(msg) } }];\n}\n\nif (res.statusCode === 409 && res.body?.error?.code === 'FLOW_BUSY' && up.busy_retries < 20) {\n  return [{ json: { outcome: 'busy', next_upscale_state: { ...up, busy_retries: up.busy_retries + 1 } } }];\n}\n\nif (up.from_check_approved === true && res.statusCode === 422 && (res.body?.error?.code === 'FLOW_UPSCALE_SOURCE_UNKNOWN' || res.body?.error?.code === 'FLOW_UPSCALE_INVALID')) {\n  const msg = cfg.set > 1\n    ? '✅ Đã nhận đủ ' + up.approved_names.length + ' ảnh làm tay trong ' + approvedWin + '\\\\ của SKU ' + up.sku + '.'\n    : '✅ Đã nhận đủ ' + up.approved_names.length + ' ảnh làm tay trong approved/ của SKU ' + up.sku + '. Trạng thái: content.';\n  return [{ json: { outcome: 'manual_ok', sku: up.sku, chat_id: up.chat_id, notice_text: escape(msg) } }];\n}\n\nconst errBody = res.body?.error ?? {\n  code: 'FLOW_UPSCALE_HTTP_' + (res.statusCode ?? 'ERR'),\n  message_vi: res.error?.message || ('Lỗi gọi POST /flow/upscale (HTTP ' + (res.statusCode ?? 'ERR') + ')'),\n  action_vi: 'Kiểm cửa sổ Chrome Flow và nhật ký host_bridge, rồi gõ /retry ' + up.sku + (cfg.set > 1 ? ' images ' + cfg.set_no : '') + '.',\n};\nthrow new Error(tag + JSON.stringify(errBody));"
-      }
-    },
-    {
-      "id": "10000001-0000-4000-8000-000000000058",
-      "name": "If upscale busy",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
-      "position": [
-        7160,
-        -240
-      ],
-      "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "loose"
-          },
-          "conditions": [
-            {
-              "id": "20000001-0000-4000-8000-000000000050",
-              "leftValue": "={{ $json.outcome }}",
-              "rightValue": "busy",
-              "operator": {
-                "type": "string",
-                "operation": "equals"
-              }
-            }
-          ],
-          "combinator": "and"
-        },
-        "options": {}
-      }
-    },
-    {
-      "id": "10000001-0000-4000-8000-000000000059",
-      "name": "Wait upscale 20s",
-      "type": "n8n-nodes-base.wait",
-      "typeVersion": 1.1,
-      "position": [
-        7380,
-        -380
-      ],
-      "parameters": {
-        "resume": "timeInterval",
-        "amount": 20,
-        "unit": "seconds"
-      }
-    },
-    {
-      "id": "10000001-0000-4000-8000-000000000060",
-      "name": "Carry busy retry state",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        7600,
-        -380
-      ],
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "return [{ json: $('Evaluate upscale response').first().json.next_upscale_state }];"
-      }
-    },
-    {
       "id": "10000001-0000-4000-8000-000000000061",
       "name": "Mark SKU content",
       "type": "n8n-nodes-base.dataTable",
@@ -1511,8 +1348,8 @@
         -160
       ],
       "parameters": {
-        "chatId": "={{ $('Evaluate upscale response').first().json.chat_id }}",
-        "text": "={{ $('Evaluate upscale response').first().json.notice_text }}",
+        "chatId": "={{ $('Approved done').first().json.chat_id }}",
+        "text": "={{ $('Approved done').first().json.notice_text }}",
         "additionalFields": {
           "appendAttribution": false,
           "parse_mode": "HTML"
@@ -1678,7 +1515,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// content_writing starts on its own (status content) and is not awaited.\nconst up = $('Evaluate upscale response').first().json;\nreturn [{ json: { sku: up.sku } }];\n"
+        "jsCode": "// content_writing starts on its own (status content) and is not awaited.\nconst up = $('Approved done').first().json;\nreturn [{ json: { sku: up.sku } }];\n"
       },
       "id": "a1708c44-4c65-541b-a058-a5aaaa08f82e",
       "name": "Prepare content_writing input",
@@ -1734,7 +1571,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ round: $json.round, max_image_rounds: $json.max_image_rounds }) }}"
+        "jsonBody": "={{ JSON.stringify({ round: $('Approval loop state').first().json.round, max_image_rounds: $('Approval loop state').first().json.max_image_rounds, images: ($json.statusCode === 200 && Array.isArray($json.body?.images) ? $json.body.images : []).filter((i) => Number.isInteger(i.width) && Number.isInteger(i.height)).map((i) => ({ index: i.index, width: i.width, height: i.height })) }) }}"
       },
       "credentials": {
         "httpHeaderAuth": {
@@ -1768,19 +1605,6 @@
         }
       },
       "id": "6eeb1dfb-d940-5ca3-a477-4c16eb6e7380"
-    },
-    {
-      "name": "Upscale task change",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        5980,
-        -480
-      ],
-      "parameters": {
-        "jsCode": "// TSK-1 (Task 5): Bắp Đại Ca approved the set, so the image task (images 01) runs again (2K upscale) until content starts.\n// The task rules live in host_bridge (/logic/task-track); this node only reshapes.\nconst approved = $input.first().json;\n// Image set NN >= 02 (IMG-3) is run NN of the images task.\nconst run = Number(approved.set) > 1 ? { run_no: Number(approved.set) } : {};\nreturn [{ json: { sku: approved.sku, changes: [{ type: 'images', ...run, status: 'running', step: 'images_review', round: approved.round }] } }];\n"
-      },
-      "id": "b29e7d53-e9c8-5569-94cd-af09aa322dcd"
     },
     {
       "id": "617a8c4c-dd27-5752-903f-eb1173fd8f69",
@@ -2018,8 +1842,8 @@
         0
       ],
       "parameters": {
-        "chatId": "={{ $('Evaluate upscale response').first().json.chat_id }}",
-        "text": "={{ $('Evaluate upscale response').first().json.notice_text }}",
+        "chatId": "={{ $('Approved done').first().json.chat_id }}",
+        "text": "={{ $('Approved done').first().json.notice_text }}",
         "additionalFields": {
           "appendAttribution": false,
           "parse_mode": "HTML"
@@ -2089,6 +1913,58 @@
         5540,
         720
       ]
+    },
+    {
+      "id": "c7d9d9b0-9d4a-5033-a665-3f995f5b1cc3",
+      "name": "Approved done",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6020,
+        -240
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// NOUP-4: the approved set is final as soon as Bắp Đại Ca approves it (Nano Banana 3 gives 2048 px images; no 2K step).\nconst ap = $input.first().json;\nconst cfg = $('Validate input and settings').first().json;\nconst escape = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst approvedWin = String(cfg.approved_dir).split('/').join('\\\\');\nconst count = ap.approved_names.length;\nlet msg;\nif (ap.from_check_approved === true) {\n  msg = cfg.set > 1\n    ? '✅ Đã nhận đủ ' + count + ' ảnh làm tay trong ' + approvedWin + '\\\\ của SKU ' + ap.sku + '.'\n    : '✅ Đã nhận đủ ' + count + ' ảnh làm tay trong approved/ của SKU ' + ap.sku + '. Trạng thái: content.';\n} else if (cfg.set > 1) {\n  // Set NN >= 02 (IMG-3): for the Pancake template or manual use; the main status does not change.\n  msg = '✅ Bộ ảnh ' + cfg.set_no + ' của SKU ' + ap.sku + ' đã duyệt (' + count + ' ảnh trong ' + approvedWin + '\\\\), dùng cho mẫu Pancake hoặc lấy dùng tay.';\n} else {\n  const qrCount = Math.min(ap.quick_reply_images, count);\n  msg = '✅ Bộ ảnh SKU ' + ap.sku + ' đã duyệt (' + count + ' ảnh trong approved/, dùng ' + qrCount + ' ảnh đầu cho mẫu /' + ap.sku + '). Trạng thái: content.';\n}\nreturn [{ json: { outcome: 'ok', sku: ap.sku, chat_id: ap.chat_id, notice_text: escape(msg) } }];\n"
+      }
+    },
+    {
+      "id": "5f3b7587-f1b1-5dcb-b361-03e63c6deeb0",
+      "name": "Image sizes",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4310,
+        280
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/image-sizes",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $json.sku, files: $json.round_result.round_files, sku_pattern: $json.sku_pattern }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
     }
   ],
   "connections": {
@@ -2162,7 +2038,7 @@
       "main": [
         [
           {
-            "node": "Prepare upscale from approved",
+            "node": "Prepare approved from check",
             "type": "main",
             "index": 0
           }
@@ -2170,17 +2046,6 @@
         [
           {
             "node": "If start round >= 2",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Prepare upscale from approved": {
-      "main": [
-        [
-          {
-            "node": "Upscale loop state",
             "type": "main",
             "index": 0
           }
@@ -2362,7 +2227,7 @@
       "main": [
         [
           {
-            "node": "Round note",
+            "node": "Image sizes",
             "type": "main",
             "index": 0
           }
@@ -2456,34 +2321,7 @@
       "main": [
         [
           {
-            "node": "Send upscale starting notice",
-            "type": "main",
-            "index": 0
-          },
-          {
-            "node": "Upscale task change",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Send upscale starting notice": {
-      "main": [
-        [
-          {
-            "node": "Prepare upscale after approve",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Prepare upscale after approve": {
-      "main": [
-        [
-          {
-            "node": "Upscale loop state",
+            "node": "Approved done",
             "type": "main",
             "index": 0
           }
@@ -2747,79 +2585,6 @@
         ]
       ]
     },
-    "Upscale loop state": {
-      "main": [
-        [
-          {
-            "node": "Call Flow upscale",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Call Flow upscale": {
-      "main": [
-        [
-          {
-            "node": "Evaluate upscale response",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Evaluate upscale response": {
-      "main": [
-        [
-          {
-            "node": "If upscale busy",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "If upscale busy": {
-      "main": [
-        [
-          {
-            "node": "Wait upscale 20s",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Main set? (done)",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Wait upscale 20s": {
-      "main": [
-        [
-          {
-            "node": "Carry busy retry state",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Carry busy retry state": {
-      "main": [
-        [
-          {
-            "node": "Upscale loop state",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "Mark SKU content": {
       "main": [
         [
@@ -2907,17 +2672,6 @@
         [
           {
             "node": "Build approval prompt",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Upscale task change": {
-      "main": [
-        [
-          {
-            "node": "Track task",
             "type": "main",
             "index": 0
           }
@@ -3098,6 +2852,39 @@
         [
           {
             "node": "Track task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare approved from check": {
+      "main": [
+        [
+          {
+            "node": "Approved done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved done": {
+      "main": [
+        [
+          {
+            "node": "Main set? (done)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Image sizes": {
+      "main": [
+        [
+          {
+            "node": "Round note",
             "type": "main",
             "index": 0
           }

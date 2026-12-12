@@ -11,7 +11,7 @@ export const TELEGRAM_POLL_TIMEOUT_SECONDS = 0;
 /** The inbox loop long-polls (TGL-2, ADR 0014): Telegram holds the call up to this long and answers at once when an update comes. */
 export const TELEGRAM_LONG_POLL_TIMEOUT_SECONDS = 25;
 export const TELEGRAM_CALL_TIMEOUT_MS = 15_000;
-export const TELEGRAM_MEDIA_CALL_TIMEOUT_MS = 60_000;
+export const TELEGRAM_MEDIA_CALL_TIMEOUT_MS = 240_000;
 
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_CONFLICT = 409;

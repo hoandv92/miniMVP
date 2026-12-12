@@ -218,4 +218,27 @@ describe("files routes", () => {
   it("answers 401 without the secret", async () => {
     expect((await post("/files/intake", { sku: "R0001" }, { "content-type": "application/json" })).status).toBe(401);
   });
+
+  it("image-sizes answers the pixel size of a round's images and refuses a path outside the SKU (NOUP-3)", async () => {
+    const png = Buffer.alloc(33);
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(png, 0);
+    png.writeUInt32BE(13, 8);
+    png.write("IHDR", 12, "ascii");
+    png.writeUInt32BE(2048, 16);
+    png.writeUInt32BE(2048, 20);
+    mkdirSync(join(root, "sku", "R0002", "02_images", "round_1"), { recursive: true });
+    writeFileSync(join(root, "sku", "R0002", "02_images", "round_1", "image_S1.png"), png);
+    const ok = await post("/files/image-sizes", { sku: "R0002", files: ["02_images/round_1/image_S1.png", "02_images/round_1/gone.png"] });
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({
+      sku: "R0002",
+      images: [
+        { index: 1, file: "02_images/round_1/image_S1.png", width: 2048, height: 2048, bytes: 33 },
+        { index: 2, file: "02_images/round_1/gone.png", width: null, height: null, bytes: null },
+      ],
+    });
+    expect((await post("/files/image-sizes", { sku: "R0002", files: ["../R0003/x.png"] })).status).toBe(400);
+    expect((await post("/files/image-sizes", { sku: "R0002", files: [] })).status).toBe(400);
+    expect((await post("/files/image-sizes", { sku: "R0002", files: ["a.png"] }, { "content-type": "application/json" })).status).toBe(401);
+  });
 });

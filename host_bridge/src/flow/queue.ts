@@ -252,8 +252,6 @@ export class FlowQueue {
   private worker: Promise<void> | null = null;
   private kickAgain = false;
   private lock: Promise<unknown> = Promise.resolve();
-  /** True while a `runExclusive` task (2K upscale) owns the Flow tab; the worker starts nothing meanwhile. */
-  private exclusive = false;
   private readonly warningList: StateWarning[] = [];
 
   constructor(options: FlowQueueOptions) {
@@ -294,7 +292,7 @@ export class FlowQueue {
     if (this.headPause !== null) {
       return { state: FlowLaneState.PAUSED, reason_vi: this.headPause.reason.message_vi };
     }
-    return this.list.length > 0 || this.exclusive
+    return this.list.length > 0
       ? { state: FlowLaneState.RUNNING, reason_vi: null }
       : { state: FlowLaneState.IDLE, reason_vi: null };
   }
@@ -402,33 +400,6 @@ export class FlowQueue {
     });
   }
 
-  /**
-   * Runs `task` as the only user of the Flow tab (2K upscale, FLW-8), on the same single lane as jobs. Refused with
-   * FLOW_PAUSED while the lane is paused and with FLOW_BUSY while any job is in the lane (running, paused or waiting)
-   * or another exclusive task runs; it never waits. Jobs sent meanwhile are queued as usual and start after the task.
-   */
-  async runExclusive<T>(task: () => Promise<T>): Promise<T> {
-    await this.serial(async () => {
-      this.assertStarted();
-      this.assertNotPaused();
-      if (this.exclusive) {
-        throw queueErrors.busy("đang nâng 2K ảnh khác");
-      }
-      if (this.list.length > 0) {
-        throw queueErrors.busy(`còn ${this.list.length} job sinh ảnh trong hàng đợi`);
-      }
-      this.exclusive = true;
-    });
-    try {
-      return await task();
-    } finally {
-      await this.serial(async () => {
-        this.exclusive = false;
-        this.kick();
-      });
-    }
-  }
-
   /** Resolves once the worker has nothing more to do right now (tests, shutdown). */
   async whenIdle(): Promise<void> {
     while (this.worker !== null) {
@@ -486,7 +457,7 @@ export class FlowQueue {
    */
   private async nextStep(): Promise<Step> {
     const head = this.list[0];
-    if (head === undefined || this.exclusive || this.breaker.isOpen() || this.headPause !== null) {
+    if (head === undefined || this.breaker.isOpen() || this.headPause !== null) {
       return { kind: "stop" };
     }
     let stored: StoredJob | null;

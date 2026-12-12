@@ -58,7 +58,7 @@ Mỗi việc (bộ ảnh, viết bài, đăng bài; sau này quảng cáo) là m
 | `skus.status` vừa ghi | Task (lượt 01) |
 | --- | --- |
 | `images` | `images` `running`, bước `images`, vòng = `image_round` |
-| `images_review` | `images` `waiting`, bước `images_review`, vòng = `image_round`; Bắp Đại Ca duyệt xong (nâng 2K) → `running` |
+| `images_review` | `images` `waiting`, bước `images_review`, vòng = `image_round`; Bắp Đại Ca duyệt xong → `running` (không còn bước nâng 2K, `NOUP`) |
 | `content` | `images` `done`; `write` `running`, bước `content`, vòng = `content_round` |
 | `content_review` | `write` `waiting`, vòng = `content_round` |
 | `translating` | `write` `running`, bước `translating` |
@@ -72,7 +72,7 @@ SKU cũ (đã có hàng `skus`, chưa có dòng `tasks`): không ghi bù. Lần 
 
 **Huỷ (TSK-2, amend 2026-12-02):** Huỷ hẳn trên tin chờ duyệt (`/logic/approval-cancel`, `telegram_poller`) ghi task của lượt duyệt đó thành `cancelled` (bước `images_review`, `content_review` hoặc `post_choice`; `last_error` "Bắp Đại Ca bấm Huỷ ở bước …"): `images_set_NN` → `images` NN, `content_post_NN` → `write` NN, `post_run_NN` → `post` NN (chỉ task đó dừng); `images` / `content` → lượt 01, và `skus.status` → `cancelled` khi SKU còn ở đúng bước đó. Task `cancelled` là đã đóng: không thêm vòng, không làm bước sau, `/retry` và `/status` không coi là kẹt. `ads_choice` (câu hỏi của `/ads`, P6 Task 14) chưa có task: Huỷ hẳn không ghi dòng `tasks` nào, chỉ dừng hộp thoại.
 
-**Bộ ảnh `/images` (Task 7, IMG-3):** task `images` lượt `NN ≥ 02`, `input` `{"set": NN, "idea": "..."}`; bộ `NN` = lượt `NN`, bộ 01 luôn là của luồng mặc định (kể cả SKU chưa có bộ 01). `telegram_poller` ghi dòng `queued`, `task_track` chạy ngay khi hàng rảnh. `image_generation` (tham số `set`) ghi task này thay vì `skus`: vòng bắt đầu `running` bước `images` (vòng N), album gửi xong `waiting` bước `images_review`, Duyệt → `running` (nâng 2K), nâng xong → `done`; trần vòng hoặc hết hạn duyệt → `blocked` bước `images_review`; lỗi workflow → `error_handler` đọc thẻ `[task=...]` → `blocked` (bước giữ nguyên). `skus.status`, `skus.image_round`, `skus.scene_ids` không bao giờ đổi vì bộ `NN ≥ 02`; bảng `scenes` (`uses`, `last_used_at`) vẫn cộng như mọi bộ.
+**Bộ ảnh `/images` (Task 7, IMG-3):** task `images` lượt `NN ≥ 02`, `input` `{"set": NN, "idea": "..."}`; bộ `NN` = lượt `NN`, bộ 01 luôn là của luồng mặc định (kể cả SKU chưa có bộ 01). `telegram_poller` ghi dòng `queued`, `task_track` chạy ngay khi hàng rảnh. `image_generation` (tham số `set`) ghi task này thay vì `skus`: vòng bắt đầu `running` bước `images` (vòng N), album gửi xong `waiting` bước `images_review`, Duyệt → `done` (không còn bước nâng 2K, `NOUP`); trần vòng hoặc hết hạn duyệt → `blocked` bước `images_review`; lỗi workflow → `error_handler` đọc thẻ `[task=...]` → `blocked` (bước giữ nguyên). `skus.status`, `skus.image_round`, `skus.scene_ids` không bao giờ đổi vì bộ `NN ≥ 02`; bảng `scenes` (`uses`, `last_used_at`) vẫn cộng như mọi bộ.
 
 **Bài `/write` (Task 8, TXT-3):** task `write` lượt `NN ≥ 02`, `input` `{"post": NN, "idea": "..."}`; bài `NN` = lượt `NN` (`03_content\post_NN\`), bài 01 luôn là của luồng mặc định. `telegram_poller` ghi dòng `queued`, `task_track` chạy ngay khi hàng `write` của SKU rảnh (bài 01 đang viết hoặc chờ chọn cũng giữ hàng). `content_writing` và `khmer_translation` (tham số `post`, `task_id`) chỉ chạy bài `NN` khi task đang `running` (thay cho `skus.status`), và ghi task thay vì `skus`: mỗi vòng `running` bước `content` (vòng N), 3 nháp gửi xong `waiting` bước `content_review`, chọn bài xong `running` bước `translating`, Khmer qua kiểm và ghi file xong `done`; hết vòng viết hoặc hết hạn chọn bài → `blocked` bước `content_review`; lỗi workflow → `error_handler` đọc thẻ `[task=...]` → `blocked`. `skus.status`, `skus.content_round` không bao giờ đổi vì bài `NN ≥ 02`; không tìm video, không đăng.
 
@@ -166,7 +166,7 @@ Offset Telegram không nằm trong bảng này (bỏ khóa `telegram_offset`, TG
 | `recent_scene_window` | `10` | |
 | `opening_history_days` | `60` | |
 | `report_time` | `09:00` | Giả định G5 |
-| `flow_model` | (theo menu Flow lúc thử) | Tên hiển thị trong menu model. Chế độ `agent` bắt buộc có (dòng đầu kịch bản lô nêu model); để trống thì host_bridge từ chối job (`AGENT_MODEL_MISSING`) |
+| `flow_model` | `Nano Banana 3` (đổi từ "Nano Banana 2.1" khi gỡ nâng 2K, `NOUP`) | Tên hiển thị trong menu model. Chế độ `agent` bắt buộc có (dòng đầu kịch bản lô nêu model); để trống thì host_bridge từ chối job (`AGENT_MODEL_MISSING`) |
 | `flow_send_interval_ms` | `6000` | |
 | `flow_project_switch_rest_ms` | `60000` | Nghỉ trước lượt Send đầu tiên trên Project khác (0–3 600 000; `0` là tắt). n8n đưa vào `defaults.projectSwitchRestMs` của job Flow |
 | `flow_restart_browser_on_project_switch` | `true` | `true`: đóng hẳn rồi mở lại Chrome của module (cùng hồ sơ) trước lượt Send đầu tiên trên Project khác. n8n đưa vào `defaults.restartBrowserOnProjectSwitch` (kiểu boolean) của job Flow |

@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-11` (`/bap-ship`)
-- **Active Branch:** `main`
-- **Current Phase:** `IDLE` (VIN đã gộp và push; NOUP và WMK APPROVED, chưa plan)
-- **Active Spec File:** `none` (VIN đã gộp; `WMK` và `NOUP` APPROVED chờ plan)
-- **Active Plan File:** `none`
-- **Task Progress:** `0/0`
-- **Last Commit:** `6d1f2d5` docs(state): reset state after releasing video intake (main, đã push origin; merge `8e892ac`)
+- **Updated At:** `2026-12-12 06:36` (`/bap-plan`)
+- **Active Branch:** `feat/drop-2k-upscale`
+- **Current Phase:** `REVIEW_FIXED` (NOUP đã chạy thật 2026-12-12: H0422 bộ 02 duyệt, `approved\` 6 ảnh 2048; chờ Bắp Đại Ca gõ `/bap-ship`)
+- **Active Spec File:** `docs/specs/2026-12-11-drop-2k-upscale.md` (`NOUP`); `WMK` APPROVED chờ plan
+- **Active Plan File:** `docs/plans/2026-12-12-drop-2k-upscale-plan.md`
+- **Task Progress:** `11/11`
+- **Last Commit:** `fix(logic): stop a backslash path turning into a carriage return in the score-batches message` (ade2b2a, nhánh feat/drop-2k-upscale)
 
 ## Next Action
 - **Tiếp theo (2026-12-11):** `VIN` đã gộp. Còn: đẩy `sku_intake` lên n8n và khởi động lại host_bridge (chờ Bắp Đại Ca), rồi thử `/intake` có `SKU_01.mp4`. Plan tiếp: `NOUP` (bỏ nâng 2K; cần chạy thật Nano Banana 3 ra 2048 và tên menu), rồi `WMK` (cần ADR ngôn ngữ trước). Mặt nạ ở `D:/camflow/inbox/_watermark_ref/`, ghi nhớ `flow-watermark-model.md`.
@@ -31,6 +31,7 @@
 ## Locked Decisions & Context Notes
 - Amend 2026-12-03 (spec change log, merged): posts always go out at once, 3 min apart, no "next day" for posts (`SCH-2` replaces `SCH-1`); camps have their own queue: "Camp chạy ngay" (earliest camp slot after the post id) or "Camp 0:05 ngày mai" (next calendar day, 3 min apart); run 01 queues its camp automatically, `/post` runs NN >= 02 only via `/ads SKU` (`ADS-2`); one post = one ad set = one ad; mobile only; ad set names as ecom-flow; `contextual_multi_ads` off; no 23:59. P6 plan rewritten to 17 tasks.
 - 2026-12-10 (ADR 0011–0013): token Meta người dùng dài hạn PostForMe, giá trị `OAuth <token>` (`docs/decisions/0011-meta-long-lived-user-token.md`); nút "Gửi tin nhắn" gắn lên bài hai lần (`0012-message-button-on-the-post.md`); thẻ TEST Pancake qua `type_id` (`0013-pancake-topic-via-type-id.md`).
+- 2026-12-12 (ADR 0015): host_bridge ưu tiên IPv4 khi phân giải tên miền vì đường IPv6 tới Telegram chậm (`docs/decisions/0015-host-bridge-prefers-ipv4.md`).
 - Persona & language: user is **`Bắp Đại Ca`**, agent is **`MeoHuHong`**; chat/docs in Vietnamese; code, identifiers, branches and commits in English.
 - Read `docs/HANDOFF.md` first. Project rules: `.claude/rules/camflow-mini.md`.
 - Business rules live in `host_bridge/src/logic/` (pure, tested); n8n Code nodes only reshape data (decision 0008).
@@ -38,4 +39,4 @@
 - Gate: quick = `python .hooks/kit.py check`; full adds `validate-workflows.mjs` and validator tests. Kit commands use the `bap-` prefix.
 - `D:\camflow` is runtime data, outside the repo; never commit it.
 - 2026-12-04: Agent không mở Settings (FLW-3); ảnh kiểm tỉ lệ `settings.image_aspect_ratio` = `1:1` (FLW-9), ảnh cũ 3:4 giữ nguyên; cột `key` settings không có khoảng trắng thừa.
-<!-- PreCompact Checkpoint: 2026-12-11 21:18:00 | Branch: main | Commit: 3953c14 -->
+<!-- PreCompact Checkpoint: 2026-12-12 01:39:09 | Branch: feat/drop-2k-upscale | Commit: 9b5c594 -->

@@ -680,7 +680,7 @@ Chạy qua `flow-trial.ts` (luồng chính `POST /flow/jobs`, `flowMode` `agent`
 - **Album Telegram (tin duyệt):** `host_bridge/src/routes/telegram.ts` chặn tổng album ở 45 MB (`MAX_MEDIA_GROUP_BYTES`). 6 ảnh × 5,5 MB = 33 MB: đạt. **8 ảnh khoảng 44 MB sát trần, 9–10 ảnh vượt** và bị từ chối bằng thông báo tiếng Việt. Giới hạn của Telegram cho một ảnh gửi dạng photo là 10 MB và tổng hai cạnh không quá 10.000 px (2048 + 2048 đạt); Telegram nén lại khi hiển thị, nên ảnh người duyệt thấy không phải bản 2048 gốc.
 - **Pancake (tải 5–6 ảnh lên kho mẫu):** `pancake_quick_reply` đọc **từng ảnh một** qua `/files/read-images` (trần mặc định 12 MB mỗi lần gọi), nên mỗi ảnh 5,5 MB đạt phía host_bridge. Giới hạn dung lượng một file của `POST /pages/<PID>/contents` của Pancake **chưa rõ**: không có tài liệu, chưa tải thử ảnh 2048. Cần thử một lần ở cổng thật Pancake; nếu bị từ chối, hệ thống đã dừng không tự tạo URL (P4) và `/retry` được.
 - **Meta (bài và quảng cáo):** không workflow Meta nào đọc `approved\`; bài chỉ đăng video, quảng cáo dùng lại bài. Không có giới hạn dung lượng ảnh nào tác động.
-- **Rủi ro còn lại:** hai lần gọi Gemini mỗi vòng thay vì một (chậm hơn và tốn lượt khóa hơn); Execute Workflow chế độ "each" chưa chạy thật.
+- **Rủi ro còn lại:** hai lần gọi Gemini mỗi vòng thay vì một (chậm hơn và tốn lượt khóa hơn). Execute Workflow chế độ "each" đã chạy thật ở H0422 (3 lượt, gộp đủ 6 ảnh).
 
 ## NOUP Task 11: chạy thật `/retry H0422 images 02` (2026-12-12)
 - Lần 1 lỗi "Không đọc được dung lượng ảnh tham chiếu": host_bridge đang chạy bản trước Task 8/9 (không trả `bytes`). **Bài học triển khai: đẩy workflow lên n8n xong phải khởi động lại host_bridge nếu route đổi.**

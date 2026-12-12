@@ -51,8 +51,13 @@ describe("planScoringBatches (NOUP-10, NOUP-11)", () => {
     expect(plan.ok).toBe(false);
   });
 
-  it("treats an unreadable size (null) as too big to guess: it is its own batch", () => {
+  it("refuses a round with an image whose size cannot be read instead of guessing", () => {
     const plan = planScoringBatches({ reference_bytes: 1 * MB, images: [{ index: 1, bytes: null }, { index: 2, bytes: 1 * MB }] });
     expect(plan.ok).toBe(false);
+  });
+  it("refuses a round that lists the same image number twice", () => {
+    const plan = planScoringBatches({ reference_bytes: 1 * MB, images: [{ index: 1, bytes: 1 * MB }, { index: 1, bytes: 1 * MB }] });
+    expect(plan.ok).toBe(false);
+    if (!plan.ok) expect(plan.error.code).toBe("SCORING_DUPLICATE_INDEX");
   });
 });

@@ -34,6 +34,9 @@ export function planScoringBatches(input: ScoringBatchInput): ScoringBatchPlan {
   if (input.images.length === 0) {
     return fail("SCORING_NO_IMAGES", "Vòng ảnh không có ảnh nào để chấm điểm.", "Kiểm thư mục vòng ảnh rồi gõ /retry.");
   }
+  if (new Set(input.images.map((image) => image.index)).size !== input.images.length) {
+    return fail("SCORING_DUPLICATE_INDEX", "Hai ảnh của vòng có cùng số thứ tự, không chia lượt chấm điểm được.", "Báo MeoHuHong kiểm lại danh sách ảnh của vòng rồi gõ /retry.");
+  }
   const batches: number[][] = [];
   let current: number[] = [];
   let used = input.reference_bytes;

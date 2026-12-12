@@ -162,6 +162,13 @@ describe("khmerFanpageInputs", () => {
     expect(items[0]?.check_base).toEqual({ sku: "GF393", price: 29, allowed_numbers: [PROMO_VI, "da bò 350g"], allowed_figures: [], post_vi: "🎒 Một\n✨ Hai\n💬 Ba" });
   });
 
+  it("the numbers of the approved Vietnamese post stay allowed in Khmer, so a plain number of a pasted post does not block the translation (amend 2026-12-12)", () => {
+    const post_vi = "🎒 Túi 2 ngăn chính\n✨ 4 đinh tán\n💬 Nhắn tin";
+    const { items } = khmerFanpageInputs(baseInputs({ post_vi }));
+    expect(items[0]?.check_base.allowed_numbers).toEqual([PROMO_VI, post_vi]);
+    expect(khmerFanpageInputs(baseInputs({ post_vi: "🎒 Một\n✨ Hai" })).items[0]?.check_base.allowed_numbers).toEqual([PROMO_VI]);
+  });
+
   it("turns the CJK full stop of a translation into the Khmer full stop in every text, as plain punctuation", () => {
     const translation = { post_km: "កាបូបស្អាត。\nម៉ូដទាន់សម័យ。", intro_km: "សួស្តី #{FULL_NAME}。", offer_km: "តម្លៃ {PRICE}。", promo_km: "" };
     const { items } = khmerFanpageInputs(baseInputs({ translation, has_promo: false, promo_vi: "" }));

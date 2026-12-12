@@ -4,9 +4,9 @@ import { POST_MAX_CHARS, type PostCheckOptions, checkPost, countPostChars } from
 
 /**
  * A post pasted by the operator at the "Sửa" button (TXT-4, amend 2026-12-11). The operator wrote it, so only what can hurt the page
- * is a block (money, a link, a shop name, a placeholder that code would fill with a price); the frame of the content standard (length, lines, emoji, cliches...) is only a warning.
+ * is a block (money, a link, a shop name, a placeholder that code would fill with a price); a plain number ("2 ngăn", "18.5 cm") is only a warning (amend 2026-12-12); the frame of the content standard (length, lines, emoji, cliches...) is only a warning.
  */
-export const BLOCKING_CODES: readonly string[] = ["POST_EMPTY", "MONEY_IN_POST", "LINK_IN_POST", "PLACEHOLDER_NOT_ALLOWED", "NUMBER_NOT_IN_PROMO"];
+export const BLOCKING_CODES: readonly string[] = ["POST_EMPTY", "MONEY_IN_POST", "LINK_IN_POST", "PLACEHOLDER_NOT_ALLOWED"];
 export const SHOP_NAME_CODE = "SHOP_NAME_IN_POST";
 export const OPENING_REPEATED_CODE = "OPENING_REPEATED";
 /** A pasted post may run this much over POST_MAX_CHARS (a warning); longer is blocked (TXT-4, amend 2026-12-11). */

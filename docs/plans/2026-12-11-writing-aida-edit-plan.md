@@ -174,7 +174,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** đọc `sop/writing_rules.md`.
 - **Planned commit:** `docs(sop): writing formula v3 with a two-line hook, feature bullets and a price-quote call to action`
 
-### [ ] Task 16: Contracts follow the looser frame and the new inputs
+### [x] Task 16: Contracts follow the looser frame and the new inputs
 - **Criteria:** `TXT-5`, `TXT-1`, `TXT-4`
 - **Tier:** light
 - **Check:** Verify

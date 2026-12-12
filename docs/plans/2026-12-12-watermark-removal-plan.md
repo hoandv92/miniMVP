@@ -13,7 +13,7 @@
 
 ## Tasks
 
-### [ ] Task 1: ADR ngôn ngữ và thư viện PNG (cổng của cả plan)
+### [x] Task 1: ADR ngôn ngữ và thư viện PNG (cổng của cả plan)
 - **Criteria:** `WMK-11`
 - **Tier:** standard
 - **Check:** Verify (Bắp Đại Ca duyệt ADR)

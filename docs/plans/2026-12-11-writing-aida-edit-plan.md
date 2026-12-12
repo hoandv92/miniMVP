@@ -1,7 +1,7 @@
 # Implementation Plan: Bài viết AIDA nhìn ảnh và nút Sửa (việc 2)
 - **Spec:** `docs/specs/2026-11-18-mini-mvp.md` (`TXT-1` amend 2026-12-11, `TXT-4`)
 - **Ý tưởng gốc:** `docs/ideas/2026-12-11-process-optimization.md` mục 3 (W1–W8; W9 để sau)
-- **Branch:** `feat/writing-aida-edit`
+- **Branch:** `feat/writing-aida-edit`; Task 10–13 (amend 2026-12-12, `TXT-5`) trên `feat/writing-formula-v2`
 - **Cần Bắp Đại Ca trước:** không. Task 8 cần một SKU thật đã xác nhận thông tin để chạy `/write`.
 
 ## Tasks
@@ -105,3 +105,48 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **Green implementation:** thêm mã vào nhóm chặn của `checkUserPost` theo số ký tự đo như `checkPost`; hợp đồng ghi ngưỡng.
 - **How to see:** `/write SKU` → Sửa → dán bài dài hơn 420 ký tự → bot báo bị chặn và hỏi lại.
 - **Planned commit:** `feat(logic): block a pasted post more than half over the length limit`
+
+### [ ] Task 10: Block only money in a post and in its Khmer translation
+- **Criteria:** `TXT-1`, `TXT-4`, `KM-1`, `INT-5`
+- **Tier:** deep
+- **Check:** TDD
+- **Files:** `host_bridge/src/logic/post-check.ts`, `host_bridge/src/logic/user-post.ts`, `host_bridge/src/logic/khmer-check.ts`, `host_bridge/src/logic/khmer-flow.ts`, test (`host_bridge/test/logic-post-check.test.ts`, `logic-user-post.test.ts`, `logic-content-flow.test.ts`, `logic-khmer-flow.test.ts`, `logic-routes.test.ts`, khmer-check test)
+- **Config / constants:** không thêm. Mã lỗi còn lại về tiền: `MONEY_IN_POST`, `KHMER_MONEY_NOT_PRICE`. Bỏ `NUMBER_NOT_IN_PROMO`, `KHMER_NUMBER_NOT_ALLOWED` và dòng `post_vi` thêm vào `allowed_numbers` (fix 2026-12-12 của `fix/user-post-numbers-warn`).
+- **Red / verification step:** test: bài có "2 ngăn", "giảm 30%", "còn 5 chiếc", "đến hết 30/11", "bluetooth 5.4" → `ok` (bài AI và bài dán), không cảnh báo số; "29 đô", "20k", "$5" → vẫn `MONEY_IN_POST`; bản Khmer có các con số trên → qua `checkKhmer`; Khmer có số tiền không phải giá → vẫn `KHMER_MONEY_NOT_PRICE`. Test cũ kiểm số lạ đổi sang kỳ vọng mới.
+- **Green implementation:** gỡ nhánh kiểm số lạ trong `checkPost` và `checkKhmer`; bỏ `NUMBER_NOT_IN_PROMO` khỏi nhóm chặn; gỡ phần thêm `post_vi` vào `allowed_numbers`. Để yên các tham số `allowed_numbers`, `allowed_figures` (nhận nhưng không dùng), việc dọn dây dẫn làm sau.
+- **How to see:** `/write SKU` → Sửa → dán bài có "2 ngăn chính, giảm 30%" → được nhận; dán "29 đô" → bị chặn.
+- **Planned commit:** `feat(logic): block only money in posts and their Khmer translation`
+
+### [ ] Task 11: Writing formula v2 in the rules and the drafts prompt
+- **Criteria:** `TXT-5`
+- **Tier:** standard
+- **Check:** Verify
+- **Files:** `sop/writing_rules.md`, `sop/prompts/write_drafts.md`, `sop/prompts/translate_khmer.md`
+- **Config / constants:** không
+- **Red / verification step:** các test dựng prompt hiện có vẫn đạt; đọc lại prompt: không còn đoạn "Số được phép" và "không khan hiếm giả"; có hook, dòng lựa chọn, dòng hành động theo loại hàng.
+- **Green implementation:** viết lại mục "Kiểu bài" và "Khung code kiểm" theo `TXT-5`; thêm bảng hành động cuối theo `category`; bỏ luật số cho bài, giữ luật cấm tiền; bản dịch Khmer giữ nguyên mọi con số của bài.
+- **How to see:** đọc `sop/writing_rules.md` mục "Kiểu bài".
+- **Planned commit:** `docs(sop): writing formula v2 with scarcity words and a concrete call to action`
+
+### [ ] Task 12: Contracts and project rule follow the new number rule
+- **Criteria:** `TXT-1`, `TXT-4`, `KM-1`
+- **Tier:** light
+- **Check:** Verify
+- **Files:** `docs/contracts/host_bridge_api.md`, `docs/contracts/ai_calls.md`, `.claude/rules/camflow-mini.md`, `docs/runbook/tasks.md`
+- **Config / constants:** không
+- **Red / verification step:** `grep NUMBER_NOT_IN_PROMO docs` chỉ còn trong lịch sử; luật dự án ghi: con số chỉ chặn giá tiền trong bài đăng; mẫu `/SKU` giữ luật riêng.
+- **Green implementation:** sửa mô tả route `check-post`, `check-user-post`, `check-khmer`, `khmer-fanpage-inputs`; sửa mục "Con số và AI" của luật dự án.
+- **How to see:** không nhìn thấy được.
+- **Planned commit:** `docs: contracts and project rule follow money-only number checks`
+
+### [ ] Task 13: Real check on two SKUs
+- **Criteria:** `TXT-5`
+- **Tier:** standard
+- **Check:** Verify
+- **Files:** `docs/runbook/tasks.md`
+- **Config / constants:** không
+- **Red / verification step:** `/write` trên 2 SKU: bài có dòng hành động cụ thể theo loại hàng, có dòng lựa chọn khi brief có màu hoặc size; Khmer qua kiểm với bài có con số; Bắp Đại Ca duyệt bài.
+- **Green implementation:** khởi động lại host_bridge, đẩy `content_writing` nếu cần, chạy và ghi kết quả vào runbook.
+- **How to see:** `/write SKU` rồi đọc 3 bài nháp trên Telegram.
+- **Planned commit:** `docs(runbook): real check of writing formula v2`
+

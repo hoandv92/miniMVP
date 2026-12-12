@@ -101,7 +101,7 @@
 - **How to see:** không nhìn thấy được tới Task 9.
 - **Planned commit:** `feat(logic): review note flags images whose Flow watermark was not removed`
 
-### [ ] Task 9: Nối vào `image_round` và công tắc trong `settings`
+### [x] Task 9: Nối vào `image_round` và công tắc trong `settings`
 - **Criteria:** `WMK-6`, `WMK-12`
 - **Tier:** deep
 - **Check:** TDD (test workflow) + Verify (đẩy n8n)

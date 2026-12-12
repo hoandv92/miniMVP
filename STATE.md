@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-12 10:26` (`/bap-plan`)
+- **Updated At:** `2026-12-12 10:35` (`/bap-plan`)
 - **Active Branch:** `feat/watermark-removal`
 - **Current Phase:** `READY_TO_BUILD` (WMK: Task 1 là ADR thư viện PNG, dừng chờ Bắp Đại Ca chọn)
 - **Active Spec File:** `docs/specs/2026-12-11-watermark-removal.md` (`WMK`)
 - **Active Plan File:** `docs/plans/2026-12-12-watermark-removal-plan.md`
-- **Task Progress:** `8/10`
-- **Last Commit:** `feat(logic): review note flags images whose Flow watermark was not removed (Task 8)` (e8bd957, đã push origin)
+- **Task Progress:** `9/10`
+- **Last Commit:** `feat(n8n): clean Flow watermarks right after a round's images arrive (Task 9)` (e8bd957, đã push origin)
 
 ## Next Action
 - **Tiếp theo (2026-12-11):** `VIN` đã gộp. Còn: đẩy `sku_intake` lên n8n và khởi động lại host_bridge (chờ Bắp Đại Ca), rồi thử `/intake` có `SKU_01.mp4`. Plan tiếp: `NOUP` (bỏ nâng 2K; cần chạy thật Nano Banana 3 ra 2048 và tên menu), rồi `WMK` (cần ADR ngôn ngữ trước). Mặt nạ ở `D:/camflow/inbox/_watermark_ref/`, ghi nhớ `flow-watermark-model.md`.

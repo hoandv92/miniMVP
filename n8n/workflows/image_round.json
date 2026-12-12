@@ -224,7 +224,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\n// Validates sub-workflow inputs and settings through host_bridge (POST /logic/check-round-input); this node reads the SOP files.\nconst input = $('When called').first().json ?? {};\nconst rawSku = String(input.sku ?? '').trim().toUpperCase();\nconst resolved = $input.first().json ?? {};\nif (resolved.error || resolved.statusCode !== 200 || !resolved.body) {\n  throw new Error('[sku=' + rawSku + '] ' + TASK_TAG + 'Lỗi gọi /logic/check-round-input: ' + (resolved.error?.message || ('HTTP ' + (resolved.statusCode ?? 'ERR'))));\n}\nif (resolved.body.ok !== true) {\n  throw new Error(resolved.body.error.message_vi);\n}\nconst tag = '[sku=' + rawSku + '] ' + TASK_TAG + '';\nconst checkSop = (nodeName, label) => {\n  const res = $(nodeName).first().json ?? {};\n  if (res.error || res.statusCode !== 200 || typeof res.body?.text !== 'string') {\n    const errMsg = res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'));\n    throw new Error(tag + 'Không đọc được file SOP ' + label + ': ' + errMsg);\n  }\n  return res.body.text;\n};\nconst imageRules = checkSop('Read image rules', 'image_rules.md');\nconst scriptPrompt = checkSop('Read script prompt', 'prompts/image_script.md');\nconst scorePrompt = checkSop('Read score prompt', 'prompts/score_images.md');\nconst skuRow = $('Load skus').all().map((i) => i.json).find((r) => r.sku === rawSku);\n// Image set (IMG-3): absent = set 01 in 02_images/; set NN >= 02 comes with its folder (02_images/set_NN) from image_generation.\nconst set = input.set === undefined || input.set === null ? 1 : Number(input.set);\nconst imagesDir = set === 1 ? '02_images' : String(input.images_dir ?? '');\nif (!Number.isInteger(set) || set < 1 || imagesDir === '') {\n  throw new Error(tag + 'Bộ ảnh ' + JSON.stringify(input.set) + ' không hợp lệ hoặc thiếu images_dir.');\n}\nreturn [{\n  json: {\n    ...resolved.body.config,\n    set,\n    images_dir: imagesDir,\n    task_id: input.task_id ?? null,\n    idea: String(input.idea ?? ''),\n    image_rules: imageRules,\n    script_prompt: scriptPrompt,\n    score_prompt: scorePrompt,\n    sku_row: skuRow,\n  },\n}];\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\n// Validates sub-workflow inputs and settings through host_bridge (POST /logic/check-round-input); this node reads the SOP files.\nconst input = $('When called').first().json ?? {};\nconst rawSku = String(input.sku ?? '').trim().toUpperCase();\nconst resolved = $input.first().json ?? {};\nif (resolved.error || resolved.statusCode !== 200 || !resolved.body) {\n  throw new Error('[sku=' + rawSku + '] ' + TASK_TAG + 'Lỗi gọi /logic/check-round-input: ' + (resolved.error?.message || ('HTTP ' + (resolved.statusCode ?? 'ERR'))));\n}\nif (resolved.body.ok !== true) {\n  throw new Error(resolved.body.error.message_vi);\n}\nconst tag = '[sku=' + rawSku + '] ' + TASK_TAG + '';\nconst checkSop = (nodeName, label) => {\n  const res = $(nodeName).first().json ?? {};\n  if (res.error || res.statusCode !== 200 || typeof res.body?.text !== 'string') {\n    const errMsg = res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'));\n    throw new Error(tag + 'Không đọc được file SOP ' + label + ': ' + errMsg);\n  }\n  return res.body.text;\n};\nconst imageRules = checkSop('Read image rules', 'image_rules.md');\nconst scriptPrompt = checkSop('Read script prompt', 'prompts/image_script.md');\nconst scorePrompt = checkSop('Read score prompt', 'prompts/score_images.md');\nconst skuRow = $('Load skus').all().map((i) => i.json).find((r) => r.sku === rawSku);\n// Image set (IMG-3): absent = set 01 in 02_images/; set NN >= 02 comes with its folder (02_images/set_NN) from image_generation.\nconst set = input.set === undefined || input.set === null ? 1 : Number(input.set);\nconst imagesDir = set === 1 ? '02_images' : String(input.images_dir ?? '');\nif (!Number.isInteger(set) || set < 1 || imagesDir === '') {\n  throw new Error(tag + 'Bộ ảnh ' + JSON.stringify(input.set) + ' không hợp lệ hoặc thiếu images_dir.');\n}\n// WMK-12: the Flow watermark is removed only when settings.watermark_removal is \"on\"; a missing row or any other value keeps the switch off.\nconst WATERMARK_REMOVAL_ON = 'on';\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json?.key, i.json?.value]));\nconst watermarkRemovalEnabled = String(settings.watermark_removal ?? '').trim().toLowerCase() === WATERMARK_REMOVAL_ON;\nreturn [{\n  json: {\n    ...resolved.body.config,\n    set,\n    images_dir: imagesDir,\n    task_id: input.task_id ?? null,\n    idea: String(input.idea ?? ''),\n    image_rules: imageRules,\n    script_prompt: scriptPrompt,\n    score_prompt: scorePrompt,\n    sku_row: skuRow,\n    watermark_removal_enabled: watermarkRemovalEnabled,\n  },\n}];\n"
       }
     },
     {
@@ -1105,7 +1105,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst ctx = $('Build round context').first().json;\nconst tag = '[sku=' + ctx.sku + '] ' + TASK_TAG + '';\n// Putting the round's images in image order is decided by host_bridge (POST /logic/match-round-files).\nconst matched = $input.first().json ?? {};\nif (matched.error || matched.statusCode !== 200 || !matched.body) {\n  throw new Error(tag + 'Lỗi gọi /logic/match-round-files: ' + (matched.error?.message || ('HTTP ' + (matched.statusCode ?? 'ERR'))));\n}\nif (matched.body.ok !== true) {\n  throw new Error(tag + matched.body.error.message_vi + ' ' + matched.body.error.action_vi);\n}\nreturn [{\n  json: {\n    sku: ctx.sku,\n    round: ctx.round,\n    ordered_round_files: matched.body.ordered_round_files,\n    all_image_paths: matched.body.all_image_paths,\n    max_total_bytes: matched.body.max_total_bytes,\n    // NOUP-10: the file sizes of the references and the round's images decide the scoring batches.\n    image_sizes_body: {\n      sku: ctx.sku,\n      files: matched.body.all_image_paths,\n      sku_pattern: ctx.sku_pattern,\n    },\n  },\n}];\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst ctx = $('Build round context').first().json;\nconst tag = '[sku=' + ctx.sku + '] ' + TASK_TAG + '';\n// Putting the round's images in image order is decided by host_bridge (POST /logic/match-round-files).\nconst matched = $input.first().json ?? {};\nif (matched.error || matched.statusCode !== 200 || !matched.body) {\n  throw new Error(tag + 'Lỗi gọi /logic/match-round-files: ' + (matched.error?.message || ('HTTP ' + (matched.statusCode ?? 'ERR'))));\n}\nif (matched.body.ok !== true) {\n  throw new Error(tag + matched.body.error.message_vi + ' ' + matched.body.error.action_vi);\n}\n// WMK-6, WMK-7: each round image's watermark outcome, numbered 1..N like the review album; an image that skipped the clean step stops the round.\nconst cleaned = new Map(($('Check clean watermarks').first().json.watermark_images ?? []).map((w) => [w.file, w]));\nconst watermarks = matched.body.ordered_round_files.map((file, i) => {\n  const w = cleaned.get(String(file).replace(/\\\\/g, '/'));\n  if (!w) {\n    throw new Error(tag + 'Ảnh ' + file + ' của vòng ' + ctx.round + ' chưa qua bước xoá dấu Flow; không gửi duyệt.');\n  }\n  return { index: i + 1, outcome: w.outcome, ...(w.reason ? { reason: w.reason } : {}) };\n});\nreturn [{\n  json: {\n    sku: ctx.sku,\n    round: ctx.round,\n    ordered_round_files: matched.body.ordered_round_files,\n    watermarks,\n    all_image_paths: matched.body.all_image_paths,\n    max_total_bytes: matched.body.max_total_bytes,\n    // NOUP-10: the file sizes of the references and the round's images decide the scoring batches.\n    image_sizes_body: {\n      sku: ctx.sku,\n      files: matched.body.all_image_paths,\n      sku_pattern: ctx.sku_pattern,\n    },\n  },\n}];\n"
       }
     },
     {
@@ -1363,7 +1363,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst ctx = $('Build round context').first().json;\nconst scriptPrep = $('Prepare script write').first().json;\nconst collected = $('Collect round images').first().json;\nconst scoresPrep = $('Prepare write scores').first().json;\nconst writeRes = $input.first().json ?? {};\nconst tag = '[sku=' + ctx.sku + '] ' + TASK_TAG + '';\nif (writeRes.error || writeRes.statusCode !== 200) {\n  const errMsg = writeRes.body?.error?.message_vi || writeRes.error?.message || ('HTTP ' + (writeRes.statusCode ?? 'ERR'));\n  throw new Error(tag + 'Không ghi được scores.json vòng ' + ctx.round + ': ' + errMsg);\n}\nreturn [{\n  json: {\n    sku: ctx.sku,\n    round: ctx.round,\n    scene_id: scriptPrep.scene_id,\n    scene_description_vi: scriptPrep.scene_description_vi,\n    story_vi: scriptPrep.script.story_vi,\n    shots_made: ctx.shots_to_make,\n    round_files: collected.ordered_round_files,\n    scores: scoresPrep.scores,\n  },\n}];"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst ctx = $('Build round context').first().json;\nconst scriptPrep = $('Prepare script write').first().json;\nconst collected = $('Collect round images').first().json;\nconst scoresPrep = $('Prepare write scores').first().json;\nconst writeRes = $input.first().json ?? {};\nconst tag = '[sku=' + ctx.sku + '] ' + TASK_TAG + '';\nif (writeRes.error || writeRes.statusCode !== 200) {\n  const errMsg = writeRes.body?.error?.message_vi || writeRes.error?.message || ('HTTP ' + (writeRes.statusCode ?? 'ERR'));\n  throw new Error(tag + 'Không ghi được scores.json vòng ' + ctx.round + ': ' + errMsg);\n}\nreturn [{\n  json: {\n    sku: ctx.sku,\n    round: ctx.round,\n    scene_id: scriptPrep.scene_id,\n    scene_description_vi: scriptPrep.scene_description_vi,\n    story_vi: scriptPrep.script.story_vi,\n    shots_made: ctx.shots_to_make,\n    round_files: collected.ordered_round_files,\n    // WMK-7: watermark outcome of each image of round_files, by its number in the set.\n    watermarks: collected.watermarks,\n    scores: scoresPrep.scores,\n  },\n}];"
       }
     },
     {
@@ -1378,6 +1378,72 @@
       "parameters": {
         "mode": "runOnceForAllItems",
         "jsCode": "return [{ json: $input.first().json }];"
+      }
+    },
+    {
+      "id": "15254577-ecef-48fb-b021-d05305f1417c",
+      "name": "Build clean watermarks body",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8900,
+        -300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\n// WMK-6: every image of the round (new from Flow and kept from the previous round) goes through /files/clean-watermarks before anything reads it.\nconst ctx = $('Build round context').first().json;\nconst tag = '[sku=' + ctx.sku + '] ' + TASK_TAG + '';\nconst generated = Object.values($('Save flow done').first().json.generated_by_shot ?? {});\nconst kept = $('Verify prepare round').first().json.kept_files ?? [];\nconst files = [...new Set([...generated, ...kept].filter((f) => typeof f === 'string' && f !== '').map((f) => f.replace(/\\\\/g, '/')))];\nif (files.length === 0) {\n  throw new Error(tag + 'Vòng ảnh ' + ctx.round + ' không có ảnh nào để xoá dấu Flow sau khi Flow xong.');\n}\nreturn [{\n  json: {\n    clean_watermarks_body: {\n      sku: ctx.sku,\n      files,\n      // WMK-12: switch off = host_bridge changes nothing and flags the images it could have cleaned (reason \"disabled\").\n      enabled: ctx.watermark_removal_enabled === true,\n      sku_pattern: ctx.sku_pattern,\n    },\n  },\n}];\n"
+      }
+    },
+    {
+      "id": "ae87acc8-8431-45cf-a484-e36fb4c8b5ef",
+      "name": "Clean watermarks",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        9120,
+        -300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/files/clean-watermarks",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 120000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.clean_watermarks_body) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "8cc29974-e19a-4f49-b2b2-adcf0b9b50a6",
+      "name": "Check clean watermarks",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        9340,
+        -300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\n// WMK-6: a failed clean stops the round, so no image reaches scoring, the review album or approved/ without it.\nconst ctx = $('Build round context').first().json;\nconst tag = '[sku=' + ctx.sku + '] ' + TASK_TAG + '';\nconst sent = $('Build clean watermarks body').first().json.clean_watermarks_body;\nconst res = $input.first().json ?? {};\nconst images = res.body?.images;\nif (res.error || res.statusCode !== 200 || res.body?.ok === false || !Array.isArray(images)) {\n  const err = res.body?.error;\n  if (err?.message_vi) {\n    const clean = (s) => String(s ?? '').replace(/\"/g, \"'\");\n    throw new Error(tag + JSON.stringify({ code: String(err.code || 'WATERMARK_CLEAN_FAILED'), message_vi: clean('Không xoá được dấu Flow của ảnh vòng ' + ctx.round + ': ' + err.message_vi), action_vi: clean(err.action_vi || '') }));\n  }\n  const detail = res.error?.message || (res.statusCode === 200 ? 'câu trả lời không hợp lệ' : 'HTTP ' + (res.statusCode ?? 'ERR'));\n  throw new Error(tag + 'Lỗi gọi /files/clean-watermarks (xoá dấu Flow) vòng ' + ctx.round + ': ' + detail);\n}\nif (images.length !== sent.files.length) {\n  throw new Error(tag + '/files/clean-watermarks trả ' + images.length + ' kết quả cho ' + sent.files.length + ' ảnh vòng ' + ctx.round + '.');\n}\nconst missing = images.findIndex((img) => typeof img?.outcome !== 'string' || img.outcome === '');\nif (missing >= 0) {\n  throw new Error(tag + '/files/clean-watermarks không trả kết quả cho ảnh ' + sent.files[missing] + ' vòng ' + ctx.round + '.');\n}\n// One answer per image, in the order sent (host_bridge contract), so the sent path names each outcome.\nreturn [{\n  json: {\n    watermark_images: sent.files.map((file, i) => ({ file, outcome: images[i].outcome, ...(images[i].reason ? { reason: String(images[i].reason) } : {}) })),\n  },\n}];\n"
       }
     },
     {
@@ -2423,6 +2489,39 @@
       ]
     },
     "Save flow done": {
+      "main": [
+        [
+          {
+            "node": "Build clean watermarks body",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build clean watermarks body": {
+      "main": [
+        [
+          {
+            "node": "Clean watermarks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean watermarks": {
+      "main": [
+        [
+          {
+            "node": "Check clean watermarks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check clean watermarks": {
       "main": [
         [
           {

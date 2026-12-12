@@ -70,7 +70,7 @@ describe("validateWorkflowText", () => {
     Object.assign(wf.nodes[1], { parameters: { url } }, flags);
     return wf;
   };
-  for (const route of ["/logic/validate-ai", "/files/read-json", "/files/read-sop", "/files/list-videos", "/files/image-prompts", "/files/check-approved", "/files/check-video"]) {
+  for (const route of ["/logic/validate-ai", "/files/read-json", "/files/read-sop", "/files/list-videos", "/files/image-prompts", "/files/check-approved", "/files/check-video", "/files/clean-watermarks"]) {
     it(`requires the retry flags on safe route ${route}`, () => {
       const url = `http://host.docker.internal:8790${route}`;
       assert.ok(codes(withCall(url)).includes("RETRY_MISSING"), route);
@@ -1053,7 +1053,10 @@ describe("image_round context rules come from host_bridge (LOGIC-1)", () => {
     const { node: n } = await node("Collect round images");
     assert.doesNotMatch(n.parameters.jsCode, /RegExp|keptFiles|18000000/);
     const out = new Function("$", "$input", n.parameters.jsCode)(
-      () => ({ first: () => ({ json: { sku: "A0123", round: 1, sku_pattern: "p" } }) }),
+      (name) =>
+        name === "Check clean watermarks"
+          ? { first: () => ({ json: { watermark_images: [{ file: "a", outcome: "clean" }] } }) }
+          : { first: () => ({ json: { sku: "A0123", round: 1, sku_pattern: "p" } }) },
       { first: () => ({ json: { statusCode: 200, body: { ok: true, ordered_round_files: ["a"], all_image_paths: ["r", "a"], max_total_bytes: 123 } } }) },
     );
     // NOUP-10: the sizes of the references and the round's images are read first, to plan the scoring batches.
@@ -1099,6 +1102,7 @@ describe("input and config checks come from host_bridge (LOGIC-1)", () => {
       (name) => {
         if (name === "When called") return { first: () => ({ json: { sku: "a0123" } }) };
         if (name === "Load skus") return { all: () => [{ json: { sku: "A0123", category: "bag" } }] };
+        if (name === "Load settings") return { all: () => [{ json: { key: "images_per_set", value: "6" } }] };
         return { first: () => ({ json: { statusCode: 200, body: { text: "T:" + name } } }) };
       },
       { first: () => ({ json: { statusCode: 200, body: { ok: true, config: { sku: "A0123", round: 1 } } } }) },
@@ -4174,6 +4178,8 @@ describe("image set NN >= 02 on demand: /images SKU [idea] (IMG-3, TSK-1, Task 7
       round: 2,
       max_image_rounds: 10,
       images: [{ index: 1, width: 2048, height: 2048 }, { index: 3, width: 1024, height: 1024 }],
+      // WMK-7: no watermark result on this round state, so none is flagged.
+      watermarks: [],
     });
     assert.deepEqual(body({ statusCode: 500, body: {} }).images, []);
   });
@@ -4205,7 +4211,7 @@ describe("image set NN >= 02 on demand: /images SKU [idea] (IMG-3, TSK-1, Task 7
     const validate = nodeOf(wf, "Validate input and config");
     const sop = { statusCode: 200, body: { text: "x" } };
     const runValidate = (called) =>
-      runAll(validate, { "When called": called, "Read image rules": sop, "Read script prompt": sop, "Read score prompt": sop, "Load skus": [{ sku: "GF393" }] }, [{ statusCode: 200, body: { ok: true, config: { sku: "GF393", round: 1 } } }])[0].json;
+      runAll(validate, { "When called": called, "Read image rules": sop, "Read script prompt": sop, "Read score prompt": sop, "Load skus": [{ sku: "GF393" }], "Load settings": [{}] }, [{ statusCode: 200, body: { ok: true, config: { sku: "GF393", round: 1 } } }])[0].json;
     assert.deepEqual([runValidate({ sku: "GF393" }).set, runValidate({ sku: "GF393" }).images_dir], [1, "02_images"]);
     const extra = runValidate({ sku: "GF393", set: 2, images_dir: "02_images/set_02", task_id: "GF393-images-02", idea: "biển" });
     assert.deepEqual([extra.set, extra.images_dir, extra.task_id, extra.idea], [2, "02_images/set_02", "GF393-images-02", "biển"]);
@@ -7999,5 +8005,229 @@ describe("sku_intake reports the videos moved at intake (VIN-9)", () => {
     assert.equal(run({ sku: "GM300", is_retry: false, videos_note_vi: null }), plain);
     const withNote = run({ sku: "GM300", is_retry: false, videos_note_vi: "Đã chuyển 1 video sang video; bỏ qua 1: a<b>.mp4 (sai tên)" });
     assert.equal(withNote, `${plain}\n🎞 Đã chuyển 1 video sang video; bỏ qua 1: a&lt;b&gt;.mp4 (sai tên)`);
+  });
+});
+
+describe("image_round cleans the Flow watermark right after the round's images arrive (WMK-6, WMK-12, Task 9)", () => {
+  async function load(name) {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    return JSON.parse(readFileSync(fileURLToPath(new URL(`../../workflows/${name}.json`, import.meta.url)), "utf8"));
+  }
+  async function loadText(name) {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    return readFileSync(fileURLToPath(new URL(`../../workflows/${name}.json`, import.meta.url)), "utf8");
+  }
+  const nodeOf = (wf, name) => {
+    const found = wf.nodes.find((n) => n.name === name);
+    assert.ok(found, `node ${name} exists`);
+    return found;
+  };
+  const targets = (wf, name) => (wf.connections[name]?.main ?? []).map((out) => out.map((t) => t.node));
+  /** Fake `$`: an array value is every item of that node, anything else is its single item; an unknown name fails the test. */
+  const fake = (refs) => (name) => {
+    if (!(name in refs)) throw new Error(`unexpected $('${name}')`);
+    const list = Array.isArray(refs[name]) ? refs[name] : [refs[name]];
+    return { first: () => ({ json: list[0] }), all: () => list.map((json) => ({ json })), item: { json: list[0] } };
+  };
+  const runAll = (node, refs, items) => new Function("$", "$input", node.parameters.jsCode)(fake(refs), { first: () => ({ json: items[0] }), all: () => items.map((json) => ({ json })) });
+  const bodyOf = (node, refs, json) => JSON.parse(new Function("$", "$json", `return (${node.parameters.jsonBody.slice(3, -2)});`)(fake(refs), json));
+  const errorOf = (fn) => {
+    try {
+      fn();
+    } catch (error) {
+      return error.message;
+    }
+    return "";
+  };
+  /** Nodes reachable from `start` without passing through `blocked`. */
+  const reachable = (wf, start, blocked) => {
+    const seen = new Set();
+    const queue = [start];
+    while (queue.length > 0) {
+      const name = queue.shift();
+      if (seen.has(name) || name === blocked) continue;
+      seen.add(name);
+      for (const out of wf.connections[name]?.main ?? []) for (const t of out ?? []) queue.push(t.node);
+    }
+    return seen;
+  };
+
+  const ctx = { sku: "H0422", round: 2, sku_pattern: "p", watermark_removal_enabled: true };
+  const generated = { 2: "02_images/round_2/image_S2.png", 5: "02_images/round_2/image_S5.png" };
+  const kept = ["02_images/round_2/image_S1.png", "02_images/round_2/image_S3.png", "02_images/round_2/image_S4.png", "02_images/round_2/image_S6.png"];
+  const sent = { sku: "H0422", files: [generated[2], generated[5], ...kept], enabled: true, sku_pattern: "p" };
+  const result = (file, outcome, extra = {}) => ({ file, width: 2048, height: 2048, kind: "sparkle", outcome, ms: 900, ...extra });
+
+  it("the clean step sits right after Flow is done and before Match round files; no image reader is reachable without it", async () => {
+    const wf = await load("image_round");
+    assert.deepEqual(targets(wf, "If flow done")[0], ["Save flow done"]);
+    assert.deepEqual(targets(wf, "Save flow done"), [["Build clean watermarks body"]]);
+    assert.deepEqual(targets(wf, "Build clean watermarks body"), [["Clean watermarks"]]);
+    assert.deepEqual(targets(wf, "Clean watermarks"), [["Check clean watermarks"]]);
+    assert.deepEqual(targets(wf, "Check clean watermarks"), [["If scene row exists"]]);
+    // Nothing that reads, orders, scores or returns the round's images can be reached from the trigger around the check.
+    const around = reachable(wf, "When called", "Check clean watermarks");
+    for (const reader of ["Match round files", "Collect round images", "Read scoring image sizes", "Score batch", "Build round output"]) {
+      assert.ok(!around.has(reader), `${reader} is reachable without Check clean watermarks`);
+      assert.ok(reachable(wf, "Check clean watermarks", null).has(reader), `${reader} follows Check clean watermarks`);
+    }
+    // ...and the clean step itself only runs once Flow is done.
+    assert.ok(!reachable(wf, "When called", "Save flow done").has("Clean watermarks"));
+  });
+
+  it("Clean watermarks calls host_bridge like the other bridge nodes and retries a dropped connection (safe to repeat)", async () => {
+    const wf = await load("image_round");
+    const n = nodeOf(wf, "Clean watermarks");
+    assert.equal(n.type, "n8n-nodes-base.httpRequest");
+    assert.equal(n.parameters.method, "POST");
+    assert.match(n.parameters.url, /^http:\/\/host\.docker\.internal:8790\/files\/clean-watermarks$/);
+    assert.equal(n.parameters.genericAuthType, "httpHeaderAuth");
+    assert.equal(n.credentials.httpHeaderAuth.name, "host_bridge_secret");
+    assert.deepEqual(n.parameters.options.response.response, { fullResponse: true, neverError: true });
+    assert.ok(n.parameters.options.timeout >= 60000, "20 images at up to 2 s each fit in the timeout");
+    assert.deepEqual([n.retryOnFail, n.maxTries, n.waitBetweenTries], [true, 3, 1500]);
+    assert.equal(n.executeOnce, true);
+    assert.deepEqual(bodyOf(n, {}, { clean_watermarks_body: sent }), sent);
+  });
+
+  it("Build clean watermarks body sends the round's new and kept images once, with the switch from settings", async () => {
+    const wf = await load("image_round");
+    const n = nodeOf(wf, "Build clean watermarks body");
+    assert.ok(n.parameters.jsCode.startsWith("const TASK_TAG = "));
+    const refs = (over = {}) => ({
+      "When called": { sku: "H0422" },
+      "Build round context": ctx,
+      "Save flow done": { done: true, generated_by_shot: generated },
+      "Verify prepare round": { kept_files: kept },
+      ...over,
+    });
+    assert.deepEqual(runAll(n, refs(), [{}])[0].json.clean_watermarks_body, sent);
+    // Switch off: the body says so (host_bridge then flags instead of cleaning).
+    assert.equal(runAll(n, refs({ "Build round context": { ...ctx, watermark_removal_enabled: false } }), [{}])[0].json.clean_watermarks_body.enabled, false);
+    assert.equal(runAll(n, refs({ "Build round context": { ...ctx, watermark_removal_enabled: undefined } }), [{}])[0].json.clean_watermarks_body.enabled, false);
+    // Round 1: no kept images; backslashes and duplicates are folded.
+    const round1 = runAll(n, refs({ "Save flow done": { generated_by_shot: { 1: "02_images\\round_1\\image_S1.png", 2: null } }, "Verify prepare round": { kept_files: ["02_images/round_1/image_S1.png"] } }), [{}]);
+    assert.deepEqual(round1[0].json.clean_watermarks_body.files, ["02_images/round_1/image_S1.png"]);
+    // No image at all: stop with the tags rather than send an empty list.
+    assert.match(
+      errorOf(() => runAll(n, refs({ "When called": { sku: "H0422", task_id: "H0422-images-02" }, "Save flow done": { generated_by_shot: {} }, "Verify prepare round": { kept_files: [] } }), [{}])),
+      /^\[sku=H0422\] \[task=H0422-images-02\] .*dấu Flow/,
+    );
+  });
+
+  it("Check clean watermarks pairs each sent file with its outcome and stops the round, tagged, when the call fails", async () => {
+    const wf = await load("image_round");
+    const n = nodeOf(wf, "Check clean watermarks");
+    assert.ok(n.parameters.jsCode.startsWith("const TASK_TAG = "));
+    const refs = (called = { sku: "H0422" }) => ({ "When called": called, "Build round context": ctx, "Build clean watermarks body": { clean_watermarks_body: sent } });
+    const images = sent.files.map((file, i) => (i === 1 ? result(file, "uncertain") : i === 2 ? result(file, "ai_pill_detected", { kind: "ai_pill" }) : result(file, "removed")));
+    const out = runAll(n, refs(), [{ statusCode: 200, body: { sku: "H0422", images } }]);
+    assert.equal(out.length, 1);
+    assert.deepEqual(out[0].json.watermark_images, sent.files.map((file, i) => ({ file, outcome: i === 1 ? "uncertain" : i === 2 ? "ai_pill_detected" : "removed" })));
+    // The switch off: the reason travels on to the review note.
+    const disabled = runAll(n, refs(), [{ statusCode: 200, body: { images: sent.files.map((file) => result(file, "uncertain", { reason: "disabled" })) } }]);
+    assert.deepEqual(disabled[0].json.watermark_images[0], { file: sent.files[0], outcome: "uncertain", reason: "disabled" });
+    // Failures are never skipped quietly: network, HTTP, host_bridge error, ok=false, missing or short answer.
+    const tagged = refs({ sku: "H0422", task_id: "H0422-images-02" });
+    assert.match(errorOf(() => runAll(n, tagged, [{ statusCode: 500, error: { message: "socket hang up" } }])), /^\[sku=H0422\] \[task=H0422-images-02\] .*clean-watermarks.*socket hang up/);
+    assert.match(errorOf(() => runAll(n, refs(), [{ statusCode: 502, body: {} }])), /^\[sku=H0422\] .*clean-watermarks.*HTTP 502/);
+    const coded = errorOf(() => runAll(n, refs(), [{ statusCode: 404, body: { error: { code: "SKU_FILE_NOT_FOUND", message_vi: "Không thấy ảnh \"image_S2.png\"", action_vi: "Kiểm thư mục vòng." } } }]));
+    assert.match(coded, /^\[sku=H0422\] \{/);
+    const parsed = JSON.parse(coded.slice("[sku=H0422] ".length));
+    assert.equal(parsed.code, "SKU_FILE_NOT_FOUND");
+    assert.match(parsed.message_vi, /dấu Flow.*Không thấy ảnh 'image_S2\.png'/);
+    assert.equal(parsed.action_vi, "Kiểm thư mục vòng.");
+    assert.match(errorOf(() => runAll(n, refs(), [{ statusCode: 200, body: { ok: false, images } }])), /^\[sku=H0422\] .*clean-watermarks/);
+    assert.match(errorOf(() => runAll(n, refs(), [{ statusCode: 200, body: { images: images.slice(0, 3) } }])), /^\[sku=H0422\] .*3.*6/);
+    assert.match(errorOf(() => runAll(n, refs(), [{ statusCode: 200, body: { images: images.map((img, i) => (i === 4 ? { ...img, outcome: "" } : img)) } }])), /^\[sku=H0422\] .*image_S4\.png/);
+  });
+
+  it("Validate input and config turns the switch on only for settings.watermark_removal = on; missing or anything else is off", async () => {
+    const wf = await load("image_round");
+    const n = nodeOf(wf, "Validate input and config");
+    const sop = { statusCode: 200, body: { text: "x" } };
+    const enabledFor = (rows) =>
+      runAll(
+        n,
+        { "When called": { sku: "GF393" }, "Read image rules": sop, "Read script prompt": sop, "Read score prompt": sop, "Load skus": [{ sku: "GF393" }], "Load settings": rows },
+        [{ statusCode: 200, body: { ok: true, config: { sku: "GF393", round: 1 } } }],
+      )[0].json.watermark_removal_enabled;
+    const row = (value) => [{ key: "images_per_set", value: "6" }, { key: "watermark_removal", value }];
+    assert.equal(enabledFor(row("on")), true);
+    assert.equal(enabledFor(row(" ON ")), true);
+    assert.equal(enabledFor(row("off")), false);
+    assert.equal(enabledFor(row("")), false);
+    assert.equal(enabledFor(row("true")), false);
+    assert.equal(enabledFor(row("yes")), false);
+    assert.equal(enabledFor([{ key: "images_per_set", value: "6" }]), false);
+    // An empty settings table still gives Load settings one empty item (alwaysOutputData).
+    assert.equal(enabledFor([{}]), false);
+  });
+
+  it("Collect round images numbers each round image's outcome 1..N in review order, and stops if an image skipped the clean step", async () => {
+    const wf = await load("image_round");
+    const n = nodeOf(wf, "Collect round images");
+    const ordered = ["02_images/round_2/image_S1.png", generated[2], "02_images/round_2/image_S3.png", "02_images/round_2/image_S4.png", generated[5], "02_images/round_2/image_S6.png"];
+    const cleaned = sent.files.map((file) => ({ file, outcome: file === generated[5] ? "uncertain" : "removed" }));
+    const refs = (images, called = { sku: "H0422" }) => ({ "When called": called, "Build round context": ctx, "Check clean watermarks": { watermark_images: images } });
+    const matched = { statusCode: 200, body: { ok: true, ordered_round_files: ordered, all_image_paths: ["r.jpg", ...ordered], max_total_bytes: 1 } };
+    const out = runAll(n, refs(cleaned), [matched])[0].json;
+    assert.deepEqual(out.watermarks, ordered.map((file, i) => ({ index: i + 1, outcome: file === generated[5] ? "uncertain" : "removed" })));
+    const withReason = runAll(n, refs(cleaned.map((c) => ({ ...c, outcome: "uncertain", reason: "disabled" }))), [matched])[0].json;
+    assert.deepEqual(withReason.watermarks[0], { index: 1, outcome: "uncertain", reason: "disabled" });
+    assert.match(
+      errorOf(() => runAll(n, refs(cleaned.filter((c) => c.file !== generated[5]), { sku: "H0422", task_id: "H0422-images-02" }), [matched])),
+      /^\[sku=H0422\] \[task=H0422-images-02\] .*image_S5\.png/,
+    );
+  });
+
+  it("Build round output returns the watermarks next to the round files", async () => {
+    const wf = await load("image_round");
+    const n = nodeOf(wf, "Build round output");
+    const watermarks = [{ index: 1, outcome: "removed" }, { index: 2, outcome: "uncertain", reason: "disabled" }];
+    const out = runAll(
+      n,
+      {
+        "When called": { sku: "H0422" },
+        "Build round context": { sku: "H0422", round: 2, shots_to_make: [2] },
+        "Prepare script write": { scene_id: "s1", scene_description_vi: "bàn", script: { story_vi: "x" } },
+        "Collect round images": { ordered_round_files: ["a.png", "b.png"], watermarks },
+        "Prepare write scores": { scores: { images: [] } },
+      },
+      [{ statusCode: 200, body: {} }],
+    )[0].json;
+    assert.deepEqual(out.round_files, ["a.png", "b.png"]);
+    assert.deepEqual(out.watermarks, watermarks);
+  });
+
+  it("image_generation passes the round's watermarks to /logic/round-note; an older round result without them sends []", async () => {
+    const wf = await load("image_generation");
+    const n = nodeOf(wf, "Round note");
+    const watermarks = [{ index: 2, outcome: "uncertain" }, { index: 5, outcome: "ai_pill_detected" }];
+    const loop = (roundResult) => ({ "Approval loop state": { round: 2, max_image_rounds: 10, round_result: roundResult } });
+    const sizes = { statusCode: 200, body: { images: [] } };
+    assert.deepEqual(bodyOf(n, loop({ round_files: [], watermarks }), sizes).watermarks, watermarks);
+    assert.deepEqual(bodyOf(n, loop({ round_files: [] }), sizes).watermarks, []);
+    assert.deepEqual(bodyOf(n, loop(undefined), sizes).watermarks, []);
+  });
+
+  it("every $('…') reference and connection in image_round and image_generation names a node that exists; both files validate", async () => {
+    for (const name of ["image_round", "image_generation"]) {
+      const text = await loadText(name);
+      assert.deepEqual(validateWorkflowText(text, `${name}.json`), [], name);
+      const wf = JSON.parse(text);
+      const names = new Set(wf.nodes.map((n) => n.name));
+      for (const node of wf.nodes) {
+        for (const match of JSON.stringify(node.parameters).matchAll(/\$\('([^']+)'\)/g)) {
+          assert.ok(names.has(match[1]), `${name}/${node.name} → $('${match[1]}')`);
+        }
+      }
+      for (const [from, conn] of Object.entries(wf.connections)) {
+        assert.ok(names.has(from), `${name}: ${from}`);
+        for (const out of conn.main) for (const t of out ?? []) assert.ok(names.has(t.node), `${name}: ${from} → ${t.node}`);
+      }
+    }
   });
 });

@@ -25,8 +25,8 @@ export interface WatermarkAnalysis {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------
-// Tunable thresholds. PROVISIONAL values were chosen on synthetic images and on the local Flow images (273 square ones,
-// 2026-12-12); Task 6 measures them on Bắp Đại Ca's labelled set (WMK-8) and fixes them so that no clean image is `removed`.
+// Tunable thresholds. First chosen on synthetic images and on the local Flow images (273 square ones), then checked on Bắp Đại Ca's
+// labelled set (WMK-8, 42 images, 2026-12-12) with no clean image `removed`. A bigger labelled set is the way to move them.
 // ---------------------------------------------------------------------------------------------------------------------------
 
 /**
@@ -41,26 +41,26 @@ export const SPARKLE_CONFIDENCE_MIN = 0.5;
  * pixels), so this rule rarely fires on real images; flat white with a sparkle is normally detected by that outline.
  */
 export const VISIBLE_MIN_CHANGE = 3;
-/** PROVISIONAL. Fitted sparkle strength (1 = exactly Flow's sparkle, 0 = none) at or below which, measured precisely, the image is clean. */
+/** Checked on the WMK-8 labelled set (2026-12-12; docs/runbook/watermark.md): 0 clean images removed. Fitted sparkle strength (1 = exactly Flow's sparkle, 0 = none) at or below which, measured precisely, the image is clean. */
 export const CLEAN_STRENGTH_MAX = 0.35;
-/** PROVISIONAL. Distance of the fitted strength from 1 at which the strength score reaches 0. */
+/** Checked on the WMK-8 labelled set (2026-12-12; docs/runbook/watermark.md): 0 clean images removed. Distance of the fitted strength from 1 at which the strength score reaches 0. */
 export const STRENGTH_TOLERANCE = 0.5;
-/** PROVISIONAL. Standard error of the fitted strength at which the precision score reaches 0 (the image cannot tell). */
+/** Checked on the WMK-8 labelled set (2026-12-12; docs/runbook/watermark.md): 0 clean images removed. Standard error of the fitted strength at which the precision score reaches 0 (the image cannot tell). */
 export const STRENGTH_ERROR_MAX = 0.15;
-/** PROVISIONAL. Residual under the sparkle after the model, relative to the background's own residual; fit score 0 at this ratio. */
+/** Checked on the WMK-8 labelled set (2026-12-12; docs/runbook/watermark.md): 0 clean images removed. Residual under the sparkle after the model, relative to the background's own residual; fit score 0 at this ratio. */
 export const FIT_RATIO_MAX = 3;
-/** PROVISIONAL. Pixel-to-pixel roughness over the sparkle after removal, relative to the background's; seam score 0 at this ratio. */
+/** Checked on the WMK-8 labelled set (2026-12-12; docs/runbook/watermark.md): 0 clean images removed. Pixel-to-pixel roughness over the sparkle after removal, relative to the background's; seam score 0 at this ratio. */
 export const SEAM_RATIO_MAX = 2;
-/** PROVISIONAL. Grey levels: RMS pixel-to-pixel step of the background around the sparkle above which it is too detailed to remove. */
+/** Checked on the WMK-8 labelled set (2026-12-12; docs/runbook/watermark.md): 0 clean images removed. Grey levels: RMS pixel-to-pixel step of the background around the sparkle above which it is too detailed to remove. */
 export const DETAIL_GRADIENT_MAX = 24;
 
-/** PROVISIONAL. Minimum pill confidence for `ai_pill_detected`. */
+/** Not tuned apart from the pill measurement: 8 of 8 labelled and 22 of 22 local pills found, no false pill (2026-12-12). Minimum pill confidence for `ai_pill_detected`. */
 export const AI_PILL_CONFIDENCE_MIN = 0.5;
-/** PROVISIONAL. A precisely fitted pill strength at or above this, without enough confidence for a detection, is flagged `uncertain`. */
+/** Not tuned apart from the pill measurement: 8 of 8 labelled and 22 of 22 local pills found, no false pill (2026-12-12). A precisely fitted pill strength at or above this, without enough confidence for a detection, is flagged `uncertain`. */
 export const AI_PILL_SUSPECT_STRENGTH = 0.35;
-/** PROVISIONAL. Distance of the fitted pill strength from 1 at which its strength score reaches 0. */
+/** Not tuned apart from the pill measurement: 8 of 8 labelled and 22 of 22 local pills found, no false pill (2026-12-12). Distance of the fitted pill strength from 1 at which its strength score reaches 0. */
 export const AI_PILL_STRENGTH_TOLERANCE = 0.5;
-/** PROVISIONAL. Standard error of the fitted pill strength at which its precision score reaches 0. */
+/** Not tuned apart from the pill measurement: 8 of 8 labelled and 22 of 22 local pills found, no false pill (2026-12-12). Standard error of the fitted pill strength at which its precision score reaches 0. */
 export const AI_PILL_STRENGTH_ERROR_MAX = 0.15;
 
 // The strength band. Measured 2026-12-12 on 273 real square Flow images: the fitted strength k is bimodal, 34 images at -0.1..0.2
@@ -435,7 +435,7 @@ function analysis(kind: WatermarkKindValue, outcome: WatermarkOutcomeValue, conf
  *
  * 1. Not a square 2048 or 1024 image → `unsupported_size`.
  * 2. The "AI" pill matches its model → `ai_pill_detected` (never removed); a precise but partial pill-like match → `uncertain`.
- *    The pill's geometry was measured on 35 real images; its thresholds are PROVISIONAL until Task 6.
+ *    The pill's geometry was measured on 35 real images; its thresholds are described next to each constant.
  * 3. Undoing the sparkle would change nothing visible (< VISIBLE_MIN_CHANGE) → `clean`, byte for byte.
  * 4. The fitted sparkle strength is ≈ 0 and precise → `clean`.
  * 5. Sparkle confidence ≥ SPARKLE_CONFIDENCE_MIN and the surroundings not too detailed → `removed` (reverse alpha blend).

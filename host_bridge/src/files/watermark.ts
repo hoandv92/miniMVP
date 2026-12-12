@@ -1,9 +1,10 @@
 import { appendFile, mkdir, readFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
+import { ImageFormat, readImageSize } from "../flow/images/collector.js";
 import { writeFileAtomic } from "../flow/store/manifest.js";
 import { LOG_DIR_NAME, LOG_TIMEZONE } from "../http/log.js";
 import { analyseWatermark, WatermarkOutcome, type WatermarkOutcomeValue } from "../logic/watermark-detect.js";
-import { WatermarkKind, type WatermarkKindValue } from "../logic/watermark-mask.js";
+import { loadSparkleMask, WatermarkKind, type WatermarkKindValue } from "../logic/watermark-mask.js";
 import { decodePng, encodePng } from "./png.js";
 import { DataArea, resolveSkuPath } from "./paths.js";
 
@@ -71,6 +72,11 @@ async function cleanOne(full: string, file: string, enabled: boolean): Promise<W
     bytes = await readFile(full);
   } catch {
     return { ...base, reason: WatermarkReason.Unreadable };
+  }
+  // The header alone tells a size that has no mask (896x1200, 1792x2400...): do not inflate millions of pixels to say so.
+  const header = readImageSize(bytes);
+  if (header !== null && header.format === ImageFormat.PNG && (header.width !== header.height || loadSparkleMask(header.width) === null)) {
+    return { ...base, width: header.width, height: header.height, outcome: WatermarkOutcome.UnsupportedSize };
   }
   let image: ReturnType<typeof decodePng>;
   try {

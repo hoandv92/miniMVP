@@ -147,6 +147,23 @@ describe("cleanRoundWatermarks (WMK-5, WMK-9, WMK-10, WMK-12)", () => {
     SLOW_TEST_MS,
   );
 
+  it("says the size is not supported from the PNG header alone, without decoding the pixels", async () => {
+    // A valid IHDR of 896x1200 followed by garbage: decoding would fail as "unreadable"; the header already says the size is not supported.
+    const head = Buffer.alloc(33);
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(head, 0);
+    head.writeUInt32BE(13, 8);
+    head.write("IHDR", 12, "ascii");
+    head.writeUInt32BE(896, 16);
+    head.writeUInt32BE(1200, 20);
+    head[24] = 8;
+    head[25] = 2;
+    mkdirSync(join(skuPath(ROUND_DIR)), { recursive: true });
+    writeFileSync(skuPath(`${ROUND_DIR}/image_S1.png`), head);
+    const { images } = await clean([`${ROUND_DIR}/image_S1.png`]);
+    expect(images[0]).toMatchObject({ width: 896, height: 1200, outcome: WatermarkOutcome.UnsupportedSize });
+    expect(readFileSync(skuPath(`${ROUND_DIR}/image_S1.png`)).equals(head)).toBe(true);
+  });
+
   it("refuses a path outside the SKU folder", async () => {
     await expect(clean(["../../etc/passwd"])).rejects.toBeInstanceOf(PathGuardError);
   });

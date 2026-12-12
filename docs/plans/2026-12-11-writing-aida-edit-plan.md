@@ -139,14 +139,60 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `docs: contracts and project rule follow money-only number checks`
 
-### [ ] Task 13: Real check on two SKUs
+> Amend 2026-12-12 lần hai (`TXT-5` viết lại): Task 13 cũ (chạy thật công thức v2) chưa bắt đầu nên được thay bằng Task 13–17 dưới đây. Task 11 (SOP v2, đã xong) được viết lại ở Task 15; không bỏ tick lịch sử.
+
+### [ ] Task 13: Loosen the frame checks of an AI-written post
+- **Criteria:** `TXT-5`, `TXT-1`
+- **Tier:** deep
+- **Check:** TDD
+- **Files:** `host_bridge/src/logic/post-check.ts`, `host_bridge/src/logic/user-post.ts`, `host_bridge/src/logic/content-flow.ts` (kiểm bài nháp, câu mở trùng), `host_bridge/src/logic/opening.ts` nếu cần, test (`logic-post-check.test.ts`, `logic-user-post.test.ts`, `logic-content-flow.test.ts`, `logic-routes.test.ts`)
+- **Config / constants:** `POST_MAX_CHARS = 450` (từ 280), `POST_MAX_LINES = 8` (từ 6), `POST_MIN_EMOJI = 2`, `POST_MAX_EMOJI = 8`; `USER_POST_MAX_CHARS` = 1,5 x `POST_MAX_CHARS` = 675; bỏ `PAGE_FORMULA_LINES`, `POST_MAX_SENTENCE_WORDS`, `HOOK_PRONOUNS`, `HOOK_PRONOUN_EXCEPTIONS`, mã `EMOJI_REPEATED`.
+- **Red / verification step:** test: bài 380 ký tự, 6 dòng, `✔️` lặp 4 lần, hook có đại từ, câu 25 chữ, từ "đẳng cấp", mở bài trùng bài cũ → `ok` (không trượt); bài 451 ký tự hoặc 9 dòng hoặc 1 emoji → trượt; giá, link, số điện thoại, `{...}`, mã SKU, "kiểm hàng" vẫn trượt; bài thứ nhất 5 dòng → `ok`; bài dán 676 ký tự → `POST_TOO_LONG_FOR_EDIT`, 500 ký tự → `ok` kèm cảnh báo.
+- **Green implementation:** gỡ các nhánh kiểm đã nêu, đổi hằng số, đặt từ sáo rỗng và câu mở trùng thành khuyến cáo không làm bài trượt; hợp đồng và `sop` do Task 15, 16 cập nhật.
+- **How to see:** `/write SKU` → Sửa → dán bài 6 dòng, 380 ký tự, có nhiều `✔️` → được nhận; dán bài có "29 đô" → bị chặn.
+- **Planned commit:** `feat(logic): loosen the frame checks of a post and raise the limit to 450 characters`
+
+### [ ] Task 14: The writing step sees the description photos and the fragile details
+- **Criteria:** `TXT-5`, `INT-2`, `INT-4`
+- **Tier:** deep
+- **Check:** TDD
+- **Files:** `host_bridge/src/logic/content-flow.ts`, `host_bridge/src/logic/brief.ts` (nếu bỏ lọc `fragile_details`), test (`logic-content-flow.test.ts`, `logic-routes.test.ts`); `docs/contracts/host_bridge_api.md`
+- **Config / constants:** `DEFAULT_WRITE_MAX_IMAGES = 6` (từ 3, trần 6 giữ nguyên); tổng ảnh gửi viết bài tối đa 14 MB như `INT-4`.
+- **Red / verification step:** test: brief có `reference_images` (2) và `analysis_images` (8) → danh sách ảnh viết bài là 2 ảnh tham chiếu rồi các ảnh `analysis_images` còn lại, tới `write_max_images`; brief cũ không có `analysis_images` vẫn rơi về `pick_source`; `brief_json` của bước viết có `fragile_details` và vẫn không có `shape`, giá, ngân sách, fanpage.
+- **Green implementation:** nối `analysis_images` sau `reference_images` không trùng; giữ `fragile_details` trong brief gửi viết bài; đổi mặc định; hợp đồng ghi rõ.
+- **How to see:** không nhìn thấy được trực tiếp; thấy gián tiếp ở Task 17 (bài nêu các tính năng nằm ở ảnh mô tả).
+- **Planned commit:** `feat(logic): send the description photos and fragile details to the writing step`
+
+### [ ] Task 15: Writing formula v3 in the rules and the drafts prompt
+- **Criteria:** `TXT-5`
+- **Tier:** standard
+- **Check:** Verify
+- **Files:** `sop/writing_rules.md`, `sop/prompts/write_drafts.md`
+- **Config / constants:** không
+- **Red / verification step:** test dựng prompt hiện có vẫn đạt; đọc lại: không còn "cả 3 bài AIDA", bảng dòng cuối theo loại hàng, giọng cảm xúc, "không đại từ", "tối đa 280 ký tự", "đúng 4 dòng", "18 chữ"; có dòng 1 + 2 tự đứng được, 3–4 dòng ✔️ tính năng nhìn thấy được, dòng cuối mời nhận báo giá ưu đãi, ba hook khác loại ghép được, từ ngữ khan hiếm tự do, thương hiệu trên sản phẩm được nêu.
+- **Green implementation:** viết lại mục "Giọng văn", "Kiểu bài", "Khung code kiểm" và prompt theo `TXT-5`; thêm 2 bài mẫu cảm giọng (ngành khác, cấm chép) theo khung mẫu 6.
+- **How to see:** đọc `sop/writing_rules.md`.
+- **Planned commit:** `docs(sop): writing formula v3 with a two-line hook, feature bullets and a price-quote call to action`
+
+### [ ] Task 16: Contracts follow the looser frame and the new inputs
+- **Criteria:** `TXT-5`, `TXT-1`, `TXT-4`
+- **Tier:** light
+- **Check:** Verify
+- **Files:** `docs/contracts/host_bridge_api.md`, `docs/contracts/ai_calls.md`, `docs/contracts/data_tables.md` (mặc định `write_max_images`), `docs/runbook/tasks.md`
+- **Config / constants:** không
+- **Red / verification step:** `grep` các giá trị cũ (280 ký tự, 4–6 dòng, 3–5 emoji, 18 chữ, `write_max_images` mặc định 3) chỉ còn trong lịch sử.
+- **Green implementation:** sửa mô tả route `check-post`, `check-user-post`, `drafts-context`, mục 4 của `ai_calls.md` và bảng `settings`.
+- **How to see:** không nhìn thấy được.
+- **Planned commit:** `docs: contracts follow the looser post frame and the photos sent to the writer`
+
+### [ ] Task 17: Real check on two SKUs against the post Bắp Đại Ca approved
 - **Criteria:** `TXT-5`
 - **Tier:** standard
 - **Check:** Verify
 - **Files:** `docs/runbook/tasks.md`
-- **Config / constants:** không
-- **Red / verification step:** `/write` trên 2 SKU: bài có dòng hành động cụ thể theo loại hàng, có dòng lựa chọn khi brief có màu hoặc size; Khmer qua kiểm với bài có con số; Bắp Đại Ca duyệt bài.
-- **Green implementation:** khởi động lại host_bridge, đẩy `content_writing` nếu cần, chạy và ghi kết quả vào runbook.
+- **Config / constants:** `settings.write_max_images` trên n8n thật do Bắp Đại Ca đặt thành 6 (hiện 3); host_bridge khởi động lại.
+- **Red / verification step:** `/write` trên H0393 và một SKU khác: bài nêu các tính năng ở ảnh mô tả (ngăn, đinh tán, kiểu đeo cho H0393); dòng 1 và 2 tự đứng được; thân ✔️; ba hook khác loại; dòng cuối mời nhận báo giá. Bắp Đại Ca so với bài Gemini đã duyệt và cho ý kiến.
+- **Green implementation:** ghi kết quả và ý kiến vào runbook; chỉnh prompt nếu Bắp Đại Ca yêu cầu (nhỏ thì `/bap-tweak`).
 - **How to see:** `/write SKU` rồi đọc 3 bài nháp trên Telegram.
-- **Planned commit:** `docs(runbook): real check of writing formula v2`
+- **Planned commit:** `docs(runbook): real check of writing formula v3`
 

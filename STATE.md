@@ -3,10 +3,10 @@
 
 - **Updated At:** `2026-12-12 17:39` (`/bap-pause`)
 - **Active Branch:** `feat/writing-formula-v2`
-- **Current Phase:** `CODING` (amend 2026-12-12 `TXT-5`, chỉ chặn tiền; Task 10–13 của plan writing-aida-edit)
+- **Current Phase:** `CODING` (amend 2026-12-12 lần hai, `TXT-5` công thức v3; Task 13–17)
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md`
 - **Active Plan File:** `docs/plans/2026-12-11-writing-aida-edit-plan.md`
-- **Task Progress:** `12/13`
+- **Task Progress:** `12/17`
 - **Last Commit:** `docs: contracts and project rule follow money-only number checks (Task 12)` (3790985, đã push origin)
 
 ## Next Action

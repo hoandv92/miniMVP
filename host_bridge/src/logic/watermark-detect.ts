@@ -29,7 +29,10 @@ export interface WatermarkAnalysis {
 // 2026-12-12); Task 6 measures them on Bắp Đại Ca's labelled set (WMK-8) and fixes them so that no clean image is `removed`.
 // ---------------------------------------------------------------------------------------------------------------------------
 
-/** PROVISIONAL. Minimum sparkle confidence for `removed`. */
+/**
+ * Minimum sparkle confidence for `removed`. Kept at 0.5 after the WMK-8 measurement of 2026-12-12 (42 labelled images: 0 false removals,
+ * 7 of 27 sparkle images left `uncertain`, confidences 0.00-0.60); see docs/runbook/watermark.md. Lowering it needs a bigger labelled set.
+ */
 export const SPARKLE_CONFIDENCE_MIN = 0.5;
 /**
  * Grey levels. When undoing the sparkle would change no colour value in its patch by this much or more, the mark is invisible

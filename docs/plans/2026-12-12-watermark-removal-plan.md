@@ -68,7 +68,7 @@
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(logic): detect the Flow watermark and decide remove, keep or flag`
 
-### [ ] Task 6: Tập ảnh có nhãn và chốt ngưỡng
+### [x] Task 6: Tập ảnh có nhãn và chốt ngưỡng
 - **Criteria:** `WMK-8`, `WMK-4`
 - **Tier:** deep
 - **Check:** Verify (Bắp Đại Ca gắn nhãn tay)

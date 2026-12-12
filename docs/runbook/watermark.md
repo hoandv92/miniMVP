@@ -8,7 +8,7 @@ Spec: `docs/specs/2026-12-11-watermark-removal.md`. Plan: `docs/plans/2026-12-12
 - MeoHuHong chọn ảnh Flow thật trong `D:\camflow\sku` (ngoài repo), dựng một trang HTML có ô cắt góc dưới phải, **giấu kết luận của máy**, Bắp Đại Ca chọn `Dấu sao` / `Viên "AI"` / `Sạch` / `Không rõ` rồi tải file CSV.
 - **Ô cắt phải chứa đúng vùng dấu.** Dấu sao 2048 nằm ở x 1620–1792 (cách mép phải 256–428 px), dấu sao 1024 ở x 805–902, viên "AI" sát góc dưới phải. Lần gắn nhãn đầu dùng ô 260 px nên **không chứa dấu sao 2048**: 12 nhãn "sạch" của ảnh 2048 sai và đã làm lại với ô 440 px. Bài học: kiểm trang gắn nhãn trên một ảnh có dấu đã biết trước khi gửi.
 - File nhãn: `D:\camflow\flow\watermark_labels.csv` (cột `path,label`; `label` ∈ `sparkle`, `ai_pill`, `clean`; ngoài repo).
-- Hai nhãn được đính chính sau khi xem ảnh phóng to và so sánh trước/sau (Bắp Đại Ca cần xác nhận): ảnh `H0421\...\2k\image_6.png` là **có dấu sao** (rõ trên hộp trứng); ảnh `H0414\00_source\主图_01...2K.png` là **sạch** (chỉ còn vài chấm mờ, dấu đã bị xoá từ trước).
+- Hai nhãn được đính chính sau khi xem ảnh phóng to và so sánh trước/sau (Bắp Đại Ca đã xác nhận cả hai, 2026-12-12): ảnh `H0421\...\2k\image_6.png` là **có dấu sao** (rõ trên hộp trứng); ảnh `H0414\00_source\主图_01...2K.png` là **sạch** (chỉ còn vài chấm mờ, dấu đã bị xoá từ trước).
 
 ### Cách đo lại
 ```
@@ -18,7 +18,7 @@ npx tsx scripts/watermark-eval.ts D:/camflow/flow/watermark_labels.csv
 In: bảng kết quả theo nhãn và kích thước, số lần xoá nhầm, ảnh sai không bị cờ, và độ chắc của từng ảnh `uncertain`.
 
 ### Kết quả (42 ảnh; khoảng 175 ms mỗi ảnh gồm đọc và giải nén)
-Lần đo đầu (chỉ ngưỡng độ chắc 0,5) bỏ sót 7/27 ảnh có dấu sao (26%). Xem 4 ảnh bị bỏ sót thì đều có dấu sao thật và xoá ép cho ra ảnh liền mạch, còn ảnh sạch duy nhất có độ mạnh cao (H0391, mặt đan mây, `k` = 0,78) là trùng hợp. Phân bố độ mạnh `k` trên 273 ảnh Flow thật chia hai cụm: 34 ảnh ở -0,1…0,2 (không dấu) và 238 ảnh ở 0,9…1,2 (có dấu), chỉ hai ảnh lưng chừng (0,78 và 0,87). Vì vậy thêm **dải độ mạnh** (`isStrongSparkle`): `k` trong 0,90–1,25, sai số ≤ 0,08, độ khớp ≤ 2,5, độ liền mạch ≤ 1,6, độ chi tiết nền ≤ 24 thì xoá dù độ chắc gộp dưới 0,5. Biên an toàn so với ảnh sạch gần nhất là 0,12. Nền rất nhiều chi tiết (độ chi tiết trên 24) chỉ có 4 ảnh trong 273, nên biên này ở đó dựa trên một ảnh sạch duy nhất.
+Lần đo đầu (chỉ ngưỡng độ chắc 0,5) bỏ sót 7/27 ảnh có dấu sao (26%). Xem 4 ảnh bị bỏ sót thì đều có dấu sao thật và xoá ép cho ra ảnh liền mạch, còn ảnh sạch duy nhất có độ mạnh cao (H0391, mặt đan mây, `k` = 0,78) là trùng hợp. Phân bố độ mạnh `k` trên 273 ảnh Flow thật chia hai cụm: 34 ảnh ở -0,1…0,2 (không dấu) và 238 ảnh ở 0,9…1,2 (có dấu), chỉ hai ảnh lưng chừng (0,78 và 0,87). Vì vậy thêm **dải độ mạnh** (`isStrongSparkle`): `k` trong 0,90–1,25, sai số ≤ 0,08, độ khớp ≤ 2,5, độ liền mạch ≤ 1,6, độ chi tiết nền ≤ 30 (`STRONG_DETAIL_MAX`; giới hạn chung của lối độ chắc vẫn là 24) thì xoá dù độ chắc gộp dưới 0,5. Biên an toàn so với ảnh sạch gần nhất là 0,12. Nền rất nhiều chi tiết (độ chi tiết trên 24) chỉ có 4 ảnh trong 273, nên biên này ở đó dựa trên một ảnh sạch duy nhất.
 
 | Nhãn của người | Kích thước | Kết quả của máy (sau dải độ mạnh) |
 | --- | --- | --- |
@@ -46,7 +46,7 @@ Lần đo đầu (chỉ ngưỡng độ chắc 0,5) bỏ sót 7/27 ảnh có d�
 - Ảnh **làm tay** do Bắp Đại Ca tự bỏ vào `approved\` rồi `/retry` **không** đi qua bước xoá dấu. Nếu ảnh tay tải từ Flow thì vẫn còn dấu; việc kiểm là của người làm. Đây là ngoại lệ của `WMK-6`. Muốn bỏ ngoại lệ thì mở `/bap-amend`.
 
 ### Quay lại ảnh gốc (WMK-9)
-- Ảnh nào bị sửa đều có bản Flow tải về, nguyên byte, ở `<thư mục vòng>\original\<tên file>` (ví dụ `02_images\round_1\original\image_S2.png`). Chạy lại một ảnh đã xoá không đụng `original\` (ảnh đó phân tích ra `clean`); khi vòng chạy lại (`/retry`) với ảnh mới sinh cùng tên thì `original\` được thay bằng bản Flow vừa tải, nên luôn khớp ảnh hiện tại.
+- Ảnh nào bị sửa đều có bản Flow tải về, nguyên byte, ở `<thư mục vòng>\original\<tên file>` (ví dụ `02_images\round_1\original\image_S2.png`). Chạy lại một ảnh đã xoá không đụng `original\` (ảnh đó phân tích ra `clean`); khi vòng chạy lại (`/retry`) với ảnh mới sinh cùng tên thì `original\` được thay bằng bản Flow vừa tải, nên luôn khớp ảnh hiện tại. Ảnh giữ lại từ vòng trước (`prepare-round` chép sang vòng mới) đã sạch và vẫn nằm trong `original\` của **vòng trước**, không phải của vòng hiện tại.
 - Lùi một ảnh: chép đè `original\image_S2.png` lên `image_S2.png` ở thư mục vòng (nếu đã duyệt thì chép lên cả `approved\image_2.png`).
 - Ảnh đã sửa **mất các khối phụ của PNG, gồm C2PA** (ADR 0016); bản trong `original\` còn đủ.
 
@@ -76,3 +76,8 @@ Bắp Đại Ca đồng ý bật `watermark_removal = on` (hàng chèn thẳng v
 - **Quy trình (WMK-6):** `approved\image_1..6.png` có SHA-256 trùng ảnh đã xoá ở `round_1` (6/6), không có thư mục `original\` trong `approved\`. Album Telegram và chấm điểm đọc ảnh sau bước xoá.
 - **Mắt thấy (WMK-2):** ảnh ghép trước/sau ở kích thước thật (đá, loa gỗ, ván gỗ, vân gỗ, da, nền bê tông; ảnh tối, trung bình, nhiều chi tiết) không còn dấu sao hay viền nào ở bản sau.
 - **Chưa kiểm:** ảnh 1024 trong quy trình thật (chạy thật chỉ có Nano Banana 3, 2048); viên "AI" ở ảnh Nano Banana 3 (chưa gặp); công tắc `off` trong quy trình thật (chỉ có test).
+
+## Theo dõi (sau `/bap-review` 2026-12-12)
+- Mỗi ảnh 2048 chạy đồng bộ khoảng 1,2–1,5 giây trên vòng sự kiện của host_bridge, cùng tiến trình với trình điều khiển Flow và relay Telegram. Hiện chấp nhận được. Nếu thấy Flow hay Telegram bị trễ đúng lúc bước xoá chạy (log `watermark-<ngày>.jsonl` cho biết giờ), cần chuyển bước xoá sang tiến trình riêng.
+- Ảnh có cỡ không có mặt nạ (896×1200, 1792×2400…) được nhận ra từ đầu file PNG và không bị giải nén.
+- **Chạy thật còn thiếu:** ảnh 1024 trong quy trình thật, viên "AI" trên ảnh Nano Banana 3, và công tắc `off` trong quy trình thật. Xác nhận bằng mắt của Bắp Đại Ca với ảnh ghép trước/sau: Bắp Đại Ca đã xem ảnh ghép, khoanh một ảnh chưa xoá (H027, đã sửa ở `f97b440`), rồi duyệt album thật của H0422 bộ 03 trên Telegram.

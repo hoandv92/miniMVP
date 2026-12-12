@@ -2580,7 +2580,7 @@
       ],
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "// kind retry_post_translation comes from host_bridge (/logic/route-command): task write NN >= 02 was blocked while translating;\n// khmer_translation runs post NN again on its task.\nconst item = $input.item.json;\nconst escape = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst sku = String(item.sku ?? '').trim().toUpperCase();\nreturn {\n  json: {\n    sku,\n    post: Number(item.post),\n    task_id: String(item.task_id ?? ''),\n    chat_id: String(item.chat_id ?? '').trim(),\n    notice_text: escape('🔄 Đang dịch Khmer lại bài ' + String(item.post).padStart(2, '0') + ' của SKU ' + sku + '...'),\n  },\n};\n"
+        "jsCode": "// kind retry_post_translation comes from host_bridge (/logic/route-command): task write NN >= 02 was blocked while translating;\n// khmer_translation runs post NN again on its task.\nconst item = $input.item.json;\nconst escape = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst sku = String(item.sku ?? '').trim().toUpperCase();\nreturn {\n  json: {\n    sku,\n    post: Number(item.post),\n    task_id: String(item.task_id ?? ''),\n    post_source: item.post_source === 'user' ? 'user' : 'ai',\n    user_warnings: Array.isArray(item.user_warnings) ? item.user_warnings : [],\n    chat_id: String(item.chat_id ?? '').trim(),\n    notice_text: escape('🔄 Đang dịch Khmer lại bài ' + String(item.post).padStart(2, '0') + ' của SKU ' + sku + '...'),\n  },\n};\n"
       }
     },
     {

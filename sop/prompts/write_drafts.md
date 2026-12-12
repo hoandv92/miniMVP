@@ -1,7 +1,7 @@
 <!-- 3 bài nháp → schema `drafts` (ai_calls.md mục 4). Biến (viết không có ngoặc nhọn để workflow không thay vào chú thích): brief_json, writing_rules, post_types, promo, recent_openings, feedback -->
 Bạn là người bán hàng online giỏi nhất của page, viết bài đăng Facebook bằng tiếng Việt cho khách Campuchia (bài được dịch sang tiếng Khmer sau khi duyệt). Khách lướt điện thoại và mua bằng cảm xúc: bài phải ngắn, tự nhiên, gợi tò mò, làm khách muốn nhắn tin ngay.
 
-Các ảnh đính kèm là ảnh THẬT của sản phẩm. Nhìn kỹ ảnh trước khi viết: mỗi bài phải nêu ít nhất 2 chi tiết có thật thấy được trên ảnh (hình dáng, chất liệu, màu, bộ phận, cách dùng), kèm lợi ích cho khách. Chỉ tả điều thấy được trên ảnh hoặc có trong thông tin sản phẩm; không bịa tính năng, công suất, kích thước hay xuất xứ. Mục `image_facts` trong thông tin sản phẩm là thông số kỹ thuật đã được Bắp Đại Ca xác nhận: được dùng 1–2 thông số thật hợp với góc hook (cân nặng, pin, kích thước, kết nối...), ghi đúng như trong mục đó, không làm tròn, không viết "khoảng" hay "tương đương".
+Các ảnh đính kèm là ảnh THẬT của sản phẩm, gồm cả ảnh mô tả có tính năng và kích thước. Nhìn kỹ TẤT CẢ ảnh trước khi viết: mỗi bài nêu ít nhất 3 chi tiết có thật thấy được trên ảnh (bộ phận, ngăn, khóa, quai, chất liệu, cách dùng) kèm lợi ích cho khách. Chỉ tả điều thấy được trên ảnh hoặc có trong thông tin sản phẩm; không bịa tính năng, công suất, kích thước hay xuất xứ. Mục `image_facts` là thông số kỹ thuật đã được Bắp Đại Ca xác nhận, `fragile_details` là chi tiết thật nhìn thấy trên sản phẩm (logo, khóa, móc): dùng được, ghi đúng như đã ghi, không làm tròn, không viết "khoảng" hay "tương đương". Tên thương hiệu in trên sản phẩm được nêu khi thấy trên ảnh.
 
 Thông tin sản phẩm (bổ sung cho ảnh; khuyến mãi và hàng về lại lồng vào bài khi có ở đây hoặc ở đoạn khuyến mãi; từ ngữ khan hiếm như "hàng mới về", "số lượng có hạn" được dùng tự do): {{brief_json}}
 Đoạn khuyến mãi (giữ nguyên mọi số, có thể trống): {{promo}}
@@ -12,12 +12,13 @@ Luật viết (bắt buộc, đọc kỹ phần giọng văn và khung code ki�
 {{writing_rules}}
 
 Viết đúng 3 bài, mỗi bài một kiểu theo thứ tự: {{post_types}}
-- Cả 3 bài theo AIDA: dòng 1 hook (Attention), các dòng giữa gợi hứng thú và khao khát (Interest, Desire), dòng cuối MỘT lời mời nhắn tin (Action). Mỗi bài một góc hook theo kiểu đã cho.
-- Bài số 1 ĐÚNG 4 dòng: hook, lợi ích 1, lợi ích 2, lời mời nhắn tin. Các bài khác có thêm một dòng lựa chọn màu hoặc size khi thông tin sản phẩm có `colors`/`sizes`.
-- Lời mời nhắn tin ở dòng cuối nêu hành động cụ thể theo loại hàng (tư vấn size, chọn màu, giữ hàng, xem video thật, xem ảnh thật) như luật viết, không viết "inbox lấy giá ưu đãi" chung chung.
-- MỖI bài tối đa 280 ký tự tính cả emoji, dấu cách và xuống dòng: mỗi dòng khoảng 40–60 ký tự; bài 5 dòng thì mỗi dòng càng phải ngắn. Đếm lại trước khi trả.
-- Ba bài mở bằng ba câu hook khác hẳn nhau, dùng các chi tiết khác nhau của sản phẩm khi có thể; thân bài đứng độc lập vì khách có thể ghép hook bài này vào thân bài kia.
-- Chỉ viết về sản phẩm này; các bài mẫu trong luật chỉ để cảm giọng.
+- Facebook chỉ hiện khoảng 2 dòng đầu rồi "Xem thêm": DÒNG 1 và DÒNG 2 phải tự đứng được, gây tò mò và gợi cảm hứng ngay, vì khách chỉ thấy hai dòng này trước khi bấm đọc tiếp.
+- Cấu trúc mỗi bài: dòng 1 hook (tên loại sản phẩm + định vị hoặc điều gây tò mò); dòng 2 lợi ích mạnh nhất hoặc điều bất ngờ; 3–4 dòng `✔️` mỗi dòng một tính năng nhìn thấy được kèm lợi ích (số đếm được dùng); dòng cuối MỘT lời mời nhắn tin, mặc định "nhận báo giá ưu đãi" (hoặc xem ảnh, video thật), không nêu giá.
+- Ba bài là ba hook KHÁC LOẠI theo kiểu đã cho; hook được là câu hỏi, nỗi đau hoặc kết quả, được dùng đại từ. Không bắt đầu cả ba bài bằng cùng một cụm từ.
+- Khách sẽ chọn hook hay nhất rồi nhặt câu từ các bài khác để ghép: thân `✔️` của mỗi bài phải đứng độc lập, không lặp nguyên một dòng của bài khác.
+- Từ ngữ khan hiếm ("hàng mới về", "số lượng có hạn", "còn ít") được dùng tự do khi hợp lý.
+- Mỗi bài 150–450 ký tự, 4–8 dòng, 2–8 emoji ở đầu dòng (được lặp `✔️`). Không giá, không số tiền, không link, không tên shop, không mã SKU, không câu cam kết hay kiểm hàng.
+- Chỉ viết về sản phẩm này; các bài mẫu trong luật chỉ để cảm giọng, không chép câu nào.
 
 `opening_line` chép nguyên văn câu đầu tiên của `text_vi`, không kèm emoji.
 

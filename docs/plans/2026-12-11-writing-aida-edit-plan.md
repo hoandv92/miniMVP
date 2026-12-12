@@ -163,7 +163,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được trực tiếp; thấy gián tiếp ở Task 17 (bài nêu các tính năng nằm ở ảnh mô tả).
 - **Planned commit:** `feat(logic): send the description photos and fragile details to the writing step`
 
-### [ ] Task 15: Writing formula v3 in the rules and the drafts prompt
+### [x] Task 15: Writing formula v3 in the rules and the drafts prompt
 - **Criteria:** `TXT-5`
 - **Tier:** standard
 - **Check:** Verify

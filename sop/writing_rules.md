@@ -1,55 +1,53 @@
 # Luật viết (SOP)
 
-Nguồn: spec cam-flow TXT-1 … TXT-8, tiêu chuẩn nội dung và giọng văn cảm xúc (amend 2026-11-25), AIDA và chi tiết thật từ ảnh (amend 2026-12-11). Workflow đưa file này vào prompt viết bài.
+Nguồn: spec cam-flow TXT-1 … TXT-8; công thức v3 (`TXT-5`, amend 2026-12-12) thay giọng văn cảm xúc và khung AIDA cũ. Workflow đưa file này vào prompt viết bài.
 
 ## Bài đăng (tiếng Việt, sau đó dịch Khmer)
 
-### Giọng văn: bán bằng cảm xúc
-- Khách mua bằng cảm xúc. Viết như người bán đang hào hứng kể cho khách nghe: tự nhiên, gần gũi, thuyết phục, gợi tò mò để khách muốn nhắn tin xem ngay.
-- Mỗi dòng nói **cảm giác hoặc kết quả** khách nhận được, và **gắn với một chi tiết thật của sản phẩm** (xem mục "Chi tiết thật"). Chuỗi: chi tiết thấy được → lợi ích → cảm giác. Ví dụ: không viết "đồ dùng đẹp, tiện", viết "mưa bất chợt cũng chẳng lo, lớp da PU phủ kín nên đồ bên trong vẫn khô".
-- Nói lại bằng lời người bán, hình ảnh đời thường, chữ gợi giác quan (êm, nhẹ tênh, gọn, mát, thơm, sáng bừng, cầm chắc tay). Được dùng tên bộ phận, chất liệu, hình dáng của sản phẩm; không chép nguyên một cụm thông số kỹ thuật dài.
-- **Câu hook (dòng 1)** gợi cảm xúc từ một điểm nổi bật: tò mò, muốn có, tự tin, được khen. Chỉ cần tên loại sản phẩm ("chiếc túi", "chiếc chảo"), không cần tên đầy đủ hay thông số. Không đại từ nhân xưng ở dòng 1 (anh, chị, em, bạn, mình, tôi, chúng tôi, các bạn, nàng, chàng, quý khách).
+### Giọng văn: thực dụng, rõ lợi ích, gây tò mò ngay từ đầu (công thức v3, amend 2026-12-12)
+- Khách lướt điện thoại. Facebook chỉ hiện khoảng **hai dòng đầu** rồi "Xem thêm", nên **dòng 1 và dòng 2 phải tự đứng được**: gây tò mò hoặc gợi cảm hứng để khách bấm đọc tiếp. Mọi thứ quan trọng nhất nằm ở hai dòng này.
+- Viết như người bán giỏi nói chuyện với khách: ngắn, rõ, tự nhiên. Chữ thực dụng ("chống nhăn cực bền", "đựng vừa điện thoại lớn", "đi làm hay đi chơi đều hợp") thắng chữ văn vẻ trừu tượng ("nhã nhặn", "êm mượt").
 - Dùng từ đúng ngành: đồ điện tử và gia dụng không dùng từ thời trang (tôn dáng, phối đồ, quý cô); mỹ phẩm không nói đường may.
-- Các dòng sau câu hook xưng "em", gọi khách "anh/chị"; không "chúng tôi", "bạn", "shop".
+- Các dòng sau hook xưng "em", gọi khách "anh/chị"; không "chúng tôi", "shop". Hook được dùng đại từ khi tự nhiên.
+
+### Công thức bài
+- **Dòng 1 (hook):** tên loại sản phẩm + định vị hoặc điều gây tò mò ("Túi xô kem phối nâu chuẩn gu Hàn Quốc"). Được là câu hỏi, nỗi đau hoặc kết quả khách nhận được. Tên thương hiệu in trên sản phẩm được nêu khi thấy trên ảnh. Không bắt đầu mọi bài bằng cùng một cụm ("Chiếc túi xô…").
+- **Dòng 2:** lợi ích mạnh nhất hoặc điều bất ngờ nhất; đọc cùng dòng 1 vẫn trọn ý.
+- **3–4 dòng tính năng**, mỗi dòng bắt đầu bằng `✔️` (được lặp), mỗi dòng **một tính năng nhìn thấy được kèm lợi ích** ("2 ngăn chính + ngăn khóa kéo, đựng vừa điện thoại lớn và mỹ phẩm", "4 đinh tán đáy chống trầy", "3 kiểu đeo: xách tay, đeo vai, đeo chéo"). Số đếm được dùng. Không viết dòng chỉ liệt kê số đo trơn; số đo phải gắn việc khách làm với nó.
+- **Dòng cuối:** **một** lời mời nhắn tin, mặc định mời **nhận báo giá ưu đãi** ("Nhắn tin nhận báo giá ưu đãi ngay hôm nay!"); có thể đổi thành xem ảnh, video thật. Không nêu giá, không nêu số tiền.
+- **Ba bản nháp là ba hook khác loại**, vì khách chọn hook hay nhất rồi nhặt câu từ các bài khác để ghép:
+  - `aida_curiosity` (nhãn "tò mò"): hook gợi tò mò, muốn xem ngay một điểm nổi bật hoặc kết quả bất ngờ.
+  - `aida_pain` (nhãn "nỗi đau được giải"): hook là câu hỏi hoặc nỗi phiền nhỏ của khách, dòng 2 là lời giải.
+  - `aida_result` (nhãn "kết quả, được khen"): hook là kết quả khách nhận được, hoặc cảm giác được khen, tự tin, hoặc **danh sách tính năng** gọn kiểu "chuẩn gu… tiện… bền…".
+  - Thân `✔️` của mỗi bài viết sao cho **đứng độc lập**, ghép với hook của bản khác vẫn đúng và trọn nghĩa. Không bài nào lặp nguyên một dòng của bài khác.
+- **Từ ngữ khan hiếm được dùng tự do** ("hàng mới về", "số lượng có hạn", "còn ít", "hàng về lại"), không cần dữ liệu `restock` hay `promo`. Khuyến mãi (`promo`) lồng vào dòng cuối hoặc dòng tính năng khi có, giữ nguyên mọi con số của `promo`. Không có kiểu chuyện khách hàng giả.
 
 ### Bài mẫu để cảm giọng (ngành khác, KHÔNG chép câu nào)
-> 🍳 Chiếc chảo khiến bữa sáng vội vàng cũng đẹp như ở nhà hàng.
-> ✨ Trứng trượt nhẹ khỏi mặt chảo, không dính, không vỡ.
-> 🧽 Nấu xong tráng nước là sạch, khỏi đứng rửa mỏi tay.
-> 📩 Nhắn em để xem video chiên trứng thật nhé!
+> 🍳 Chảo chống dính vân đá: chiên trứng không dính dù ít dầu?
+> ✨ Trứng trượt nhẹ khỏi mặt chảo, nấu xong chỉ cần tráng nước.
+> ✔️ Đáy từ dùng được cả bếp gas lẫn bếp từ.
+> ✔️ Cán gỗ cách nhiệt, cầm chắc tay không nóng.
+> ✔️ Vung kính trong suốt, nhìn món chín không cần mở nắp.
+> 👇 Nhắn tin nhận báo giá ưu đãi ngay hôm nay!
 
-> 💡 Góc bàn nhỏ bỗng ấm áp lạ thường khi chiếc đèn này bật sáng.
-> 🌙 Ánh sáng dịu, đọc sách tới khuya mắt vẫn nhẹ nhàng.
-> 🪴 Dáng mảnh, đặt đâu cũng thành góc đẹp để chụp ảnh.
-> 📩 Nhắn em để xem đèn bật lên trông thế nào nhé!
+> 💡 Đèn đọc sách kẹp bàn, bật lên là góc nhỏ ấm hẳn.
+> 🌙 Ánh sáng dịu, đọc tới khuya mắt vẫn nhẹ nhàng.
+> ✔️ Kẹp chắc mép bàn dày tới 5 cm, không cần khoan.
+> ✔️ Cổ đèn uốn tự do, chỉnh đúng góc trang sách.
+> ✔️ 3 mức sáng, bấm một nút là đổi.
+> 👇 Nhắn tin để xem đèn bật lên trông thế nào và nhận báo giá ưu đãi!
 
 ### Chi tiết thật (nhìn ảnh sản phẩm)
-- Ảnh gốc của sản phẩm được đính kèm. **Mỗi bài nêu ít nhất 2 chi tiết có thật** thấy được trên ảnh hoặc có trong thông tin sản phẩm (hình dáng, chất liệu, màu, bộ phận, cách dùng, họa tiết), kèm lợi ích khách nhận được.
-- Chỉ tả điều **thấy được hoặc đã ghi**: không bịa tính năng, công suất, kích thước, xuất xứ, chất liệu mà ảnh và thông tin không cho thấy. Con số vẫn chỉ theo luật dưới đây. Thông số kỹ thuật trong `image_facts` (đã được Bắp Đại Ca xác nhận) là chi tiết thật, dùng được cả chữ số của chúng.
+- Các ảnh của sản phẩm được đính kèm, gồm cả **ảnh mô tả** (nơi có tính năng, kích thước, kiểu dùng). Nhìn kỹ **tất cả** ảnh trước khi viết. **Mỗi bài nêu ít nhất 3 chi tiết có thật** thấy được trên ảnh hoặc có trong thông tin sản phẩm (hình dáng, chất liệu, màu, bộ phận, cách dùng, họa tiết), kèm lợi ích.
+- Chỉ tả điều **thấy được hoặc đã ghi**: không bịa tính năng, công suất, kích thước, xuất xứ, chất liệu mà ảnh và thông tin không cho thấy. Thông số của `image_facts` (Bắp Đại Ca đã xác nhận) và các chi tiết trong `fragile_details` (logo, khóa, móc) là chi tiết thật, dùng được.
 - Ba bài dùng **các chi tiết khác nhau** khi sản phẩm có nhiều chi tiết; không bài nào chỉ nói chung chung như "đẹp", "sang trọng", "tiện" mà không gắn chi tiết.
 
-### Kiểu bài: AIDA, ba góc hook (amend 2026-12-11)
-- Mỗi vòng 3 bài, **cả 3 theo AIDA**: dòng 1 hook (Attention), các dòng giữa gợi hứng thú và khao khát (Interest, Desire), dòng cuối **một** lời mời nhắn tin (Action). Ba bài khác nhau ở **góc hook**:
-  - `aida_curiosity`: hook gợi tò mò, muốn xem ngay một điểm nổi bật.
-  - `aida_pain`: hook là điểm nổi bật cũng là lời giải cho một phiền toái nhỏ của khách (nỗi đau ở dòng 2, không mở bằng câu hỏi kể khổ).
-  - `aida_result`: hook là kết quả khách nhận được, hoặc cảm giác được khen, tự tin.
-- Ba hook phải **khác hẳn nhau** (khác điểm nổi bật hoặc khác cách nói); khách sẽ lấy hook bài này ghép vào thân bài kia, nên thân bài phải đứng độc lập, không phụ thuộc hook.
-- **Bài thứ nhất đúng 4 dòng:** hook (A); lợi ích 1 (I); lợi ích 2 (D); một lời mời nhắn tin (Action). Hai bài còn lại tự do trong khung dưới, vẫn đủ A, I, D, Action và kết bằng một lời mời nhắn tin.
-- Khuyến mãi (`promo`) và hàng về lại (`restock: yes`) lồng tự nhiên vào dòng Desire hoặc Action khi có trong dữ liệu, giữ nguyên mọi con số của `promo`. **Từ ngữ khan hiếm được dùng tự do** ("hàng mới về", "số lượng có hạn", "còn ít", "hàng về lại"), không cần dữ liệu `restock` hay `promo`: hàng của shop ít mã nào cũng khan hiếm. Không có kiểu chuyện khách hàng.
-- **Công thức v2 (`TXT-5`, amend 2026-12-12):** (1) hook = tên loại sản phẩm + một điểm nổi bật, hoặc nỗi phiền nhỏ rồi giải pháp; (2) thân bài = 2 dòng chi tiết thật, mỗi dòng gắn một tình huống dùng, cộng **một dòng lựa chọn** (màu hoặc size) khi brief có `colors`/`sizes`; (3) dòng cuối = **một** lời mời nhắn tin kèm **hành động cụ thể theo loại hàng**, không viết "inbox lấy giá ưu đãi" chung chung:
-  - thời trang (áo, quần, váy): "nhắn em để tư vấn size";
-  - túi, đồng hồ, phụ kiện: "nhắn em để chọn màu" hoặc "nhắn em giữ hàng";
-  - đồ gia dụng, đồ chơi, đồ điện: "nhắn em để xem video thật";
-  - loại khác: "nhắn em để xem ảnh thật".
-- Bài luôn mới: không lặp câu mở đầu của các bài đã đăng trong 60 ngày.
-
 ### Khung code kiểm (trượt thì phải viết lại)
-- 150–280 ký tự, 4–6 dòng, mỗi dòng một ý; mỗi câu tối đa 18 chữ.
-- 3–5 emoji khác nhau, mỗi emoji chỉ ở đầu dòng; không dùng emoji số (1️⃣, 2️⃣…) vì bị tính là chữ số.
-- Không giá, không số tiền, không ký hiệu tiền tệ: đây là **luật số duy nhất** của bài đăng (amend 2026-12-12). Các con số khác (thông số, số đếm, phần trăm, số lượng, thời hạn) không bị code chặn; người duyệt bài là chốt cuối. Thông số của `image_facts` đã xác nhận ghi đúng như trên ảnh, không làm tròn, không "khoảng", không "tương đương".
-- Không từ sáo rỗng: chất lượng cao, chất lượng số 1, hoàn hảo, hoàn mỹ, đẳng cấp, thượng lưu, đỉnh cao, siêu phẩm, tốt nhất thị trường, rẻ nhất, rẻ vô địch, số 1.
+- 150–**450** ký tự, **4–8** dòng có chữ, **2–8** emoji (được lặp, đặt ở đầu dòng; không dùng emoji số 1️⃣, 2️⃣… vì bị tính là chữ số).
+- **Không giá, không số tiền, không ký hiệu tiền tệ.** Đây là luật số duy nhất: các con số khác (thông số, số đếm, phần trăm, số lượng, thời hạn) không bị code chặn; người duyệt bài là chốt cuối.
 - Không câu cam kết (cam kết, bảo hành, đổi trả) và không nhắc kiểm hàng trong bài đăng (chỉ ở mẫu /SKU). Lời kích cầu chung (ưu đãi, khuyến mãi, giá tốt, nhắn ngay) thì được dùng.
-- Không link, không bảo khách bình luận số điện thoại, không tên shop, không mã SKU (code tự thêm `(SKU)` ở cuối).
+- Không link, không bảo khách bình luận số điện thoại, không tên shop, không chỗ trống `{...}`, không mã SKU (code tự thêm `(SKU)` ở cuối).
+- Không còn bị chặn: độ dài câu, đại từ ở dòng 1, emoji trùng, từ sáo rỗng, câu mở trùng bài cũ. Vẫn nên tránh lặp câu mở của các bài đã đăng gần đây.
 
 ## Mẫu trả lời nhanh /SKU
 - Tin 1 (giới thiệu): chào khách bằng `#{FULL_NAME}`, giới thiệu sản phẩm và 2–3 điểm bán, **có một câu cho khách được kiểm hàng trước khi thanh toán** (dùng cụm "kiểm hàng" hoặc "kiểm tra hàng"), 40–80 chữ.

@@ -118,4 +118,42 @@ describe("open review rounds (IMG-4, amend 2026-12-02)", () => {
     const note = roundNote({ round: 3, max_image_rounds: 10, images: [{ index: 1, width: 1024, height: 1024 }] }).note_vi ?? "";
     expect(note.indexOf("Ảnh 1")).toBeLessThan(note.indexOf("Đã 3 vòng"));
   });
+
+  describe("watermark flags (WMK-7)", () => {
+    const flags = (watermarks: { index: number; outcome: string; reason?: string }[]) => roundNote({ round: 1, max_image_rounds: 10, watermarks }).note_vi;
+
+    it("stays silent when every image was cleaned, clean, or no result is sent", () => {
+      expect(flags([{ index: 1, outcome: "removed" }, { index: 2, outcome: "clean" }])).toBeNull();
+      expect(flags([])).toBeNull();
+      expect(roundNote({ round: 1, max_image_rounds: 10 })).toEqual({ note_vi: null });
+    });
+
+    it("names each image still marked or unsure and why", () => {
+      const note = flags([
+        { index: 1, outcome: "removed" },
+        { index: 2, outcome: "uncertain" },
+        { index: 3, outcome: "ai_pill_detected" },
+        { index: 4, outcome: "unsupported_size" },
+        { index: 5, outcome: "uncertain" },
+        { index: 6, outcome: "unsupported_format" },
+      ]) ?? "";
+      expect(note).toContain("ảnh 2, 5 chưa xoá được dấu");
+      expect(note).toContain("ảnh 3 có viên AI");
+      expect(note).toContain("ảnh 4 kích thước chưa hỗ trợ");
+      expect(note).toContain("ảnh 6 định dạng chưa hỗ trợ");
+      expect(note).not.toContain("1");
+    });
+
+    it("says the switch is off instead of claiming the mark could not be removed", () => {
+      const note = flags([{ index: 2, outcome: "uncertain", reason: "disabled" }]) ?? "";
+      expect(note).toContain("ảnh 2 chưa xoá (công tắc xoá dấu đang tắt)");
+      expect(note).not.toContain("chưa xoá được dấu");
+    });
+
+    it("comes after the size warning and before the round reminder", () => {
+      const note = roundNote({ round: 3, max_image_rounds: 10, images: [{ index: 1, width: 1024, height: 1024 }], watermarks: [{ index: 2, outcome: "uncertain" }] }).note_vi ?? "";
+      expect(note.indexOf("chỉ 1024")).toBeLessThan(note.indexOf("chưa xoá được dấu"));
+      expect(note.indexOf("chưa xoá được dấu")).toBeLessThan(note.indexOf("Đã 3 vòng"));
+    });
+  });
 });

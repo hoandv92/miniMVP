@@ -35,8 +35,11 @@ const TELEGRAM_POLLER_NAME = "telegram_poller";
 /** Retry flags of a host_bridge call that is safe to repeat (Task 12: a dropped Docker connection must not block a task). */
 export const HOST_BRIDGE_RETRY = Object.freeze({ retryOnFail: true, maxTries: 3, waitBetweenTries: 1500 });
 const HOST_BRIDGE_ROUTE = /:8790(\/[A-Za-z0-9/_-]*)/;
-/** Routes safe to call twice: pure logic and file reads. Flow, Telegram, Gemini, file writes and Meta are never retried here. */
-const RETRY_SAFE_ROUTE = /^\/(logic\/[a-z0-9-]+|files\/(read-[a-z0-9-]+|list-[a-z0-9-]+|image-prompts|image-sizes|check-approved|check-video))$/;
+/**
+ * Routes safe to call twice: pure logic, file reads, and the watermark clean (a second run finds the cleaned image `clean` and never
+ * overwrites the kept original, WMK-9). Flow, Telegram, Gemini, other file writes and Meta are never retried here.
+ */
+const RETRY_SAFE_ROUTE = /^\/(logic\/[a-z0-9-]+|files\/(read-[a-z0-9-]+|list-[a-z0-9-]+|image-prompts|image-sizes|check-approved|check-video|clean-watermarks))$/;
 
 /** The host_bridge route of an HTTP Request URL ("/logic/validate-ai"), or null when the URL is not host_bridge. */
 export function hostBridgeRoute(url) {

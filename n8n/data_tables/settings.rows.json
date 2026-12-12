@@ -32,5 +32,6 @@
   { "key": "meta_dry_run", "value": "true" },
   { "key": "pancake_dry_run", "value": "true" },
   { "key": "launch_paused", "value": "false" },
-  { "key": "sku_pattern", "value": "^[A-Z][A-Z0-9]{2,15}$" }
+  { "key": "sku_pattern", "value": "^[A-Z][A-Z0-9]{2,15}$" },
+  { "key": "watermark_removal", "value": "off" }
 ]

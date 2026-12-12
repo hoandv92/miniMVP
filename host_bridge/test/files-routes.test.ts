@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, readFileSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -240,5 +240,19 @@ describe("files routes", () => {
     expect((await post("/files/image-sizes", { sku: "R0002", files: ["../R0003/x.png"] })).status).toBe(400);
     expect((await post("/files/image-sizes", { sku: "R0002", files: [] })).status).toBe(400);
     expect((await post("/files/image-sizes", { sku: "R0002", files: ["a.png"] }, { "content-type": "application/json" })).status).toBe(401);
+  });
+
+  it("clean-watermarks answers one result per image, keeps an unreadable file and refuses a path outside the SKU (WMK)", async () => {
+    mkdirSync(join(root, "sku", "R0002", "02_images", "round_1"), { recursive: true });
+    writeFileSync(join(root, "sku", "R0002", "02_images", "round_1", "image_S1.png"), "not a png");
+    const ok = await post("/files/clean-watermarks", { sku: "R0002", files: ["02_images/round_1/image_S1.png"], enabled: true });
+    expect(ok.status).toBe(200);
+    const answer = (await ok.json()) as { sku: string; images: { file: string; outcome: string }[] };
+    expect(answer.sku).toBe("R0002");
+    expect(answer.images).toMatchObject([{ file: "02_images/round_1/image_S1.png", outcome: "unsupported_format" }]);
+    expect(readFileSync(join(root, "sku", "R0002", "02_images", "round_1", "image_S1.png"), "utf8")).toBe("not a png");
+    expect((await post("/files/clean-watermarks", { sku: "R0002", files: ["../R0003/x.png"], enabled: true })).status).toBe(400);
+    expect((await post("/files/clean-watermarks", { sku: "R0002", files: ["a.png"] })).status).toBe(400);
+    expect((await post("/files/clean-watermarks", { sku: "R0002", files: ["a.png"], enabled: true }, { "content-type": "application/json" })).status).toBe(401);
   });
 });

@@ -1,7 +1,7 @@
 # Feature Spec: Xoá dấu hiệu nhìn thấy của Flow trên ảnh sinh ra
 - **Spec ID:** `WMK`
 - **Date:** 2026-12-11
-- **Status:** `APPROVED` (Bắp Đại Ca duyệt 2026-12-11; chưa có plan; cần ADR ngôn ngữ cài đặt trước khi code)
+- **Status:** `AMENDED (2026-12-12)` (duyệt 2026-12-11; amend 2026-12-12: C2PA ở ảnh đã sửa, nhãn WMK-8; đã có plan và mã)
 
 ## 1. Goal & scope (YAGNI)
 - **Problem:** Flow gắn một dấu nhìn thấy ở góc dưới phải ảnh PNG tải về, ngẫu nhiên một trong hai loại: **dấu sao Gemini** (4 cánh, trắng, trong suốt) hoặc **viên "AI"** (viên tròn xám nhạt, chữ "AI" tối). Dấu này lẫn vào ảnh duyệt, ảnh đăng và ảnh quảng cáo. Chưa có cách nào đặt loại dấu: không đặt được bằng prompt (Bắp Đại Ca đã thử, 2026-12-11).
@@ -12,7 +12,7 @@
   3. **Xoá** dấu sao khi phát hiện chắc chắn; mọi trường hợp còn lại **giữ nguyên ảnh gốc và gắn cờ** cho Bắp Đại Ca.
   4. Chạy **ngay sau khi ảnh Flow tải về**, trước khi gửi duyệt, để ảnh duyệt, ảnh đăng và ảnh quảng cáo đều sạch.
 - **Out of scope:**
-  - Xoá dấu ẩn **SynthID** và **C2PA**: không đụng, không có ý định đụng.
+  - Xoá dấu ẩn **SynthID** và **C2PA**: không chủ động xoá, không có ý định xoá. **Ngoại lệ chấp nhận (amend 2026-12-12):** ảnh **đã sửa** bị ghi lại thành PNG chỉ có `IHDR`, `IDAT`, `IEND`, nên mất khối C2PA (`caBX`) và các khối phụ khác; chữ ký C2PA gắn với điểm ảnh gốc nên giữ lại sang ảnh đã sửa sẽ thành bằng chứng sai lệch (ADR 0016). Ảnh không sửa giữ nguyên từng byte, kể cả C2PA; bản gốc còn C2PA nằm ở `original\`. SynthID nằm trong điểm ảnh, không bị tránh hay xoá có chủ đích.
   - Ảnh không phải do Flow sinh (ảnh nguồn khách trong `00_source`, ảnh `tiktok_...` v.v.), video, ảnh không vuông 1:1, kích thước khác 1024 và 2048.
   - **Viên "AI"**: mặt nạ hiện có chưa chính xác (để lại bóng chữ mờ) và Flow dạo gần đây chỉ ra dấu sao. Spec chỉ yêu cầu **nhận ra** viên "AI" và gắn cờ; xoá viên "AI" là giai đoạn sau, chỉ làm khi gặp lại và có cặp ảnh nền đen/trắng mang viên "AI".
   - Tắt dấu bằng cài đặt "Media Watermark" của Google (chỉ gói Ultra ở một số nước, chưa kiểm cho tài khoản này).
@@ -54,7 +54,7 @@
 - [ ] `WMK-6` **Vị trí trong quy trình:** ảnh gửi duyệt trên Telegram, ảnh trong `approved\` và mọi ảnh dùng cho bài, quảng cáo và mẫu trả lời đều là ảnh đã qua bước này (không có đường nào dùng ảnh chưa qua). Bắp Đại Ca xem một SKU thật chạy đủ và thấy ảnh duyệt không có dấu.
 - [ ] `WMK-7` **Cờ cho Bắp Đại Ca:** tin duyệt ảnh có một dòng tiếng Việt nêu số thứ tự ảnh còn dấu hoặc chưa chắc và lý do (`chưa xoá được dấu`, `có viên AI`, `kích thước chưa hỗ trợ`). Không có ảnh nào bị bỏ qua mà im lặng.
 - [ ] `WMK-8` **Bộ phát hiện đo được:** có tập ảnh có nhãn do Bắp Đại Ca xem tay (tối thiểu 30 ảnh Flow: có dấu sao 1024, có dấu sao 2048, có viên "AI", sạch, bao gồm nền sáng phẳng). Báo cáo đo: số ảnh đúng, số bỏ sót (cờ `uncertain`), số nhầm. Ngưỡng chắc chắn chọn sao cho nhầm = 0; tỉ lệ bỏ sót hiển thị để Bắp Đại Ca quyết định có chấp nhận.
-- [ ] `WMK-9` **Giữ gốc:** mỗi ảnh đã sửa có bản gốc nguyên vẹn (cùng SHA-256 với file Flow tải về) ở chỗ ghi trong hợp đồng, và có đường quay lại (chép đè lại gốc) mô tả trong runbook.
+- [ ] `WMK-9` **Giữ gốc:** mỗi ảnh đã sửa có bản gốc nguyên vẹn, **còn đủ C2PA và các khối phụ** (cùng SHA-256 với file Flow tải về; vòng chạy lại `/retry` với ảnh mới cùng tên thì bản gốc là của lần sinh mới nhất) ở chỗ ghi trong hợp đồng, và có đường quay lại (chép đè lại gốc) mô tả trong runbook.
 - [ ] `WMK-10` **Ghi nhật ký:** mỗi ảnh ghi một dòng log gồm tên file, kích thước, loại dấu phát hiện, kết quả và thời gian xử lý (ms), không ghi nội dung ảnh. Thời gian trung bình trên 2048 đo ở plan; nếu > 2 giây một ảnh thì báo Bắp Đại Ca.
 - [ ] `WMK-11` **ADR:** `docs/decisions/00NN-watermark-removal-language.md` chọn ngôn ngữ và thư viện PNG trước khi viết mã; mọi phụ thuộc mới được Bắp Đại Ca duyệt trong ADR.
 - [ ] `WMK-12` **Công tắc:** cài đặt trong `settings` tắt được bước xoá (ảnh chạy y như hiện nay, vẫn gắn cờ loại dấu nếu phát hiện được), để lùi lại khi Flow đổi dấu.
@@ -66,7 +66,7 @@
 - Flow đổi hình dạng hay vị trí dấu: bộ phát hiện không khớp → ảnh về `uncertain` hàng loạt; tin duyệt nêu rõ để Bắp Đại Ca đo lại mặt nạ (xem runbook), công tắc WMK-12 để tạm tắt.
 - Ảnh sinh ra bởi model khác (Nano Banana 2.1 xuất 1024, Nano Banana 3 xuất 2048): ảnh dưới 2048 từ model 3 là bất thường, xem `NOUP`.
 - Ảnh `00_source` cũ có đuôi `_2K.png` không thuộc phạm vi (không phải ảnh sinh lúc chạy).
-- SynthID và C2PA vẫn còn trong ảnh sau khi xoá dấu nhìn thấy. Việc có phải ghi chú nội dung AI khi đăng Meta là quyết định của Bắp Đại Ca, ngoài phạm vi spec.
+- SynthID còn trong ảnh sau khi xoá dấu nhìn thấy. **C2PA mất ở ảnh đã sửa** (amend 2026-12-12). Hệ quả cần biết: Meta dựa vào C2PA và IPTC để tự gắn nhãn "AI info", nên ảnh quảng cáo đã xoá dấu và mất C2PA gần như chắc sẽ không được Meta tự gắn nhãn. Việc có phải tự khai hay ghi chú nội dung AI khi đăng Meta là quyết định của Bắp Đại Ca, ngoài phạm vi spec.
 
 ## 6. Câu hỏi còn mở (chốt khi plan hoặc ADR)
 - Ngôn ngữ cài đặt (TypeScript đề xuất) và thư viện PNG: ADR (`WMK-11`).
@@ -77,5 +77,6 @@
 - Ảnh tham chiếu đo (`D:\camflow\inbox\_watermark_ref\`) cần giữ lại để đo lại về sau; chuyển sang `D:\camflow\flow\` hay giữ nguyên.
 
 ## 7. Change log
+- 2026-12-12 (amend, Bắp Đại Ca chốt qua `/bap-review`): (1) ảnh đã sửa mất khối C2PA và khối phụ, ảnh không sửa giữ nguyên; ghi hệ quả với nhãn AI info của Meta; sửa mục Out of scope, mục 5 và `WMK-9`. (2) Tập nhãn `WMK-8` gồm 42 ảnh, có 2 nhãn đính chính sau khi xem ảnh phóng to (ảnh H0421 `image_6` là có dấu sao; ảnh nguồn H0414 `主图_01` là sạch) và Bắp Đại Ca đã xác nhận cả hai; số đo cuối: xoá nhầm ảnh sạch 0, bỏ sót 1 trên 27 ảnh có dấu sao (ảnh nguồn upscale `k` = 1,72); dải độ mạnh `STRONG_*` được chỉnh trên chính tập này, chưa có tập kiểm riêng. Chi tiết: `docs/runbook/watermark.md`.
 - 2026-12-11: duyệt, chốt: viên "AI" chỉ nhận ra và gắn cờ; giữ ảnh gốc; không làm lại SKU cũ; có công tắc; ngưỡng 2 mức xám và 2 giây/ảnh chấp nhận. Việc Bắp Đại Ca xem tay tập ảnh có nhãn (`WMK-8`): MeoHuHong hướng dẫn khi tới bước đó.
 - 2026-12-11: created (Bắp Đại Ca: phải xoá thật, không làm mờ, không chèn icon; không thể chọn loại dấu chủ động; ảnh 1:1; Nano Banana 3 xuất 2048, Nano Banana 2.1 xuất 1024; hiện chỉ gặp dấu sao).

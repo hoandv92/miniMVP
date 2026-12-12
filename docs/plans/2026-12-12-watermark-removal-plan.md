@@ -144,3 +144,4 @@
 - Viên "AI": chỉ phát hiện và gắn cờ (spec). Ô viên "AI" theo ghi nhớ (118×113 ở góc), mẫu tổng hợp trong test; ngưỡng phát hiện đo ở Task 6 nếu tập nhãn có ảnh viên "AI", không có thì ghi "chưa đo".
 - Ghi lại PNG làm mất khối phụ của file gốc (có thể gồm thông tin C2PA). Spec không yêu cầu giữ; ghi vào hợp đồng ở Task 7. SynthID nằm trong điểm ảnh, không bị ảnh hưởng có chủ đích.
 - Không làm lại SKU cũ (spec).
+- *Amend 2026-12-12 (sau `/bap-review`):* spec ghi việc ảnh đã sửa mất C2PA (`WMK-9` đổi chữ, không thêm task vì mã đã làm đúng); lỗi `original` cũ khi `/retry` sửa ở `ee7df37`; hai việc ngoài plan ban đầu đã được ghi: dải độ mạnh (`fc62508`, `f97b440`) và công cụ đo (`watermark-eval.ts`, `watermark-compare.ts`).

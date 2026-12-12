@@ -35,7 +35,7 @@
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(files): read and write 8-bit PNG with zlib`
 
-### [ ] Task 3: Đo mặt nạ dấu sao và đưa vào repo
+### [x] Task 3: Đo mặt nạ dấu sao và đưa vào repo
 - **Criteria:** `WMK-3`
 - **Tier:** standard
 - **Check:** TDD

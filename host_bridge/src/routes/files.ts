@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { copySkuReferences, readSkuImages, readSkuJson, readSkuText, readSopFile } from "../files/analysis.js";
 import { readSkuImageSizes } from "../files/image-sizes.js";
+import { cleanRoundWatermarks } from "../files/watermark.js";
 import { intakeSku } from "../files/intake.js";
 import { checkSkuVideo, listSkuVideos, openSkuVideo } from "../files/videos.js";
 import { approveRound, checkApprovedImages, prepareRound, readImageSetInputs, readRoundScripts } from "../files/rounds.js";
@@ -32,6 +33,8 @@ export const ROUTE_FILES_APPROVE_ROUND = "/files/approve-round";
 export const ROUTE_FILES_CHECK_APPROVED = "/files/check-approved";
 /** Pixel size of the images of a round (NOUP-3). */
 export const ROUTE_FILES_IMAGE_SIZES = "/files/image-sizes";
+/** WMK: removes the Flow sparkle from a round's images that are sure to carry it, keeping the originals. */
+export const ROUTE_FILES_CLEAN_WATERMARKS = "/files/clean-watermarks";
 /** Telegram messages with the image prompts of a SKU (IMG-4, amend 2026-12-02). */
 export const ROUTE_FILES_IMAGE_PROMPTS = "/files/image-prompts";
 /** `/images SKU` (IMG-3, Task 7): source photo count and every scene used by any image set of the SKU. */
@@ -115,6 +118,13 @@ const checkApprovedBody = z.strictObject({
 const imageSizesBody = z.strictObject({
   sku: z.string().max(MAX_SKU_LENGTH),
   files: z.array(z.string().min(1).max(MAX_PATH_LENGTH)).min(1).max(MAX_IMAGES_PER_READ),
+  sku_pattern: skuPattern,
+});
+
+const cleanWatermarksBody = z.strictObject({
+  sku: z.string().max(MAX_SKU_LENGTH),
+  files: z.array(z.string().min(1).max(MAX_PATH_LENGTH)).min(1).max(MAX_IMAGES_PER_READ),
+  enabled: z.boolean(),
   sku_pattern: skuPattern,
 });
 
@@ -300,6 +310,12 @@ export async function handleFilesRoute(req: IncomingMessage, res: ServerResponse
     const body = parse(checkApprovedBody, await readJsonObject(req));
     ctx.sku = body.sku;
     sendJson(res, HttpStatus.Ok, await checkApprovedImages(deps.dataRoot, body.sku, { imagesPerSet: body.images_per_set, skuPattern: body.sku_pattern, set: body.set }));
+    return true;
+  }
+  if (ctx.path === ROUTE_FILES_CLEAN_WATERMARKS) {
+    const body = parse(cleanWatermarksBody, await readJsonObject(req));
+    ctx.sku = body.sku;
+    sendJson(res, HttpStatus.Ok, await cleanRoundWatermarks(deps.dataRoot, body.sku, body.files, { enabled: body.enabled, skuPattern: body.sku_pattern }));
     return true;
   }
   if (ctx.path === ROUTE_FILES_IMAGE_SIZES) {

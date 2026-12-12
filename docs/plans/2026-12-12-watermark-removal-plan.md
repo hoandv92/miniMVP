@@ -79,7 +79,7 @@
 - **How to see:** trang gắn nhãn (file HTML trong scratchpad hoặc artifact riêng, không đưa ảnh sản phẩm vào repo); bảng kết quả trong `docs/runbook/watermark.md`.
 - **Planned commit:** `chore(logic): watermark confidence threshold measured on a labelled set`
 
-### [ ] Task 7: Route xử lý ảnh của vòng, giữ gốc, ghi log
+### [x] Task 7: Route xử lý ảnh của vòng, giữ gốc, ghi log
 - **Criteria:** `WMK-5`, `WMK-9`, `WMK-10`, `WMK-12` (phía host_bridge)
 - **Tier:** standard
 - **Check:** TDD

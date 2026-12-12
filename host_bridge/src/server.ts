@@ -1,3 +1,4 @@
+import { setDefaultResultOrder } from "node:dns";
 import { existsSync, readFileSync } from "node:fs";
 import { createServer as createHttpServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { performance } from "node:perf_hooks";
@@ -194,6 +195,8 @@ async function startFlow(config: Config): Promise<Pick<ServerOptions, "flowSessi
 }
 
 async function main(): Promise<void> {
+  // The IPv6 route from this machine to api.telegram.org crawls (about 68 KB/s, measured 2026-12-12) while IPv4 is ~12x faster; Node picks the first address DNS returns.
+  setDefaultResultOrder("ipv4first");
   if (existsSync(ENV_FILE_URL)) {
     process.loadEnvFile(fileURLToPath(ENV_FILE_URL));
   }

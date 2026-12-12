@@ -476,7 +476,7 @@
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "options": {
-          "timeout": 90000,
+          "timeout": 270000,
           "response": {
             "response": {
               "fullResponse": true,

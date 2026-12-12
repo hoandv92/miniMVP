@@ -673,3 +673,19 @@ Chạy qua `flow-trial.ts` (luồng chính `POST /flow/jobs`, `flowMode` `agent`
 - `POST /flow/upscale` đã gỡ (trả `404`). SKU cũ giữ nguyên `approved\2k\` (không xoá, không sửa, không ai ghi thêm); việc dùng lại SKU cũ đọc `approved\` như SKU mới.
 - Tin duyệt ảnh có dòng "⚠️ Ảnh N chỉ 1024×1024 (cần 2048)…" khi một ảnh nhỏ hơn 2048: nghĩa là Flow đã trả ảnh model cũ. Kiểm `settings.flow_model` và giao diện Flow.
 - Lùi lại: nếu Flow bỏ Nano Banana 3, đổi `settings.flow_model` về "Nano Banana 2.1" (ảnh 1024; dấu watermark đã có mặt nạ 1024). Bước nâng 2K không còn trong mã; muốn có lại, lấy từ lịch sử git trước commit `90f76e1`.
+
+## NOUP-12: giới hạn dung lượng của các bước dùng ảnh 2048 (kiểm 2026-12-12)
+Ảnh Nano Banana 3 là PNG 2048×2048, khoảng 3,6–5,5 MB một ảnh (bộ 6 ảnh khoảng 22–33 MB). Kiểm theo mã và workflow, chưa chạy thật các bước sau:
+- **Chấm điểm Gemini:** vượt trần 18.000.000 byte nếu gửi cả bộ một lần. Đã xử lý bằng chấm theo lượt 3 ảnh (`/logic/score-batches`, workflow `image_score_batch`). Trần tính theo byte thô; giới hạn thật của Gemini với dạng base64 (to hơn khoảng một phần ba) **chưa kiểm**. Lượt vượt ngân sách tự giảm số ảnh.
+- **Album Telegram (tin duyệt):** `host_bridge/src/routes/telegram.ts` chặn tổng album ở 45 MB (`MAX_MEDIA_GROUP_BYTES`). 6 ảnh × 5,5 MB = 33 MB: đạt. **8 ảnh khoảng 44 MB sát trần, 9–10 ảnh vượt** và bị từ chối bằng thông báo tiếng Việt. Giới hạn của Telegram cho một ảnh gửi dạng photo là 10 MB và tổng hai cạnh không quá 10.000 px (2048 + 2048 đạt); Telegram nén lại khi hiển thị, nên ảnh người duyệt thấy không phải bản 2048 gốc.
+- **Pancake (tải 5–6 ảnh lên kho mẫu):** `pancake_quick_reply` đọc **từng ảnh một** qua `/files/read-images` (trần mặc định 12 MB mỗi lần gọi), nên mỗi ảnh 5,5 MB đạt phía host_bridge. Giới hạn dung lượng một file của `POST /pages/<PID>/contents` của Pancake **chưa rõ**: không có tài liệu, chưa tải thử ảnh 2048. Cần thử một lần ở cổng thật Pancake; nếu bị từ chối, hệ thống đã dừng không tự tạo URL (P4) và `/retry` được.
+- **Meta (bài và quảng cáo):** không workflow Meta nào đọc `approved\`; bài chỉ đăng video, quảng cáo dùng lại bài. Không có giới hạn dung lượng ảnh nào tác động.
+- **Rủi ro còn lại:** hai lần gọi Gemini mỗi vòng thay vì một (chậm hơn và tốn lượt khóa hơn); Execute Workflow chế độ "each" chưa chạy thật.
+
+## NOUP Task 11: chạy thật `/retry H0422 images 02` (2026-12-12)
+- Lần 1 lỗi "Không đọc được dung lượng ảnh tham chiếu": host_bridge đang chạy bản trước Task 8/9 (không trả `bytes`). **Bài học triển khai: đẩy workflow lên n8n xong phải khởi động lại host_bridge nếu route đổi.**
+- Lần 2 và 3 lỗi "Telegram không trả lời" (60 s rồi 240 s) ở album 33 MB. Nguyên nhân: đường **IPv6** từ máy tới `api.telegram.org` chậm (3 MB: 31 s mặc định, 2,3 s khi ép IPv4; curl 68 KB/s với IPv6, 810 KB/s với IPv4). Máy chạy Cloudflare WARP và Tailscale; chưa tắt từng cái để xác định cái nào gây ra. Đã sửa: `server.ts` đặt `setDefaultResultOrder("ipv4first")`. Nếu album lại chậm: đo lại bằng hai lệnh curl `-4` và `-6` trên cùng file.
+- Lần 4 đạt: chấm điểm theo lượt cho đủ 6 ảnh, tin duyệt có điểm cả 6 ảnh, không cảnh báo "chỉ 1024". Bắp Đại Ca bấm Duyệt: tin "✅ Bộ ảnh 02 … đã duyệt (6 ảnh trong 02_images\set_02pproved\)", không có tin nâng 2K.
+- Đã kiểm trên đĩa: `approved\` có 6 PNG đều **2048×2048** (5,4–6,1 MB), không có thư mục `2k`, log host_bridge ngày 2026-12-12 không có dòng `upscale` nào. Đạt `NOUP-4`, `NOUP-7`, `NOUP-11`.
+- Chưa kiểm: tải ảnh 2048 lên Pancake (giới hạn dung lượng của Pancake chưa rõ); giới hạn base64 của Gemini (các lượt đều qua nên chưa gặp).
+- Điểm AI lần này: 5/6 ảnh "CẦN XEM" (hình mờ, áo len); là chất lượng ảnh, không liên quan việc chấm theo lượt.

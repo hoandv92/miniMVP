@@ -120,14 +120,14 @@
 - **Criteria:** `NOUP-10`
 - **Tier:** deep
 - **Check:** TDD (`n8n/scripts/test/workflows.test.mjs`) và Verify (`validate-workflows.mjs`)
-- **Files:** `n8n/workflows/image_round.json`, `n8n/scripts/test/workflows.test.mjs`
+- **Files:** `n8n/workflows/image_round.json`, `n8n/workflows/image_score_batch.json` (sub-workflow mới, thay `Split In Batches` vì `$('Node').first()` trong vòng lặp dễ hỏng), `n8n/scripts/test/workflows.test.mjs`, `docs/contracts/ai_calls.md`, `docs/contracts/host_bridge_api.md`
 - **Config / constants:** không (trần và cỡ lượt nằm ở host_bridge).
 - **Red / verification step:** lần theo chuỗi hiện có (`Collect round images` → `Read images for scoring` → `Build score Gemini request` → `Call Gemini scores (try 1)` → `Parse AI reply scores` → `Parse Gemini scores` → `Validate scores` → `If scores valid` → thử lại `try 2` → `Prepare write scores`). Cần: gọi `/files/image-sizes` (ảnh tham chiếu và ảnh vòng) rồi `/logic/score-batches`; lặp qua từng lượt (node `Split In Batches`/vòng lặp có sẵn kiểu n8n) với nhánh chấm hiện có (đọc ảnh của lượt + tham chiếu, `image_no` toàn cục, schema `images` của lượt); **`validate-ai scores` kiểm trên kết quả gộp** (đủ `images_per_set`), không trên từng lượt; lượt lỗi cú pháp thử lại một lần theo luật cũ chỉ cho lượt đó. Test node: `image_no` giữ toàn cục; gộp đúng thứ tự; một lượt trả thiếu ảnh bị bắt; lượt thử lại không chạy lại các lượt đã đạt.
 - **Green implementation:** sửa workflow bằng cách thêm vòng lặp quanh nhánh chấm, giữ tên node cũ càng nhiều càng tốt; mọi luật chia ở host_bridge, Node Code chỉ đổi dạng dữ liệu. Đẩy lên n8n, `pull` lại để file khớp, commit cùng task. Chỉ đẩy khi hàng đợi Flow rỗng và không có SKU đang chấm điểm.
 - **How to see:** `/retry H0422 images 02` trên Telegram → không còn lỗi "vượt giới hạn 18000000 byte", tới tin duyệt bộ ảnh 02.
 - **Planned commit:** `feat(n8n): score a round's images in batches of 3 and merge the results`
 
-### [ ] Task 11: Kiểm giới hạn dung lượng của Telegram, Meta, Pancake và chạy thật
+### [x] Task 11: Kiểm giới hạn dung lượng của Telegram, Meta, Pancake và chạy thật
 - **Criteria:** `NOUP-11`, `NOUP-12`, `NOUP-4`, `NOUP-7`
 - **Tier:** standard
 - **Check:** Verify (đọc mã và tài liệu, chạy thật với Bắp Đại Ca)
@@ -144,3 +144,4 @@
 - *Amend NOUP 2026-12-12 (sau lượt thử H0422):* thêm Task 8 → 9 → 10 → 11 (chấm điểm theo lượt 3 ảnh); Task 7 vẫn đã ký xong, kiểm thật của `NOUP-4`/`NOUP-7` chuyển sang Task 11.
 - *Amend plan 2026-12-12 (lúc làm Task 3):* thêm Task 3 vì không có nguồn kích thước ảnh; các task sau đánh số lại.
 - Sau Task 7: `python .hooks/kit.py check --full`, rồi `/bap-review` và `/bap-ship`.
+- *Task 11 (2026-12-12):* chạy thật `/retry H0422 images 02` phát hiện thêm hai lỗi triển khai: host_bridge chưa khởi động lại sau Task 8/9 (thiếu `bytes`), và đường IPv6 tới Telegram chậm (album 33 MB quá giờ); sửa bằng `setDefaultResultOrder("ipv4first")` trong `server.ts` và nâng timeout gửi album (host_bridge 240 s, n8n 270 s). Kết quả ghi ở `docs/runbook/flow-trial.md`.

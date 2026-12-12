@@ -24,7 +24,7 @@
 - **How to see:** mở `docs/decisions/0016-watermark-removal-language.md`.
 - **Planned commit:** `docs(decision): watermark removal in host_bridge with a zlib PNG codec`
 
-### [ ] Task 2: Đọc và ghi PNG 8-bit
+### [x] Task 2: Đọc và ghi PNG 8-bit
 - **Criteria:** `WMK-1` (điều kiện), `WMK-5` (`unsupported_format`)
 - **Tier:** deep
 - **Check:** TDD

@@ -360,10 +360,19 @@ describe("isStrongSparkle: the strength band that keeps textured sparkles (WMK-8
     expect(isStrongSparkle({ ...textured, strength: 1.72 })).toBe(false);
   });
 
-  it("refuses an imprecise measurement, a poor fit, a rough seam and a very detailed background", () => {
+  it("accepts a very detailed background (woven, 26) when the strength is right, as measured on H027 and H0392", () => {
+    expect(isStrongSparkle({ ...textured, strength: 1.01, strengthError: 0.06, detail: 26.3, fitRatio: 0.73, seamRatio: 0.86 })).toBe(true);
+    expect(isStrongSparkle({ ...textured, strength: 1.19, strengthError: 0.06, detail: 25, fitRatio: 1.47, seamRatio: 0.57 })).toBe(true);
+  });
+
+  it("still refuses the woven clean background whose strength came by chance (0.78 at detail 24.7)", () => {
+    expect(isStrongSparkle({ strength: 0.78, strengthError: 0.05, detail: 24.7, fitRatio: 0.87, seamRatio: 1 })).toBe(false);
+  });
+
+  it("refuses an imprecise measurement, a poor fit, a rough seam and an extremely detailed background", () => {
     expect(isStrongSparkle({ ...textured, strengthError: 0.09 })).toBe(false);
     expect(isStrongSparkle({ ...textured, fitRatio: 3 })).toBe(false);
     expect(isStrongSparkle({ ...textured, seamRatio: 1.9 })).toBe(false);
-    expect(isStrongSparkle({ ...textured, detail: 26 })).toBe(false);
+    expect(isStrongSparkle({ ...textured, detail: 31 })).toBe(false);
   });
 });

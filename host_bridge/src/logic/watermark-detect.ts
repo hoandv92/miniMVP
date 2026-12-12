@@ -77,6 +77,11 @@ export const STRONG_ERROR_MAX = 0.08;
 export const STRONG_FIT_MAX = 2.5;
 /** Largest seam ratio for the band (measured sparkles: up to 1.5). */
 export const STRONG_SEAM_MAX = 1.6;
+/**
+ * Largest background detail for the band. Only 4 of 273 real images exceed the general limit of 24: three sparkles (H027 26.3 and
+ * H0392 25.0, whose forced removal is seamless) and one clean woven image (24.7) that the strength limit already refuses.
+ */
+export const STRONG_DETAIL_MAX = 30;
 
 /** Sparkle patch pixels whose opacity is below this (measurement noise only) are background samples; the rest is the mark. */
 const BACKGROUND_ALPHA_MAX = 0.01;
@@ -382,7 +387,7 @@ export function isStrongSparkle(evidence: TemplateEvidence): boolean {
     evidence.strengthError <= STRONG_ERROR_MAX &&
     evidence.fitRatio <= STRONG_FIT_MAX &&
     evidence.seamRatio <= STRONG_SEAM_MAX &&
-    evidence.detail <= DETAIL_GRADIENT_MAX
+    evidence.detail <= STRONG_DETAIL_MAX
   );
 }
 

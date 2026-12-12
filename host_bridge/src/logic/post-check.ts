@@ -1,4 +1,3 @@
-import { stripFigures } from "./image-figures.js";
 import type { LogicIssue } from "./issue.js";
 
 /** Post format of the content standard (sop/writing_rules.md, TXT-1, amend 2026-11-25): length is in characters, without the `(SKU)` line. */
@@ -69,11 +68,11 @@ const PHONE_COMMENT = new RegExp(
 const PICTOGRAPHIC = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u;
 
 export interface PostCheckOptions {
-  /** The promo paragraph of product_info.txt; its numbers may appear in the post. */
+  /** Accepted for compatibility, unused: only money is blocked (amend 2026-12-12), so no number needs an allow-list. */
   promo?: string | null;
-  /** Other texts whose numbers may appear: brief fields a person wrote (never price or budget). */
+  /** Accepted for compatibility, unused (amend 2026-12-12). */
   allowed_numbers?: readonly string[];
-  /** Whole figures of the confirmed image facts ("1 l", "5.4", "14.5x10.5x22 cm"): allowed only as a whole, never digit by digit (INT-5). */
+  /** Accepted for compatibility, unused (amend 2026-12-12). */
   allowed_figures?: readonly string[];
   /** `page_formula` (the first post of a round) must have exactly PAGE_FORMULA_LINES lines. */
   layout?: PostLayout;
@@ -172,7 +171,7 @@ function takeOutSku(normalised: string): { found: string[]; rest: string } {
 }
 
 /**
- * Checks a Vietnamese post draft (TXT-1): no money, no number outside the promo and the allowed texts, 150-280 characters in 4-6 lines,
+ * Checks a Vietnamese post draft (TXT-1): no money (other numbers are free, amend 2026-12-12), 150-280 characters in 4-6 lines,
  * 3-5 distinct emoji at line starts, sentences up to 18 words, no cliche, no inspection promise, no link, no phone-in-comment call,
  * no placeholder, no SKU. The page-formula layout needs exactly 4 lines.
  */
@@ -183,7 +182,7 @@ export function checkPost(text: string, options: PostCheckOptions = {}): PostChe
   }
   const errors: LogicIssue[] = [];
 
-  // Code appends `(SKU)` after the checks (TXT-1, amend 2026-11-25): an SKU written by the AI is reported once, not as stray numbers.
+  // Code appends `(SKU)` after the checks (TXT-1, amend 2026-11-25): an SKU written by the AI is reported once.
   const { found: skus, rest: normalised } = takeOutSku(original);
   if (skus.length > 0) {
     errors.push(issue("SKU_IN_DRAFT", `Bài tự ghi mã SKU: ${skus.join(", ")}.`, "Bỏ mã SKU khỏi bài; code tự thêm (SKU) vào cuối bài sau khi kiểm."));
@@ -192,12 +191,6 @@ export function checkPost(text: string, options: PostCheckOptions = {}): PostChe
   const money = findMoney(normalised);
   if (money) {
     errors.push(issue("MONEY_IN_POST", `Bài có số tiền hoặc ký hiệu tiền tệ ("${money}").`, "Bỏ mọi giá và số tiền khỏi bài; giá chỉ nằm trong mẫu trả lời nhanh."));
-  }
-
-  const allowed = new Set([options.promo ?? "", ...(options.allowed_numbers ?? [])].flatMap((source) => numberTokens(source)));
-  const stray = [...new Set(numberTokens(stripFigures(normalised, options.allowed_figures ?? [])).filter((token) => !allowed.has(token)))];
-  if (stray.length > 0) {
-    errors.push(issue("NUMBER_NOT_IN_PROMO", `Bài có con số không nằm trong đoạn khuyến mãi hay thông tin sản phẩm do người bán ghi: ${stray.join(", ")}.`, "Bỏ các con số này (viết bằng chữ nếu cần); chỉ giữ số của đoạn khuyến mãi và của thông tin sản phẩm do người bán ghi."));
   }
 
   const lines = textLines(normalised);

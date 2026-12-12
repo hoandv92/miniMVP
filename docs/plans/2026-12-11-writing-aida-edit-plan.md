@@ -106,7 +106,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** `/write SKU` → Sửa → dán bài dài hơn 420 ký tự → bot báo bị chặn và hỏi lại.
 - **Planned commit:** `feat(logic): block a pasted post more than half over the length limit`
 
-### [ ] Task 10: Block only money in a post and in its Khmer translation
+### [x] Task 10: Block only money in a post and in its Khmer translation
 - **Criteria:** `TXT-1`, `TXT-4`, `KM-1`, `INT-5`
 - **Tier:** deep
 - **Check:** TDD

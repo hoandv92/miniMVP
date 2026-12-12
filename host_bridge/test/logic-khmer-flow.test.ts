@@ -162,11 +162,23 @@ describe("khmerFanpageInputs", () => {
     expect(items[0]?.check_base).toEqual({ sku: "GF393", price: 29, allowed_numbers: [PROMO_VI, "da bò 350g"], allowed_figures: [], post_vi: "🎒 Một\n✨ Hai\n💬 Ba" });
   });
 
-  it("the numbers of the approved Vietnamese post stay allowed in Khmer, so a plain number of a pasted post does not block the translation (amend 2026-12-12)", () => {
+  it("allowed numbers stay the promo and the person's texts only, even when the Vietnamese post has numbers (amend 2026-12-12)", () => {
     const post_vi = "🎒 Túi 2 ngăn chính\n✨ 4 đinh tán\n💬 Nhắn tin";
-    const { items } = khmerFanpageInputs(baseInputs({ post_vi }));
-    expect(items[0]?.check_base.allowed_numbers).toEqual([PROMO_VI, post_vi]);
-    expect(khmerFanpageInputs(baseInputs({ post_vi: "🎒 Một\n✨ Hai" })).items[0]?.check_base.allowed_numbers).toEqual([PROMO_VI]);
+    const { items } = khmerFanpageInputs(baseInputs({ post_vi, user_numbers: ["da bò 350g"] }));
+    expect(items[0]?.check_base.allowed_numbers).toEqual([PROMO_VI, "da bò 350g"]);
+    expect(items[0]?.check_base.post_vi).toBe(post_vi);
+  });
+
+  it("a Khmer translation with numbers that are not money passes the whole chain; money that is not the price still fails (KM-1, amend 2026-12-12)", () => {
+    const post_vi = "🎒 Túi 2 ngăn, giảm 30%\n✨ Còn 5 chiếc đến hết 30/11\n💬 Bluetooth 5.4";
+    const numbers = { ...TRANSLATION, post_km: "🎒 កាបូប 2 ថត បញ្ចុះ 30%\n✨ នៅសល់ 5 គ្រឿង ដល់ 30/11\n💬 ភ្ជាប់ Bluetooth 5.4" };
+    const passing = khmerFanpageInputs(baseInputs({ post_vi, fanpages: [{ fanpage: "golden_home" }], translation: numbers })).items.map(runFanpage);
+    expect(passing[0]?.check).toEqual({ ok: true, errors: [] });
+    for (const money of ["29 ដុល្លារ", "20k", "$5"]) {
+      const priced = { ...numbers, post_km: `${numbers.post_km} ${money}` };
+      const failing = khmerFanpageInputs(baseInputs({ post_vi, fanpages: [{ fanpage: "golden_home" }], translation: priced })).items.map(runFanpage);
+      expect(failing[0]?.check.errors?.map((error) => error.code)).toEqual(["KHMER_MONEY_NOT_PRICE"]);
+    }
   });
 
   it("turns the CJK full stop of a translation into the Khmer full stop in every text, as plain punctuation", () => {
@@ -211,8 +223,6 @@ describe("numbers of the confirmed image facts in the Khmer texts (KM-1, INT-5, 
     const items = khmerFanpageInputs(baseInputs({ fanpages: [{ fanpage: "golden_home" }], user_numbers: config.config.user_numbers, user_figures: config.config.user_figures, translation: { ...translation, ...overrides } })).items;
     return items.map(runFanpage)[0]?.check;
   };
-  const strayIn = (check: ReturnType<typeof run>) => (check?.errors ?? []).filter((error) => error.code === "KHMER_NUMBER_NOT_ALLOWED").map((error) => error.text);
-
   it("the config carries the confirmed facts as whole figures, never as user numbers or their source photo names", () => {
     const res = checkKhmerInput(input({ brief: facts("user") }));
     expect(res.ok && res.config.user_figures).toEqual(["560 g", "18650"]);
@@ -228,23 +238,14 @@ describe("numbers of the confirmed image facts in the Khmer texts (KM-1, INT-5, 
     expect(items[0]?.check_base.allowed_figures).toEqual(["560 g", "18650"]);
   });
 
-  it("560 in the post and 18650 in the intro pass when the facts are confirmed", () => {
+  it("560 in the post and 18650 in the intro pass, confirmed facts or not, and so do other numbers that are not money (amend 2026-12-12)", () => {
     expect(run(facts("user"))).toEqual({ ok: true, errors: [] });
+    expect(run(facts("ai"))).toEqual({ ok: true, errors: [] });
+    expect(run(facts("user"), { post_km: "កាបូបតូច ទម្ងន់ 560 ដឹក 3 ថ្ងៃ", intro_km: "សួស្តី #{FULL_NAME} ថ្ម 18" })).toEqual({ ok: true, errors: [] });
   });
 
-  it("the same numbers are stray while the facts are still the AI's", () => {
-    expect(strayIn(run(facts("ai")))).toEqual(["post_km", "intro_km"]);
-  });
-
-  it("a number outside price, promo and the confirmed facts is still stray, a source photo number too", () => {
-    expect(strayIn(run(facts("user"), { post_km: "កាបូបតូច ទម្ងន់ 560 g ដឹក 3 ថ្ងៃ" }))).toEqual(["post_km"]);
-    expect(strayIn(run(facts("user"), { intro_km: "សួស្តី #{FULL_NAME} ម៉ូដ 05" }))).toEqual(["intro_km"]);
-  });
-
-  it("only the whole figure is allowed: 560 without its unit, or 18 of 18650, is stray (INT-5, amend 2026-12-11)", () => {
-    expect(strayIn(run(facts("user"), { post_km: "កាបូបតូច ទម្ងន់ 560" }))).toEqual(["post_km"]);
-    expect(strayIn(run(facts("user"), { intro_km: "សួស្តី #{FULL_NAME} ថ្ម 18" }))).toEqual(["intro_km"]);
-    expect(strayIn(run(facts("user"), { post_km: "កាបូបតូច ទម្ងន់ 560g" }))).toEqual([]);
+  it("money that is not the price still fails next to a confirmed figure", () => {
+    expect(run(facts("user"), { post_km: "កាបូបតូច ទម្ងន់ 560 g $5" })?.errors?.map((error) => error.code)).toEqual(["KHMER_MONEY_NOT_PRICE"]);
   });
 });
 
@@ -312,18 +313,18 @@ describe("buildKhmerResults", () => {
     expect(res.checks.fanpages.map((f) => f.ok)).toEqual([true, true]);
   });
 
-  it("a deliberately wrong number in the translation blocks the SKU: no file, a Vietnamese message naming the fanpage and the check", () => {
-    const items = khmerFanpageInputs(baseInputs({ translation: { ...TRANSLATION, post_km: "កាបូបតូច ថ្មី 2027" } })).items;
+  it("deliberately wrong money in the translation blocks the SKU: no file, a Vietnamese message naming the fanpage and the check", () => {
+    const items = khmerFanpageInputs(baseInputs({ translation: { ...TRANSLATION, post_km: "កាបូបតូច ថ្មី 27 USD" } })).items;
     const res = buildKhmerResults({ sku: "GF393", now: NOW, price: 29, expected_fanpages: ["golden_home", "homehub"], results: items.map(runFanpage) });
     expect(res.ok).toBe(false);
     expect(res.files).toEqual([]);
     expect(res.checks.ok).toBe(false);
-    expect(res.checks.fanpages[0]?.errors).toContainEqual(expect.objectContaining({ step: "check_khmer", code: "KHMER_NUMBER_NOT_ALLOWED", text: "post_km" }));
+    expect(res.checks.fanpages[0]?.errors).toContainEqual(expect.objectContaining({ step: "check_khmer", code: "KHMER_MONEY_NOT_PRICE", text: "post_km" }));
     expect(res.message_vi.startsWith("[sku=GF393] ")).toBe(true);
     expect(res.message_vi).toContain("golden_home");
     expect(res.message_vi).toContain("homehub");
-    expect(res.message_vi).toContain("KHMER_NUMBER_NOT_ALLOWED");
-    expect(res.message_vi).toContain("2027");
+    expect(res.message_vi).toContain("KHMER_MONEY_NOT_PRICE");
+    expect(res.message_vi).toContain("USD");
     expect(res.action_vi).toContain("/retry GF393");
   });
 

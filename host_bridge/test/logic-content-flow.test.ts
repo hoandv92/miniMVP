@@ -368,10 +368,10 @@ describe("checkDrafts", () => {
     expect(result.rewrite.errors.find((error) => error.code === "OPENING_DUPLICATE")?.message_vi).toContain("golden_home");
   });
 
-  it("the promo numbers are allowed in a post", () => {
+  it("promo numbers pass in a post, with or without a promo (only money is blocked, amend 2026-12-12)", () => {
     const withPromo = [draft("aida_curiosity", "Túi nhỏ mà chứa được cả thế giới.", `${BODY} Giảm 30% cho 50 khách đầu tiên.`), good[1], good[2]];
     expect(checkDrafts({ ...base, drafts: { drafts: withPromo } }).ok).toBe(true);
-    expect(checkDrafts({ ...base, promo: null, drafts: { drafts: withPromo } }).ok).toBe(false);
+    expect(checkDrafts({ ...base, promo: null, drafts: { drafts: withPromo } }).ok).toBe(true);
   });
 
   it("an opening used by two fanpages of the SKU is reported for each fanpage; an empty opening is a schema error", () => {
@@ -460,14 +460,14 @@ describe("checkDrafts", () => {
     expect(later.ok).toBe(true);
   });
 
-  it("numbers of brief fields a person wrote are allowed, those the AI suggested are not", () => {
+  it("a number that is not money passes whoever wrote the brief field (amend 2026-12-12)", () => {
     const extra = `${BODY} Nhẹ chỉ 350g.`;
     const withNumber = [draft("aida_curiosity", "Túi nhỏ mà chứa được cả thế giới.", extra), good[1], good[2]];
     const user = { material: { value: "da bò 350g", source: "user" } };
     const ai = { material: { value: "da bò 350g", source: "ai" } };
     expect(checkDrafts({ ...base, brief: user, drafts: { drafts: withNumber } }).ok).toBe(true);
-    expect(checkDrafts({ ...base, brief: ai, drafts: { drafts: withNumber } }).ok).toBe(false);
-    expect(checkDrafts({ ...base, drafts: { drafts: withNumber } }).ok).toBe(false);
+    expect(checkDrafts({ ...base, brief: ai, drafts: { drafts: withNumber } }).ok).toBe(true);
+    expect(checkDrafts({ ...base, drafts: { drafts: withNumber } }).ok).toBe(true);
   });
 });
 
@@ -536,47 +536,26 @@ describe("confirmed image facts in the writing step (INT-5, TXT-1)", () => {
   const withLine = (line: string) => [draft("aida_curiosity", "Túi nhỏ mà chứa được cả thế giới.", `${BODY} ${line}`), ...others];
   const codesOf = (result: ReturnType<typeof checkDrafts>) => result.checks[0]?.errors.map((error) => error.code) ?? [];
 
-  it("a post with 560 g passes when the fact is confirmed and is refused while it is still the AI's", () => {
-    expect(checkDrafts({ ...checkBase, brief: withFacts("user"), drafts: { drafts: withLine("Chỉ nặng 560 g.") } }).ok).toBe(true);
-    const unconfirmed = checkDrafts({ ...checkBase, brief: withFacts("ai"), drafts: { drafts: withLine("Chỉ nặng 560 g.") } });
-    expect(codesOf(unconfirmed)).toEqual(["NUMBER_NOT_IN_PROMO"]);
+  it.each([
+    ["2 ngăn", "Có 2 ngăn."],
+    ["giảm 30%", "Giảm 30% hôm nay."],
+    ["còn 5 chiếc", "Chỉ còn 5 chiếc."],
+    ["đến hết 30/11", "Đến hết 30/11."],
+    ["bluetooth 5.4", "Kết nối bluetooth 5.4."],
+    ["an unconfirmed fact", "Chỉ nặng 560 g."],
+    ["a converted number", "Nặng tương đương 0,56 kg."],
+  ])("an AI draft with a number that is not money passes, confirmed facts or not: %s (TXT-1, amend 2026-12-12)", (_label, line) => {
+    for (const source of ["user", "ai"]) {
+      expect(codesOf(checkDrafts({ ...checkBase, brief: withFacts(source), drafts: { drafts: withLine(line) } }))).toEqual([]);
+    }
   });
 
-  it("the digits of a source photo name never become allowed", () => {
-    const result = checkDrafts({ ...checkBase, brief: withFacts("user"), drafts: { drafts: withLine("Mẫu 05 nặng 560 g.") } });
-    expect(codesOf(result)).toEqual(["NUMBER_NOT_IN_PROMO"]);
-    expect(result.checks[0]?.errors[0]?.message_vi).toContain("05");
-  });
-
-  it("a loose digit of a figure is a stray number: '1 nút' next to '1L', 'bảo hành 5 ngày' next to '5.4', 'cao 22cm' next to a size (INT-5, amend 2026-12-11)", () => {
-    const brief = { ...BRIEF, image_facts: { value: ["Dung tích 1L", "Bluetooth 5.4", "Kích thước 14,5 x 10,5 x 22 cm"], source: "user" } };
-    const run = (line: string) => codesOf(checkDrafts({ ...checkBase, brief, drafts: { drafts: withLine(line) } }));
-    expect(run("Ca dung tích 1L, Bluetooth 5.4.")).toEqual([]);
-    expect(run("Kích thước 14,5 x 10,5 x 22 cm gọn tay.")).toEqual([]);
-    expect(run("Nhấn nhẹ 1 nút là xong.")).toEqual(["NUMBER_NOT_IN_PROMO"]);
-    expect(run("Bảo hành 5 ngày.")).toEqual(["NUMBER_NOT_IN_PROMO"]);
-    expect(run("Cao 22cm gọn tay.")).toEqual(["NUMBER_NOT_IN_PROMO"]);
-    expect(run("Dung tích 1 ml.")).toEqual(["NUMBER_NOT_IN_PROMO"]);
-  });
-
-  it("a bare number of a fact stays with its own word: '3 món' allows no '3 ngày' or '3 tháng' (INT-5, số trần)", () => {
-    const brief = { ...BRIEF, image_facts: { value: ["Bộ gồm 3 món", "Bluetooth 5.4"], source: "user" } };
-    const run = (line: string) => codesOf(checkDrafts({ ...checkBase, brief, drafts: { drafts: withLine(line) } }));
-    expect(run("Bộ gồm 3 món tiện, Bluetooth 5.4 ổn định.")).toEqual([]);
-    expect(run("Giao hàng trong 3 ngày.")).toEqual(["NUMBER_NOT_IN_PROMO"]);
-    expect(run("Bảo hành 3 tháng.")).toEqual(["NUMBER_NOT_IN_PROMO"]);
-    expect(run("Kết nối 5.4 ổn định.")).toEqual(["NUMBER_NOT_IN_PROMO"]);
-  });
-
-  it("figures of an unconfirmed fact allow nothing, and the numbers a person wrote keep the old digit-by-digit rule", () => {
-    const run = (brief: Record<string, unknown>, line: string) => codesOf(checkDrafts({ ...checkBase, brief, drafts: { drafts: withLine(line) } }));
-    expect(run({ ...BRIEF, image_facts: { value: ["Dung tích 1L"], source: "ai" } }, "Dung tích 1L.")).toEqual(["NUMBER_NOT_IN_PROMO"]);
-    expect(run({ ...BRIEF, material: { value: "da bò 350g", source: "user" } }, "Nhẹ chỉ 350 thôi.")).toEqual([]);
-  });
-
-  it("there is no equivalent allowance: a converted number is still a stray number", () => {
-    const result = checkDrafts({ ...checkBase, brief: withFacts("user"), drafts: { drafts: withLine("Nặng tương đương 0,56 kg.") } });
-    expect(codesOf(result)).toEqual(["NUMBER_NOT_IN_PROMO"]);
+  it.each([
+    ["29 đô", "Chỉ 29 đô."],
+    ["20k", "Chỉ 20k."],
+    ["$5", "Chỉ $5."],
+  ])("an AI draft with money is still refused: %s", (_label, line) => {
+    expect(codesOf(checkDrafts({ ...checkBase, brief: withFacts("user"), drafts: { drafts: withLine(line) } }))).toEqual(["MONEY_IN_POST"]);
   });
 });
 

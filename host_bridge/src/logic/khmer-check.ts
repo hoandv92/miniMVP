@@ -1,6 +1,5 @@
-import { stripFigures } from "./image-figures.js";
 import type { LogicIssue } from "./issue.js";
-import { countTextLines, findMoney, normaliseDigits, numberTokens } from "./post-check.js";
+import { countTextLines, findMoney, normaliseDigits } from "./post-check.js";
 import { PANCAKE_VARIABLES, formatPrice, placeholdersIn } from "./templates.js";
 
 /** Final Khmer texts that may never be empty (promo_km is empty when there is no promo). */
@@ -68,9 +67,9 @@ export interface KhmerCheckInput {
   sku?: string | null;
   /** `sell_price_usd` of product_info.txt; the only money allowed is this price formatted as `$29`. */
   price: unknown;
-  /** Allowed numbers; each entry is read for its digit runs, so the promo text itself may be passed. */
+  /** Accepted for compatibility, unused: only money is blocked (amend 2026-12-12), so no number needs an allow-list. */
   allowed_numbers: readonly string[];
-  /** Whole figures of the confirmed image facts (INT-5): allowed only as a whole, with their unit. */
+  /** Accepted for compatibility, unused (amend 2026-12-12). */
   allowed_figures?: readonly string[];
   /** The approved Vietnamese post: `post_km` must keep its number of lines (content standard, amend 2026-11-25). Empty or missing skips the rule. */
   post_vi?: string | null;
@@ -92,14 +91,14 @@ function escapeRegExp(text: string): string {
 
 const unique = (items: string[]): string[] => [...new Set(items)];
 
-/** The SKU as a whole token, so its letters and digits can be taken out before the number, money and Vietnamese checks. */
+/** The SKU as a whole token, so its letters and digits can be taken out before the money and Vietnamese checks. */
 function skuToken(sku: string): RegExp {
   return new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(sku)}(?![\\p{L}\\p{N}])`, "gu");
 }
 
 /**
- * KM-2 check of final Khmer texts: no Vietnamese, no placeholder, no stray number or money, (SKU) at the end of the post only,
- * the price in the offer. Commitment wording is free text: it is not checked, but its numbers are stray like any other (amend 2026-11-25).
+ * KM-2 check of final Khmer texts: no Vietnamese, no placeholder, no money but the price, (SKU) at the end of the post only,
+ * the price in the offer. Numbers that are not money are free (amend 2026-12-12); commitment wording is not checked (amend 2026-11-25).
  */
 export function checkKhmer(input: KhmerCheckInput): KhmerCheckResult {
   const price = formatPrice(input.price);
@@ -109,7 +108,6 @@ export function checkKhmer(input: KhmerCheckInput): KhmerCheckResult {
       errors: [{ code: "PRICE_INVALID", text: "", message_vi: `Giá "${String(input.price)}" không phải số dương.`, action_vi: "Sửa sell_price_usd trong product_info.txt rồi chạy lại bước dịch Khmer." }],
     };
   }
-  const allowed = new Set([...numberTokens(price), ...input.allowed_numbers.flatMap(numberTokens)]);
   const sku = (input.sku ?? "").trim();
   const skuPattern = sku === "" ? null : skuToken(sku);
   const skuSuffix = `(${sku})`;
@@ -126,7 +124,7 @@ export function checkKhmer(input: KhmerCheckInput): KhmerCheckResult {
       }
       continue;
     }
-    // The SKU is Latin letters and digits added by code: it is never a stray number, money or a Vietnamese leftover.
+    // The SKU is Latin letters and digits added by code: it is never money or a Vietnamese leftover.
     const withoutSku = skuPattern ? raw.replace(skuPattern, " ") : raw;
     const hasSku = withoutSku !== raw;
     const normalised = normaliseDigits(withoutSku);
@@ -161,11 +159,6 @@ export function checkKhmer(input: KhmerCheckInput): KhmerCheckResult {
     const money = findMoney(withoutPrice) ?? withoutPrice.match(KHMER_MONEY_WORD)?.[0] ?? null;
     if (money) {
       push("KHMER_MONEY_NOT_PRICE", `Bản Khmer ${key} có số tiền hoặc ký hiệu tiền tệ không phải giá ${price}: "${money}".`, `Bỏ số tiền này; tin chỉ có một giá ${price} do code điền từ sell_price_usd.`);
-    }
-
-    const stray = unique(numberTokens(stripFigures(withoutPrice, input.allowed_figures ?? [], false)).filter((token) => !allowed.has(token)));
-    if (stray.length > 0) {
-      push("KHMER_NUMBER_NOT_ALLOWED", `Bản Khmer ${key} có con số không phải giá hay số của đoạn khuyến mãi: ${stray.join(", ")}.`, "Gọi lại bước dịch Khmer kèm lỗi này; không thêm con số nào, giữ nguyên các số của đoạn khuyến mãi.");
     }
 
     if (sku !== "" && key === KHMER_POST_TEXT && !raw.trimEnd().endsWith(skuSuffix)) {

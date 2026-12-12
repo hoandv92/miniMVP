@@ -7,7 +7,7 @@ const PROMO_KM = "បញ្ចុះតម្លៃ 30% សម្រាប់អ
 const PROMO_VI = "Giảm 30% cho 50 khách đầu tiên";
 /** A commitment-sounding sentence with no number: allowed wording (amend 2026-11-25). */
 const COMMITMENT_KM = "ធានាគុណភាព";
-/** A commitment with a specific term (7 days): its number is not allowed. */
+/** A commitment with a specific term (7 days): the prompt keeps it out; the check blocks only money (amend 2026-12-12). */
 const TERM_KM = "ប្តូរបានក្នុងរយៈពេល ៧ ថ្ងៃ";
 
 function texts(overrides: Record<string, string> = {}): Record<string, string> {
@@ -68,22 +68,38 @@ describe("checkKhmer", () => {
     expect(checkKhmer(input({ texts: texts({ post_km: `កាបូប Samsonite ស្អាត${SUFFIX}` }) })).ok).toBe(true);
   });
 
-  it("blocks a number that is neither the price nor a promo number, in any digit script", () => {
-    for (const stray of ["2026", "𝟒𝟗", "៤៩", "４９"]) {
-      const value = input({ texts: texts({ post_km: `កាបូប ${stray} ស្អាត${SUFFIX}` }) });
-      expect(codes(value)).toEqual(["KHMER_NUMBER_NOT_ALLOWED"]);
-      expect(textsOf(value, "KHMER_NUMBER_NOT_ALLOWED")).toEqual(["post_km"]);
-    }
-  });
+  describe("numbers that are not money pass (KM-1, amend 2026-12-12)", () => {
+    it.each([
+      ["2 ngăn", "កាបូប 2 ថត"],
+      ["giảm 30%", "បញ្ចុះតម្លៃ 30%"],
+      ["còn 5 chiếc", "នៅសល់ 5 គ្រឿង"],
+      ["đến hết 30/11", "ដល់ 30/11"],
+      ["bluetooth 5.4", "ភ្ជាប់ Bluetooth 5.4"],
+      ["a year", "កាបូប 2026 ស្អាត"],
+    ])("accepts %s with no allowed numbers at all", (_label, line) => {
+      const value = input({ allowed_numbers: [], texts: texts({ post_km: `${line}${SUFFIX}` }) });
+      expect(checkKhmer(value)).toEqual({ ok: true, errors: [] });
+    });
 
-  it("treats Khmer and bold digits equal to an allowed number as allowed", () => {
-    const value = input({ texts: texts({ promo_km: "បញ្ចុះតម្លៃ ៣០% សម្រាប់អតិថិជន 𝟓𝟎 នាក់", post_km: `៥០ នាក់ដំបូង${SUFFIX}` }) });
-    expect(checkKhmer(value)).toEqual({ ok: true, errors: [] });
-  });
+    it("accepts a number in any digit script, in every text", () => {
+      for (const digits of ["2026", "𝟒𝟗", "៤៩", "４９"]) {
+        const value = input({ allowed_numbers: [], texts: texts({ post_km: `កាបូប ${digits} ស្អាត${SUFFIX}`, intro_km: `សួស្តី #{FULL_NAME}! ${digits} ថត។` }) });
+        expect(checkKhmer(value)).toEqual({ ok: true, errors: [] });
+      }
+    });
 
-  it("reads allowed numbers from plain numbers or from the promo text itself", () => {
-    expect(checkKhmer(input({ allowed_numbers: ["30", "50"] })).ok).toBe(true);
-    expect(codes(input({ allowed_numbers: [] }))).toEqual(["KHMER_NUMBER_NOT_ALLOWED", "KHMER_NUMBER_NOT_ALLOWED"]);
+    it("accepts the promo numbers whether or not they are listed", () => {
+      expect(checkKhmer(input({ allowed_numbers: ["30", "50"] })).ok).toBe(true);
+      expect(checkKhmer(input({ allowed_numbers: [] })).ok).toBe(true);
+    });
+
+    it("still blocks money that is not the price next to those numbers", () => {
+      for (const money of ["29 ដុល្លារ", "20k", "$5"]) {
+        const value = input({ allowed_numbers: [], texts: texts({ post_km: `បញ្ចុះតម្លៃ 30% នៅសល់ 5 គ្រឿង ${money}${SUFFIX}` }) });
+        expect(codes(value)).toEqual(["KHMER_MONEY_NOT_PRICE"]);
+        expect(textsOf(value, "KHMER_MONEY_NOT_PRICE")).toEqual(["post_km"]);
+      }
+    });
   });
 
   it("no longer asks for a shop name anywhere (amend 2026-11-25)", () => {
@@ -105,18 +121,11 @@ describe("checkKhmer", () => {
     expect(checkKhmer(input({ sku: "", texts: texts({ post_km: "កាបូបស្អាត។" }) })).ok).toBe(true);
   });
 
-  it("never counts the SKU's own digits or letters as stray numbers, money or Vietnamese", () => {
+  it("never counts the SKU's own digits or letters as money or Vietnamese", () => {
     for (const sku of ["GF393", "H018", "AB20K", "A2026"]) {
       const value = input({ sku, texts: texts({ post_km: `កាបូប ${sku} ស្អាត។\n\n(${sku})` }) });
       expect(checkKhmer(value)).toEqual({ ok: true, errors: [] });
     }
-  });
-
-  it("still blocks a stray number next to the SKU", () => {
-    const value = input({ texts: texts({ post_km: `កាបូប 2026 ស្អាត${SUFFIX}` }) });
-    expect(codes(value)).toEqual(["KHMER_NUMBER_NOT_ALLOWED"]);
-    expect(checkKhmer(value).errors[0]?.message_vi).toContain("2026");
-    expect(checkKhmer(value).errors[0]?.message_vi).not.toContain("393");
   });
 
   it("keeps the SKU out of the quick replies (amend 2026-11-25)", () => {
@@ -153,9 +162,9 @@ describe("checkKhmer", () => {
     expect(checkKhmer(input({ texts: texts({ offer_km: offer }) }))).toEqual({ ok: true, errors: [] });
   });
 
-  it("trusts no commitment number any more: a term written in a commitment is a stray number in every text", () => {
-    const stray = texts({ offer_km: `${TERM_KM}\nតម្លៃ $29`, post_km: `${TERM_KM}${SUFFIX}` });
-    expect(textsOf(input({ texts: stray }), "KHMER_NUMBER_NOT_ALLOWED")).toEqual(["post_km", "offer_km"]);
+  it("does not check a term written in a commitment: only money is blocked (amend 2026-12-12)", () => {
+    const term = texts({ offer_km: `${TERM_KM}\nតម្លៃ $29`, post_km: `${TERM_KM}${SUFFIX}` });
+    expect(checkKhmer(input({ texts: term }))).toEqual({ ok: true, errors: [] });
   });
 
   it("blocks an empty post, intro or offer but accepts an empty promo", () => {

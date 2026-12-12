@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-12 11:50` (`/bap-pause`)
-- **Active Branch:** `main`
-- **Current Phase:** `IDLE` (VIN, NOUP, WMK đã gộp vào main 2026-12-12, merge 105b764; `settings.watermark_removal = on` trên hệ thống thật)
-- **Active Spec File:** không
-- **Active Plan File:** không
-- **Task Progress:** `0/0`
-- **Last Commit:** `docs(state): pause after restarting host_bridge with the watermark fixes` (3790985, đã push origin)
+- **Updated At:** `2026-12-12 17:25` (`/bap-pause`)
+- **Active Branch:** `feat/writing-formula-v2`
+- **Current Phase:** `CODING` (amend 2026-12-12 `TXT-5`, chỉ chặn tiền; Task 10–13 của plan writing-aida-edit)
+- **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md`
+- **Active Plan File:** `docs/plans/2026-12-11-writing-aida-edit-plan.md`
+- **Task Progress:** `10/13`
+- **Last Commit:** `feat(logic): block only money in posts and their Khmer translation (Task 10)` (3790985, đã push origin)
 
 ## Next Action
 - **Tiếp theo:** `/bap-start`. Hệ thống thật: host_bridge đã khởi động lại 11:46 (nạp `original\` khi /retry và kiểm kích thước PNG từ header). Đã kiểm 2026-12-12: vòng `/images` thật của H027 trả ảnh, hết watermark (Bắp Đại Ca báo, rồi huỷ SKU). Chưa kiểm riêng nhánh `/retry` nạp `original\`.

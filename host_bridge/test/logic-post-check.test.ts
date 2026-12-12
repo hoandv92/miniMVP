@@ -62,58 +62,62 @@ describe("checkPost", () => {
     expect(checkPost(text).ok).toBe(true);
   });
 
-  it("blocks a stray number and names it", () => {
-    const result = checkPost(withExtra("Túi có 3 ngăn."));
-    expect(result.ok).toBe(false);
-    expect(result.errors.map((error) => error.code)).toEqual(["NUMBER_NOT_IN_PROMO"]);
-    expect(result.errors[0]?.message_vi).toContain("3");
-    expect(result.errors[0]?.action_vi).not.toBe("");
-  });
+  describe("numbers that are not money pass (TXT-1, amend 2026-12-12)", () => {
+    it.each([
+      ["2 ngăn", "Có 2 ngăn."],
+      ["giảm 30%", "Giảm 30% hôm nay."],
+      ["còn 5 chiếc", "Chỉ còn 5 chiếc."],
+      ["đến hết 30/11", "Áp dụng đến hết 30/11."],
+      ["bluetooth 5.4", "Kết nối bluetooth 5.4."],
+      ["a weight", "Nhẹ chỉ 350g."],
+      ["a time span", "Giao trong 3 ngày."],
+    ])("accepts %s without a promo or allowed numbers", (_label, sentence) => {
+      expect(checkPost(withExtra(sentence))).toEqual({ ok: true, errors: [] });
+    });
 
-  it("allows numbers that are written in the promo paragraph", () => {
-    const promo = "Giảm 30% cho 50 khách đầu tiên đến hết 30/11";
-    expect(checkPost(withExtra("Giảm 30% cho 50 khách."), { promo })).toEqual({ ok: true, errors: [] });
-  });
+    it("accepts every one of them in a single post", () => {
+      const text = [
+        "🎒 Túi đeo chéo 2 ngăn gọn nhẹ cho buổi sáng.",
+        "✨ Kết nối bluetooth 5.4, đeo cả ngày không mỏi vai.",
+        "🔥 Giảm 30% đến hết 30/11, chỉ còn 5 chiếc.",
+        "🌿 Khóa kéo trơn tru, dùng lâu vẫn đẹp như mới.",
+        "💬 Nhắn tin ngay để chọn màu hợp với bạn nhé!",
+      ].join("\n");
+      expect(checkPost(text)).toEqual({ ok: true, errors: [] });
+    });
 
-  it("allows promo numbers woven into a reworded sentence", () => {
-    const promo = "Giảm 30% cho 50 khách đầu tiên";
-    expect(checkPost(withExtra("50 khách đầu tiên giảm 30%."), { promo }).ok).toBe(true);
-  });
+    it.each([
+      ["mathematical bold", "𝟓𝟎"],
+      ["double-struck", "𝟝𝟘"],
+      ["full-width", "５０"],
+      ["khmer", "៥០"],
+      ["superscript", "⁵⁰"],
+    ])("accepts %s digits that are not money", (_label, digits) => {
+      expect(codes(withExtra(`Còn ${digits} suất.`))).toEqual([]);
+    });
 
-  it("still blocks a number that the promo does not contain", () => {
-    const promo = "Giảm 30% cho 50 khách đầu tiên";
-    expect(codes(withExtra("Giảm 30%, còn 7 suất."), { promo })).toEqual(["NUMBER_NOT_IN_PROMO"]);
-  });
-
-  it("allows numbers of texts a person wrote (allowed_numbers) but not others", () => {
-    expect(checkPost(withExtra("Nhẹ chỉ 350g."), { allowed_numbers: ["da bò 350g", "3 ngăn"] }).ok).toBe(true);
-    expect(codes(withExtra("Nhẹ chỉ 350g."), { allowed_numbers: ["3 ngăn"] })).toEqual(["NUMBER_NOT_IN_PROMO"]);
-    expect(codes(withExtra("Nhẹ chỉ 350g."))).toEqual(["NUMBER_NOT_IN_PROMO"]);
-  });
-
-  it("blocks money even when the number itself is allowed", () => {
-    expect(codes(withExtra("Giảm 30 đô."), { promo: "Giảm 30%" })).toContain("MONEY_IN_POST");
-    expect(codes(withExtra("Chỉ $350."), { allowed_numbers: ["350g"] })).toContain("MONEY_IN_POST");
+    it("accepts the promo/allowed options for compatibility without changing the verdict", () => {
+      const options = { promo: "Giảm 30%", allowed_numbers: ["3 ngăn"], allowed_figures: ["1 l"] };
+      expect(checkPost(withExtra("Còn 7 suất."), options)).toEqual({ ok: true, errors: [] });
+      expect(codes(withExtra("Chỉ 29 đô."), options)).toEqual(["MONEY_IN_POST"]);
+    });
   });
 
   it.each([
-    ["mathematical bold", "𝟓𝟎"],
-    ["double-struck", "𝟝𝟘"],
-    ["sans-serif", "𝟧𝟢"],
-    ["full-width", "５０"],
-    ["khmer", "៥០"],
-    ["superscript", "⁵⁰"],
-  ])("blocks %s digits", (_label, digits) => {
-    expect(codes(withExtra(`Còn ${digits} suất.`))).toContain("NUMBER_NOT_IN_PROMO");
+    ["29 đô", "Chỉ 29 đô."],
+    ["20k", "Chỉ 20k."],
+    ["$5", "Chỉ $5."],
+  ])("still blocks money with only MONEY_IN_POST: %s", (_label, sentence) => {
+    expect(codes(withExtra(sentence))).toEqual(["MONEY_IN_POST"]);
   });
 
-  it("allows bold digits only when the same number is allowed", () => {
-    expect(codes(withExtra("Còn 𝟓𝟎 suất."), { promo: "Giảm 30%" })).toEqual(["NUMBER_NOT_IN_PROMO"]);
-    expect(checkPost(withExtra("Còn 𝟓𝟎 suất."), { promo: "Chỉ còn 50 suất" }).ok).toBe(true);
+  it("blocks money even when the number is in the promo or allowed texts", () => {
+    expect(codes(withExtra("Giảm 30 đô."), { promo: "Giảm 30%" })).toEqual(["MONEY_IN_POST"]);
+    expect(codes(withExtra("Chỉ $350."), { allowed_numbers: ["350g"] })).toEqual(["MONEY_IN_POST"]);
   });
 
   it("blocks a bold-digit price with a dollar sign", () => {
-    expect(codes(withExtra("Giá $𝟐𝟗."))).toEqual(expect.arrayContaining(["MONEY_IN_POST", "NUMBER_NOT_IN_PROMO"]));
+    expect(codes(withExtra("Giá $𝟐𝟗."))).toEqual(["MONEY_IN_POST"]);
   });
 
   it("checks the character bounds", () => {
@@ -229,7 +233,7 @@ describe("checkPost", () => {
   it("returns every problem at once", () => {
     const result = checkPost("Giá $29 {PRICE} 🔥🔥🔥🔥🔥🔥");
     expect(result.errors.map((error) => error.code).sort()).toEqual(
-      ["EMOJI_NOT_AT_LINE_START", "EMOJI_REPEATED", "MONEY_IN_POST", "NUMBER_NOT_IN_PROMO", "PLACEHOLDER_NOT_ALLOWED", "POST_TOO_SHORT", "TOO_FEW_LINES", "TOO_MANY_EMOJI"].sort(),
+      ["EMOJI_NOT_AT_LINE_START", "EMOJI_REPEATED", "MONEY_IN_POST", "PLACEHOLDER_NOT_ALLOWED", "POST_TOO_SHORT", "TOO_FEW_LINES", "TOO_MANY_EMOJI"].sort(),
     );
     for (const error of result.errors) {
       expect(error.message_vi).not.toBe("");

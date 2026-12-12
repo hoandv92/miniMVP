@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { buildDraftsContext } from "../src/logic/content-flow.js";
 import { checkUserPost } from "../src/logic/user-post.js";
 
 const GOOD = [
@@ -80,34 +79,23 @@ describe("checkUserPost (TXT-4)", () => {
     expect(tripled.ok).toBe(false);
   });
 
-  it("only warns about a number outside the promo and the brief; money stays blocked (TXT-4, amend 2026-12-12)", () => {
-    const plain = checkUserPost({ ...base, text: `${GOOD}\n🎁 2 ngăn chính, 4 đinh tán, tặng kèm 3 món`, promo: null });
-    expect(plain.ok).toBe(true);
-    if (plain.ok) expect(plain.warnings.map((w) => w.code)).toContain("NUMBER_NOT_IN_PROMO");
-    const allowed = checkUserPost({ ...base, text: `${GOOD}\n🎁 Tặng kèm 3 món`, promo: "Tặng 3 món" });
-    expect(allowed.ok && allowed.warnings.map((w) => w.code)).not.toContain("NUMBER_NOT_IN_PROMO");
-    const priced = checkUserPost({ ...base, text: `${GOOD}\n🎁 Chỉ 29 đô, 20k, $5`, promo: null });
-    expect(priced.ok === false && priced.errors.map((e) => e.code)).toEqual(["MONEY_IN_POST"]);
+  it.each([
+    ["2 ngăn", "🎁 Có 2 ngăn chính."],
+    ["giảm 30%", "🎁 Giảm 30% hôm nay."],
+    ["còn 5 chiếc", "🎁 Chỉ còn 5 chiếc."],
+    ["đến hết 30/11", "🎁 Áp dụng đến hết 30/11."],
+    ["bluetooth 5.4", "🎁 Kết nối bluetooth 5.4."],
+  ])("accepts a number that is not money with no warning: %s (TXT-4, amend 2026-12-12)", (_label, line) => {
+    expect(checkUserPost({ ...base, text: `${GOOD}\n${line}`, promo: null })).toMatchObject({ ok: true, warnings: [] });
   });
 
-  it("takes the numbers of the confirmed image facts, as the drafts context lists them, and still blocks a stray one (INT-5)", () => {
-    const brief = (source: string) => ({
-      name: { value: "Loa kèn", source: "user" },
-      image_facts: { value: ["Nặng 560 g", "Pin 18650"], source },
-      image_fact_sources: { value: ["描述图_05.jpeg", "描述图_06.jpeg"], source },
-    });
-    const figuresOf = (source: string) => {
-      const context = buildDraftsContext({ sku: "H0422", types: ["aida_result"], brief: brief(source), promo: null, fanpages: ["homehub"], history: [], days: 60, feedback: [] });
-      return { allowed_numbers: context.allowed_numbers, allowed_figures: context.allowed_figures };
-    };
-    const pasted = `${GOOD}\n🔋 Pin 18650, nặng chỉ 560 g.`;
-    expect(checkUserPost({ ...base, text: pasted, promo: null, ...figuresOf("user") }).ok).toBe(true);
-    const unconfirmed = checkUserPost({ ...base, text: pasted, promo: null, ...figuresOf("ai") });
-    expect(unconfirmed.ok && unconfirmed.warnings.map((w) => w.code)).toContain("NUMBER_NOT_IN_PROMO");
-    // A loose digit of a figure is a stray number: it warns (it no longer blocks), and the message names the numbers.
-    const loose = checkUserPost({ ...base, text: `${GOOD}\n🔋 Pin 18650, bảo hành 5 ngày, nặng 560.`, promo: null, ...figuresOf("user") });
-    expect(loose.ok && loose.warnings.map((w) => w.code)).toContain("NUMBER_NOT_IN_PROMO");
-    if (loose.ok) expect(loose.warnings.find((w) => w.code === "NUMBER_NOT_IN_PROMO")?.message_vi).toMatch(/5, 560/u);
+  it("accepts a number outside the promo and the image facts with no warning; money stays blocked (TXT-4, INT-5, amend 2026-12-12)", () => {
+    const plain = checkUserPost({ ...base, text: `${GOOD}\n🔋 Pin 18650, bảo hành 5 ngày, nặng 560 g.`, promo: null, allowed_figures: ["18650"] });
+    expect(plain).toMatchObject({ ok: true, warnings: [] });
+    for (const money of ["Chỉ 29 đô.", "Chỉ 20k.", "Chỉ $5."]) {
+      const priced = checkUserPost({ ...base, text: `${GOOD}\n🎁 ${money}`, promo: "Giảm 30%" });
+      expect(priced.ok === false && priced.errors.map((e) => e.code)).toEqual(["MONEY_IN_POST"]);
+    }
   });
 
   it("drops the operator's own (SKU) at the end so code can add it once", () => {

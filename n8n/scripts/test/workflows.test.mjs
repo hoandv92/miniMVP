@@ -2594,7 +2594,7 @@ describe("khmer_translation workflow (P4 Task 11, KM-1)", () => {
     assert.deepEqual(checkItems[1].check_body.allowed_numbers, [], "each fanpage keeps its own check_base");
     assert.throws(() => run(nodeOf(wf, "Prepare Khmer check"), { "Collect Vietnamese texts": st, "Split fanpages": pages, "Prepare append SKU": appendItems }, [appends[0]]), /append-sku cho fanpage homehub/);
 
-    const wrong = { ok: false, errors: [{ code: "KHMER_NUMBER_NOT_ALLOWED", text: "post_km", message_vi: "số lạ 2027", action_vi: "dịch lại" }] };
+    const wrong = { ok: false, errors: [{ code: "KHMER_MONEY_NOT_PRICE", text: "post_km", message_vi: "số lạ 2027", action_vi: "dịch lại" }] };
     const collected = run(nodeOf(wf, "Collect Khmer checks"), { "Collect Vietnamese texts": st, "Prepare Khmer check": checkItems }, [ok({ ok: true, errors: [] }), ok(wrong)])[0].json.results_body;
     assert.equal(collected.sku, "GF393");
     assert.equal(collected.price, 29);
@@ -2613,11 +2613,11 @@ describe("khmer_translation workflow (P4 Task 11, KM-1)", () => {
       ok: false,
       layout: "per_fanpage",
       files: [],
-      checks: { fanpages: [{ fanpage: "homehub", ok: false, errors: [{ code: "KHMER_NUMBER_NOT_ALLOWED" }] }] },
-      message_vi: "[sku=GF393] Bản dịch Khmer không qua kiểm tra KM-2, chưa ghi file nào. homehub: KHMER_NUMBER_NOT_ALLOWED (post_km) số lạ 2027",
+      checks: { fanpages: [{ fanpage: "homehub", ok: false, errors: [{ code: "KHMER_MONEY_NOT_PRICE" }] }] },
+      message_vi: "[sku=GF393] Bản dịch Khmer không qua kiểm tra KM-2, chưa ghi file nào. homehub: KHMER_MONEY_NOT_PRICE (post_km) số lạ 2027",
       action_vi: "Gõ /retry GF393.",
     };
-    assert.throws(() => run(node, refs, ok(blocked)), /^Error: \[sku=GF393\] Bản dịch Khmer không qua kiểm tra KM-2, chưa ghi file nào\. homehub: KHMER_NUMBER_NOT_ALLOWED .*\/retry GF393/);
+    assert.throws(() => run(node, refs, ok(blocked)), /^Error: \[sku=GF393\] Bản dịch Khmer không qua kiểm tra KM-2, chưa ghi file nào\. homehub: KHMER_MONEY_NOT_PRICE .*\/retry GF393/);
     assert.throws(() => run(node, refs, ok({ ...blocked, message_vi: "không đạt", action_vi: "" })), /^Error: \[sku=GF393\] không đạt$/, "an untagged message is still tagged so the SKU is blocked");
     assert.throws(() => run(node, refs, { statusCode: 500 }), /\[sku=GF393\] Lỗi gọi \/logic\/khmer-results: HTTP 500/);
     assert.throws(() => run(node, refs, ok({ ok: true, files: [] })), /\[sku=GF393\] host_bridge không trả file Khmer nào/);

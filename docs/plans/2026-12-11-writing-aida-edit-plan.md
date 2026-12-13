@@ -231,7 +231,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `docs: contracts follow 5 to 12 selling points`
 
-### [ ] Task 21: Real check: re-analyse and write H0393
+### [x] Task 21: Real check: re-analyse and write H0393
 - **Criteria:** `INT-2`, `TXT-5`
 - **Tier:** standard
 - **Check:** Verify

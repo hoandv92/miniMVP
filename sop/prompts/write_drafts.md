@@ -13,11 +13,11 @@ Luật viết (bắt buộc, đọc kỹ phần giọng văn và khung code ki�
 
 Viết đúng 3 bài, mỗi bài một kiểu theo thứ tự: {{post_types}}
 - Facebook chỉ hiện khoảng 2 dòng đầu rồi "Xem thêm": DÒNG 1 và DÒNG 2 phải tự đứng được, gây tò mò và gợi cảm hứng ngay, vì khách chỉ thấy hai dòng này trước khi bấm đọc tiếp.
-- Cấu trúc mỗi bài: dòng 1 hook (tên loại sản phẩm + định vị hoặc điều gây tò mò); dòng 2 lợi ích mạnh nhất hoặc điều bất ngờ; 3–4 dòng `✔️` mỗi dòng một tính năng nhìn thấy được kèm lợi ích (số đếm được dùng); dòng cuối MỘT lời mời nhắn tin, mặc định "nhận báo giá ưu đãi" (hoặc xem ảnh, video thật), không nêu giá.
+- Cấu trúc mỗi bài: dòng 1 hook (tên loại sản phẩm + định vị hoặc điều gây tò mò); dòng 2 MỘT tính năng hoặc lợi ích cụ thể mạnh nhất (cấm lời khen rỗng như "sang đỉnh cao", "giải quyết mọi bất tiện", "nổi bật"); 3–4 dòng tính năng (3 dòng vẫn được), mỗi dòng bắt đầu bằng MỘT EMOJI TỰ CHỌN hợp với tính năng đó, KHÔNG dùng một emoji cố định như ✔️ cho mọi dòng và mọi bài, lấy tính năng từ `selling_points` (chọn cái khác biệt nhất), kèm lợi ích (số đếm được dùng); dòng cuối MỘT lời mời nhắn tin, mặc định "nhận báo giá ưu đãi" (hoặc xem ảnh, video thật), không nêu giá.
 - Ba bài là ba hook KHÁC LOẠI theo kiểu đã cho; hook được là câu hỏi, nỗi đau hoặc kết quả, được dùng đại từ. Không bắt đầu cả ba bài bằng cùng một cụm từ.
-- Khách sẽ chọn hook hay nhất rồi nhặt câu từ các bài khác để ghép: thân `✔️` của mỗi bài phải đứng độc lập, không lặp nguyên một dòng của bài khác.
+- Khách sẽ chọn hook hay nhất rồi nhặt câu từ các bài khác để ghép: phần tính năng của mỗi bài phải đứng độc lập, không lặp nguyên một dòng của bài khác.
 - Từ ngữ khan hiếm ("hàng mới về", "số lượng có hạn", "còn ít") được dùng tự do khi hợp lý.
-- Mỗi bài 150–450 ký tự, 4–8 dòng, 2–8 emoji ở đầu dòng (được lặp `✔️`). Không giá, không số tiền, không link, không tên shop, không mã SKU, không câu cam kết hay kiểm hàng.
+- Mỗi bài 150–450 ký tự, 4–8 dòng, 2–8 emoji ở đầu dòng, không lặp một emoji cho cả ba dòng tính năng. Chỉ dùng tính năng có trong thông tin sản phẩm, `selling_points` hoặc ảnh; không thêm lợi ích bịa. Không giá, không số tiền, không link, không tên shop, không mã SKU, không câu cam kết hay kiểm hàng.
 - Chỉ viết về sản phẩm này; các bài mẫu trong luật chỉ để cảm giọng, không chép câu nào.
 
 `opening_line` chép nguyên văn câu đầu tiên của `text_vi`, không kèm emoji.

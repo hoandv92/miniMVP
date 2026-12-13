@@ -209,7 +209,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** đọc `sop/prompts/analyze_product.md`.
 - **Planned commit:** `docs(sop): the analysis lists every visible feature as a selling point`
 
-### [ ] Task 19: Writing rules: free emoji, a concrete line 2, no empty praise
+### [x] Task 19: Writing rules: free emoji, a concrete line 2, no empty praise
 - **Criteria:** `TXT-5`
 - **Tier:** standard
 - **Check:** Verify

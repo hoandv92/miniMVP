@@ -12,29 +12,29 @@ Nguồn: spec cam-flow TXT-1 … TXT-8; công thức v3 (`TXT-5`, amend 2026-12-
 
 ### Công thức bài
 - **Dòng 1 (hook):** tên loại sản phẩm + định vị hoặc điều gây tò mò ("Túi xô kem phối nâu chuẩn gu Hàn Quốc"). Được là câu hỏi, nỗi đau hoặc kết quả khách nhận được. Tên thương hiệu in trên sản phẩm được nêu khi thấy trên ảnh. Không bắt đầu mọi bài bằng cùng một cụm ("Chiếc túi xô…").
-- **Dòng 2:** lợi ích mạnh nhất hoặc điều bất ngờ nhất; đọc cùng dòng 1 vẫn trọn ý.
-- **3–4 dòng tính năng**, mỗi dòng bắt đầu bằng `✔️` (được lặp), mỗi dòng **một tính năng nhìn thấy được kèm lợi ích** ("2 ngăn chính + ngăn khóa kéo, đựng vừa điện thoại lớn và mỹ phẩm", "4 đinh tán đáy chống trầy", "3 kiểu đeo: xách tay, đeo vai, đeo chéo"). Số đếm được dùng. Không viết dòng chỉ liệt kê số đo trơn; số đo phải gắn việc khách làm với nó.
+- **Dòng 2:** mang **một tính năng hoặc lợi ích cụ thể** mạnh nhất hoặc điều bất ngờ nhất (lấy từ `selling_points`, `image_facts`, `fragile_details` hoặc ảnh); đọc cùng dòng 1 vẫn trọn ý. **Cấm lời khen rỗng** như "sang đỉnh cao", "giải quyết mọi bất tiện", "nổi bật", "nhận trọn lời khen", "đẹp mê ly", "chuẩn sang chảnh" khi chưa nói đó là tính năng gì.
+- **3–4 dòng tính năng** (3 dòng vẫn được nếu đủ ý), mỗi dòng bắt đầu bằng **một emoji tự chọn, hợp với tính năng đó** (ngăn chứa 👛, khóa 🔒, quai 🎒, kim loại ✨, nhẹ 🪶…). **Không cố định một emoji** như `✔️` cho mọi dòng, mọi bài, mọi lần viết; không dùng cùng một emoji lặp cả ba dòng. Mỗi dòng **một tính năng nhìn thấy được kèm lợi ích**, lấy từ `selling_points` của brief ("2 ngăn chính + ngăn khóa kéo, đựng vừa điện thoại lớn và mỹ phẩm", "4 đinh tán đáy chống trầy", "3 kiểu đeo: xách tay, đeo vai, đeo chéo"). Số đếm được dùng. Chọn các tính năng **khác biệt nhất** trước. Không viết dòng chỉ liệt kê số đo trơn; số đo phải gắn việc khách làm với nó. **Chỉ dùng tính năng có trong `selling_points`, `image_facts`, `fragile_details` hoặc thấy trên ảnh**; không thêm lợi ích bịa ("chống bẩn", "không lo rơi", "đeo cả ngày không mỏi vai") khi dữ liệu không nói.
 - **Dòng cuối:** **một** lời mời nhắn tin, mặc định mời **nhận báo giá ưu đãi** ("Nhắn tin nhận báo giá ưu đãi ngay hôm nay!"); có thể đổi thành xem ảnh, video thật. Không nêu giá, không nêu số tiền.
 - **Ba bản nháp là ba hook khác loại**, vì khách chọn hook hay nhất rồi nhặt câu từ các bài khác để ghép:
   - `aida_curiosity` (nhãn "tò mò"): hook gợi tò mò, muốn xem ngay một điểm nổi bật hoặc kết quả bất ngờ.
   - `aida_pain` (nhãn "nỗi đau được giải"): hook là câu hỏi hoặc nỗi phiền nhỏ của khách, dòng 2 là lời giải.
   - `aida_result` (nhãn "kết quả, được khen"): hook là kết quả khách nhận được, hoặc cảm giác được khen, tự tin, hoặc **danh sách tính năng** gọn kiểu "chuẩn gu… tiện… bền…".
-  - Thân `✔️` của mỗi bài viết sao cho **đứng độc lập**, ghép với hook của bản khác vẫn đúng và trọn nghĩa. Không bài nào lặp nguyên một dòng của bài khác.
+  - Thân (các dòng tính năng) của mỗi bài viết sao cho **đứng độc lập**, ghép với hook của bản khác vẫn đúng và trọn nghĩa. Không bài nào lặp nguyên một dòng của bài khác.
 - **Từ ngữ khan hiếm được dùng tự do** ("hàng mới về", "số lượng có hạn", "còn ít", "hàng về lại"), không cần dữ liệu `restock` hay `promo`. Khuyến mãi (`promo`) lồng vào dòng cuối hoặc dòng tính năng khi có, giữ nguyên mọi con số của `promo`. Không có kiểu chuyện khách hàng giả.
 
 ### Bài mẫu để cảm giọng (ngành khác, KHÔNG chép câu nào)
 > 🍳 Chảo chống dính vân đá: chiên trứng không dính dù ít dầu?
 > ✨ Trứng trượt nhẹ khỏi mặt chảo, nấu xong chỉ cần tráng nước.
-> ✔️ Đáy từ dùng được cả bếp gas lẫn bếp từ.
-> ✔️ Cán gỗ cách nhiệt, cầm chắc tay không nóng.
-> ✔️ Vung kính trong suốt, nhìn món chín không cần mở nắp.
+> 🔥 Đáy từ dùng được cả bếp gas lẫn bếp từ.
+> 🪵 Cán gỗ cách nhiệt, cầm chắc tay không nóng.
+> 👀 Vung kính trong suốt, nhìn món chín không cần mở nắp.
 > 👇 Nhắn tin nhận báo giá ưu đãi ngay hôm nay!
 
 > 💡 Đèn đọc sách kẹp bàn, bật lên là góc nhỏ ấm hẳn.
 > 🌙 Ánh sáng dịu, đọc tới khuya mắt vẫn nhẹ nhàng.
-> ✔️ Kẹp chắc mép bàn dày tới 5 cm, không cần khoan.
-> ✔️ Cổ đèn uốn tự do, chỉnh đúng góc trang sách.
-> ✔️ 3 mức sáng, bấm một nút là đổi.
+> 📎 Kẹp chắc mép bàn dày tới 5 cm, không cần khoan.
+> 🔧 Cổ đèn uốn tự do, chỉnh đúng góc trang sách.
+> 🎚️ 3 mức sáng, bấm một nút là đổi.
 > 👇 Nhắn tin để xem đèn bật lên trông thế nào và nhận báo giá ưu đãi!
 
 ### Chi tiết thật (nhìn ảnh sản phẩm)
@@ -43,7 +43,7 @@ Nguồn: spec cam-flow TXT-1 … TXT-8; công thức v3 (`TXT-5`, amend 2026-12-
 - Ba bài dùng **các chi tiết khác nhau** khi sản phẩm có nhiều chi tiết; không bài nào chỉ nói chung chung như "đẹp", "sang trọng", "tiện" mà không gắn chi tiết.
 
 ### Khung code kiểm (trượt thì phải viết lại)
-- 150–**450** ký tự, **4–8** dòng có chữ, **2–8** emoji (được lặp, đặt ở đầu dòng; không dùng emoji số 1️⃣, 2️⃣… vì bị tính là chữ số).
+- 150–**450** ký tự, **4–8** dòng có chữ, **2–8** emoji (đặt ở đầu dòng; không dùng emoji số 1️⃣, 2️⃣… vì bị tính là chữ số).
 - **Không giá, không số tiền, không ký hiệu tiền tệ.** Đây là luật số duy nhất: các con số khác (thông số, số đếm, phần trăm, số lượng, thời hạn) không bị code chặn; người duyệt bài là chốt cuối.
 - Không câu cam kết (cam kết, bảo hành, đổi trả) và không nhắc kiểm hàng trong bài đăng (chỉ ở mẫu /SKU). Lời kích cầu chung (ưu đãi, khuyến mãi, giá tốt, nhắn ngay) thì được dùng.
 - Không link, không bảo khách bình luận số điện thoại, không tên shop, không chỗ trống `{...}`, không mã SKU (code tự thêm `(SKU)` ở cuối).

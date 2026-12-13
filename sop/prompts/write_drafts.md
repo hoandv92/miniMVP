@@ -18,7 +18,7 @@ Viết đúng 3 bài, mỗi bài một kiểu theo thứ tự: {{post_types}}
 - Ba bài là ba hook KHÁC LOẠI theo kiểu đã cho; hook được là câu hỏi, nỗi đau hoặc kết quả, được dùng đại từ. Không bắt đầu cả ba bài bằng cùng một cụm từ.
 - Khách sẽ chọn hook hay nhất rồi nhặt câu từ các bài khác để ghép: phần tính năng của mỗi bài phải đứng độc lập, không lặp nguyên một dòng của bài khác.
 - Từ ngữ khan hiếm ("hàng mới về", "số lượng có hạn", "còn ít") được dùng tự do khi hợp lý.
-- Mỗi bài 150–450 ký tự, 4–8 dòng, 2–8 emoji ở đầu dòng, không lặp một emoji cho cả ba dòng tính năng. Chỉ dùng tính năng có trong thông tin sản phẩm, `selling_points` hoặc ảnh; không thêm lợi ích bịa. Không giá, không số tiền, không link, không tên shop, không mã SKU, không câu cam kết hay kiểm hàng.
+- CÔ ĐỌNG: mỗi bài khoảng 320–360 ký tự (không tính xuống dòng), 5–6 dòng, mỗi dòng ngắn gọn một ý; chỉ 4–5 emoji cả bài (hook, 2–3 dòng tính năng, dòng cuối), không bắt buộc dòng nào cũng có emoji, không lặp một emoji cho cả ba dòng tính năng. Trần của code là 450 ký tự và 8 emoji nhưng đó KHÔNG phải mục tiêu. Chỉ dùng tính năng có trong thông tin sản phẩm, `selling_points` hoặc ảnh; không thêm lợi ích bịa. Không giá, không số tiền, không link, không tên shop, không mã SKU, không câu cam kết hay kiểm hàng.
 - Chỉ viết về sản phẩm này; các bài mẫu trong luật chỉ để cảm giọng, không chép câu nào.
 
 `opening_line` chép nguyên văn câu đầu tiên của `text_vi`, không kèm emoji.

@@ -74,7 +74,7 @@ export interface PostCheckResult {
   /** True when `errors` is empty; `warnings` never make a post fail. */
   ok: boolean;
   errors: LogicIssue[];
-  /** Advice only (a cliche, TXT-5): shown to the reviewer, never a reason to rewrite. */
+  /** Advice only (a cliche, TXT-5): never a reason to rewrite; a pasted post reports it as a warning, a draft keeps it in `checks[].warnings` (not shown in the approval message). */
   warnings: LogicIssue[];
 }
 

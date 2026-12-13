@@ -3,10 +3,10 @@
 
 - **Updated At:** `2026-12-12 19:41` (`/bap-pause`)
 - **Active Branch:** `feat/writing-formula-v2`
-- **Current Phase:** `CODING` (amend 2026-12-12 lần hai, `TXT-5` công thức v3; Task 13–17)
+- **Current Phase:** `CODING` (amend 2026-12-12 lần ba: selling_points 5–12, emoji tự do, dòng 2 cụ thể; Task 17–21)
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md`
 - **Active Plan File:** `docs/plans/2026-12-11-writing-aida-edit-plan.md`
-- **Task Progress:** `16/17`
+- **Task Progress:** `16/21`
 - **Last Commit:** `docs: contracts follow the looser post frame and the photos sent to the writer (Task 16)` (3790985, đã push origin)
 
 ## Next Action

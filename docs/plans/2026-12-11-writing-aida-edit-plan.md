@@ -185,14 +185,60 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `docs: contracts follow the looser post frame and the photos sent to the writer`
 
-### [ ] Task 17: Real check on two SKUs against the post Bắp Đại Ca approved
+> Amend 2026-12-12 lần ba: Task 17 cũ (chạy thật) chưa bắt đầu nên được thay bằng Task 17–21 dưới đây.
+
+### [ ] Task 17: selling_points holds every visible feature (5–12 points)
+- **Criteria:** `INT-2`, `TXT-5`
+- **Tier:** standard
+- **Check:** TDD
+- **Files:** `host_bridge/src/logic/ai-schemas/brief.ts`, test (`host_bridge/test/ai-brief-schema.test.ts` hoặc test hiện có của schema `brief`, `logic-routes.test.ts` nếu route kiểm schema)
+- **Config / constants:** `SELLING_POINTS_MIN = 5` (từ 3), `SELLING_POINTS_MAX = 12` (từ 5); độ dài mỗi câu theo `textList` hiện có, nới nếu một câu tính năng kèm lợi ích vượt giới hạn.
+- **Red / verification step:** test: 4 câu → `SELLING_POINTS_INVALID`; 5 và 12 câu → hợp lệ; 13 câu → `SELLING_POINTS_INVALID`; câu dài tới 120 ký tự hợp lệ; brief cũ có 3–4 câu được đọc lại không làm vỡ các bước khác (chỉ phân tích mới bị đòi 5–12).
+- **Green implementation:** đổi hằng số và thông điệp lỗi; kiểm các nơi khác dùng `SELLING_POINTS_*` (grep).
+- **How to see:** không nhìn thấy được trực tiếp; thấy ở Task 21 (phân tích lại một SKU, danh sách tính năng dài hơn).
+- **Planned commit:** `feat(logic): allow 5 to 12 selling points in the product brief`
+
+### [ ] Task 18: The analysis prompt lists every visible feature
+- **Criteria:** `INT-2`
+- **Tier:** standard
+- **Check:** Verify
+- **Files:** `sop/prompts/analyze_product.md`
+- **Config / constants:** không
+- **Red / verification step:** test dựng prompt hiện có vẫn đạt; đọc lại: `selling_points` yêu cầu 5–12 câu, mỗi câu một tính năng nhìn thấy được kèm lợi ích, đọc **mọi ảnh gửi đi kể cả ảnh mô tả**, ghi số đếm thấy được (số ngăn, số đinh tán, số kiểu đeo), cấm giá và cấm tính năng ảnh không cho thấy.
+- **Green implementation:** viết lại dòng `selling_points` và thêm một đoạn hướng dẫn đọc ảnh mô tả.
+- **How to see:** đọc `sop/prompts/analyze_product.md`.
+- **Planned commit:** `docs(sop): the analysis lists every visible feature as a selling point`
+
+### [ ] Task 19: Writing rules: free emoji, a concrete line 2, no empty praise
 - **Criteria:** `TXT-5`
 - **Tier:** standard
 - **Check:** Verify
+- **Files:** `sop/writing_rules.md`, `sop/prompts/write_drafts.md`
+- **Config / constants:** không
+- **Red / verification step:** test dựng prompt hiện có vẫn đạt; đọc lại: không còn "`✔️`" cố định ở luật, bài mẫu và prompt; có "emoji tự do, không lặp một emoji ở mọi bài", "3 dòng vẫn được"; dòng 2 phải mang một tính năng hoặc lợi ích cụ thể; danh sách lời khen rỗng bị cấm; "chỉ dùng tính năng có trong `selling_points`, `image_facts`, `fragile_details` hoặc ảnh".
+- **Green implementation:** sửa mục "Công thức bài", bài mẫu (đổi `✔️` sang các emoji khác nhau) và đoạn cấu trúc trong prompt.
+- **How to see:** đọc `sop/writing_rules.md`.
+- **Planned commit:** `docs(sop): free emoji for feature lines, a concrete line 2 and no empty praise`
+
+### [ ] Task 20: Contracts follow selling_points 5–12
+- **Criteria:** `INT-2`
+- **Tier:** light
+- **Check:** Verify
+- **Files:** `docs/contracts/ai_calls.md`, `docs/contracts/host_bridge_api.md`
+- **Config / constants:** không
+- **Red / verification step:** `grep -n "3–5\|3-5" docs/contracts` về `selling_points` chỉ còn trong lịch sử.
+- **Green implementation:** sửa mô tả schema `brief` và route kiểm brief.
+- **How to see:** không nhìn thấy được.
+- **Planned commit:** `docs: contracts follow 5 to 12 selling points`
+
+### [ ] Task 21: Real check: re-analyse and write H0393
+- **Criteria:** `INT-2`, `TXT-5`
+- **Tier:** standard
+- **Check:** Verify
 - **Files:** `docs/runbook/tasks.md`
-- **Config / constants:** `settings.write_max_images` trên n8n thật do Bắp Đại Ca đặt thành 6 (hiện 3); host_bridge khởi động lại.
-- **Red / verification step:** `/write` trên H0393 và một SKU khác: bài nêu các tính năng ở ảnh mô tả (ngăn, đinh tán, kiểu đeo cho H0393); dòng 1 và 2 tự đứng được; thân ✔️; ba hook khác loại; dòng cuối mời nhận báo giá. Bắp Đại Ca so với bài Gemini đã duyệt và cho ý kiến.
-- **Green implementation:** ghi kết quả và ý kiến vào runbook; chỉnh prompt nếu Bắp Đại Ca yêu cầu (nhỏ thì `/bap-tweak`).
-- **How to see:** `/write SKU` rồi đọc 3 bài nháp trên Telegram.
-- **Planned commit:** `docs(runbook): real check of writing formula v3`
+- **Config / constants:** host_bridge khởi động lại; `content_writing`/`sku_intake` đẩy lên n8n nếu workflow đổi.
+- **Red / verification step:** phân tích lại H0393 (hoặc Bắp Đại Ca sửa tay `selling_points`), rồi `/write H0393`: bài nêu "4 đinh tán" và "3 kiểu đeo"; dòng 2 cụ thể; emoji đầu dòng không lặp một kiểu ở cả ba bài; không lợi ích bịa. Bắp Đại Ca so với bài Gemini đã duyệt.
+- **Green implementation:** ghi kết quả và ý kiến vào runbook; chỉnh prompt nhỏ bằng `/bap-tweak` nếu cần.
+- **How to see:** `/write H0393` rồi đọc 3 bản nháp trên Telegram.
+- **Planned commit:** `docs(runbook): real check of selling points and writing formula v3`
 

@@ -1,19 +1,18 @@
 # Session State Tracker (`STATE.md`)
-> On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
+> On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-pause`, `/bap-ship` and `kit.py commit`.
 
-- **Updated At:** `2026-12-13 09:30` (`/bap-ship`, chưa push)
+- **Updated At:** `2026-12-13 09:45` (`/bap-pause`)
 - **Active Branch:** `main`
-- **Current Phase:** `IDLE` (nhánh `feat/writing-formula-v2` đã gộp vào main 2026-12-13, merge 225dd8d: chỉ chặn tiền, công thức bài v3, khung 450 ký tự, `selling_points` tối đa 12, bảng xác nhận mỗi điểm một dòng, thông báo hàng chờ rõ hơn)
+- **Current Phase:** `IDLE` (nhánh `feat/writing-formula-v2` đã gộp và đã push origin 2026-12-13, merge 225dd8d)
 - **Active Spec File:** không
 - **Active Plan File:** không
 - **Task Progress:** `0/0`
-- **Last Commit:** `chore(release): merge feat/writing-formula-v2` (225dd8d, **chưa push origin**: main đang trước origin 23 commit)
+- **Last Commit:** `docs(state): main after merging feat/writing-formula-v2` (e97c611, đã push origin)
 
 ## Next Action
-- **Tiếp theo:** `/bap-start`. Hệ thống thật: host_bridge đã khởi động lại 11:46 (nạp `original\` khi /retry và kiểm kích thước PNG từ header). Đã kiểm 2026-12-12: vòng `/images` thật của H027 trả ảnh, hết watermark (Bắp Đại Ca báo, rồi huỷ SKU). Chưa kiểm riêng nhánh `/retry` nạp `original\`.
-- **Đã xong (cập nhật 2026-12-12):** `VIN`, `NOUP` (bỏ nâng 2K, plan 11/11 task) và `WMK` đều đã gộp vào main. Chưa có plan mới đang mở. Mặt nạ ở `D:/camflow/inbox/_watermark_ref/`, ghi nhớ `flow-watermark-model.md`. Chưa rõ `/intake` có `SKU_01.mp4` đã thử thật chưa.
-- Đã đẩy lại 3 workflow và khởi động lại host_bridge (2026-12-11, idle). Việc tiếp: thử thật luật số trần trên một SKU mới có thông số kiểu "Bộ gồm 3 món" hoặc "Bluetooth 5.4" (GF393 trong inbox là ứng viên). Chưa làm: thông báo chặn số nêu luật cụm số và cặp chữ, `IMAGE_FACTS_KEY` khai báo hai lần, trần 100 cho `check-post`, đo thời gian kho nặng (H0316), người đọc Khmer kiểm, `/retry write NN` ghi nhầm nguồn `ai`. Ý tưởng còn lại ở `docs/ideas/2026-12-11-process-optimization.md` (menu và task board, P8, P9).
-- Đã sửa 2026-12-12 (merge ceef560, đã đẩy n8n): `/retry write NN` lúc dịch Khmer giữ `post_source`; chưa thử tay trên Telegram, Bắp Đại Ca chọn bỏ qua, chỉ có test tự động. Bài 01 (`retry_translation`) chưa kiểm. Còn mở: chặn giá, link, tên shop, chỗ trống, số lạ chưa thử tay trên Telegram; `post_02` của H0422 là dữ liệu thử; runbook `tasks.md` ghi `meta_dry_run = true` lệch với STATE (thật: `false`).
+- **Tiếp theo:** `/bap-start`, rồi chọn việc. Hệ thống thật đã chạy code mới (host_bridge khởi động lại, `content_writing` và `sku_intake` đã đẩy n8n). `settings.write_max_images` = 6 trên n8n thật.
+- **Ứng viên việc tiếp (chưa có spec):** menu và bảng việc Telegram (`docs/ideas/2026-12-11-process-optimization.md` mục 4, M1–M6; bài viết 02 chờ sau bài 01 đang chờ duyệt làm Bắp Đại Ca phải cuộn chat); dọn tham số thừa `allowed_numbers`/`allowed_figures`/`layout`; bảng xác nhận có thể vượt 4096 ký tự (12 điểm); hiện cảnh báo `checks[].warnings` cho người duyệt (đã chấp nhận chưa làm).
+- **Chưa kiểm tay trên Telegram:** nút Sửa với `selling_points` dùng `|`; `/retry write NN` giữ `post_source`; Khmer của mẫu `/SKU` khi `selling_points` có số đếm; người đọc Khmer kiểm bản dịch.
 
 ## Open items
 - Camp `H0414 | HOMEHUB | Mess` còn nhóm `120250716633690173` và quảng cáo `120250716634470173` thừa (nhóm đã tắt, Bắp Đại Ca xoá tay). `/retry` qua ngày tạo nhóm quảng cáo trùng vì tên có ngày (runbook launch.md, Cổng thật P6).
@@ -30,6 +29,7 @@
 - Review 2026-12-10 (`/bap-review`: CẦN SỬA) đã xử lý: A1, A2 sửa (`/bap-fix`), B1 ghi runbook (hai cờ đi cùng nhau), B2 chấp nhận, nhóm C tài liệu và chữ cũ sửa. **Còn mở (chưa làm, không gấp):** hằng số tiền tố cấm `fb` trong `pancake.ts` (plan Task 2); `IMAGE_EXTENSION` nhận `.webp` mà hợp đồng chỉ ghi png/jpeg/mp4; thân `build` gửi cả mảng mẫu, giới hạn 1 MB chưa đo; `page_code` đổi tên đầy đủ ở file thật `sop/fanpages.json` có thể làm camp cũ không khớp tên.
 
 ## Locked Decisions & Context Notes
+- 2026-12-13 (spec `TXT-5`, `KM-1`): code chỉ chặn tiền trong bài đăng; mọi con số khác không chặn. Bản Khmer dịch nguyên bản Việt đã qua kiểm, không kiểm số lạ (cả mẫu `/SKU`). Khung bài AI viết 150–450 ký tự, mục tiêu prompt 320–360 ký tự, 4–5 emoji; `selling_points` tối đa 12 câu; giờ đăng (`SCH-2`) giữ nguyên. H0393 coi là thất bại, không làm lại.
 - Amend 2026-12-03 (spec change log, merged): posts always go out at once, 3 min apart, no "next day" for posts (`SCH-2` replaces `SCH-1`); camps have their own queue: "Camp chạy ngay" (earliest camp slot after the post id) or "Camp 0:05 ngày mai" (next calendar day, 3 min apart); run 01 queues its camp automatically, `/post` runs NN >= 02 only via `/ads SKU` (`ADS-2`); one post = one ad set = one ad; mobile only; ad set names as ecom-flow; `contextual_multi_ads` off; no 23:59. P6 plan rewritten to 17 tasks.
 - 2026-12-10 (ADR 0011–0013): token Meta người dùng dài hạn PostForMe, giá trị `OAuth <token>` (`docs/decisions/0011-meta-long-lived-user-token.md`); nút "Gửi tin nhắn" gắn lên bài hai lần (`0012-message-button-on-the-post.md`); thẻ TEST Pancake qua `type_id` (`0013-pancake-topic-via-type-id.md`).
 - 2026-12-12 (ADR 0015): host_bridge ưu tiên IPv4 khi phân giải tên miền vì đường IPv6 tới Telegram chậm (`docs/decisions/0015-host-bridge-prefers-ipv4.md`).
@@ -41,4 +41,3 @@
 - Gate: quick = `python .hooks/kit.py check`; full adds `validate-workflows.mjs` and validator tests. Kit commands use the `bap-` prefix.
 - `D:\camflow` is runtime data, outside the repo; never commit it.
 - 2026-12-04: Agent không mở Settings (FLW-3); ảnh kiểm tỉ lệ `settings.image_aspect_ratio` = `1:1` (FLW-9), ảnh cũ 3:4 giữ nguyên; cột `key` settings không có khoảng trắng thừa.
-<!-- PreCompact Checkpoint: 2026-12-12 01:39:09 | Branch: feat/drop-2k-upscale | Commit: 9b5c594 -->

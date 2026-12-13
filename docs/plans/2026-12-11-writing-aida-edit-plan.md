@@ -198,7 +198,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được trực tiếp; thấy ở Task 21 (phân tích lại một SKU, danh sách tính năng dài hơn).
 - **Planned commit:** `feat(logic): allow 5 to 12 selling points in the product brief`
 
-### [ ] Task 18: The analysis prompt lists every visible feature
+### [x] Task 18: The analysis prompt lists every visible feature
 - **Criteria:** `INT-2`
 - **Tier:** standard
 - **Check:** Verify

@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-pause`, `/bap-ship` and `kit.py commit`.
 
-- **Updated At:** `2026-12-13 09:45` (`/bap-pause`)
+- **Updated At:** `2026-12-13 10:05` (`/bap-start`, ghi chú `ADS-1`)
 - **Active Branch:** `main`
 - **Current Phase:** `IDLE` (nhánh `feat/writing-formula-v2` đã gộp và đã push origin 2026-12-13, merge 225dd8d)
 - **Active Spec File:** không
 - **Active Plan File:** không
 - **Task Progress:** `0/0`
-- **Last Commit:** `docs(state): main after merging feat/writing-formula-v2` (e97c611, đã push origin)
+- **Last Commit:** `docs: mark the old P5, P6, P7 plans as superseded; tick SCH-2 and ADS-2` (d27002e, đã push origin)
 
 ## Next Action
 - **Tiếp theo:** `/bap-start`, rồi chọn việc. Hệ thống thật đã chạy code mới (host_bridge khởi động lại, `content_writing` và `sku_intake` đã đẩy n8n). `settings.write_max_images` = 6 trên n8n thật.
@@ -15,6 +15,7 @@
 - **Chưa kiểm tay trên Telegram:** nút Sửa với `selling_points` dùng `|`; `/retry write NN` giữ `post_source`; Khmer của mẫu `/SKU` khi `selling_points` có số đếm; người đọc Khmer kiểm bản dịch.
 
 ## Open items
+- **`ADS-1` chờ test "Camp 0:05 ngày mai" thật (Bắp Đại Ca hoãn 2026-12-13, chưa lên lịch).** Cách kiểm sau: chọn "Camp 0:05 ngày mai" cho một bài (nên `meta_dry_run = true` để khỏi tốn tiền) rồi sau 0:05 giờ Campuchia đọc `D:\camflow\logs\host_bridge-<ngày>.jsonl` (các dòng `/logic/launch-target`, `/logic/camp-*`, `/logic/task-track` của SKU đó quanh 17:05 UTC) và file `D:\camflow\sku\<SKU>_launch\*_ads_*.json`; đối chiếu `slot_at` của ô camp (`schedule_slots`) với giờ chạy thật, các camp sau cách 3 phút, ô chuyển `used` hoặc `dry_run` (không kẹt `reserved`). Log ngày đó cần giữ lại tới lúc kiểm.
 - Camp `H0414 | HOMEHUB | Mess` còn nhóm `120250716633690173` và quảng cáo `120250716634470173` thừa (nhóm đã tắt, Bắp Đại Ca xoá tay). `/retry` qua ngày tạo nhóm quảng cáo trùng vì tên có ngày (runbook launch.md, Cổng thật P6).
 - Pancake: phím tắt `/H0422` đã có trên Pancake (không rõ ai tạo), hệ thống không ghi đè; trả lời nhanh H0422 chưa gắn.
 - H0422: camp `1696288140943599` lên lúc 22:27 (giờ Phnom Penh), tiền thật.

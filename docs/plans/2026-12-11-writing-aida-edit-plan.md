@@ -244,7 +244,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 
 > Amend 2026-12-12 lần bốn (sau lần chạy thật H0394): Task 22 và 23 thêm vào; Task 21 giữ nguyên, chạy lại sau hai task này.
 
-### [ ] Task 22: Three different hooks, a real pain, a concrete line 2, an emoji on the hook
+### [x] Task 22: Three different hooks, a real pain, a concrete line 2, an emoji on the hook
 - **Criteria:** `TXT-5`
 - **Tier:** standard
 - **Check:** Verify

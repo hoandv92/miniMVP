@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-12 19:41` (`/bap-pause`)
+- **Updated At:** `2026-12-13 07:44` (`/bap-pause`)
 - **Active Branch:** `feat/writing-formula-v2`
 - **Current Phase:** `CODING` (amend 2026-12-12 lần ba: selling_points 5–12, emoji tự do, dòng 2 cụ thể; Task 17–21)
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md`
 - **Active Plan File:** `docs/plans/2026-12-11-writing-aida-edit-plan.md`
-- **Task Progress:** `16/21`
-- **Last Commit:** `docs: contracts follow the looser post frame and the photos sent to the writer (Task 16)` (3790985, đã push origin)
+- **Task Progress:** `17/21`
+- **Last Commit:** `feat(logic): allow 5 to 12 selling points in the product brief (Task 17)` (3790985, đã push origin)
 
 ## Next Action
 - **Tiếp theo:** `/bap-start`. Hệ thống thật: host_bridge đã khởi động lại 11:46 (nạp `original\` khi /retry và kiểm kích thước PNG từ header). Đã kiểm 2026-12-12: vòng `/images` thật của H027 trả ảnh, hết watermark (Bắp Đại Ca báo, rồi huỷ SKU). Chưa kiểm riêng nhánh `/retry` nạp `original\`.

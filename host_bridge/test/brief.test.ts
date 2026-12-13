@@ -87,6 +87,10 @@ describe("validateBrief", () => {
     expect(codes(validateBrief({ ...goodBrief(), category: "toys" }, CTX))).toContain("CATEGORY_UNKNOWN");
     expect(validateBrief({ ...goodBrief(), category: "toys" }, { source_files: SOURCE_FILES })).toEqual([]);
     expect(codes(validateBrief({ ...goodBrief(), selling_points: ["a", "b"] }, CTX))).toContain("SELLING_POINTS_INVALID");
+    // INT-2 (amend 2026-12-12): up to 12 points, one visible feature with its benefit each; a longer list is refused.
+    const points = (count: number) => Array.from({ length: count }, (_, index) => `Tính năng ${index + 1} kèm lợi ích`);
+    expect(codes(validateBrief({ ...goodBrief(), selling_points: points(12) }, CTX))).not.toContain("SELLING_POINTS_INVALID");
+    expect(codes(validateBrief({ ...goodBrief(), selling_points: points(13) }, CTX))).toContain("SELLING_POINTS_INVALID");
     expect(codes(validateBrief({ ...goodBrief(), colors: [] }, CTX))).toContain("COLORS_INVALID");
   });
 

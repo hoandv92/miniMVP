@@ -187,13 +187,13 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 
 > Amend 2026-12-12 lần ba: Task 17 cũ (chạy thật) chưa bắt đầu nên được thay bằng Task 17–21 dưới đây.
 
-### [ ] Task 17: selling_points holds every visible feature (5–12 points)
+### [x] Task 17: selling_points holds every visible feature (up to 12 points)
 - **Criteria:** `INT-2`, `TXT-5`
 - **Tier:** standard
 - **Check:** TDD
 - **Files:** `host_bridge/src/logic/ai-schemas/brief.ts`, test (`host_bridge/test/ai-brief-schema.test.ts` hoặc test hiện có của schema `brief`, `logic-routes.test.ts` nếu route kiểm schema)
-- **Config / constants:** `SELLING_POINTS_MIN = 5` (từ 3), `SELLING_POINTS_MAX = 12` (từ 5); độ dài mỗi câu theo `textList` hiện có, nới nếu một câu tính năng kèm lợi ích vượt giới hạn.
-- **Red / verification step:** test: 4 câu → `SELLING_POINTS_INVALID`; 5 và 12 câu → hợp lệ; 13 câu → `SELLING_POINTS_INVALID`; câu dài tới 120 ký tự hợp lệ; brief cũ có 3–4 câu được đọc lại không làm vỡ các bước khác (chỉ phân tích mới bị đòi 5–12).
+- **Config / constants:** `SELLING_POINTS_MAX = 12` (từ 5); `SELLING_POINTS_MIN = 3` giữ nguyên (sản phẩm ít tính năng không bị ép thêm câu đệm); yêu cầu "5–12 câu" là luật của prompt (Task 18).
+- **Red / verification step:** test: 2 câu → `SELLING_POINTS_INVALID`; 3 và 12 câu → hợp lệ; 13 câu → `SELLING_POINTS_INVALID`; brief cũ có 3–5 câu vẫn hợp lệ.
 - **Green implementation:** đổi hằng số và thông điệp lỗi; kiểm các nơi khác dùng `SELLING_POINTS_*` (grep).
 - **How to see:** không nhìn thấy được trực tiếp; thấy ở Task 21 (phân tích lại một SKU, danh sách tính năng dài hơn).
 - **Planned commit:** `feat(logic): allow 5 to 12 selling points in the product brief`

@@ -242,3 +242,26 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** `/write H0393` rồi đọc 3 bản nháp trên Telegram.
 - **Planned commit:** `docs(runbook): real check of selling points and writing formula v3`
 
+> Amend 2026-12-12 lần bốn (sau lần chạy thật H0394): Task 22 và 23 thêm vào; Task 21 giữ nguyên, chạy lại sau hai task này.
+
+### [ ] Task 22: Three different hooks, a real pain, a concrete line 2, an emoji on the hook
+- **Criteria:** `TXT-5`
+- **Tier:** standard
+- **Check:** Verify
+- **Files:** `sop/writing_rules.md`, `sop/prompts/write_drafts.md`
+- **Config / constants:** không
+- **Red / verification step:** test dựng prompt hiện có vẫn đạt; đọc lại: ba hook khác nhau ngay từ ba chữ đầu; `aida_pain` phải nêu một nỗi phiền thật ở dòng 1 (không có nỗi phiền thật từ dữ liệu thì dùng góc kết quả); dòng 2 cấm lời chung ("phong cách cực trẻ trung", "mang lại phong cách", "độc đáo", "nổi bật") và buộc một tính năng kèm việc khách làm; dòng 1 mở bằng một emoji hợp hook; ba bài chọn các tính năng khác nhau từ `selling_points` (mỗi bài ít nhất 2 tính năng riêng).
+- **Green implementation:** sửa mục "Công thức bài" và đoạn cấu trúc trong prompt.
+- **How to see:** `/write SKU` rồi đọc 3 nháp: hook khác nhau, tính năng ít lặp.
+- **Planned commit:** `docs(sop): three distinct hooks, a real pain, a concrete line 2 and an emoji on the hook`
+
+### [ ] Task 23: The confirmation table shows selling points one per line and edits them with |
+- **Criteria:** `INT-2`
+- **Tier:** standard
+- **Check:** TDD
+- **Files:** `host_bridge/src/logic/brief.ts`, `n8n/workflows/sku_intake.json` (node `Format proposal`), test (`host_bridge/test/brief.test.ts`, `n8n/scripts/test/workflows.test.mjs`); `docs/contracts/ai_calls.md` hoặc `telegram.md` nếu mô tả định dạng
+- **Config / constants:** tách `selling_points` và `fragile_details` bằng `|` (dấu phẩy nằm trong câu); không có `|` trong nội dung nhập thì giữ cách tách cũ (`,` `;` xuống dòng) để lệnh cũ không vỡ.
+- **Red / verification step:** test: `selling_points: A, có phẩy | B` → 2 điểm ("A, có phẩy", "B"); `colors: đen, bạc` vẫn → 2 màu; `selling_points: a, b` (không `|`) vẫn → 2 điểm; bảng hiện `selling_points` mỗi điểm một dòng đánh số, kèm gợi ý "các câu cách nhau bằng dấu |"; `fragile_details` cũng mỗi chi tiết một dòng.
+- **Green implementation:** nhánh tách theo trường trong `brief.ts`; sửa node `Format proposal` (không đổi nút).
+- **How to see:** `/intake SKU` → bảng tóm tắt: `selling_points` mỗi câu một dòng, Sửa một câu có dấu phẩy không bị cắt đôi.
+- **Planned commit:** `feat(intake): show selling points one per line and edit them with a pipe`

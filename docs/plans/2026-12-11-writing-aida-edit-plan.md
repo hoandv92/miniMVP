@@ -255,7 +255,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** `/write SKU` rồi đọc 3 nháp: hook khác nhau, tính năng ít lặp.
 - **Planned commit:** `docs(sop): three distinct hooks, a real pain, a concrete line 2 and an emoji on the hook`
 
-### [ ] Task 23: The confirmation table shows selling points one per line and edits them with |
+### [x] Task 23: The confirmation table shows selling points one per line and edits them with |
 - **Criteria:** `INT-2`
 - **Tier:** standard
 - **Check:** TDD

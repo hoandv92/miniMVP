@@ -1191,6 +1191,22 @@ describe("sku_intake reads Gemini answers through host_bridge (LOGIC-1)", () => 
     assert.equal(out[0].json.image_parts.length, 6);
   });
 
+  it("the confirmation table lists selling points and fragile details one numbered line each, and says to edit them with | (INT-2)", async () => {
+    const wf = await load();
+    const node = wf.nodes.find((n) => n.name === "Format proposal");
+    const run = (b) => new Function("$", "$input", node.parameters.jsCode)(() => ({}), { first: () => ({ json: { sku: "H0394", chat_id: "1", brief: b } }) })[0].json.approval_request.text;
+    const text = run({
+      name: { value: "Túi trống", source: "ai" },
+      selling_points: { value: ["Ngăn chính rộng, đựng vừa điện thoại lớn", "Dây đeo bản rộng có khóa điều chỉnh"], source: "ai" },
+      fragile_details: { value: ["Họa tiết 3 sọc"], source: "user" },
+    });
+    assert.match(text, /\nselling_points:\n1\. Ngăn chính rộng, đựng vừa điện thoại lớn\n2\. Dây đeo bản rộng có khóa điều chỉnh\n/);
+    assert.match(text, /\nfragile_details: \[chốt\]\n1\. Họa tiết 3 sọc\n/);
+    assert.match(text, /các câu cách nhau bằng dấu \|/);
+    assert.doesNotMatch(text, /lớn \| Dây đeo bản rộng/);
+    assert.match(run({ name: { value: "Túi", source: "ai" }, selling_points: { value: [], source: "ai" } }), /selling_points: \(trống\)/);
+  });
+
   it("the confirmation table lists image_facts with their photos, and a hint about ; (INT-5)", async () => {
     const wf = await load();
     const node = wf.nodes.find((n) => n.name === "Format proposal");

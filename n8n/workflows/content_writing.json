@@ -2952,7 +2952,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify((() => { const st = $('Round loop state').first().json; const refs = Array.isArray(st.reference_images) ? st.reference_images.slice(0, st.write_max_images) : []; return refs.length > 0 ? { sku: st.sku, paths: refs.map((f) => '00_source/' + f) } : { sku: st.sku, pick_source: true, max_count: st.write_max_images }; })()) }}",
+        "jsonBody": "={{ JSON.stringify((() => { const st = $('Round loop state').first().json; const files = Array.isArray(st.write_images) ? st.write_images.slice(0, st.write_max_images) : []; return files.length > 0 ? { sku: st.sku, paths: files.map((f) => '00_source/' + f), max_total_bytes: st.write_max_total_bytes } : { sku: st.sku, pick_source: true, max_count: st.write_max_images }; })()) }}",
         "options": {
           "timeout": 30000,
           "response": {

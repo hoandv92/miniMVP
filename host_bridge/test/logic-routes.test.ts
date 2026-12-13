@@ -8,7 +8,7 @@ const SECRET = "q".repeat(40);
 const AUTH = { "X-Bridge-Secret": SECRET, "content-type": "application/json" };
 const silentLogger: RequestLogger = { write: async () => undefined };
 
-/** A 4-line post of the short format (150-280 characters, 4 distinct line-start emoji): the page structure. */
+/** A 4-line post (150-450 characters, 4 line-start emoji). */
 const SHORT_POST = [
   "🎒 Túi đeo chéo gọn nhẹ cho buổi sáng đi làm vội.",
   "✨ Da mềm, đường may chắc, đeo cả ngày không mỏi vai.",
@@ -562,10 +562,13 @@ describe("logic routes", () => {
   it("check-post answers the problems of a draft and 400 on a bad body", async () => {
     const ok = await post("/logic/check-post", { text_vi: SHORT_POST.replace("nhé!", "nhé! Chỉ còn 50 suất."), promo: "Chỉ còn 50 suất" });
     expect(ok.status).toBe(200);
-    expect(await ok.json()).toEqual({ ok: true, errors: [] });
+    expect(await ok.json()).toEqual({ ok: true, errors: [], warnings: [] });
     const bad = (await (await post("/logic/check-post", { text_vi: SHORT_POST.replace("nhé!", "nhé! Giá $29."), promo: null })).json()) as { ok: boolean; errors: { code: string }[] };
     expect(bad.ok).toBe(false);
-    expect(bad.errors.map((error) => error.code)).toEqual(expect.arrayContaining(["MONEY_IN_POST", "NUMBER_NOT_IN_PROMO"]));
+    expect(bad.errors.map((error) => error.code)).toEqual(["MONEY_IN_POST"]);
+    // A cliche is advisory (TXT-5): the draft passes and the cliche comes back as a warning.
+    const cliche = await (await post("/logic/check-post", { text_vi: SHORT_POST.replace("nhé!", "nhé! Phong cách đẳng cấp.") })).json();
+    expect(cliche).toMatchObject({ ok: true, errors: [], warnings: [{ code: "CLICHE_IN_POST" }] });
     expect((await post("/logic/check-post", { text: "x" })).status).toBe(400);
   });
 
@@ -641,7 +644,6 @@ describe("logic routes", () => {
     expect(bad.ok).toBe(false);
     expect(bad.errors.map((error) => `${error.code}@${error.text}`)).toEqual([
       "KHMER_VIETNAMESE_LEFT@post_km",
-      "KHMER_NUMBER_NOT_ALLOWED@post_km",
       "KHMER_SKU_SUFFIX_MISSING@post_km",
     ]);
     expect((await post("/logic/check-khmer", { texts, sku: "GF393", allowed_numbers: [] })).status).toBe(400);
@@ -712,6 +714,14 @@ describe("logic routes", () => {
     expect(ok.ok).toBe(true);
     expect(ok.config).toMatchObject({ sku: "GF393", start_round: 2, max_content_rounds: 3, opening_history_days: 60, fanpages: ["golden_home"], promo: null, restock: true, has_promo: false });
     expect(ok.config).not.toHaveProperty("has_policy");
+    // No analysis_images (SKU analysed before INT-2): no write photos, the workflow keeps pick_source (TXT-5).
+    expect(ok.config).toMatchObject({ write_max_images: 6, write_images: [], write_max_total_bytes: 14_000_000 });
+    const refs = { value: ["a.jpg", "b.jpg"], source: "ai" };
+    const analysed = { value: ["a.jpg", "c.jpg", "b.jpg", "d.jpg", "e.jpg", "f.jpg", "g.jpg", "h.jpg"], source: "ai" };
+    const photos = (await (await post("/logic/check-content-input", { ...body, brief: { ...body.brief, reference_images: refs, analysis_images: analysed } })).json()) as { config: Record<string, unknown> };
+    expect(photos.config.write_images).toEqual(["a.jpg", "b.jpg", "c.jpg", "d.jpg", "e.jpg", "f.jpg"]);
+    const three = { ...body, settings: { ...body.settings, write_max_images: "3" }, brief: { ...body.brief, reference_images: refs, analysis_images: analysed } };
+    expect(((await (await post("/logic/check-content-input", three)).json()) as { config: Record<string, unknown> }).config.write_images).toEqual(["a.jpg", "b.jpg", "c.jpg"]);
     const blocked = (await (await post("/logic/check-content-input", { ...body, sku_row: { ...body.sku_row, status: "images" } })).json()) as { ok: boolean; error: { code: string } };
     expect(blocked).toMatchObject({ ok: false, error: { code: "STATUS_NOT_CONTENT" } });
     expect((await post("/logic/check-content-input", { ...body, extra: 1 })).status).toBe(400);
@@ -738,6 +748,17 @@ describe("logic routes", () => {
     };
     const res = (await (await post("/logic/drafts-context", body)).json()) as { variables: Record<string, string>; recent_openings: string[] };
     expect(res.variables.brief_json).toBe('{"name":"Túi"}');
+    // fragile_details reach the writer (TXT-5); shape, price, budget, promo and fanpages never do.
+    const full = {
+      ...body.brief,
+      shape: { value: "hộp", source: "ai" },
+      fragile_details: { value: ["logo kim loại", "2 khóa cài"], source: "ai" },
+      budget_vnd: { value: 300000, source: "user" },
+      promo: { value: "Giảm 10%", source: "user" },
+      fanpages: { value: ["golden_home"], source: "user" },
+    };
+    const withDetails = (await (await post("/logic/drafts-context", { ...body, brief: full })).json()) as { variables: Record<string, string> };
+    expect(JSON.parse(withDetails.variables.brief_json ?? "null")).toEqual({ name: "Túi", fragile_details: ["logo kim loại", "2 khóa cài"] });
     expect(res.variables.feedback).toBe("Vòng 1: ngắn hơn");
     expect(res.recent_openings).toEqual(["Câu cũ?", "Chưa có ngày"]);
     expect((await post("/logic/drafts-context", { ...body, types: ["customer_story"] })).status).toBe(400);
@@ -765,21 +786,20 @@ describe("logic routes", () => {
   });
 
   it("accepts and uses every field the content standard added (inspect 2026-11-26)", async () => {
-    // check-post: allowed_numbers and layout
+    // check-post: allowed_numbers and allowed_figures are still accepted (compatibility); a number that is not money passes either way (amend 2026-12-12).
     const withWeight = SHORT_POST.replace("nhé!", "nhé! Nhẹ chỉ 350g.");
-    const blocked = (await (await post("/logic/check-post", { text_vi: withWeight })).json()) as { errors: { code: string }[] };
-    expect(blocked.errors.map((error) => error.code)).toContain("NUMBER_NOT_IN_PROMO");
-    expect(await (await post("/logic/check-post", { text_vi: withWeight, allowed_numbers: ["da 350g"] })).json()).toEqual({ ok: true, errors: [] });
-    // Whole figures of the confirmed image facts (INT-5): "350g" as a whole passes, "350" alone does not.
-    expect(await (await post("/logic/check-post", { text_vi: withWeight, allowed_figures: ["350 g"] })).json()).toEqual({ ok: true, errors: [] });
-    const loose = (await (await post("/logic/check-post", { text_vi: SHORT_POST.replace("nhé!", "nhé! Nhẹ chỉ 350 thôi."), allowed_figures: ["350 g"] })).json()) as { errors: { code: string }[] };
-    expect(loose.errors.map((error) => error.code)).toContain("NUMBER_NOT_IN_PROMO");
+    const clean = { ok: true, errors: [], warnings: [] };
+    expect(await (await post("/logic/check-post", { text_vi: withWeight })).json()).toEqual(clean);
+    expect(await (await post("/logic/check-post", { text_vi: withWeight, allowed_numbers: ["da 350g"] })).json()).toEqual(clean);
+    expect(await (await post("/logic/check-post", { text_vi: withWeight, allowed_figures: ["350 g"] })).json()).toEqual(clean);
+    const priced = (await (await post("/logic/check-post", { text_vi: SHORT_POST.replace("nhé!", "nhé! Chỉ 20k."), allowed_figures: ["350 g"] })).json()) as { errors: { code: string }[] };
+    expect(priced.errors.map((error) => error.code)).toEqual(["MONEY_IN_POST"]);
     const five = `${SHORT_POST}\n🌿 Khóa kéo trơn tru, dùng lâu vẫn đẹp.`;
-    const page = (await (await post("/logic/check-post", { text_vi: five, layout: "page_formula" })).json()) as { errors: { code: string }[] };
-    expect(page.errors.map((error) => error.code)).toEqual(["PAGE_FORMULA_LINES"]);
+    // layout is still accepted but no longer checked (TXT-5): a 5-line first post passes.
+    expect(await (await post("/logic/check-post", { text_vi: five, layout: "page_formula" })).json()).toEqual(clean);
     expect((await post("/logic/check-post", { text_vi: five, layout: "grid" })).status).toBe(400);
 
-    // check-drafts: brief (numbers of the fields a person wrote)
+    // check-drafts: brief is accepted; a number that is not money passes with or without it (amend 2026-12-12)
     const rest = SHORT_POST.split("\n").slice(1).join("\n");
     const drafts = {
       drafts: [
@@ -789,7 +809,7 @@ describe("logic routes", () => {
       ],
     };
     const base = { drafts, allowed_types: ["aida_curiosity", "aida_pain", "aida_result"], promo: null, fanpages: ["golden_home"], history: [], days: 60 };
-    expect(((await (await post("/logic/check-drafts", base)).json()) as { ok: boolean }).ok).toBe(false);
+    expect(((await (await post("/logic/check-drafts", base)).json()) as { ok: boolean }).ok).toBe(true);
     const brief = { material: { value: "da 350g", source: "user" } };
     expect(((await (await post("/logic/check-drafts", { ...base, brief })).json()) as { ok: boolean }).ok).toBe(true);
 
@@ -850,14 +870,14 @@ describe("logic routes", () => {
     };
     expect(done.ok).toBe(true);
     expect(done.files.map((f) => f.path)).toEqual(["03_content/post_km.txt", "03_content/quick_reply_1_km.txt", "03_content/quick_reply_2_km.txt", "03_content/checks.json"]);
-    const failed = { ...result, check: { ok: false, errors: [{ code: "KHMER_NUMBER_NOT_ALLOWED", text: "post_km", message_vi: "số lạ 7", action_vi: "dịch lại" }] } };
+    const failed = { ...result, check: { ok: false, errors: [{ code: "KHMER_MONEY_NOT_PRICE", text: "post_km", message_vi: "số lạ 7", action_vi: "dịch lại" }] } };
     const blocked = (await (await post("/logic/khmer-results", { sku: "GF393", now: "2026-11-25T12:00:00.000Z", price: 29, expected_fanpages: ["golden_home"], results: [failed] })).json()) as {
       ok: boolean;
       files: unknown[];
       message_vi: string;
     };
     expect(blocked).toMatchObject({ ok: false, files: [] });
-    expect(blocked.message_vi).toContain("KHMER_NUMBER_NOT_ALLOWED");
+    expect(blocked.message_vi).toContain("KHMER_MONEY_NOT_PRICE");
     expect((await post("/logic/khmer-results", { sku: "GF393", now: "not a date", price: 29, expected_fanpages: [], results: [] })).status).toBe(400);
   });
 

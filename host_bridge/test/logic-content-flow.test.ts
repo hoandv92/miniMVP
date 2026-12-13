@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_MAX_SOURCE_INLINE_BYTES } from "../src/files/analysis.js";
 import {
   DEFAULT_MAX_CONTENT_ROUNDS,
+  DEFAULT_WRITE_MAX_IMAGES,
   NO_ALLOWED_NUMBERS_VI,
   NO_FEEDBACK_VI,
   NO_RECENT_OPENINGS_VI,
@@ -19,7 +21,7 @@ const NOW = "2026-11-25T12:00:00.000Z";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const daysAgo = (days: number) => new Date(Date.parse(NOW) - days * DAY_MS).toISOString();
 
-/** Three body lines of the short format; a draft adds its opening as the first line (4 lines, 4 distinct emoji, 150-280 characters). */
+/** Three body lines of the short format; a draft adds its opening as the first line (4 lines, 4 line-start emoji, 150-450 characters). */
 const BODY = [
   "✨ Da mềm, đường may chắc, đeo cả ngày không mỏi vai.",
   "🔥 Màu đen dễ phối với áo sơ mi hay quần jean.",
@@ -49,14 +51,15 @@ const BRIEF = {
 
 describe("resolveContentSettings", () => {
   it("fills the defaults when the settings are empty", () => {
-    expect(resolveContentSettings({})).toEqual({ ok: true, settings: { max_content_rounds: DEFAULT_MAX_CONTENT_ROUNDS, opening_history_days: 60, write_max_images: 3, start_round: 1 } });
+    expect(resolveContentSettings({})).toEqual({ ok: true, settings: { max_content_rounds: DEFAULT_MAX_CONTENT_ROUNDS, opening_history_days: 60, write_max_images: 6, start_round: 1 } });
     expect(DEFAULT_MAX_CONTENT_ROUNDS).toBe(3);
+    expect(DEFAULT_WRITE_MAX_IMAGES).toBe(6);
   });
 
   it("reads numbers and numeric strings", () => {
     expect(resolveContentSettings({ max_content_rounds: "5", opening_history_days: "90", start_round: 2 })).toEqual({
       ok: true,
-      settings: { max_content_rounds: 5, opening_history_days: 90, write_max_images: 3, start_round: 2 },
+      settings: { max_content_rounds: 5, opening_history_days: 90, write_max_images: 6, start_round: 2 },
     });
   });
 
@@ -81,8 +84,9 @@ describe("resolveContentSettings", () => {
     expect(resolveContentSettings({ opening_history_days: 365 })).toMatchObject({ ok: true });
   });
 
-  it("reads write_max_images (1..6, default 3) and names it when invalid", () => {
+  it("reads write_max_images (1..6, default 6) and names it when invalid; a value in settings still wins", () => {
     expect(resolveContentSettings({ write_max_images: "5" })).toMatchObject({ ok: true, settings: { write_max_images: 5 } });
+    expect(resolveContentSettings({ write_max_images: 3 })).toMatchObject({ ok: true, settings: { write_max_images: 3 } });
     for (const bad of [0, 7, "x", 1.5]) {
       const result = resolveContentSettings({ write_max_images: bad });
       expect(result.ok).toBe(false);
@@ -145,13 +149,15 @@ describe("checkContentInput", () => {
         text_model: "gemini-x",
         max_content_rounds: 3,
         opening_history_days: 60,
-        write_max_images: 3,
+        write_max_images: 6,
         start_round: 1,
         fanpages: ["golden_home"],
         promo: "Giảm 30% cho 50 khách đầu tiên",
         restock: false,
         has_promo: true,
         reference_images: [],
+        write_images: [],
+        write_max_total_bytes: 14_000_000,
         quick_reply_variables: { has_promo: "có", closing_rule: closingRule(["đen", "nâu"], []) },
       },
     });
@@ -171,6 +177,42 @@ describe("checkContentInput", () => {
     const refs = { value: ["描述图/描述图_05.jpeg_8f1717af_2K.png", "1.png"], source: "ai" };
     expect(checkContentInput(input({ brief: { ...BRIEF, reference_images: refs } }))).toMatchObject({ ok: true, config: { reference_images: [] } });
     expect(checkContentInput(input({ brief: { ...BRIEF, reference_images: refs, analysis_images: { value: [], source: "ai" } } }))).toMatchObject({ ok: true, config: { reference_images: [] } });
+  });
+
+  describe("write_images: the photos the writer sends (TXT-5, amend 2026-12-12)", () => {
+    const refs = { value: ["主图/a.jpg", "主图/b.jpg"], source: "ai" };
+    const analysis = ["主图/a.jpg", "描述图/1.jpg", "描述图/2.jpg", "主图/b.jpg", "描述图/3.jpg", "描述图/4.jpg", "描述图/5.jpg", "描述图/6.jpg"];
+    const analysed = { value: analysis, source: "ai" };
+    const withMax = (max: number | undefined, brief: Record<string, unknown>) => checkContentInput(input({ settings: { ...settings, write_max_images: max }, brief }));
+
+    it("puts the reference photos first, then the other description photos in their order, up to write_max_images (default 6)", () => {
+      expect(withMax(undefined, { ...BRIEF, reference_images: refs, analysis_images: analysed })).toMatchObject({
+        ok: true,
+        config: { write_max_images: 6, reference_images: ["主图/a.jpg", "主图/b.jpg"], write_images: ["主图/a.jpg", "主图/b.jpg", "描述图/1.jpg", "描述图/2.jpg", "描述图/3.jpg", "描述图/4.jpg"] },
+      });
+      expect(withMax(3, { ...BRIEF, reference_images: refs, analysis_images: analysed })).toMatchObject({ ok: true, config: { write_images: ["主图/a.jpg", "主图/b.jpg", "描述图/1.jpg"] } });
+      expect(withMax(1, { ...BRIEF, reference_images: refs, analysis_images: analysed })).toMatchObject({ ok: true, config: { write_images: ["主图/a.jpg"] } });
+    });
+
+    it("never sends a photo twice, trims names and skips empty or non-text entries", () => {
+      const messy = { value: [" 描述图/1.jpg ", "主图/a.jpg", "描述图/1.jpg", "", 7, "描述图/2.jpg"], source: "ai" };
+      const result = withMax(6, { ...BRIEF, reference_images: { value: ["主图/a.jpg", " 主图/a.jpg"], source: "ai" }, analysis_images: messy });
+      expect(result).toMatchObject({ ok: true, config: { write_images: ["主图/a.jpg", "描述图/1.jpg", "描述图/2.jpg"] } });
+    });
+
+    it("keeps the description photos when the reference list is unusable", () => {
+      expect(withMax(2, { ...BRIEF, reference_images: { value: "x.jpg", source: "ai" }, analysis_images: analysed })).toMatchObject({ ok: true, config: { reference_images: [], write_images: ["主图/a.jpg", "描述图/1.jpg"] } });
+    });
+
+    it("an older SKU without analysis_images sends nothing, so the workflow falls back to pick_source", () => {
+      expect(withMax(6, { ...BRIEF, reference_images: refs })).toMatchObject({ ok: true, config: { reference_images: [], write_images: [] } });
+      expect(withMax(6, { ...BRIEF, reference_images: refs, analysis_images: { value: [], source: "ai" } })).toMatchObject({ ok: true, config: { write_images: [] } });
+    });
+
+    it("sends the INT-4 byte budget of the analysis (14 MB raw) with the list", () => {
+      expect(withMax(6, { ...BRIEF, reference_images: refs, analysis_images: analysed })).toMatchObject({ ok: true, config: { write_max_total_bytes: DEFAULT_MAX_SOURCE_INLINE_BYTES } });
+      expect(DEFAULT_MAX_SOURCE_INLINE_BYTES).toBe(14_000_000);
+    });
   });
 
   it("ignores old policy fields of fanpages.json: no has_policy at all (amend 2026-11-25)", () => {
@@ -278,7 +320,7 @@ describe("buildDraftsContext", () => {
     ],
   };
 
-  it("leaves the image-only fields shape and fragile_details out of the writing brief, keeps material", () => {
+  it("keeps fragile_details and material in the writing brief, leaves out the image-only shape and every money, promo or fanpage field (TXT-5)", () => {
     const brief = {
       ...BRIEF,
       material: { value: "da PU", source: "ai" },
@@ -287,8 +329,11 @@ describe("buildDraftsContext", () => {
     };
     const sent = JSON.parse(buildDraftsContext({ ...base, brief }).variables.brief_json) as Record<string, unknown>;
     expect(sent.material).toBe("da PU");
+    expect(sent.fragile_details).toEqual(["2 khóa cài kim loại mặt trước"]);
     expect(sent).not.toHaveProperty("shape");
-    expect(sent).not.toHaveProperty("fragile_details");
+    for (const key of ["sell_price_usd", "promo", "restock", "budget_vnd", "fanpages", "reference_images", "analysis_images"]) {
+      expect(sent).not.toHaveProperty(key);
+    }
   });
 
   it("lists the numbers a person wrote in the brief as the only digits the AI may use", () => {
@@ -348,7 +393,7 @@ describe("checkDrafts", () => {
     expect(result.rewrite).toEqual({ types: [], intro: "", errors: [] });
   });
 
-  it("reports per draft: money in one, an opening used by one of the fanpages in another", () => {
+  it("reports per draft: money in one fails; an opening used by one of the fanpages is only a warning (TXT-5)", () => {
     const bad = [
       draft("aida_curiosity", "Túi nhỏ mà chứa được cả thế giới.", `${BODY} Chỉ $29.`),
       good[1],
@@ -358,26 +403,63 @@ describe("checkDrafts", () => {
     expect(result.ok).toBe(false);
     expect(result.checks[0]).toMatchObject({ index: 0, type: "aida_curiosity", ok: false });
     expect(result.checks[0]?.errors.map((error) => error.code)).toContain("MONEY_IN_POST");
-    expect(result.checks[1]).toMatchObject({ ok: true, errors: [] });
-    expect(result.checks[2]?.errors.map((error) => error.code)).toEqual(["OPENING_DUPLICATE"]);
-    expect(result.rewrite.types).toEqual(["aida_curiosity", "aida_result"]);
-    expect(result.rewrite.intro).toContain("aida_curiosity, aida_result");
-    expect(result.rewrite.errors[0]?.path).toBe("drafts[0] (aida_curiosity)");
-    expect(result.rewrite.errors.at(-1)?.path).toBe("drafts[2] (aida_result)");
-    expect(result.rewrite.errors.every((error) => error.path.startsWith("drafts[0]") || error.path.startsWith("drafts[2]"))).toBe(true);
-    expect(result.rewrite.errors.find((error) => error.code === "OPENING_DUPLICATE")?.message_vi).toContain("golden_home");
+    expect(result.checks[1]).toMatchObject({ ok: true, errors: [], warnings: [] });
+    expect(result.checks[2]).toMatchObject({ ok: true, errors: [] });
+    expect(result.checks[2]?.warnings.map((warning) => warning.code)).toEqual(["OPENING_DUPLICATE"]);
+    expect(result.checks[2]?.warnings[0]?.message_vi).toContain("golden_home");
+    expect(result.rewrite.types).toEqual(["aida_curiosity"]);
+    expect(result.rewrite.intro).toContain("aida_curiosity");
+    expect(result.rewrite.errors.every((error) => error.path === "drafts[0] (aida_curiosity)")).toBe(true);
+    expect(result.rewrite.errors.map((error) => error.code)).not.toContain("OPENING_DUPLICATE");
   });
 
-  it("the promo numbers are allowed in a post", () => {
+  it("passes an AI draft of formula v3: 380 characters, 6 lines, ✔️ four times, a pronoun in the hook, a 25-word sentence, a cliche and an opening used before (TXT-5)", () => {
+    const opening = "Bạn cần một chiếc túi đeo chéo gọn mà vẫn đẳng cấp?";
+    const loose = [
+      `🔥 ${opening}`,
+      "👜 Túi da mềm đứng form đựng vừa điện thoại ví chìa khóa sổ tay và cả chai nước khi bạn ra ngoài cả ngày dài.",
+      "✔️ Hai ngăn chính rộng rãi, chia đồ gọn gàng, tìm gì cũng thấy.",
+      "✔️ Bốn đinh tán ở đáy giữ túi đứng rất vững.",
+      "✔️ Dây đeo chỉnh được độ dài, đeo chéo hay đeo vai đều đẹp.",
+      "✔️ Nhắn tin cho page để nhận báo giá ưu đãi nhé!",
+    ].join("\n");
+    expect([...loose].length).toBe(380);
+    const used = [{ fanpage: "golden_home", opening_line: opening, posted_at: daysAgo(5) }];
+    const result = checkDrafts({ ...base, history: used, drafts: { drafts: [{ type: "aida_curiosity", text_vi: loose, opening_line: opening }, good[1], good[2]] } });
+    expect(result.ok).toBe(true);
+    expect(result.checks[0]).toMatchObject({ ok: true, errors: [] });
+    expect(result.checks[0]?.warnings.map((warning) => warning.code)).toEqual(["CLICHE_IN_POST", "OPENING_DUPLICATE"]);
+    expect(result.rewrite).toEqual({ types: [], intro: "", errors: [] });
+    expect(result.can_rewrite).toBe(false);
+  });
+
+  it.each([
+    ["451 characters", `${BODY}\n🌿 ${"a".repeat(451 - [...`🎒 Túi nhỏ.\n${BODY}\n🌿 `].length)}`, "POST_TOO_LONG"],
+    ["9 lines", `${BODY}\n🌿 Da mềm.\n🍀 Khóa chắc.\n🎯 Đủ màu.\nĐẹp.\nGọn.`, "TOO_MANY_LINES"],
+  ])("still fails an AI draft of %s", (_label, rest, code) => {
+    const result = checkDrafts({ ...base, drafts: { drafts: [draft("aida_curiosity", "Túi nhỏ.", rest), good[1], good[2]] } });
+    expect(result.checks[0]?.ok).toBe(false);
+    expect(result.checks[0]?.errors.map((error) => error.code)).toContain(code);
+  });
+
+  it("still fails an AI draft with a single emoji", () => {
+    const plain = BODY.replace(/^\S+ /gmu, "");
+    const result = checkDrafts({ ...base, drafts: { drafts: [draft("aida_curiosity", "Túi nhỏ mà chứa được cả thế giới, gọn gàng mỗi ngày.", plain), good[1], good[2]] } });
+    expect(result.checks[0]?.errors.map((error) => error.code)).toEqual(["TOO_FEW_EMOJI"]);
+  });
+
+  it("promo numbers pass in a post, with or without a promo (only money is blocked, amend 2026-12-12)", () => {
     const withPromo = [draft("aida_curiosity", "Túi nhỏ mà chứa được cả thế giới.", `${BODY} Giảm 30% cho 50 khách đầu tiên.`), good[1], good[2]];
     expect(checkDrafts({ ...base, drafts: { drafts: withPromo } }).ok).toBe(true);
-    expect(checkDrafts({ ...base, promo: null, drafts: { drafts: withPromo } }).ok).toBe(false);
+    expect(checkDrafts({ ...base, promo: null, drafts: { drafts: withPromo } }).ok).toBe(true);
   });
 
-  it("an opening used by two fanpages of the SKU is reported for each fanpage; an empty opening is a schema error", () => {
+  it("an opening used by two fanpages of the SKU is a warning for each fanpage; an empty opening is a schema error", () => {
     const both = [...history, { fanpage: "homehub", opening_line: "Vai mỏi vì túi to?", posted_at: daysAgo(2) }, { fanpage: "golden_home", opening_line: "vai mỏi vì túi to", posted_at: daysAgo(1) }];
     const result = checkDrafts({ ...base, history: both, drafts: { drafts: good } });
-    const messages = result.checks[1]?.errors.map((error) => error.message_vi) ?? [];
+    expect(result.ok).toBe(true);
+    expect(result.checks[1]?.errors).toEqual([]);
+    const messages = result.checks[1]?.warnings.map((warning) => warning.message_vi) ?? [];
     expect(messages).toHaveLength(2);
     expect(messages[0]).toContain("golden_home");
     expect(messages[1]).toContain("homehub");
@@ -433,41 +515,41 @@ describe("checkDrafts", () => {
     expect(result.rewrite.intro).not.toContain(good[1]?.text_vi ?? "missing");
     expect(result.rewrite.intro).toMatch(/chỉ sửa đúng chỗ bị lỗi/iu);
     expect(result.rewrite.intro).toMatch(/giữ nguyên/u);
+    // A pronoun in the hook is allowed again (TXT-5): the request no longer forbids one.
+    expect(result.rewrite.intro).not.toMatch(/đại từ/u);
     expect(result.rewrite.intro.length).toBeLessThan(4000);
   });
 
-  it("a second opening too close to the first is rewritten, the first one stays (amend 2026-11-26)", () => {
+  it("a second opening too close to the first is only a warning, nothing is rewritten (TXT-5)", () => {
     const close = [
       draft("aida_curiosity", "Chiếc túi khiến bộ đồ ngày thường trông có gu hẳn."),
       draft("aida_pain", "Chiếc túi khiến bộ đồ ngày thường bỗng gọn gàng và có gu hơn hẳn."),
       good[2],
     ];
     const result = checkDrafts({ ...base, drafts: { drafts: close } });
-    expect(result.checks[0]?.ok).toBe(true);
-    expect(result.checks[1]?.errors.map((error) => error.code)).toEqual(["OPENING_SIMILAR_IN_ROUND"]);
-    expect(result.rewrite.types).toEqual(["aida_pain"]);
-    const fixed = checkDrafts({ ...base, drafts: { drafts: close }, rewritten: { drafts: [good[1]] } });
-    expect(fixed.ok).toBe(true);
+    expect(result.ok).toBe(true);
+    expect(result.checks[0]).toMatchObject({ ok: true, warnings: [] });
+    expect(result.checks[1]).toMatchObject({ ok: true, errors: [] });
+    expect(result.checks[1]?.warnings.map((warning) => warning.code)).toEqual(["OPENING_SIMILAR_IN_ROUND"]);
+    expect(result.rewrite.types).toEqual([]);
   });
 
-  it("the first draft follows the page structure (4 lines), the others may use up to 6", () => {
+  it("the first draft may use 5 lines like the others (no page structure, TXT-5)", () => {
     const five = `${BODY}
 🌿 Khóa kéo trơn tru, dùng lâu vẫn đẹp.`;
     const first = checkDrafts({ ...base, drafts: { drafts: [draft("aida_curiosity", "Túi nhỏ mà chứa được cả thế giới.", five), good[1], good[2]] } });
-    expect(first.checks[0]?.errors.map((error) => error.code)).toEqual(["PAGE_FORMULA_LINES"]);
-    expect(first.rewrite.types).toEqual(["aida_curiosity"]);
-    const later = checkDrafts({ ...base, drafts: { drafts: [good[0], draft("aida_pain", "Vai mỏi vì túi to?", five), good[2]] } });
-    expect(later.ok).toBe(true);
+    expect(first.ok).toBe(true);
+    expect(first.checks[0]).toMatchObject({ ok: true, errors: [] });
   });
 
-  it("numbers of brief fields a person wrote are allowed, those the AI suggested are not", () => {
+  it("a number that is not money passes whoever wrote the brief field (amend 2026-12-12)", () => {
     const extra = `${BODY} Nhẹ chỉ 350g.`;
     const withNumber = [draft("aida_curiosity", "Túi nhỏ mà chứa được cả thế giới.", extra), good[1], good[2]];
     const user = { material: { value: "da bò 350g", source: "user" } };
     const ai = { material: { value: "da bò 350g", source: "ai" } };
     expect(checkDrafts({ ...base, brief: user, drafts: { drafts: withNumber } }).ok).toBe(true);
-    expect(checkDrafts({ ...base, brief: ai, drafts: { drafts: withNumber } }).ok).toBe(false);
-    expect(checkDrafts({ ...base, drafts: { drafts: withNumber } }).ok).toBe(false);
+    expect(checkDrafts({ ...base, brief: ai, drafts: { drafts: withNumber } }).ok).toBe(true);
+    expect(checkDrafts({ ...base, drafts: { drafts: withNumber } }).ok).toBe(true);
   });
 });
 
@@ -536,47 +618,26 @@ describe("confirmed image facts in the writing step (INT-5, TXT-1)", () => {
   const withLine = (line: string) => [draft("aida_curiosity", "Túi nhỏ mà chứa được cả thế giới.", `${BODY} ${line}`), ...others];
   const codesOf = (result: ReturnType<typeof checkDrafts>) => result.checks[0]?.errors.map((error) => error.code) ?? [];
 
-  it("a post with 560 g passes when the fact is confirmed and is refused while it is still the AI's", () => {
-    expect(checkDrafts({ ...checkBase, brief: withFacts("user"), drafts: { drafts: withLine("Chỉ nặng 560 g.") } }).ok).toBe(true);
-    const unconfirmed = checkDrafts({ ...checkBase, brief: withFacts("ai"), drafts: { drafts: withLine("Chỉ nặng 560 g.") } });
-    expect(codesOf(unconfirmed)).toEqual(["NUMBER_NOT_IN_PROMO"]);
+  it.each([
+    ["2 ngăn", "Có 2 ngăn."],
+    ["giảm 30%", "Giảm 30% hôm nay."],
+    ["còn 5 chiếc", "Chỉ còn 5 chiếc."],
+    ["đến hết 30/11", "Đến hết 30/11."],
+    ["bluetooth 5.4", "Kết nối bluetooth 5.4."],
+    ["an unconfirmed fact", "Chỉ nặng 560 g."],
+    ["a converted number", "Nặng tương đương 0,56 kg."],
+  ])("an AI draft with a number that is not money passes, confirmed facts or not: %s (TXT-1, amend 2026-12-12)", (_label, line) => {
+    for (const source of ["user", "ai"]) {
+      expect(codesOf(checkDrafts({ ...checkBase, brief: withFacts(source), drafts: { drafts: withLine(line) } }))).toEqual([]);
+    }
   });
 
-  it("the digits of a source photo name never become allowed", () => {
-    const result = checkDrafts({ ...checkBase, brief: withFacts("user"), drafts: { drafts: withLine("Mẫu 05 nặng 560 g.") } });
-    expect(codesOf(result)).toEqual(["NUMBER_NOT_IN_PROMO"]);
-    expect(result.checks[0]?.errors[0]?.message_vi).toContain("05");
-  });
-
-  it("a loose digit of a figure is a stray number: '1 nút' next to '1L', 'bảo hành 5 ngày' next to '5.4', 'cao 22cm' next to a size (INT-5, amend 2026-12-11)", () => {
-    const brief = { ...BRIEF, image_facts: { value: ["Dung tích 1L", "Bluetooth 5.4", "Kích thước 14,5 x 10,5 x 22 cm"], source: "user" } };
-    const run = (line: string) => codesOf(checkDrafts({ ...checkBase, brief, drafts: { drafts: withLine(line) } }));
-    expect(run("Ca dung tích 1L, Bluetooth 5.4.")).toEqual([]);
-    expect(run("Kích thước 14,5 x 10,5 x 22 cm gọn tay.")).toEqual([]);
-    expect(run("Nhấn nhẹ 1 nút là xong.")).toEqual(["NUMBER_NOT_IN_PROMO"]);
-    expect(run("Bảo hành 5 ngày.")).toEqual(["NUMBER_NOT_IN_PROMO"]);
-    expect(run("Cao 22cm gọn tay.")).toEqual(["NUMBER_NOT_IN_PROMO"]);
-    expect(run("Dung tích 1 ml.")).toEqual(["NUMBER_NOT_IN_PROMO"]);
-  });
-
-  it("a bare number of a fact stays with its own word: '3 món' allows no '3 ngày' or '3 tháng' (INT-5, số trần)", () => {
-    const brief = { ...BRIEF, image_facts: { value: ["Bộ gồm 3 món", "Bluetooth 5.4"], source: "user" } };
-    const run = (line: string) => codesOf(checkDrafts({ ...checkBase, brief, drafts: { drafts: withLine(line) } }));
-    expect(run("Bộ gồm 3 món tiện, Bluetooth 5.4 ổn định.")).toEqual([]);
-    expect(run("Giao hàng trong 3 ngày.")).toEqual(["NUMBER_NOT_IN_PROMO"]);
-    expect(run("Bảo hành 3 tháng.")).toEqual(["NUMBER_NOT_IN_PROMO"]);
-    expect(run("Kết nối 5.4 ổn định.")).toEqual(["NUMBER_NOT_IN_PROMO"]);
-  });
-
-  it("figures of an unconfirmed fact allow nothing, and the numbers a person wrote keep the old digit-by-digit rule", () => {
-    const run = (brief: Record<string, unknown>, line: string) => codesOf(checkDrafts({ ...checkBase, brief, drafts: { drafts: withLine(line) } }));
-    expect(run({ ...BRIEF, image_facts: { value: ["Dung tích 1L"], source: "ai" } }, "Dung tích 1L.")).toEqual(["NUMBER_NOT_IN_PROMO"]);
-    expect(run({ ...BRIEF, material: { value: "da bò 350g", source: "user" } }, "Nhẹ chỉ 350 thôi.")).toEqual([]);
-  });
-
-  it("there is no equivalent allowance: a converted number is still a stray number", () => {
-    const result = checkDrafts({ ...checkBase, brief: withFacts("user"), drafts: { drafts: withLine("Nặng tương đương 0,56 kg.") } });
-    expect(codesOf(result)).toEqual(["NUMBER_NOT_IN_PROMO"]);
+  it.each([
+    ["29 đô", "Chỉ 29 đô."],
+    ["20k", "Chỉ 20k."],
+    ["$5", "Chỉ $5."],
+  ])("an AI draft with money is still refused: %s", (_label, line) => {
+    expect(codesOf(checkDrafts({ ...checkBase, brief: withFacts("user"), drafts: { drafts: withLine(line) } }))).toEqual(["MONEY_IN_POST"]);
   });
 });
 

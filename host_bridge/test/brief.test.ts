@@ -87,6 +87,10 @@ describe("validateBrief", () => {
     expect(codes(validateBrief({ ...goodBrief(), category: "toys" }, CTX))).toContain("CATEGORY_UNKNOWN");
     expect(validateBrief({ ...goodBrief(), category: "toys" }, { source_files: SOURCE_FILES })).toEqual([]);
     expect(codes(validateBrief({ ...goodBrief(), selling_points: ["a", "b"] }, CTX))).toContain("SELLING_POINTS_INVALID");
+    // INT-2 (amend 2026-12-12): up to 12 points, one visible feature with its benefit each; a longer list is refused.
+    const points = (count: number) => Array.from({ length: count }, (_, index) => `Tính năng ${index + 1} kèm lợi ích`);
+    expect(codes(validateBrief({ ...goodBrief(), selling_points: points(12) }, CTX))).not.toContain("SELLING_POINTS_INVALID");
+    expect(codes(validateBrief({ ...goodBrief(), selling_points: points(13) }, CTX))).toContain("SELLING_POINTS_INVALID");
     expect(codes(validateBrief({ ...goodBrief(), colors: [] }, CTX))).toContain("COLORS_INVALID");
   });
 
@@ -232,6 +236,17 @@ describe("mergeBrief", () => {
     const result = mergeBrief({ ai_suggestion: goodBrief(), user_edits: { selling_points: "Da mềm, Giá 5$, Khóa chắc" }, ...CTX });
     expect(codes(result.errors)).toContain("MONEY_IN_TEXT");
     expect(result.brief).toEqual({});
+  });
+  it("edits selling points and fragile details with a pipe, so a comma inside a point stays (INT-2, amend 2026-12-12)", () => {
+    const edit = (user_edits: Record<string, string>) => mergeBrief({ ai_suggestion: goodBrief(), user_edits, ...CTX });
+    const piped = edit({ selling_points: "Ngăn chính rộng, đựng vừa điện thoại lớn | Dây đeo bản rộng có khóa điều chỉnh | Quai kéo bọc da" });
+    expect(piped.errors).toEqual([]);
+    expect(piped.brief.selling_points?.value).toEqual(["Ngăn chính rộng, đựng vừa điện thoại lớn", "Dây đeo bản rộng có khóa điều chỉnh", "Quai kéo bọc da"]);
+    expect(piped.brief.selling_points?.source).toBe("user");
+    // Without a pipe the old split (comma, semicolon, new line) still works, and colours keep it too.
+    expect(edit({ selling_points: "Da mềm, Khóa chắc, Dây đeo chỉnh được" }).brief.selling_points?.value).toEqual(["Da mềm", "Khóa chắc", "Dây đeo chỉnh được"]);
+    expect(edit({ colors: "đen, bạc" }).brief.colors?.value).toEqual(["đen", "bạc"]);
+    expect(edit({ fragile_details: "Logo kim loại, mặt trước | Khóa gài ở nắp" }).brief.fragile_details?.value).toEqual(["Logo kim loại, mặt trước", "Khóa gài ở nắp"]);
   });
   it("keeps image facts as AI suggestions until the operator confirms or edits them (INT-5)", () => {
     const ai = { ...goodBrief(), image_facts: ["Nặng 560 g", "Kích thước 14,5 x 10,5 x 22 cm"], image_fact_sources: ["Chính 1.jpg", "主图/1.webp"], analysis_images: ["Chính 1.jpg", "主图/1.webp", "Chi tiết/ảnh 2.png"] };

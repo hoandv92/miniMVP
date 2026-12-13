@@ -4,12 +4,13 @@ import { POST_MAX_CHARS, type PostCheckOptions, checkPost, countPostChars } from
 
 /**
  * A post pasted by the operator at the "Sửa" button (TXT-4, amend 2026-12-11). The operator wrote it, so only what can hurt the page
- * is a block (money, a link, a shop name, a placeholder that code would fill with a price); a plain number ("2 ngăn", "18.5 cm") is only a warning (amend 2026-12-12); the frame of the content standard (length, lines, emoji, cliches...) is only a warning.
+ * is a block (money, a link, a shop name, a placeholder that code would fill with a price); a number that is not money ("2 ngăn",
+ * "giảm 30%") is neither blocked nor warned (amend 2026-12-12); the frame of the content standard (length, lines, emoji, cliches...) is only a warning.
  */
 export const BLOCKING_CODES: readonly string[] = ["POST_EMPTY", "MONEY_IN_POST", "LINK_IN_POST", "PLACEHOLDER_NOT_ALLOWED"];
 export const SHOP_NAME_CODE = "SHOP_NAME_IN_POST";
 export const OPENING_REPEATED_CODE = "OPENING_REPEATED";
-/** A pasted post may run this much over POST_MAX_CHARS (a warning); longer is blocked (TXT-4, amend 2026-12-11). */
+/** A pasted post may run this much over POST_MAX_CHARS (a warning); longer is blocked (TXT-4, amend 2026-12-11; 450 -> 675 since TXT-5). */
 export const USER_POST_OVERSHOOT = 1.5;
 export const TOO_LONG_CODE = "POST_TOO_LONG_FOR_EDIT";
 export const USER_POST_MAX_CHARS = Math.floor(POST_MAX_CHARS * USER_POST_OVERSHOOT);
@@ -17,9 +18,9 @@ export const USER_POST_MAX_CHARS = Math.floor(POST_MAX_CHARS * USER_POST_OVERSHO
 export interface CheckUserPostInput {
   text: string;
   sku: string;
+  /** Accepted for compatibility and passed on to `checkPost`, which no longer uses them (amend 2026-12-12). */
   promo?: string | null;
   allowed_numbers?: readonly string[];
-  /** Whole figures of the confirmed image facts (INT-5). */
   allowed_figures?: readonly string[];
   layout?: PostCheckOptions["layout"];
   /** Shop names that must not appear in a post (case-insensitive, whole words). */
@@ -81,7 +82,8 @@ export function checkUserPost(input: CheckUserPostInput): CheckUserPostResult {
   }
 
   const opening_line = openingOf(text);
-  const warnings: UserPostWarning[] = checked.errors.map((error) => ({ code: error.code, message_vi: error.message_vi }));
+  // Every finding of checkPost that does not block (frame errors and the cliche advice) is a warning for a pasted post.
+  const warnings: UserPostWarning[] = [...checked.errors, ...checked.warnings].map((finding) => ({ code: finding.code, message_vi: finding.message_vi }));
   for (const message_vi of openingWarnings(opening_line, input.fanpages, input.history, { now: input.now, days: input.days })) {
     warnings.push({ code: OPENING_REPEATED_CODE, message_vi });
   }

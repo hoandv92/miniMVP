@@ -2,13 +2,14 @@
  * Content writing rules (TXT-1, TXT-2; LOGIC-1, decision 0008): settings and input of the content_writing workflow, the round
  * after "Viết lại", the prompt context of the 3 drafts and the gates every draft must pass. Pure; n8n only reshapes data.
  */
+import { DEFAULT_MAX_SOURCE_INLINE_BYTES } from "../files/analysis.js";
 import { FIRST_VERSION, isValidVersion, MAX_VERSION } from "../files/versions.js";
 import { validateDrafts } from "./ai-schemas/drafts.js";
 import type { AiIssue } from "./ai-schemas/common.js";
 import { DEFAULT_SKU_PATTERN_SOURCE } from "./inputs.js";
 import type { LogicIssue } from "./issue.js";
 import { OPENING_HISTORY_DAYS, type OpeningHistoryItem, checkOpening, checkRoundOpenings, insideWindow, normaliseOpening, sameFanpage } from "./opening.js";
-import { PostLayout, checkPost, numberTokens } from "./post-check.js";
+import { checkPost, numberTokens } from "./post-check.js";
 import { type PostRun, checkPostTask, contentStage, postIdeaHint, postRun } from "./post-start.js";
 import { POST_TYPE_LABELS_VI, type PostType, isRestock } from "./post-types.js";
 import { figuresOfFacts } from "./image-figures.js";
@@ -19,9 +20,14 @@ export const DEFAULT_MAX_CONTENT_ROUNDS = 3;
 const MIN_SETTING = 1;
 const MAX_CONTENT_ROUNDS_CEILING = 20;
 const MAX_OPENING_HISTORY_DAYS = 365;
-/** Photos of the product sent with the drafts request (TXT-1, amend 2026-12-11): `settings.write_max_images`. */
-export const DEFAULT_WRITE_MAX_IMAGES = 3;
+/** Photos of the product sent with the drafts request (TXT-1, TXT-5 amend 2026-12-12): `settings.write_max_images` wins over this default. */
+export const DEFAULT_WRITE_MAX_IMAGES = 6;
 const MAX_WRITE_MAX_IMAGES = 6;
+/**
+ * Raw bytes of the photos sent with the drafts request: the INT-4 budget of the analysis call. Every photo of the list is one the
+ * analysis already sent under this budget, so the list fits it; `/files/read-images` refuses the read if the files grew since.
+ */
+export const WRITE_MAX_TOTAL_BYTES = DEFAULT_MAX_SOURCE_INLINE_BYTES;
 const FIRST_ROUND = 1;
 /** content_writing only starts on a SKU in this status (image_generation and /retry put it there). */
 export const CONTENT_STATUS = "content";
@@ -88,7 +94,7 @@ function boundedInteger(raw: unknown, fallback: number, label: string, max: numb
   return value;
 }
 
-/** Reads `settings.max_content_rounds` (1–20, default 3), `opening_history_days` (1–365, default 60), `write_max_images` (1–6, default 3) and the round to start at. */
+/** Reads `settings.max_content_rounds` (1–20, default 3), `opening_history_days` (1–365, default 60), `write_max_images` (1–6, default 6) and the round to start at. */
 export function resolveContentSettings(input: ContentSettingsInput): ContentSettingsResult {
   try {
     const max_content_rounds = boundedInteger(input.max_content_rounds, DEFAULT_MAX_CONTENT_ROUNDS, "max_content_rounds", MAX_CONTENT_ROUNDS_CEILING);
@@ -172,6 +178,13 @@ export interface ContentConfig extends ContentSettings {
   has_promo: boolean;
   /** Photos of `00_source` the analysis chose as reference (INT-2); empty for a SKU analysed before that. */
   reference_images: string[];
+  /**
+   * Photos of `00_source` sent with the drafts request (TXT-5): `reference_images`, then the other `analysis_images` in their order, no
+   * duplicates, at most `write_max_images`. Empty for a SKU analysed before INT-2: the workflow then reads `pick_source` as before.
+   */
+  write_images: string[];
+  /** Byte budget of `write_images` for `/files/read-images` (INT-4). */
+  write_max_total_bytes: number;
   /** Ready-made values of sop/prompts/write_quick_reply.md (no policy, amend 2026-11-25). */
   quick_reply_variables: { has_promo: string; closing_rule: string };
   /** Post NN >= 02 only (TXT-3): folder, label, approvals stage, task and idea; absent for post 01, whose config is unchanged. */
@@ -232,12 +245,30 @@ export function skuFanpages(row: Row, fanpagesJsonText: string, sku: string): Sk
  * text), so it gives nothing and the writer falls back to `pick_source` (review 2026-12-11).
  */
 function referenceImages(brief: Row): string[] {
-  const analysed = itemValue(brief.analysis_images);
-  if (!Array.isArray(analysed) || analysed.length === 0) {
+  return analysisImages(brief).length === 0 ? [] : fileList(brief.reference_images);
+}
+
+/** Trimmed, non-empty file names of a brief list field; anything that is not a list gives none. */
+function fileList(raw: unknown): string[] {
+  const value = itemValue(raw);
+  return Array.isArray(value) ? value.filter((file): file is string => typeof file === "string" && file.trim() !== "").map((file) => file.trim()) : [];
+}
+
+function analysisImages(brief: Row): string[] {
+  return fileList(brief.analysis_images);
+}
+
+/**
+ * The photos the writer sends (TXT-5, amend 2026-12-12): the reference photos, then the description photos the analysis read
+ * (`analysis_images`: compartments, studs, carry modes), in order, without duplicates, at most `max`. A brief without
+ * `analysis_images` gives none, so the workflow keeps its `pick_source` fallback.
+ */
+function writeImages(brief: Row, max: number): string[] {
+  const analysed = analysisImages(brief);
+  if (analysed.length === 0) {
     return [];
   }
-  const value = itemValue(brief.reference_images);
-  return Array.isArray(value) ? value.filter((file): file is string => typeof file === "string" && file.trim() !== "").map((file) => file.trim()) : [];
+  return [...new Set([...referenceImages(brief), ...analysed])].slice(0, max);
 }
 
 /** Checks a content_writing start: SKU, row and status, chat, model, settings, fanpages and the brief facts. */
@@ -312,6 +343,8 @@ export function checkContentInput(input: ContentInput): ContentInputResult {
       restock,
       has_promo,
       reference_images: referenceImages(brief),
+      write_images: writeImages(brief, resolved.settings.write_max_images),
+      write_max_total_bytes: WRITE_MAX_TOTAL_BYTES,
       quick_reply_variables: {
         has_promo: has_promo ? YES_VI : NO_VI,
         closing_rule: closingRule(itemValue(brief.colors), itemValue(brief.sizes)),
@@ -451,8 +484,11 @@ export interface Draft {
 export interface DraftCheck {
   index: number;
   type: string;
+  /** True when `errors` is empty. */
   ok: boolean;
   errors: LogicIssue[];
+  /** Advice that never fails a draft nor asks for a rewrite (TXT-5): cliche, opening used before, opening close to another of the round. */
+  warnings: LogicIssue[];
 }
 
 export interface RewriteRequest {
@@ -464,8 +500,11 @@ export interface RewriteRequest {
   errors: { path: string; code: string; message_vi: string }[];
 }
 
-/** Brief fields made for the image steps only: the writing prompt copied them into dry, technical posts (amend 2026-11-25, giọng văn cảm xúc). */
-export const IMAGE_ONLY_BRIEF_KEYS: readonly string[] = ["shape", "fragile_details"];
+/**
+ * Brief fields made for the image steps only (amend 2026-11-25). `fragile_details` (logo, locks, hooks) goes to the writer again since
+ * TXT-5 (amend 2026-12-12): visible details make the feature lines. The image steps read the brief through `briefForAi`, not this list.
+ */
+export const IMAGE_ONLY_BRIEF_KEYS: readonly string[] = ["shape"];
 
 /** The brief the drafts prompt sees: the AI brief without money and without the image-only fields. */
 export function writingBrief(brief: Row): Row {
@@ -546,22 +585,21 @@ function draftsOf(payload: unknown): unknown[] | null {
 }
 
 function checkOne(draft: Draft, index: number, input: CheckDraftsInput, history: OpeningHistoryItem[]): DraftCheck {
-  // The first post of a round follows the page structure (4 lines); the other two are free within the shared format.
-  const layout = index === 0 ? PostLayout.PageFormula : PostLayout.Free;
-  const errors: LogicIssue[] = [...checkPost(draft.text_vi, { promo: input.promo, allowed_numbers: userBriefTexts(input.brief), allowed_figures: confirmedFigures(input.brief), layout }).errors];
-  // The schema already refused an empty opening, so each fanpage can only add its own OPENING_DUPLICATE.
+  const checked = checkPost(draft.text_vi, { promo: input.promo, allowed_numbers: userBriefTexts(input.brief), allowed_figures: confirmedFigures(input.brief) });
+  const warnings: LogicIssue[] = [...checked.warnings];
+  // A repeated opening no longer fails a draft (TXT-5): the schema already refused an empty one, so each fanpage only adds its OPENING_DUPLICATE warning.
   for (const fanpage of input.fanpages) {
-    errors.push(...checkOpening(draft.opening_line, history, { fanpage, now: input.now, days: input.days ?? OPENING_HISTORY_DAYS }).errors);
+    warnings.push(...checkOpening(draft.opening_line, history, { fanpage, now: input.now, days: input.days ?? OPENING_HISTORY_DAYS }).errors);
   }
-  return { index, type: draft.type, ok: errors.length === 0, errors };
+  return { index, type: draft.type, ok: checked.errors.length === 0, errors: checked.errors, warnings };
 }
 
-/** Adds OPENING_SIMILAR_IN_ROUND to every draft whose opening is too close to an earlier draft of the round. */
+/** Adds the OPENING_SIMILAR_IN_ROUND warning to every draft whose opening is too close to an earlier draft of the round (never a failure, TXT-5). */
 function withRoundOpenings(drafts: readonly Draft[], checks: DraftCheck[]): DraftCheck[] {
   const similar = checkRoundOpenings(drafts.map((draft) => draft.opening_line));
   return checks.map((check) => {
     const extra = similar.get(check.index);
-    return extra ? { ...check, ok: false, errors: [...check.errors, ...extra] } : check;
+    return extra ? { ...check, warnings: [...check.warnings, ...extra] } : check;
   });
 }
 
@@ -579,7 +617,7 @@ function rewriteRequest(checks: readonly DraftCheck[], drafts: readonly Draft[])
     intro:
       `Các bài kiểu ${types.join(", ")} không qua kiểm tra. CHỈ viết lại đúng ${failing.length} bài này, giữ nguyên kiểu bài. ` +
       "Sửa từ bài hiện tại bên dưới, chỉ sửa đúng chỗ bị lỗi và giữ nguyên các dòng không lỗi " +
-      "(bài quá dài thì rút gọn các dòng sau, giữ nguyên câu hook nếu câu hook không bị lỗi; không thêm đại từ vào dòng đầu).\n" +
+      "(bài quá dài thì rút gọn các dòng sau, giữ nguyên câu hook nếu câu hook không bị lỗi).\n" +
       `${quoted}\n` +
       `Sửa hết các lỗi dưới đây rồi trả JSON {"drafts":[...]} chỉ gồm các bài đã sửa (không gửi lại các bài đã đạt):`,
     errors: failing.flatMap((check) =>
@@ -589,8 +627,8 @@ function rewriteRequest(checks: readonly DraftCheck[], drafts: readonly Draft[])
 }
 
 /**
- * TXT-1 gates of a round: schema (`drafts`, picked types), then `checkPost` on every text and `checkOpening` on every opening for
- * every fanpage of the SKU. With `rewritten`, the drafts that failed are replaced by the rewrite of the same type first; drafts
+ * TXT-1 gates of a round: schema (`drafts`, picked types), then `checkPost` on every text; `checkOpening` on every opening for
+ * every fanpage of the SKU and the round-opening comparison only add warnings (TXT-5). With `rewritten`, the drafts that failed are replaced by the rewrite of the same type first; drafts
  * that passed are never replaced. The workflow rewrites only `rewrite.types`, at most twice (the second time with the merged drafts as `drafts`).
  */
 export function checkDrafts(input: CheckDraftsInput): CheckDraftsResult {

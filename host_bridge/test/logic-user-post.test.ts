@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildDraftsContext } from "../src/logic/content-flow.js";
-import { checkUserPost } from "../src/logic/user-post.js";
+import { countPostChars } from "../src/logic/post-check.js";
+import { USER_POST_MAX_CHARS, checkUserPost } from "../src/logic/user-post.js";
 
 const GOOD = [
   "📻 Góc phòng bỗng trầm ấm hẳn lên với chiếc loa kèn cổ điển.",
@@ -46,68 +46,63 @@ describe("checkUserPost (TXT-4)", () => {
     expect(result).toMatchObject({ ok: false, errors: [{ code: "POST_EMPTY" }] });
   });
 
-  it("only warns about the frame: lines, emoji, sentence length, cliche, pronoun in the hook, inspection, and a length up to 50% over", () => {
-    const frame = Array.from({ length: 8 }, (_v, i) => `🔥${"abcdefgh"[i]} Em bán hàng chất lượng cao, kiểm hàng nhé.`).join("\n");
+  it("only warns about the frame: length, lines, emoji, cliche and inspection", () => {
+    const frame = Array.from({ length: 10 }, (_v, i) => `🔥${"abcdefghij"[i]} Em bán hàng chất lượng cao, kiểm hàng nhé, giao tận nơi.`).join("\n");
     const result = checkUserPost({ ...base, text: frame });
     expect(result.ok).toBe(true);
     if (result.ok) {
       const codes = result.warnings.map((warning) => warning.code);
-      expect(codes).toEqual(expect.arrayContaining(["POST_TOO_LONG", "TOO_MANY_LINES", "CLICHE_IN_POST", "INSPECTION_IN_POST", "HOOK_PRONOUN"]));
+      expect(codes).toEqual(expect.arrayContaining(["POST_TOO_LONG", "TOO_MANY_LINES", "TOO_MANY_EMOJI", "CLICHE_IN_POST", "INSPECTION_IN_POST"]));
       expect(result.warnings.every((warning) => warning.message_vi !== "")).toBe(true);
     }
   });
 
-  it("allows a post up to 50% over 280 characters (420) with a warning and blocks a longer one (TXT-4)", () => {
+  it("allows a post up to 50% over 450 characters (675) with a warning and blocks a longer one (TXT-4, TXT-5)", () => {
     const line = "🎶 Núm vặn vàng xoay nhẹ, tiếng nhạc cất lên trong trẻo cả buổi tối.";
     const make = (chars: number): string => {
       const lines = [GOOD];
       while ([...lines.join("\n")].length < chars) lines.push(line);
       return [...lines.join("\n")].slice(0, chars).join("");
     };
-    const within = checkUserPost({ ...base, text: make(420) });
-    expect(within.ok).toBe(true);
-    if (within.ok) expect(within.warnings.map((w) => w.code)).toContain("POST_TOO_LONG");
-    const over = checkUserPost({ ...base, text: make(421) });
+    expect(USER_POST_MAX_CHARS).toBe(675);
+    for (const chars of [500, 675]) {
+      expect(countPostChars(make(chars))).toBe(chars);
+      const within = checkUserPost({ ...base, text: make(chars) });
+      expect(within.ok).toBe(true);
+      if (within.ok) expect(within.warnings.map((w) => w.code)).toContain("POST_TOO_LONG");
+    }
+    expect(countPostChars(make(676))).toBe(676);
+    const over = checkUserPost({ ...base, text: make(676) });
     expect(over.ok).toBe(false);
     if (!over.ok) {
-      expect(over.errors.map((e) => e.code)).toContain("POST_TOO_LONG_FOR_EDIT");
-      expect(over.errors[0]?.message_vi).toMatch(/421/);
-      expect(over.errors[0]?.message_vi).toMatch(/420/);
+      expect(over.errors.map((e) => e.code)).toEqual(["POST_TOO_LONG_FOR_EDIT"]);
+      expect(over.errors[0]?.message_vi).toMatch(/676/);
+      expect(over.errors[0]?.message_vi).toMatch(/675/);
+      expect(over.errors[0]?.message_vi).toMatch(/450/);
       expect(over.errors[0]?.action_vi).not.toBe("");
     }
-    // The pasted post of the real run: the same post three times (753 characters).
+    // The pasted post of the real run: the same post three times (686 characters).
     const tripled = checkUserPost({ ...base, text: [GOOD, GOOD, GOOD].join("\n") });
     expect(tripled.ok).toBe(false);
   });
 
-  it("only warns about a number outside the promo and the brief; money stays blocked (TXT-4, amend 2026-12-12)", () => {
-    const plain = checkUserPost({ ...base, text: `${GOOD}\n🎁 2 ngăn chính, 4 đinh tán, tặng kèm 3 món`, promo: null });
-    expect(plain.ok).toBe(true);
-    if (plain.ok) expect(plain.warnings.map((w) => w.code)).toContain("NUMBER_NOT_IN_PROMO");
-    const allowed = checkUserPost({ ...base, text: `${GOOD}\n🎁 Tặng kèm 3 món`, promo: "Tặng 3 món" });
-    expect(allowed.ok && allowed.warnings.map((w) => w.code)).not.toContain("NUMBER_NOT_IN_PROMO");
-    const priced = checkUserPost({ ...base, text: `${GOOD}\n🎁 Chỉ 29 đô, 20k, $5`, promo: null });
-    expect(priced.ok === false && priced.errors.map((e) => e.code)).toEqual(["MONEY_IN_POST"]);
+  it.each([
+    ["2 ngăn", "🎁 Có 2 ngăn chính."],
+    ["giảm 30%", "🎁 Giảm 30% hôm nay."],
+    ["còn 5 chiếc", "🎁 Chỉ còn 5 chiếc."],
+    ["đến hết 30/11", "🎁 Áp dụng đến hết 30/11."],
+    ["bluetooth 5.4", "🎁 Kết nối bluetooth 5.4."],
+  ])("accepts a number that is not money with no warning: %s (TXT-4, amend 2026-12-12)", (_label, line) => {
+    expect(checkUserPost({ ...base, text: `${GOOD}\n${line}`, promo: null })).toMatchObject({ ok: true, warnings: [] });
   });
 
-  it("takes the numbers of the confirmed image facts, as the drafts context lists them, and still blocks a stray one (INT-5)", () => {
-    const brief = (source: string) => ({
-      name: { value: "Loa kèn", source: "user" },
-      image_facts: { value: ["Nặng 560 g", "Pin 18650"], source },
-      image_fact_sources: { value: ["描述图_05.jpeg", "描述图_06.jpeg"], source },
-    });
-    const figuresOf = (source: string) => {
-      const context = buildDraftsContext({ sku: "H0422", types: ["aida_result"], brief: brief(source), promo: null, fanpages: ["homehub"], history: [], days: 60, feedback: [] });
-      return { allowed_numbers: context.allowed_numbers, allowed_figures: context.allowed_figures };
-    };
-    const pasted = `${GOOD}\n🔋 Pin 18650, nặng chỉ 560 g.`;
-    expect(checkUserPost({ ...base, text: pasted, promo: null, ...figuresOf("user") }).ok).toBe(true);
-    const unconfirmed = checkUserPost({ ...base, text: pasted, promo: null, ...figuresOf("ai") });
-    expect(unconfirmed.ok && unconfirmed.warnings.map((w) => w.code)).toContain("NUMBER_NOT_IN_PROMO");
-    // A loose digit of a figure is a stray number: it warns (it no longer blocks), and the message names the numbers.
-    const loose = checkUserPost({ ...base, text: `${GOOD}\n🔋 Pin 18650, bảo hành 5 ngày, nặng 560.`, promo: null, ...figuresOf("user") });
-    expect(loose.ok && loose.warnings.map((w) => w.code)).toContain("NUMBER_NOT_IN_PROMO");
-    if (loose.ok) expect(loose.warnings.find((w) => w.code === "NUMBER_NOT_IN_PROMO")?.message_vi).toMatch(/5, 560/u);
+  it("accepts a number outside the promo and the image facts with no warning; money stays blocked (TXT-4, INT-5, amend 2026-12-12)", () => {
+    const plain = checkUserPost({ ...base, text: `${GOOD}\n🔋 Pin 18650, bảo hành 5 ngày, nặng 560 g.`, promo: null, allowed_figures: ["18650"] });
+    expect(plain).toMatchObject({ ok: true, warnings: [] });
+    for (const money of ["Chỉ 29 đô.", "Chỉ 20k.", "Chỉ $5."]) {
+      const priced = checkUserPost({ ...base, text: `${GOOD}\n🎁 ${money}`, promo: "Giảm 30%" });
+      expect(priced.ok === false && priced.errors.map((e) => e.code)).toEqual(["MONEY_IN_POST"]);
+    }
   });
 
   it("drops the operator's own (SKU) at the end so code can add it once", () => {

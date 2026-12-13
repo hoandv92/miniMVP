@@ -124,3 +124,24 @@ SKU thử: **H0421** (`image_facts` đã xác nhận: nhựa ABS, 1L, TYPE-C, 16
 - Còn mở: bảng Xác nhận có thể vượt 4096 ký tự; không có cách xoá hết `image_facts`; chưa đo thời gian phân tích với kho nặng (H0316 khoảng 13,9 MB); `/retry <SKU> write NN` ghi nhầm `post_source: ai`; bài dán giữ khoảng trắng đầu dòng.
 
 **Số trần của `image_facts` (Task 16–17, amend lần ba)**: số không đơn vị đi cùng chữ đứng cạnh nó trong thông số (`3 món`, `bluetooth 5.4`). Chưa có cổng thật: H0421 không có số trần nào (1L, 160*125*150mm có đơn vị), nên luật này mới kiểm bằng test đơn vị (`logic-image-figures`, `logic-content-flow`, `logic-user-post`, `ai-quick-replies-schema`). Cần một SKU có thông số kiểu "Bộ gồm 3 món" hoặc "Bluetooth 5.4" (H0422 có "Bluetooth 5.4" và dải tần) để thử thật: dán bài "Kết nối 5.4 ổn định" (phải bị chặn) và "Bluetooth 5.4 ổn định" (phải được nhận). Bản Khmer không ghép chữ, chỉ đòi đúng nguyên số.
+
+## Kết quả cổng công thức bài v3 (Task 21, TXT-5, INT-2, TXT-4), 2026-12-13
+
+Làm trên H0393 (bài 04, `write_max_images` = 6) và SKU mới **H0394** (túi trống 3 sọc, `/intake` lúc 08:00, `/write` lúc 08:19 và 08:29). Lệch so với plan: Task 21 ghi "phân tích lại H0393", nhưng không có lệnh phân tích lại một SKU đã nhập, nên dùng SKU mới. `meta_dry_run`/`pancake_dry_run` không liên quan (chỉ viết bài, không đăng). `content_writing` (Task 14) và `sku_intake` (Task 23) đã đẩy lên n8n, host_bridge khởi động lại 17:47 ngày 12/12 và 08:5x ngày 13/12.
+
+| Bước | Cách làm | Kết quả |
+|---|---|---|
+| Luồng `/intake` H0394 | Theo dõi log host_bridge | Đạt: từ `/intake` đến 3 nháp bài 01 mất khoảng 7 phút 20 giây, không lỗi HTTP. Phân tích 6 ảnh 15,5 giây; kịch bản ảnh 15,7 giây; Flow sinh ảnh khoảng 2,5 phút; gỡ watermark 8 giây; chấm ảnh 12 giây; ghi chú vòng 15 giây; viết 3 nháp 11,6 giây, qua kiểm khung ngay lần đầu |
+| `selling_points` (INT-2) | Đọc `01_analysis/brief.json` | Đạt một phần: 6 câu (trước tối đa 5), mỗi câu một tính năng thật (ngăn khóa kéo hai bên hông, dây đeo bản rộng có khóa điều chỉnh, quai kéo bọc da); hai câu đầu còn chung ("độc đáo", "thu hút"); không có số đếm vì ảnh không in số |
+| Bài 04 của H0393 | `write_max_images` = 6 | Lệch: bước viết chỉ nhận 5 ảnh (ảnh phân tích của H0393 là 5 ảnh, trong 20 ảnh nguồn); bài thiếu "4 đinh tán", "3 kiểu đeo"; dòng 2 là lời khen rỗng. Dẫn tới Task 17–19 (`selling_points` tối đa 12, prompt liệt kê mọi tính năng, dòng 2 cụ thể) |
+| Bài 01 của H0394 | Bản trước Task 22 | Lệch: hai hook gần trùng, bài nỗi đau không có nỗi đau, dòng 2 còn lời chung, hook không có emoji (đã sửa ở Task 22) |
+| Bài 02 của H0394 | Sau Task 22 | Đạt: ba hook khác nhau, bài nỗi đau nêu nỗi phiền thật ("Đồ đạc nhỏ cứ chui tọt xuống đáy túi khó tìm?"), dòng 2 cụ thể, hook có emoji. Còn lợi ích bịa nhẹ ("tai nghe", "lau sạch nhanh", "lòng sâu"), 6 emoji trên 6 dòng, 365–401 ký tự |
+| Bài 03 của H0394 | Sau chỉnh "cô đọng 10%, 4–5 emoji" | Đạt: 325–353 ký tự (trung bình 340, giảm khoảng 12% so với 387), 5 dòng, đúng 5 emoji mỗi bài, ba hook khác loại, bài nỗi đau có nỗi phiền thật, dòng cuối mời nhận báo giá ưu đãi. Còn: dòng 2 bài 1 chung ("lạ mắt", "thu hút"), vài lợi ích không có trong dữ liệu ("đeo cả ngày vẫn thấy nhẹ nhàng", "săn đón liên tục"), tính năng còn lặp giữa các bài (dây đeo ở bài 1 và 3, khóa kéo ở bài 2 và 3) |
+| Bảng xác nhận | Ảnh Bắp Đại Ca gửi lúc 08:01 | `selling_points` hiện một dòng ngăn bằng `|` nhưng lệnh Sửa tách theo dấu phẩy (cắt đôi câu có dấu phẩy); đã sửa ở Task 23: mỗi điểm một dòng, Sửa tách theo `|`; chưa thử Sửa thật trên Telegram |
+
+**Lệch và việc còn lại**
+- Bắp Đại Ca chưa nhận xét riêng bài 03 của H0394; các đánh giá trên là của MeoHuHong, chưa đối chiếu với túi thật. Chưa so với bài Gemini Bắp Đại Ca đã duyệt cho H0393.
+- Bài vẫn có thể có lợi ích không có trong dữ liệu: luật "không bịa lợi ích" chỉ nằm trong prompt, code không chặn (theo quyết định chỉ chặn tiền).
+- Độ dài chỉ là mục tiêu của prompt (320–360 ký tự); code chỉ chặn trên 450.
+- Việc phân tích của H0393 vẫn là bản cũ (4 câu `selling_points`); chỉ SKU nhập mới hưởng Task 17–18.
+

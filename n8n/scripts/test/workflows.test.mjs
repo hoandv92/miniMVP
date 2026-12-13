@@ -1191,6 +1191,22 @@ describe("sku_intake reads Gemini answers through host_bridge (LOGIC-1)", () => 
     assert.equal(out[0].json.image_parts.length, 6);
   });
 
+  it("the confirmation table lists selling points and fragile details one numbered line each, and says to edit them with | (INT-2)", async () => {
+    const wf = await load();
+    const node = wf.nodes.find((n) => n.name === "Format proposal");
+    const run = (b) => new Function("$", "$input", node.parameters.jsCode)(() => ({}), { first: () => ({ json: { sku: "H0394", chat_id: "1", brief: b } }) })[0].json.approval_request.text;
+    const text = run({
+      name: { value: "Túi trống", source: "ai" },
+      selling_points: { value: ["Ngăn chính rộng, đựng vừa điện thoại lớn", "Dây đeo bản rộng có khóa điều chỉnh"], source: "ai" },
+      fragile_details: { value: ["Họa tiết 3 sọc"], source: "user" },
+    });
+    assert.match(text, /\nselling_points:\n1\. Ngăn chính rộng, đựng vừa điện thoại lớn\n2\. Dây đeo bản rộng có khóa điều chỉnh\n/);
+    assert.match(text, /\nfragile_details: \[chốt\]\n1\. Họa tiết 3 sọc\n/);
+    assert.match(text, /các câu cách nhau bằng dấu \|/);
+    assert.doesNotMatch(text, /lớn \| Dây đeo bản rộng/);
+    assert.match(run({ name: { value: "Túi", source: "ai" }, selling_points: { value: [], source: "ai" } }), /selling_points: \(trống\)/);
+  });
+
   it("the confirmation table lists image_facts with their photos, and a hint about ; (INT-5)", async () => {
     const wf = await load();
     const node = wf.nodes.find((n) => n.name === "Format proposal");
@@ -1841,10 +1857,11 @@ describe("content_writing workflow (P4 Task 10, TXT-1, TXT-2)", () => {
     const read = nodeOf(wf, "Read product photos");
     assert.equal(read.parameters.url, "http://host.docker.internal:8790/files/read-images");
     assert.deepEqual(body(read, { "Round loop state": { ...st, write_max_images: 4 } }, {}), { sku: "GF393", pick_source: true, max_count: 4 });
-    // The photos the analysis chose (INT-2) are sent instead, at most write_max_images of them; an older SKU without any keeps the guess.
-    assert.deepEqual(body(read, { "Round loop state": { ...st, write_max_images: 4, reference_images: ["主图/a.jpg", "b.webp"] } }, {}), { sku: "GF393", paths: ["00_source/主图/a.jpg", "00_source/b.webp"] });
-    assert.deepEqual(body(read, { "Round loop state": { ...st, write_max_images: 1, reference_images: ["a.jpg", "b.webp"] } }, {}), { sku: "GF393", paths: ["00_source/a.jpg"] });
-    assert.deepEqual(body(read, { "Round loop state": { ...st, write_max_images: 3, reference_images: [] } }, {}), { sku: "GF393", pick_source: true, max_count: 3 });
+    // The list host_bridge built (TXT-5: references, then the description photos) is sent as is, with the INT-4 byte budget; an older SKU without any keeps the guess.
+    const listed = { ...st, write_max_images: 6, write_max_total_bytes: 14_000_000, reference_images: ["主图/a.jpg"], write_images: ["主图/a.jpg", "描述图/1.jpg", "b.webp"] };
+    assert.deepEqual(body(read, { "Round loop state": listed }, {}), { sku: "GF393", paths: ["00_source/主图/a.jpg", "00_source/描述图/1.jpg", "00_source/b.webp"], max_total_bytes: 14_000_000 });
+    assert.deepEqual(body(read, { "Round loop state": { ...listed, write_max_images: 1 } }, {}), { sku: "GF393", paths: ["00_source/主图/a.jpg"], max_total_bytes: 14_000_000 });
+    assert.deepEqual(body(read, { "Round loop state": { ...st, write_max_images: 3, reference_images: ["a.jpg"], write_images: [] } }, {}), { sku: "GF393", pick_source: true, max_count: 3 });
     const connectsTo = (from) => wf.connections[from].main[0].map((c) => c.node);
     assert.deepEqual(connectsTo("Drafts context"), ["Read product photos"]);
     assert.deepEqual(connectsTo("Read product photos"), ["Build drafts Gemini request"]);
@@ -2594,7 +2611,7 @@ describe("khmer_translation workflow (P4 Task 11, KM-1)", () => {
     assert.deepEqual(checkItems[1].check_body.allowed_numbers, [], "each fanpage keeps its own check_base");
     assert.throws(() => run(nodeOf(wf, "Prepare Khmer check"), { "Collect Vietnamese texts": st, "Split fanpages": pages, "Prepare append SKU": appendItems }, [appends[0]]), /append-sku cho fanpage homehub/);
 
-    const wrong = { ok: false, errors: [{ code: "KHMER_NUMBER_NOT_ALLOWED", text: "post_km", message_vi: "số lạ 2027", action_vi: "dịch lại" }] };
+    const wrong = { ok: false, errors: [{ code: "KHMER_MONEY_NOT_PRICE", text: "post_km", message_vi: "số lạ 2027", action_vi: "dịch lại" }] };
     const collected = run(nodeOf(wf, "Collect Khmer checks"), { "Collect Vietnamese texts": st, "Prepare Khmer check": checkItems }, [ok({ ok: true, errors: [] }), ok(wrong)])[0].json.results_body;
     assert.equal(collected.sku, "GF393");
     assert.equal(collected.price, 29);
@@ -2613,11 +2630,11 @@ describe("khmer_translation workflow (P4 Task 11, KM-1)", () => {
       ok: false,
       layout: "per_fanpage",
       files: [],
-      checks: { fanpages: [{ fanpage: "homehub", ok: false, errors: [{ code: "KHMER_NUMBER_NOT_ALLOWED" }] }] },
-      message_vi: "[sku=GF393] Bản dịch Khmer không qua kiểm tra KM-2, chưa ghi file nào. homehub: KHMER_NUMBER_NOT_ALLOWED (post_km) số lạ 2027",
+      checks: { fanpages: [{ fanpage: "homehub", ok: false, errors: [{ code: "KHMER_MONEY_NOT_PRICE" }] }] },
+      message_vi: "[sku=GF393] Bản dịch Khmer không qua kiểm tra KM-2, chưa ghi file nào. homehub: KHMER_MONEY_NOT_PRICE (post_km) số lạ 2027",
       action_vi: "Gõ /retry GF393.",
     };
-    assert.throws(() => run(node, refs, ok(blocked)), /^Error: \[sku=GF393\] Bản dịch Khmer không qua kiểm tra KM-2, chưa ghi file nào\. homehub: KHMER_NUMBER_NOT_ALLOWED .*\/retry GF393/);
+    assert.throws(() => run(node, refs, ok(blocked)), /^Error: \[sku=GF393\] Bản dịch Khmer không qua kiểm tra KM-2, chưa ghi file nào\. homehub: KHMER_MONEY_NOT_PRICE .*\/retry GF393/);
     assert.throws(() => run(node, refs, ok({ ...blocked, message_vi: "không đạt", action_vi: "" })), /^Error: \[sku=GF393\] không đạt$/, "an untagged message is still tagged so the SKU is blocked");
     assert.throws(() => run(node, refs, { statusCode: 500 }), /\[sku=GF393\] Lỗi gọi \/logic\/khmer-results: HTTP 500/);
     assert.throws(() => run(node, refs, ok({ ok: true, files: [] })), /\[sku=GF393\] host_bridge không trả file Khmer nào/);

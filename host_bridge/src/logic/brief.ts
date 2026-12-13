@@ -24,7 +24,7 @@ export interface MergeBriefResult {
   errors: AiIssue[];
 }
 
-type FieldKind = "text" | "list" | "facts" | "gender" | "age";
+type FieldKind = "text" | "list" | "points" | "facts" | "gender" | "age";
 
 /** Brief fields a person may set, and how their text is read. `reference_images` is the AI's choice from real files only. */
 const EDITABLE_FIELDS: Record<string, FieldKind> = {
@@ -35,10 +35,10 @@ const EDITABLE_FIELDS: Record<string, FieldKind> = {
   gender: "gender",
   age_min: "age",
   age_max: "age",
-  selling_points: "list",
+  selling_points: "points",
   material: "text",
   shape: "text",
-  fragile_details: "list",
+  fragile_details: "points",
   image_facts: "facts",
 };
 const AI_ONLY_FIELDS = ["reference_images", "analysis_images", "image_fact_sources"] as const;
@@ -49,6 +49,8 @@ const BRIEF_FIELDS = [...Object.keys(EDITABLE_FIELDS), ...AI_ONLY_FIELDS];
 const PRODUCT_FACTS = ["fanpages", "sell_price_usd", "promo", "restock", "budget_vnd", "ad_age_min", "ad_age_max", "ad_gender"] as const;
 
 const LIST_SEPARATOR = /[,;\n]+/;
+/** Selling points and fragile details are sentences with commas inside, so a pipe separates them; without a pipe the old separators apply (INT-2, amend 2026-12-12). */
+const POINT_SEPARATOR = /\s*\|\s*/;
 /** Facts keep their commas ("14,5 x 10,5 cm"), so only `;` and a new line separate them. */
 const FACT_SEPARATOR = /[;\n]+/;
 const INTEGER_PATTERN = /^\d+$/;
@@ -71,8 +73,9 @@ type Coerced = { ok: true; value: string | number | string[] } | { ok: false; er
 
 function coerce(key: string, kind: FieldKind, raw: unknown): Coerced {
   const text = Array.isArray(raw) ? raw.join(", ") : String(raw).trim();
-  if (kind === "list") {
-    return { ok: true, value: Array.isArray(raw) ? raw.map(String) : text.split(LIST_SEPARATOR).map((part) => part.trim()).filter((part) => part !== "") };
+  if (kind === "list" || kind === "points") {
+    const separator = kind === "points" && text.includes("|") ? POINT_SEPARATOR : LIST_SEPARATOR;
+    return { ok: true, value: Array.isArray(raw) ? raw.map(String) : text.split(separator).map((part) => part.trim()).filter((part) => part !== "") };
   }
   if (kind === "facts") {
     return { ok: true, value: Array.isArray(raw) ? raw.map(String) : text.split(FACT_SEPARATOR).map((part) => part.trim()).filter((part) => part !== "") };

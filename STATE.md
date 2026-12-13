@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-plan`, `/bap-code`, `/bap-fix`, `/bap-tweak`, `/bap-ship`, `/bap-pause` and by `python .hooks/kit.py commit`.
 
-- **Updated At:** `2026-12-13 08:31` (`/bap-pause`)
-- **Active Branch:** `feat/writing-formula-v2`
-- **Current Phase:** `READY_TO_SHIP` (amend 2026-12-12 lần ba: selling_points 5–12, emoji tự do, dòng 2 cụ thể; Task 17–21)
-- **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md`
-- **Active Plan File:** `docs/plans/2026-12-11-writing-aida-edit-plan.md`
-- **Task Progress:** `23/23`
-- **Last Commit:** `docs(runbook): real check of selling points and writing formula v3 (Task 21)` (3790985, đã push origin)
+- **Updated At:** `2026-12-13 09:30` (`/bap-ship`, chưa push)
+- **Active Branch:** `main`
+- **Current Phase:** `IDLE` (nhánh `feat/writing-formula-v2` đã gộp vào main 2026-12-13, merge 225dd8d: chỉ chặn tiền, công thức bài v3, khung 450 ký tự, `selling_points` tối đa 12, bảng xác nhận mỗi điểm một dòng, thông báo hàng chờ rõ hơn)
+- **Active Spec File:** không
+- **Active Plan File:** không
+- **Task Progress:** `0/0`
+- **Last Commit:** `chore(release): merge feat/writing-formula-v2` (225dd8d, **chưa push origin**: main đang trước origin 23 commit)
 
 ## Next Action
 - **Tiếp theo:** `/bap-start`. Hệ thống thật: host_bridge đã khởi động lại 11:46 (nạp `original\` khi /retry và kiểm kích thước PNG từ header). Đã kiểm 2026-12-12: vòng `/images` thật của H027 trả ảnh, hết watermark (Bắp Đại Ca báo, rồi huỷ SKU). Chưa kiểm riêng nhánh `/retry` nạp `original\`.

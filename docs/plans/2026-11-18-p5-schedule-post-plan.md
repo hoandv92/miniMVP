@@ -3,6 +3,8 @@
 - **Branch:** `feat/p5-schedule-post`
 - **Cần Bắp Đại Ca trước Task 5:** M7 (token System User trong credential n8n, quyền trên các fanpage), một fanpage hoặc bài thử được phép đăng.
 
+> **Đã thay thế (kiểm 2026-12-13):** các task dưới đây không còn là việc tồn đọng. Việc thật đã làm trong `2026-11-26-p5-schedule-post-plan.md` (10/10); `VID-1`, `SCH-1`, `LCH-1` đã `[x]`; "Đăng ngày hôm sau" đã bỏ bởi `SCH-2` (xong). Không đánh dấu `[x]` để giữ lịch sử.
+
 ## Tasks
 Each task is small enough for one focused commit. `Tier` decides which model runs it: `light` (Haiku), `standard` (Sonnet), `deep` (Opus). `Check` is `TDD` (logic, API, query, bug) or `Verify` (scaffolding, wiring, DDL, static UI).
 

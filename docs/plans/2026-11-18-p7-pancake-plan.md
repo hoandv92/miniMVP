@@ -3,6 +3,8 @@
 - **Branch:** `feat/p7-pancake`
 - **Cần Bắp Đại Ca trước:** M9 (lệnh mẫu gọi API Pancake đang dùng, **đã xóa token**; credential Pancake trong n8n).
 
+> **Đã thay thế (kiểm 2026-12-13):** các task dưới đây không còn là việc tồn đọng. Việc thật đã làm trong `2026-12-09-p7-pancake-plan.md` (11/11); `PCK-1` đã `[x]`. Không đánh dấu `[x]` để giữ lịch sử.
+
 ## Tasks
 Each task is small enough for one focused commit. `Tier` decides which model runs it: `light` (Haiku), `standard` (Sonnet), `deep` (Opus). `Check` is `TDD` (logic, API, query, bug) or `Verify` (scaffolding, wiring, DDL, static UI).
 

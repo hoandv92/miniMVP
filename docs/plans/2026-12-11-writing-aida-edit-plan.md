@@ -220,7 +220,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** đọc `sop/writing_rules.md`.
 - **Planned commit:** `docs(sop): free emoji for feature lines, a concrete line 2 and no empty praise`
 
-### [ ] Task 20: Contracts follow selling_points 5–12
+### [x] Task 20: Contracts follow selling_points 5–12
 - **Criteria:** `INT-2`
 - **Tier:** light
 - **Check:** Verify

@@ -1,18 +1,19 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-pause`, `/bap-ship` and `kit.py commit`.
 
-- **Updated At:** `2026-12-13 10:05` (`/bap-start`, ghi chú `ADS-1`)
+- **Updated At:** `2026-12-13 11:00` (`/bap-pause`)
 - **Active Branch:** `main`
-- **Current Phase:** `IDLE` (nhánh `feat/writing-formula-v2` đã gộp và đã push origin 2026-12-13, merge 225dd8d)
+- **Current Phase:** `IDLE`. Đã đóng: nhánh `feat/writing-formula-v2` (merge 225dd8d), `SCH-2`, `ADS-2`. Đang mở: `MNU` (menu + bảng việc Telegram) chưa có spec; demo bấm thử đã đăng.
 - **Active Spec File:** không
 - **Active Plan File:** không
 - **Task Progress:** `0/0`
-- **Last Commit:** `docs: mark the old P5, P6, P7 plans as superseded; tick SCH-2 and ADS-2` (d27002e, đã push origin)
+- **Last Commit:** `docs(state): note how to check the 0:05 next-day camp later (ADS-1)` → sửa `4b998a6` (đã push origin)
 
 ## Next Action
-- **Tiếp theo:** `/bap-start`, rồi chọn việc. Hệ thống thật đã chạy code mới (host_bridge khởi động lại, `content_writing` và `sku_intake` đã đẩy n8n). `settings.write_max_images` = 6 trên n8n thật.
-- **Ứng viên việc tiếp (chưa có spec):** menu và bảng việc Telegram (`docs/ideas/2026-12-11-process-optimization.md` mục 4, M1–M6; bài viết 02 chờ sau bài 01 đang chờ duyệt làm Bắp Đại Ca phải cuộn chat); dọn tham số thừa `allowed_numbers`/`allowed_figures`/`layout`; bảng xác nhận có thể vượt 4096 ký tự (12 điểm); hiện cảnh báo `checks[].warnings` cho người duyệt (đã chấp nhận chưa làm).
-- **Chưa kiểm tay trên Telegram:** nút Sửa với `selling_points` dùng `|`; `/retry write NN` giữ `post_source`; Khmer của mẫu `/SKU` khi `selling_points` có số đếm; người đọc Khmer kiểm bản dịch.
+- **Tiếp theo:** `/bap-amend` đưa `MNU-1`…`MNU-5` (menu + bảng việc Telegram) vào spec sau khi Bắp Đại Ca trả lời 3 câu trong demo: (1) đợt 1 (Menu + Bảng việc) hay cả 5; (2) cho kiểm bảng `approvals` có lưu đủ nội dung tin duyệt để gửi lại (nút Mở); (3) bảng việc có hiện bài đã huỷ không.
+- **Demo:** https://claude.ai/artifact/N1cnU4VjphEKKpeZPB5Mar (bấm thử, chưa kiểm trên trình duyệt thật, dữ liệu minh hoạ).
+- **Chưa kiểm tay trên Telegram:** nút Sửa với `selling_points` dùng `\|`; `/retry write NN` giữ `post_source`; Khmer mẫu `/SKU` khi `selling_points` có số đếm.
+- **Test 0:05 ngày mai (ADS-1):** để sau. Cách kiểm đã ghi ở Open items; giữ log ngày chạy thử.
 
 ## Open items
 - **`ADS-1` chờ test "Camp 0:05 ngày mai" thật (Bắp Đại Ca hoãn 2026-12-13, chưa lên lịch).** Cách kiểm sau: chọn "Camp 0:05 ngày mai" cho một bài (nên `meta_dry_run = true` để khỏi tốn tiền) rồi sau 0:05 giờ Campuchia đọc `D:\camflow\logs\host_bridge-<ngày>.jsonl` (các dòng `/logic/launch-target`, `/logic/camp-*`, `/logic/task-track` của SKU đó quanh 17:05 UTC) và file `D:\camflow\sku\<SKU>\04_launch\*_ads_*.json`; đối chiếu `slot_at` của ô camp (`schedule_slots`) với giờ chạy thật, các camp sau cách 3 phút, ô chuyển `used` hoặc `dry_run` (không kẹt `reserved`). Log ngày đó cần giữ lại tới lúc kiểm.

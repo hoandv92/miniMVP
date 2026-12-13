@@ -9,7 +9,7 @@
 - Đổi hợp đồng thì sửa file hợp đồng trong cùng commit, và nói rõ trong báo cáo.
 
 ## Con số và AI
-- Giá và tiền trong bài đăng: **chỉ** đến từ `product_info.txt`, `settings` hoặc `fanpages.json`; code chặn mọi tiền trong bài (`MONEY_IN_POST`, `KHMER_MONEY_NOT_PRICE`). Các số khác trong bài không bị chặn (Bắp Đại Ca quyết định 2026-12-12); người duyệt là chốt cuối. Ngân sách quảng cáo và số lượng tồn trong dữ liệu vẫn **chỉ** đến từ `settings` hoặc `product_info.txt`; luật `/SKU` (quick reply) giữ nguyên.
+- Giá và tiền trong bài đăng: **chỉ** đến từ `product_info.txt`, `settings` hoặc `fanpages.json`; code chặn mọi tiền trong bài (`MONEY_IN_POST`, `KHMER_MONEY_NOT_PRICE`). Các số khác trong bài không bị chặn (Bắp Đại Ca quyết định 2026-12-12); người duyệt là chốt cuối. Ngân sách quảng cáo và số lượng tồn trong dữ liệu vẫn **chỉ** đến từ `settings` hoặc `product_info.txt`; luật số của mẫu `/SKU` (quick reply) chỉ còn ở bản tiếng Việt (`validate-ai`); bản dịch Khmer chỉ dịch nguyên bản Việt đã qua kiểm, không kiểm số lạ (Bắp Đại Ca quyết định 2026-12-13).
 - AI viết với chỗ trống; code (`/logic/fill-templates`) điền số. Mọi đầu ra AI qua `/logic/validate-ai`.
 - Không tạo phản hồi khách hàng giả, ảnh feedback giả, cam kết cụ thể (số ngày, số tiền, thời hạn) không có trong `product_info.txt`. Từ ngữ kích cầu và trấn an chung (ưu đãi, khuyến mãi, cam kết chất lượng) thì được dùng; bài đăng fanpage không chứa nội dung cam kết (Bắp Đại Ca duyệt 2026-11-25).
 

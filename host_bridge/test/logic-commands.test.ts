@@ -466,3 +466,47 @@ describe("routeCommand: /retry of an ads task (ADS-1, P6 Task 5)", () => {
     expect(retry("A0123", [adsRow()])).toMatchObject({ kind: "retry_task", task_id: "A0123-ads-01", track: true });
   });
 });
+
+describe("routeCommand: /retry of a posting step needs a slot launch_runner will run", () => {
+  const blocked = row({ status: "blocked", status_before_block: "scheduled" });
+  const slot = (over: Record<string, unknown> = {}) => ({ sku: "A0123", fanpage: "homehub", state: "reserved", run_no: null, kind: null, ...over });
+  const task = (over: Record<string, unknown> = {}) => ({ task_id: "A0123-post-01", sku: "A0123", type: "post", run_no: 1, status: "blocked", step: "scheduled", ...over });
+  const retry = (slot_rows: Record<string, unknown>[], meta_dry_run: string, extra: Record<string, unknown> = {}) =>
+    routeCommand({ command: "retry", arg: "A0123", sku_pattern: PATTERN, sku_row: blocked, task_rows: [], slot_rows, meta_dry_run, ...extra });
+
+  it("a reserved slot, or a dry-run slot in a real run, is retried as before", () => {
+    expect(retry([slot()], "true")).toMatchObject({ kind: "retry_launch" });
+    expect(retry([slot({ state: "dry_run" })], "false")).toMatchObject({ kind: "retry_launch" });
+  });
+
+  it("a slot already dry-run while dry run is on (blank counts as on) is refused with the reason", () => {
+    for (const flag of ["true", ""]) {
+      const route = retry([slot({ state: "dry_run" })], flag);
+      expect(route).toMatchObject({ kind: "reply", command: "retry_no_slot", arg: "A0123" });
+      expect(route.text_vi).toMatch(/meta_dry_run = true/);
+      expect(route.text_vi).toMatch(/\/post A0123/);
+    }
+  });
+
+  it("no waiting slot of this SKU, kind and run is refused: used, released, another SKU, camp or run", () => {
+    const others = [slot({ state: "used" }), slot({ state: "released" }), slot({ sku: "B0001" }), slot({ kind: "ads" }), slot({ run_no: 2 })];
+    const route = retry(others, "false");
+    expect(route).toMatchObject({ kind: "reply", command: "retry_no_slot" });
+    expect(route.text_vi).not.toMatch(/meta_dry_run/);
+  });
+
+  it("a blocked post or camp task stays blocked when nothing waits for it", () => {
+    const spent = [slot({ state: "dry_run" })];
+    expect(retry(spent, "true", { task_rows: [task()] })).toMatchObject({ kind: "retry_task", track: false, next: { kind: "reply", command: "retry_no_slot" } });
+    const run2 = task({ task_id: "A0123-post-02", run_no: 2, step: "launching" });
+    expect(retry(spent, "true", { task_rows: [run2] })).toMatchObject({ track: false, next: { command: "retry_no_slot" } });
+    expect(retry([slot({ run_no: 2 })], "true", { task_rows: [run2] })).toMatchObject({ track: true, next: { command: "retry_post_run" } });
+    const camp = task({ task_id: "A0123-ads-01", type: "ads", step: "scheduled" });
+    expect(retry([slot()], "true", { task_rows: [camp] })).toMatchObject({ track: false, next: { command: "retry_no_slot" } });
+    expect(retry([slot({ kind: "ads", run_no: 1 })], "true", { task_rows: [camp] })).toMatchObject({ track: true, next: { command: "retry_ads_run" } });
+  });
+
+  it("without slot_rows (an older poller) the answer is unchanged", () => {
+    expect(routeCommand({ command: "retry", arg: "A0123", sku_pattern: PATTERN, sku_row: blocked })).toMatchObject({ kind: "retry_launch" });
+  });
+});

@@ -1,5 +1,6 @@
 import { type ApprovalRow, INTAKE_INFO_STAGE, OPEN_APPROVAL_STATE, promptKeyboard } from "./approvals.js";
 import { STEP_POST_CHOICE } from "./post-run.js";
+import { type ScheduleSlotRow, SlotKind, SlotState, slotKindOf, slotRunOf } from "./schedule.js";
 import {
   DEFAULT_FLOW_RUN,
   RUN_MAX,
@@ -72,6 +73,10 @@ export interface RouteCommandInput {
    * `/intake`: the same rows tell whether the SKU's /intake dialog (stage intake_info, INT-3) still waits for an answer.
    */
   approval_rows?: readonly ApprovalRow[] | null;
+  /** `/retry`: `schedule_slots` rows; absent (an older poller) skips the waiting-slot check. */
+  slot_rows?: readonly Record<string, unknown>[] | null;
+  /** `settings.meta_dry_run` as written; only `false` is a real run. */
+  meta_dry_run?: unknown;
 }
 
 /** Fields the Code node merges into its item; `kind` picks the branch of the `Route kind` switch (retry_translation since P4 Task 11, retry_launch since P5). */
@@ -148,7 +153,8 @@ function defaultFlowRetry(sku: string, type: TaskType, step: string, startRound:
   if (type === TaskType.Write) {
     return step === TRANSLATION_STEP ? { kind: "retry_translation", sku } : { kind: "retry_content", sku, start_round: round };
   }
-  return LAUNCH_STEPS.includes(step) ? { kind: "retry_launch", sku, restore_status: step } : null;
+  // Only posting is launch_runner's: a camp (ads) run 01 has its own retry below.
+  return type === TaskType.Post && LAUNCH_STEPS.includes(step) ? { kind: "retry_launch", sku, restore_status: step } : null;
 }
 
 /** The idea stored in an image task's input (`{"set":2,"idea":"..."}`); anything unreadable is no idea. */
@@ -269,6 +275,8 @@ function routeTaskRetry(arg: string, pattern: RegExp, input: RouteCommandInput):
   const pick = pickRetryTask({ sku, type, run_no: runNo, rows });
   if (pick.kind === "task") {
     const { task } = pick;
+    const step = retryTaskNext(sku, task, pick.restore_status, pick.start_round);
+    const refused = refusedTaskRetry(input, sku, task, step.next);
     return {
       kind: "retry_task",
       sku,
@@ -280,7 +288,7 @@ function routeTaskRetry(arg: string, pattern: RegExp, input: RouteCommandInput):
       status_before_block: String(task.status_before_block ?? ""),
       restore_status: pick.restore_status,
       input: String(task.input ?? ""),
-      ...retryTaskNext(sku, task, pick.restore_status, pick.start_round),
+      ...(refused ? { track: false, next: refused } : step),
     };
   }
   if (pick.kind === "choose") {
@@ -299,9 +307,44 @@ function routeTaskRetry(arg: string, pattern: RegExp, input: RouteCommandInput):
   }
   const legacy = routeRetry(sku, pattern, input.sku_row);
   if (type === null || legacy.kind === "reply" || LEGACY_RETRY_TYPE[legacy.kind] === type) {
-    return legacy;
+    const refused = legacy.kind === "retry_launch" ? noWaitingSlot(input, sku, SlotKind.Post, DEFAULT_FLOW_RUN) : null;
+    return refused ?? legacy;
   }
   return notBlocked();
+}
+
+/**
+ * A posting retry only gives the status back: launch_runner does the work, and only for a slot that still waits (the rule of
+ * launch-target: reserved, or dry-run once dry run is off). Without one, say why instead of promising a repost. Null = go on.
+ */
+function noWaitingSlot(input: RouteCommandInput, sku: string, kind: SlotKind, run: number): RouteCommandResult | null {
+  if (!input.slot_rows) {
+    return null;
+  }
+  const dryRun = String(input.meta_dry_run ?? "").trim().toLowerCase() !== "false";
+  const own = (input.slot_rows as unknown as readonly ScheduleSlotRow[]).filter((row) => {
+    const rowRun = slotRunOf(row);
+    return String(row.sku ?? "").toUpperCase() === sku && slotKindOf(row) === kind && rowRun.ok && rowRun.run_no === run;
+  });
+  if (own.some((row) => row.state === SlotState.Reserved || (row.state === SlotState.DryRun && !dryRun))) {
+    return null;
+  }
+  const again = kind === SlotKind.Ads ? `/ads ${sku}` : `/post ${sku}`;
+  const why =
+    dryRun && own.some((row) => row.state === SlotState.DryRun)
+      ? "ô giờ của lượt này đã chạy thử, mà đang chạy thử (meta_dry_run = true) nên launch_runner không chạy lại ô đó. Bắp Đại Ca tắt meta_dry_run thì ô này chạy thật ngay."
+      : "không còn ô giờ nào của lượt này đang chờ.";
+  const text_vi = `⚠️ Chưa chạy lại được ${sku}: ${why} Trạng thái giữ nguyên. Mở lượt mới bằng ${again}.`;
+  return reply("retry_no_slot", { arg: sku, text_vi });
+}
+
+/** The waiting-slot refusal for the step a retried task would take, or null. */
+function refusedTaskRetry(input: RouteCommandInput, sku: string, task: TaskRow, next: RouteCommandResult): RouteCommandResult | null {
+  const run = runOf(task) ?? DEFAULT_FLOW_RUN;
+  if (next.kind === "retry_launch" || next.command === "retry_post_run") {
+    return noWaitingSlot(input, sku, SlotKind.Post, run);
+  }
+  return next.command === "retry_ads_run" ? noWaitingSlot(input, sku, SlotKind.Ads, run) : null;
 }
 
 /** True while an /intake dialog question of this SKU (stage intake_info) is still open (INT-3, P6 Task 18). */

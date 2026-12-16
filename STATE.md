@@ -7,10 +7,10 @@
 - **Active Spec File:** không
 - **Active Plan File:** không
 - **Task Progress:** `-`
-- **Last Commit:** `fix(menu): send the keyboard back after an answer to a menu question` (nhánh `fix/feedback-over-idea`: thêm cả sửa góp ý bài viết; chưa đẩy lên n8n, chưa khởi động lại host_bridge, chưa merge)
+- **Last Commit:** `chore(release): merge fix/feedback-over-idea` (đã push)
 
 ## Next Action
-- **Tiếp theo:** `MNU` đã ship; menu và bản sửa lọc lượt duyệt đang chạy trên n8n. Còn thử tay `MNU-4` (tin gốc bị xoá), `MNU-5`, `MNU-7`, `MNU-8`, `MNU-9` (ghi chú trong `docs/specs/2026-12-16-telegram-menu.md`). Bắp Đại Ca nên đổi tên credential `Telegram account` trong n8n thành `telegram_bot`. Việc kế: `/bap-fix` lỗi góp ý bị ý tưởng ban đầu lấn át (bài `NN ≥ 02`), rồi `/bap-spec` cho Đang test / Win / Fail và task độc lập.
+- **Tiếp theo:** `MNU` và 3 bản sửa (`/retry` không còn ô giờ, góp ý thay ý tưởng, khung Reply) đã ship, đang chạy trên n8n. **Góp ý bài `NN ≥ 02` chưa thử thật:** Huỷ `H0377 · bài 03`, chờ bài 04, bấm Viết lại, gõ một bối cảnh khác, 3 bài phải theo bối cảnh đó. Còn thử tay `MNU-4`, `MNU-5`, `MNU-7`, `MNU-8`, `MNU-9` (ghi chú trong `docs/specs/2026-12-16-telegram-menu.md`). Nên đổi tên credential `Telegram account` trong n8n thành `telegram_bot`. Việc kế theo lộ trình: `/bap-spec` cho Đang test / Win / Fail và task độc lập (bài mới chạy ngay, không chờ bài cũ).
 - **Demo:** https://claude.ai/artifact/N1cnU4VjphEKKpeZPB5Mar (bấm thử, chưa kiểm trên trình duyệt thật, dữ liệu minh hoạ).
 - **Chưa kiểm tay trên Telegram:** nút Sửa với `selling_points` dùng `\|`; `/retry write NN` giữ `post_source`; Khmer mẫu `/SKU` khi `selling_points` có số đếm.
 - **Test 0:05 ngày mai (ADS-1):** để sau. Cách kiểm đã ghi ở Open items; giữ log ngày chạy thử.

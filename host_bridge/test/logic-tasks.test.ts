@@ -150,11 +150,11 @@ describe("summarizeTasks (TSK-1, /status)", () => {
     expect(result.counts).toEqual({ waiting: 1, done: 1, blocked: 1 });
     expect(result.text_vi).toBe(
       [
+        "Kết quả: 🧪 Đang test",
         "GF393: 3 task (1 chờ Bắp Đại Ca, 1 kẹt, 1 xong)",
         "• Bộ ảnh 02: chờ Bắp Đại Ca (vòng 4)",
         "• Bài 01: xong",
         "• Lượt đăng 01: kẹt. Lỗi: Meta trả lỗi 500 ở bước đăng bài. Gõ /retry GF393 post",
-        "Luồng chính: launching",
       ].join("\n"),
     );
   });
@@ -174,7 +174,7 @@ describe("summarizeTasks (TSK-1, /status)", () => {
       sku: "H0372",
       has_tasks: false,
       counts: {},
-      text_vi: "H0372: chưa có task nào.\nLuồng chính: blocked (dừng ở images_review). Lỗi: Hết vòng.",
+      text_vi: "Kết quả: 🧪 Đang test\nH0372: chưa có task nào.\nLuồng chính: blocked (dừng ở images_review). Lỗi: Hết vòng.",
     });
     expect(summarizeTasks({ sku: "H0372", rows: [] }).text_vi).toBe("H0372: chưa có task nào.");
   });
@@ -182,7 +182,9 @@ describe("summarizeTasks (TSK-1, /status)", () => {
     const note = "Bắp Đại Ca huỷ luồng chính ở bước images_review (TSK-2). Làm tiếp bằng /images H0372, /write H0372, /post H0372.";
     const rows = [task({ task_id: "H0372-images-01", sku: "H0372", status: "cancelled", step: "images_review", round: 2 })];
     const text = summarizeTasks({ sku: "H0372", rows, sku_row: { sku: "H0372", status: "cancelled", last_error: note } }).text_vi;
-    expect(text.split("\n")).toEqual(["H0372: 1 task (1 đã hủy)", "• Bộ ảnh 01: đã hủy", `Luồng chính: đã huỷ (đóng, không kẹt). ${note}`]);
+    expect(text.split("\n")).toEqual(["Kết quả: 🧪 Đang test", "H0372: 1 task (1 đã hủy)", "• Bộ ảnh 01: đã hủy"]);
+    // Without task rows the cancelled main flow is all there is to say.
+    expect(summarizeTasks({ sku: "H0372", rows: [], sku_row: { sku: "H0372", status: "cancelled", last_error: note } }).text_vi.split("\n").at(-1)).toBe(`Luồng chính: đã huỷ (đóng, không kẹt). ${note}`);
     expect(text).not.toMatch(/\/retry/);
   });
   it("shows unknown statuses and types as they are, after the known types", () => {

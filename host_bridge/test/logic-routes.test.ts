@@ -1100,13 +1100,13 @@ describe("logic routes", () => {
     });
 
     const summary = await post("/logic/task-summary", { sku: "GF393", rows: [running], sku_row: { sku: "GF393", status: "launching" } });
-    expect(await summary.json()).toMatchObject({ has_tasks: true, text_vi: "GF393: 1 task (1 đang chạy)\n• Bộ ảnh 01: đang chạy\nLuồng chính: launching" });
+    expect(await summary.json()).toMatchObject({ has_tasks: true, text_vi: "Kết quả: 🧪 Đang test\nGF393: 1 task (1 đang chạy)\n• Bộ ảnh 01: đang chạy" });
     expect((await post("/logic/task-summary", { rows: [] })).status).toBe(400);
 
     const retry = await post("/logic/route-command", { command: "retry", arg: "GF393 images", sku_pattern: "^[A-Z][A-Z0-9]{2,15}$", sku_row: null, task_rows: [{ ...running, status: "blocked" }] });
     expect(await retry.json()).toMatchObject({ item: { kind: "retry_task", task_id: "GF393-images-01", restore_status: "running", track: true, next: { kind: "retry_images", start_round: 1 } } });
     const status = await post("/logic/route-command", { command: "status", arg: "GF393", sku_pattern: "^[A-Z][A-Z0-9]{2,15}$", sku_row: { sku: "GF393", status: "launching" }, task_rows: [running] });
-    expect(await status.json()).toMatchObject({ item: { kind: "reply", command: "status", text_vi: "GF393: 1 task (1 đang chạy)\n• Bộ ảnh 01: đang chạy\nLuồng chính: launching" } });
+    expect(await status.json()).toMatchObject({ item: { kind: "reply", command: "status", text_vi: "Kết quả: 🧪 Đang test\nGF393: 1 task (1 đang chạy)\n• Bộ ảnh 01: đang chạy" } });
 
     // Task 5: the default flow's rows (run 01) from the skus row after a step, or from explicit changes.
     const skuRow = { sku: "GF393", status: "images_review", status_before_block: "", image_round: 2, content_round: 0, video_file: null, id: 4, createdAt: "2026-12-01T00:00:00.000Z" };

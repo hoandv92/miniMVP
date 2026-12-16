@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { routeCommand, type RouteCommandInput } from "../src/logic/commands.js";
+import { MenuSection } from "../src/logic/menu.js";
+import { skuListMessage, skuMessage } from "../src/logic/menu-sku.js";
+import { summarizeTasks } from "../src/logic/tasks.js";
 
 const PATTERN = "^[A-Z][A-Z0-9]{2,15}$";
 const NOW = "2026-12-16T10:00:00.000Z";
@@ -38,5 +41,41 @@ describe("routeCommand: /win, /fail, /testing (KQT)", () => {
     for (const [command, arg] of [["win", ""], ["win", "x"], ["win", "A0123 thêm"], ["testing", "A0123 a"], ["fail", ""]] as const) {
       expect(run(command, arg)).toMatchObject({ kind: "reply", command: "verdict_bad", text_vi: expect.stringMatching(/Dùng: \/(win|fail|testing)/) });
     }
+  });
+});
+
+describe("the SKU card and /status lead with the verdict (KQT-1, KQT-4, KQT-5)", () => {
+  const running = { task_id: "A0123-images-01", sku: "A0123", type: "images", run_no: 1, status: "running" };
+  const lines = (sku_row: Record<string, unknown>, rows: Record<string, unknown>[] = [running]) => summarizeTasks({ sku: "A0123", rows, sku_row }).text_vi.split("\n");
+
+  it("no verdict means testing, even for a cancelled SKU; win and fail show with the reason", () => {
+    expect(lines({ status: "cancelled" })[0]).toBe("Kết quả: 🧪 Đang test");
+    expect(lines({ status: "live", verdict: "win" })[0]).toBe("Kết quả: 🏆 Win");
+    expect(lines({ status: "live", verdict: "failed", verdict_reason: "lỗ" })[0]).toBe("Kết quả: ❌ Fail: lỗ");
+  });
+
+  it("the main flow line shows only what the tasks cannot say", () => {
+    for (const status of ["images_review", "live", "cancelled", "scheduled"]) {
+      expect(lines({ status }).join("\n")).not.toContain("Luồng chính");
+    }
+    for (const status of ["intake", "analyzing", "info_review"]) {
+      expect(lines({ status }).at(-1)).toBe(`Luồng chính: ${status}`);
+    }
+    // Blocked with no blocked task (H0701: stopped before any task).
+    expect(lines({ status: "blocked", status_before_block: "analyzing", last_error: "Thiếu ảnh." }).at(-1)).toBe("Luồng chính: blocked (dừng ở analyzing). Lỗi: Thiếu ảnh.");
+    expect(lines({ status: "blocked" }, [{ ...running, status: "blocked" }]).join("\n")).not.toContain("Luồng chính");
+    expect(lines({ status: "live" }, []).at(-1)).toBe("Luồng chính: live");
+  });
+
+  it("the menu list marks win and fail, keeps the order, and the card offers the verdict buttons", () => {
+    const skus = [{ sku: "H1", verdict: "win" }, { sku: "H2", verdict: "failed" }, { sku: "H3" }];
+    const labels = skuListMessage(MenuSection.PRODUCT, ["H1", "H2", "H3"], skus).buttons[0]?.map((button) => button.text);
+    expect(labels).toEqual(["H1 🏆", "H2 ❌", "H3"]);
+    const card = skuMessage(MenuSection.PRODUCT, "H1", { tasks: [], skuRow: skus[0] });
+    expect(card.buttons[2]?.map((button) => [button.text, button.callback_data])).toEqual([
+      ["🏆 Win", "m:act:win:H1"],
+      ["❌ Fail", "m:act:fail:H1"],
+      ["🧪 Đang test", "m:act:testing:H1"],
+    ]);
   });
 });

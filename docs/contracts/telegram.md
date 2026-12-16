@@ -89,7 +89,7 @@ Lệnh sai cú pháp: trả lời mẫu đúng, không làm gì.
 Tin chữ trùng đúng nhãn (bỏ khoảng trắng hai đầu) là lệnh menu, **luôn ưu tiên hơn** lượt `awaiting_text`; lượt chờ chữ vẫn mở.
 
 ### `callback_data` của menu
-`m:<action>[:<arg>…]`, tối đa 64 byte. Nút duyệt giữ tiền tố `a:`. Hành động: `board`, `page`, `open`, `retry`, `inbox`, `intake`, `skus`, `sku`, `act`, `idea`, `noidea`, `typesku`, và (KQT) `verdict` (Win / Fail / Đang test trên thẻ SKU), `cancels` (danh sách 🗑 Huỷ việc), `cxl` (chọn task), `cxly` (Huỷ hẳn), `cxln` (Quay lại). Nút menu được nhận thì gỡ bàn phím của tin đó và thêm `Đã chọn: <nhãn>` (bấm lại không chạy lần hai).
+`m:<action>[:<arg>…]`, tối đa 64 byte. Nút duyệt giữ tiền tố `a:`. Hành động: `board`, `page`, `open`, `retry`, `inbox`, `intake`, `skus`, `sku`, `act`, `idea`, `noidea`, `typesku`, và (KQT) `cancels` (danh sách 🗑 Huỷ việc), `cxl` (chọn task), `cxly` (Huỷ hẳn), `cxln` (Quay lại). Nút menu được nhận thì gỡ bàn phím của tin đó và thêm `Đã chọn: <nhãn>` (bấm lại không chạy lần hai).
 
 ### ForceReply (ý tưởng và mã SKU)
 Bot hỏi bằng câu có dấu cố định; chỉ tin **trả lời đúng câu đó** (`reply_to_message.text` bắt đầu bằng dấu) được tính:
@@ -113,6 +113,7 @@ Tin chữ không trả lời câu nào đi theo luồng cũ.
 
 ### Thẻ SKU và Bảng việc (KQT)
 - Dòng đầu của thẻ SKU và `/status`: `Kết quả: 🧪 Đang test`, `🏆 Win` hoặc `❌ Fail: <lý do>`. Dòng "Luồng chính: …" chỉ hiện khi chưa có task nào, SKU ở `intake`/`analyzing`/`info_review`, hoặc `blocked` mà không task nào `blocked`. Danh sách SKU ngắn thêm `🏆`/`❌` sau mã.
+- Thẻ SKU có thêm hàng nút **🏆 Win / ❌ Fail / 🧪 Đang test** (`m:act:<win|fail|testing>:<SKU>`), dựng lại đúng lệnh `/win`, `/fail`, `/testing`.
 - Bảng việc có nút **🗑 Huỷ việc** khi còn task chưa xong: danh sách mỗi task một nút (chia trang theo `board_page_size`), chọn → hỏi **Huỷ hẳn** / **Quay lại**.
 
 ### Gợi ý lệnh (`/`)

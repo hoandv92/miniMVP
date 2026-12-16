@@ -8,6 +8,27 @@ import { FAIL_REASON_PROMPT, ideaPromptText, type PromptMessage } from "./menu.j
 export const Verdict = { Testing: "", Win: "win", Failed: "failed" } as const;
 export type Verdict = (typeof Verdict)[keyof typeof Verdict];
 
+/** Icon and name of each verdict, for buttons, cards and lists. */
+export const VERDICT_VI: Readonly<Record<Verdict, { icon: string; label: string }>> = {
+  [Verdict.Testing]: { icon: "🧪", label: "Đang test" },
+  [Verdict.Win]: { icon: "🏆", label: "Win" },
+  [Verdict.Failed]: { icon: "❌", label: "Fail" },
+};
+
+/** The `skus.verdict` of a row; anything unknown reads as testing. */
+export function verdictOf(row: { verdict?: unknown } | null | undefined): Verdict {
+  const value = String(row?.verdict ?? "").trim();
+  return value === Verdict.Win || value === Verdict.Failed ? value : Verdict.Testing;
+}
+
+/** First line of the SKU card and /status. */
+export function verdictLine(row: { verdict?: unknown; verdict_reason?: unknown }): string {
+  const verdict = verdictOf(row);
+  const { icon, label } = VERDICT_VI[verdict];
+  const reason = verdict === Verdict.Failed ? String(row.verdict_reason ?? "").trim() : "";
+  return `Kết quả: ${icon} ${label}${reason ? `: ${reason}` : ""}`;
+}
+
 /** The verdict commands, by command name. */
 export const VERDICT_COMMANDS = { win: Verdict.Win, fail: Verdict.Failed, testing: Verdict.Testing } as const;
 export type VerdictCommand = keyof typeof VERDICT_COMMANDS;

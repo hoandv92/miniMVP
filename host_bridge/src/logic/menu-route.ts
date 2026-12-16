@@ -130,7 +130,7 @@ function skuList(context: Context, section: MenuSection): MenuRouteResult {
     activeDays: setting(input.settings, "menu_active_days"),
     listSize: setting(input.settings, "menu_sku_list_size"),
   });
-  return menu(skuListMessage(section, skus));
+  return menu(skuListMessage(section, skus, input.skus));
 }
 
 function chosenSku(context: Context, section: MenuSection, sku: string): MenuRouteResult {

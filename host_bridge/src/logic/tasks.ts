@@ -7,6 +7,7 @@
  * Tables have no unique constraint, and telegram_poller handles commands one at a time).
  */
 import { DEFAULT_SKU_PATTERN_SOURCE } from "./inputs.js";
+import { verdictLine } from "./verdict.js";
 import type { LogicIssue } from "./issue.js";
 
 /** Enum `tasks.type`. */
@@ -372,6 +373,8 @@ export function pickRetryTask(input: PickRetryInput): PickRetryResult {
 
 export interface LegacySkuRow {
   sku?: string | null;
+  verdict?: unknown;
+  verdict_reason?: unknown;
   status?: string | null;
   status_before_block?: string | null;
   last_error?: string | null;
@@ -432,6 +435,18 @@ function legacyLine(row: LegacySkuRow): string {
   return `Luồng chính: ${status}${before ? ` (dừng ở ${before})` : ""}.${error ? ` Lỗi: ${error}` : ""}`;
 }
 
+/** Steps before the default flow has any task: only `skus.status` can say where the SKU is. */
+const INTAKE_STATUSES: readonly string[] = ["intake", "analyzing", "info_review"];
+
+/** The main flow line is shown only when the tasks cannot say it (KQT, spec 2.2). */
+function saysMoreThanTasks(row: LegacySkuRow, tasks: readonly TaskRow[]): boolean {
+  const status = text(row.status);
+  if (tasks.length === 0 || INTAKE_STATUSES.includes(status)) {
+    return true;
+  }
+  return status === TaskStatus.Blocked && !tasks.some((task) => statusOf(task) === TaskStatus.Blocked);
+}
+
 /** Short /status text of a SKU: one line per task (unfinished ones and the latest finished per type), then the legacy status. */
 export function summarizeTasks(input: SummaryInput): SummaryResult {
   const sku = text(input.sku).toUpperCase();
@@ -441,7 +456,7 @@ export function summarizeTasks(input: SummaryInput): SummaryResult {
     const status = statusOf(row);
     counts[status] = (counts[status] ?? 0) + 1;
   }
-  const lines: string[] = [];
+  const lines: string[] = input.sku_row ? [verdictLine(input.sku_row)] : [];
   if (rows.length === 0) {
     lines.push(`${sku}: chưa có task nào.`);
   } else {
@@ -465,7 +480,7 @@ export function summarizeTasks(input: SummaryInput): SummaryResult {
       }
     }
   }
-  if (input.sku_row) {
+  if (input.sku_row && saysMoreThanTasks(input.sku_row, rows)) {
     lines.push(legacyLine(input.sku_row));
   }
   return { sku, has_tasks: rows.length > 0, counts, text_vi: lines.join("\n") };

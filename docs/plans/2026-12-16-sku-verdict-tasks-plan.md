@@ -46,7 +46,7 @@
 - **How to see:** không nhìn thấy được (Telegram ở Task 8).
 - **Planned commit:** `feat(logic): win, fail and testing commands for the sku verdict`
 
-### [ ] Task 4: Thẻ SKU và `/status` mở đầu bằng kết quả
+### [x] Task 4: Thẻ SKU và `/status` mở đầu bằng kết quả
 - **Criteria:** `KQT-1`, `KQT-4`, `KQT-5`
 - **Tier:** standard
 - **Check:** TDD

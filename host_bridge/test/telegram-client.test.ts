@@ -418,3 +418,26 @@ describe("telegram client sendMessage menu markup (MNU-1, MNU-4, MNU-8)", () => 
     expect(error.code).toBe(TelegramErrorCode.Rejected);
   });
 });
+
+describe("telegram client setMyCommands (MNU-11)", () => {
+  const commands = [
+    { command: "menu", description: "Mở bàn phím menu: /menu" },
+    { command: "status", description: "Xem việc của một SKU: /status SKU" },
+  ];
+
+  it("posts the commands with the scope of one chat", async () => {
+    const { fetchImpl, calls } = recording(() => jsonResponse(200, { ok: true, result: true }));
+    await expect(clientWith(fetchImpl).setMyCommands({ chatId: "555", commands })).resolves.toBeUndefined();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toBe(`https://api.telegram.org/bot${TOKEN}/setMyCommands`);
+    expect(calls[0]?.init.method).toBe("POST");
+    expect(JSON.parse(String(calls[0]?.init.body))).toEqual({ commands, scope: { type: "chat", chat_id: "555" } });
+  });
+
+  it("maps a refusal to a TelegramError without leaking the token", async () => {
+    const { fetchImpl } = recording(() => jsonResponse(400, { ok: false, description: "Bad Request: BOT_COMMAND_INVALID" }));
+    const error = await caught(clientWith(fetchImpl).setMyCommands({ chatId: "555", commands }));
+    expect(error.code).toBe(TelegramErrorCode.Rejected);
+    expectNoToken(error);
+  });
+});

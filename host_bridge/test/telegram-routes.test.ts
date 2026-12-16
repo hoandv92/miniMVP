@@ -63,6 +63,10 @@ class FakeTelegram implements TelegramApi {
     if (this.failure) throw this.failure;
     return { message_id: 300 + this.messages.length };
   }
+
+  async setMyCommands(): Promise<void> {
+    if (this.failure) throw this.failure;
+  }
 }
 
 let server: Server;

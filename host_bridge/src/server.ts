@@ -14,6 +14,7 @@ import { handleFilesRoute } from "./routes/files.js";
 import { geminiHealth, handleGeminiRoute } from "./routes/gemini.js";
 import { handleLogicRoute } from "./routes/logic.js";
 import { handleTelegramRoute } from "./routes/telegram.js";
+import { createBotCommandsSync } from "./telegram/bot-commands-sync.js";
 import { createTelegramClient, type TelegramApi } from "./telegram/client.js";
 import { createN8nForwarder } from "./telegram/forwarder.js";
 import { buildFailureAlertText, createInboxLogWriter, createInboxLoop, type InboxLoop, type InboxStatus } from "./telegram/inbox-loop.js";
@@ -215,6 +216,7 @@ async function main(): Promise<void> {
   const telegram = config.telegramBotToken ? createTelegramClient({ token: config.telegramBotToken }) : undefined;
   const geminiSettings = createGeminiSettingsSource(fileURLToPath(GEMINI_SETTINGS_FILE_URL));
   const gemini = config.geminiApiKeys.length > 0 ? createGeminiKeyPool({ keys: config.geminiApiKeys, settings: geminiSettings.get }) : undefined;
+  const setBotCommands = telegram ? createBotCommandsSync({ telegram }) : undefined;
   const inbox: InboxLoop | undefined =
     telegram && !process.argv.includes(NO_TELEGRAM_INBOX_ARG)
       ? createInboxLoop({
@@ -226,6 +228,10 @@ async function main(): Promise<void> {
           onFailureAlert: (status) => {
             const chatId = inbox?.chatId();
             if (chatId) void telegram.sendMessage({ chatId, text: buildFailureAlertText(status) }).catch(() => undefined);
+          },
+          // MNU-11: the `/` suggestions of Bắp Đại Ca's chat, set once the chat is known; a failure is only logged.
+          onChatId: (chatId) => {
+            void setBotCommands?.(chatId);
           },
         })
       : undefined;

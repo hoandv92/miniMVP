@@ -2,7 +2,9 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { type GetUpdatesOptions, type TelegramApi, TelegramError, TelegramErrorCode } from "../src/telegram/client.js";
+import { BOT_COMMANDS } from "../src/logic/bot-commands.js";
+import { createBotCommandsSync } from "../src/telegram/bot-commands-sync.js";
+import { type GetUpdatesOptions, type SetMyCommandsInput, type TelegramApi, TelegramError, TelegramErrorCode } from "../src/telegram/client.js";
 import type { ForwardResult, TelegramForwarder } from "../src/telegram/forwarder.js";
 import {
   BACKOFF_MS,
@@ -111,6 +113,13 @@ class FakeTelegram implements TelegramApi {
 
   downloadFile(): Promise<never> {
     return Promise.reject(new Error("not used"));
+  }
+
+  readonly commandSets: SetMyCommandsInput[] = [];
+  setMyCommandsImpl: () => Promise<void> = () => Promise.resolve();
+  setMyCommands(input: SetMyCommandsInput): Promise<void> {
+    this.commandSets.push(input);
+    return this.setMyCommandsImpl();
   }
 }
 
@@ -651,5 +660,63 @@ describe("inbox log writer", () => {
     const write = createInboxLogWriter({ dataRoot, onError: (error) => errors.push(error) });
     await expect(write({ event: "failure_streak", at: "2026-12-10T02:00:00.000Z", error_code: null, consecutive_failures: 5 })).resolves.toBeUndefined();
     expect(errors).toHaveLength(1);
+  });
+});
+
+describe("MNU-11 owner chat reported to onChatId", () => {
+  it("reports the chat n8n names on each accepted update, never on a refused one", async () => {
+    const reported: string[] = [];
+    // Telegram delivers update 2 again after n8n refused it once.
+    const h = setup([[messageUpdate(1)], [messageUpdate(2)], [messageUpdate(2)]], {
+      respond: (id, attempt) => (id === 2 && attempt === 1 ? { ok: false, status: 500, reason: "http" } : OK_KNOWN_CHAT),
+      overrides: { onChatId: (chatId) => reported.push(chatId) },
+    });
+    h.loop.start();
+    await waitFor(() => h.store.value === 3, "both accepted");
+    expect(h.forwarder.forwarded).toEqual([1, 2, 2]);
+    expect(reported).toEqual([CHAT_ID_TEXT, CHAT_ID_TEXT]);
+  });
+
+  it("does not report when n8n names no chat", async () => {
+    const reported: string[] = [];
+    const h = setup([[messageUpdate(1)]], { respond: () => ({ ok: true, chatId: null }), overrides: { onChatId: (chatId) => reported.push(chatId) } });
+    h.loop.start();
+    await waitFor(() => h.store.value === 2, "accepted");
+    expect(reported).toEqual([]);
+  });
+
+  it("a throwing onChatId never stops the loop", async () => {
+    const h = setup([[messageUpdate(1)], [messageUpdate(2)]], {
+      overrides: {
+        onChatId: () => {
+          throw new Error("boom");
+        },
+      },
+    });
+    h.loop.start();
+    await waitFor(() => h.store.value === 3, "both accepted");
+    expect(h.forwarder.forwarded).toEqual([1, 2]);
+  });
+
+  it("wired to createBotCommandsSync (as server.ts does): set once when the chat is first known", async () => {
+    const holder: { sync?: (chatId: string) => Promise<void> } = {};
+    const h = setup([[messageUpdate(1)], [messageUpdate(2)], [messageUpdate(3)]], { overrides: { onChatId: (chatId) => void holder.sync?.(chatId) } });
+    holder.sync = createBotCommandsSync({ telegram: h.telegram, log: () => undefined });
+    h.loop.start();
+    await waitFor(() => h.store.value === 4, "three accepted");
+    expect(h.telegram.commandSets).toEqual([{ chatId: CHAT_ID_TEXT, commands: BOT_COMMANDS }]);
+  });
+
+  it("a setMyCommands failure is only logged: updates keep flowing", async () => {
+    const lines: string[] = [];
+    const holder: { sync?: (chatId: string) => Promise<void> } = {};
+    const h = setup([[messageUpdate(1)], [messageUpdate(2)]], { overrides: { onChatId: (chatId) => void holder.sync?.(chatId) } });
+    h.telegram.setMyCommandsImpl = () => Promise.reject(new TelegramError(TelegramErrorCode.Timeout, "Telegram không trả lời.", "Chạy lại."));
+    holder.sync = createBotCommandsSync({ telegram: h.telegram, log: (line) => lines.push(line) });
+    h.loop.start();
+    await waitFor(() => h.store.value === 3 && lines.length === 2, "both accepted and both failures logged");
+    expect(h.forwarder.forwarded).toEqual([1, 2]);
+    expect(h.loop.status().consecutive_failures).toBe(0);
+    expect(lines.every((line) => line.includes(TelegramErrorCode.Timeout))).toBe(true);
   });
 });

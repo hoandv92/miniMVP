@@ -4,6 +4,8 @@
  * cause or stack: every failure is rebuilt from fixed Vietnamese text plus the HTTP status.
  */
 
+import type { BotCommand } from "../logic/bot-commands.js";
+
 export const TELEGRAM_API_BASE_URL = "https://api.telegram.org";
 export const TELEGRAM_ALLOWED_UPDATES = ["message", "callback_query"] as const;
 /** The relay route `POST /telegram/get-updates` (diagnosis) never waits: timeout=0 returns at once. */
@@ -81,6 +83,15 @@ export interface SendMessageResult {
   message_id: number;
 }
 
+/** `setMyCommands` for one chat only (BotCommandScopeChat, MNU-11): the suggestions show in Bắp Đại Ca's chat, nowhere else. */
+export interface SetMyCommandsInput {
+  chatId: string;
+  commands: readonly BotCommand[];
+}
+
+/** Bot API `BotCommandScope` type of a single chat. */
+const COMMAND_SCOPE_CHAT = "chat";
+
 export interface GetUpdatesOptions {
   /** Long poll (TGL-2): Telegram holds the call up to TELEGRAM_LONG_POLL_TIMEOUT_SECONDS. */
   longPoll?: boolean;
@@ -98,6 +109,8 @@ export interface TelegramApi {
   sendMessage(input: SendMessageInput): Promise<SendMessageResult>;
   /** getFile then download (VID-1); refuses a file above `maxBytes` before downloading it. */
   downloadFile(fileId: string, maxBytes: number): Promise<{ data: Uint8Array; file_path: string }>;
+  /** Replaces the `/` suggestions of one chat (MNU-11). */
+  setMyCommands(input: SetMyCommandsInput): Promise<void>;
 }
 
 export enum TelegramErrorCode {
@@ -315,6 +328,10 @@ export function createTelegramClient(options: TelegramClientOptions): TelegramAp
         throw new TelegramError(TelegramErrorCode.BadResponse, "Telegram trả về tin nhắn sai dạng (thiếu message_id).", RETRY_ACTION_VI);
       }
       return { message_id: result.message_id };
+    },
+    async setMyCommands(input) {
+      const commands = input.commands.map(({ command, description }) => ({ command, description }));
+      await call("setMyCommands", { commands, scope: { type: COMMAND_SCOPE_CHAT, chat_id: input.chatId } });
     },
     async sendMediaGroup(input) {
       const form = new FormData();

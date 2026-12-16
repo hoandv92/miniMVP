@@ -35,7 +35,7 @@
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(telegram): send reply keyboards, force reply and replies to a message`
 
-### [ ] Task 3: Danh sách lệnh gợi ý và `setMyCommands`
+### [x] Task 3: Danh sách lệnh gợi ý và `setMyCommands`
 - **Criteria:** `MNU-11`
 - **Tier:** deep
 - **Check:** TDD

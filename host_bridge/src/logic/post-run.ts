@@ -11,7 +11,7 @@ import { khmerChecksPath } from "./khmer-flow.js";
 import { DEFAULT_POST_RUN, type VideoEntry, checkLaunchVideo, openingLine, postPathOf, postViPath } from "./launch.js";
 import { type OpeningHistoryRow, OPENING_HISTORY_DAYS, openingWarnings } from "./opening.js";
 import { ScheduleMode } from "./schedule.js";
-import { type TaskChange, type TaskRow, TaskStatus, TaskType, latestTask, nextRunNo, runOf, startTask, taskId } from "./tasks.js";
+import { type TaskChange, type TaskRow, TaskStatus, TaskType, latestTask, nextRunNo, runOf, startTask, taskId, holdsLane } from "./tasks.js";
 import { VIDEO_CHOICE_MAX } from "./video.js";
 import { type ChoiceButton, videoChoiceButtons } from "./video-watch.js";
 
@@ -23,8 +23,6 @@ const STEP_SCHEDULED = "scheduled";
 export const STEP_POST_CHOICE = "post_choice";
 /** request_approval sends 1..9 buttons: the post question keeps the latest ready posts. */
 export const POST_BUTTON_MAX = 9;
-/** Statuses of another post run that hold the post lane (TSK-1): a new run queues behind them. */
-const LANE_STATUSES: readonly string[] = [TaskStatus.Queued, TaskStatus.Running, TaskStatus.Waiting];
 /** Statuses of this run's own row that still allow the choice (the row written at `/post` time, waiting for the buttons). */
 const OPEN_RUN_STATUSES: readonly string[] = [TaskStatus.Queued, TaskStatus.Running, TaskStatus.Waiting];
 /** Statuses of a run that `/retry SKU post NN` may ask again (a blocked run, or one /retry already set back running/queued). */
@@ -312,7 +310,7 @@ export type CheckPostRunResult =
     }
   | Failure;
 
-/** Lane check of the post type: another run of the SKU queued, running or waiting (not this run). */
+/** Lane check of the post type: another run of the SKU queued or running (not this run; `holdsLane`, KQT). */
 function postLaneAhead(rows: readonly TaskRow[], sku: string, postRun: number): string[] {
   const runs = new Set<number>();
   for (const row of rows) {
@@ -321,7 +319,7 @@ function postLaneAhead(rows: readonly TaskRow[], sku: string, postRun: number): 
   }
   return [...runs]
     .sort((a, b) => a - b)
-    .filter((run) => LANE_STATUSES.includes(text(latestTask(rows, sku, TaskType.Post, run)?.status).toLowerCase()))
+    .filter((run) => holdsLane(latestTask(rows, sku, TaskType.Post, run) ?? {}))
     .map((run) => taskId(sku, TaskType.Post, run));
 }
 

@@ -301,7 +301,7 @@ describe("logic routes", () => {
 
   it("image-set-start opens task images NN >= 02 from raw Data Table rows, or refuses with a reason (IMG-3, Task 7)", async () => {
     const scenes = ["a", "b", "c"].map((scene_id) => ({ scene_id, categories: '["kitchen"]', uses: null, wins: null, active: true, last_used_at: null, id: 1 }));
-    const body = { sku: "gf393", idea: "bãi biển", sku_row: { sku: "GF393", category: "kitchen", scene_ids: '["a"]', status: "launching" }, source_images: 2, used_scene_ids: ["b"], scenes, task_rows: [{ task_id: "GF393-images-01", sku: "GF393", type: "images", run_no: 1, status: "waiting" }], now: "2026-12-02T10:00:00+07:00", sku_pattern: "^[A-Z][A-Z0-9]{2,15}$" };
+    const body = { sku: "gf393", idea: "bãi biển", sku_row: { sku: "GF393", category: "kitchen", scene_ids: '["a"]', status: "launching" }, source_images: 2, used_scene_ids: ["b"], scenes, task_rows: [{ task_id: "GF393-images-01", sku: "GF393", type: "images", run_no: 1, status: "running" }], now: "2026-12-02T10:00:00+07:00", sku_pattern: "^[A-Z][A-Z0-9]{2,15}$" };
     const queued = (await (await post("/logic/image-set-start", body)).json()) as Record<string, unknown>;
     expect(queued).toMatchObject({ ok: true, set: 2, task_id: "GF393-images-02", queued: true, scene_ids: ["c"], change: { status: "queued", run_no: 2, input: { set: 2, idea: "bãi biển" } } });
     const started = (await (await post("/logic/image-set-start", { ...body, task_rows: [] })).json()) as Record<string, unknown>;
@@ -312,7 +312,7 @@ describe("logic routes", () => {
   });
 
   it("post-start opens task write NN >= 02 or refuses with a reason (TXT-3, Task 8)", async () => {
-    const body = { sku: "gf393", idea: "quà tặng", sku_row: { sku: "GF393", status: "launching" }, has_brief: true, task_rows: [{ task_id: "GF393-write-01", sku: "GF393", type: "write", run_no: 1, status: "waiting" }], now: "2026-12-02T10:00:00+07:00", sku_pattern: "^[A-Z][A-Z0-9]{2,15}$" };
+    const body = { sku: "gf393", idea: "quà tặng", sku_row: { sku: "GF393", status: "launching" }, has_brief: true, task_rows: [{ task_id: "GF393-write-01", sku: "GF393", type: "write", run_no: 1, status: "running" }], now: "2026-12-02T10:00:00+07:00", sku_pattern: "^[A-Z][A-Z0-9]{2,15}$" };
     expect(await (await post("/logic/post-start", body)).json()).toMatchObject({ ok: true, post: 2, task_id: "GF393-write-02", queued: true, change: { type: "write", status: "queued", run_no: 2, input: { post: 2, idea: "quà tặng" } } });
     expect(await (await post("/logic/post-start", { ...body, has_brief: false })).json()).toMatchObject({ ok: false, error: { code: "BRIEF_MISSING" } });
     expect((await post("/logic/post-start", { ...body, has_brief: "yes" })).status).toBe(400);

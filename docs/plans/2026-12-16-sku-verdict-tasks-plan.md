@@ -24,7 +24,7 @@
 - **How to see:** mở `docs/contracts/telegram.md`, bảng Lệnh.
 - **Planned commit:** `docs(contracts): sku verdict, running-only lanes and task cancel`
 
-### [ ] Task 2: Chỉ task đang chạy giữ hàng
+### [x] Task 2: Chỉ task đang chạy giữ hàng
 - **Criteria:** `KQT-6`, `KQT-7`
 - **Tier:** deep
 - **Check:** TDD

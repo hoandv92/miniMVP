@@ -79,12 +79,13 @@ describe("startPost (/write SKU [idea])", () => {
     expect(start({ task_rows: [task(), task({ task_id: "GF393-write-02", run_no: 2, status: "done" })] })).toMatchObject({ ok: true, post: 3, task_id: "GF393-write-03" });
   });
 
-  it("queues behind a write task of the SKU that is queued, running or waiting (post 01 included) and says so", () => {
-    const stateVi: Record<string, string> = { queued: "đang xếp hàng", running: "đang chạy", waiting: "đang chờ duyệt" };
-    for (const status of ["queued", "running", "waiting"]) {
+  it("queues behind a write task of the SKU that is queued or running (post 01 included) and says so (KQT-7)", () => {
+    const stateVi: Record<string, string> = { queued: "đang xếp hàng", running: "đang chạy" };
+    for (const status of ["queued", "running"]) {
       expect(start({ task_rows: [task({ status })] })).toMatchObject({ ok: true, post: 2, queued: true, change: { status: "queued" }, message_vi: `Bài 02 của GF393 xếp hàng sau: bài 01 (${stateVi[status]}). Mỗi SKU chạy một bài một lúc; bài 02 tự chạy khi bài trước xong.` });
     }
     expect(start({ task_rows: [task({ status: "blocked" })] })).toMatchObject({ ok: true, queued: false });
+    expect(start({ task_rows: [task({ status: "waiting" })] })).toMatchObject({ ok: true, queued: false }); // KQT-6: post 01 waiting for its choice does not hold the lane
     expect(start({ task_rows: [task({ type: "images", task_id: "GF393-images-02", run_no: 2, status: "running" })] })).toMatchObject({ ok: true, queued: false });
   });
 

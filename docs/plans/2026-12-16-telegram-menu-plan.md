@@ -123,7 +123,7 @@
 - **How to see:** Telegram, chat bot: gõ `/menu` → 6 nút ở đáy; bấm "📋 Bảng việc" → bảng việc có nhóm và nút.
 - **Planned commit:** `feat(n8n): telegram menu and task board in the poller`
 
-### [ ] Task 11: Cổng kiểm cuối
+### [x] Task 11: Cổng kiểm cuối
 - **Criteria:** `MNU-12`
 - **Tier:** light
 - **Check:** Verify

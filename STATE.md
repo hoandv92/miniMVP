@@ -1,16 +1,16 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-pause`, `/bap-ship` and `kit.py commit`.
 
-- **Updated At:** `2026-12-16 16:18` (`/bap-plan`)
+- **Updated At:** `2026-12-16 16:19` (`/bap-plan`)
 - **Active Branch:** `feat/telegram-menu`
-- **Current Phase:** `READY_TO_BUILD`. Đã đóng: nhánh `feat/writing-formula-v2` (merge 225dd8d), `SCH-2`, `ADS-2`. Đang mở: `MNU` (menu + bảng việc Telegram) spec đã duyệt, plan 11 task.
+- **Current Phase:** `READY_TO_SHIP`. Đã đóng: nhánh `feat/writing-formula-v2` (merge 225dd8d), `SCH-2`, `ADS-2`. Đang mở: `MNU` (menu + bảng việc Telegram) spec đã duyệt, plan 11 task.
 - **Active Spec File:** `docs/specs/2026-12-16-telegram-menu.md`
 - **Active Plan File:** `docs/plans/2026-12-16-telegram-menu-plan.md`
-- **Task Progress:** `10/11`
-- **Last Commit:** `feat(n8n): telegram menu and task board in the poller (Task 10)` (nhánh `feat/telegram-menu`)
+- **Task Progress:** `11/11`
+- **Last Commit:** `docs(spec): tick telegram menu criteria after the live check (Task 11)` (nhánh `feat/telegram-menu`)
 
 ## Next Action
-- **Tiếp theo:** Task 10 `MNU`: code trong repo đã xong, `check --full` xanh, **chưa commit** (`telegram_poller.json`, `telegram-menu.test.mjs`, `workflows.test.mjs`, `telegram.md`). Chờ Bắp Đại Ca đồng ý: chạy `create-tables.mjs`, push `telegram_poller` lên n8n, khởi động lại host_bridge, rồi thử tay `MNU-1..10`; đạt thì `kit.py commit 10`, rồi Task 11. Trước `/bap-ship`: xử lý giới hạn 2000 dòng / 1 MB của `/logic/menu-route`.
+- **Tiếp theo:** 11/11 task `MNU` xong, menu đang chạy trên n8n. Còn thử tay `MNU-4` (tin gốc bị xoá), `MNU-5`, `MNU-7`, `MNU-8`, `MNU-9` (ghi chú trong spec). Trước `/bap-ship`: xử lý giới hạn 2000 dòng / 1 MB của `/logic/menu-route` và tên credential Telegram lệch giữa repo (`telegram_bot`) và n8n đang chạy. Sau đó: `/bap-fix` lỗi `/retry` đăng bài (H0807), lỗi góp ý bị ý tưởng ban đầu lấn át (bài `NN ≥ 02`), rồi `/bap-spec` cho Đang test / Win / Fail và task độc lập.
 - **Demo:** https://claude.ai/artifact/N1cnU4VjphEKKpeZPB5Mar (bấm thử, chưa kiểm trên trình duyệt thật, dữ liệu minh hoạ).
 - **Chưa kiểm tay trên Telegram:** nút Sửa với `selling_points` dùng `\|`; `/retry write NN` giữ `post_source`; Khmer mẫu `/SKU` khi `selling_points` có số đếm.
 - **Test 0:05 ngày mai (ADS-1):** để sau. Cách kiểm đã ghi ở Open items; giữ log ngày chạy thử.

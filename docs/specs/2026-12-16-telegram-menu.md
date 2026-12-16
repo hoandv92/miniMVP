@@ -53,18 +53,20 @@
 - **External services:** Telegram Bot API (`sendMessage` với `ReplyKeyboardMarkup`/`ForceReply`/`reply_parameters`, `setMyCommands`, `editMessageReplyMarkup`). Test dùng fake Telegram client có sẵn trong test của relay; không gọi Telegram thật trong test. Contract check: tra tài liệu Bot API hiện hành cho bốn phương thức trên, ghi vào `telegram.md`.
 
 ## 4. Acceptance criteria
-- [ ] `MNU-1` Gõ `/menu` (hoặc `/start`) trong chat của Bắp Đại Ca → bot gửi bàn phím cố định 6 nút, giữ lại sau khi đóng mở app. Chat khác gõ thì không được gì.
-- [ ] `MNU-2` Đang có lượt chờ góp ý (`awaiting_text`), bấm "📋 Bảng việc" → nhận bảng việc; lượt chờ góp ý vẫn mở, tin sau đó gõ chữ thường vẫn được tính là góp ý. Test thuần cho `classifyText`.
-- [ ] `MNU-3` Bảng việc hiện đúng 5 nhóm theo luật mục 2, không có task `cancelled`, đúng `board_done_count` việc xong mới nhất, chia trang khi quá `board_page_size`. Test thuần với dữ liệu mẫu có dòng trùng `task_id`.
+- [x] `MNU-1` Gõ `/menu` (hoặc `/start`) trong chat của Bắp Đại Ca → bot gửi bàn phím cố định 6 nút, giữ lại sau khi đóng mở app. Chat khác gõ thì không được gì.
+- [x] `MNU-2` Đang có lượt chờ góp ý (`awaiting_text`), bấm "📋 Bảng việc" → nhận bảng việc; lượt chờ góp ý vẫn mở, tin sau đó gõ chữ thường vẫn được tính là góp ý. Test thuần cho `classifyText`.
+- [x] `MNU-3` Bảng việc hiện đúng 5 nhóm theo luật mục 2, không có task `cancelled`, đúng `board_done_count` việc xong mới nhất, chia trang khi quá `board_page_size`. Test thuần với dữ liệu mẫu có dòng trùng `task_id`.
 - [ ] `MNU-4` Bấm [Mở] ở một việc chờ duyệt → bot gửi tin ngắn trả lời vào tin duyệt gốc; bấm trích dẫn nhảy tới tin gốc và nút duyệt ở đó vẫn dùng được. Tin gốc không còn → tin báo "tin duyệt gốc không còn, gõ /status SKU".
 - [ ] `MNU-5` Bấm [Chạy lại] ở một việc kẹt → kết quả giống hệt gõ `/retry SKU loại NN`.
-- [ ] `MNU-6` "📥 Nhập SKU" liệt kê đúng thư mục `inbox` khớp mẫu SKU và chưa có dòng `skus`; bấm một SKU → giống gõ `/intake SKU` (kể cả trả lời "đã có" hay "đang chờ"). `inbox` trống → tin "Không có SKU chờ nhập".
+- [x] `MNU-6` "📥 Nhập SKU" liệt kê đúng thư mục `inbox` khớp mẫu SKU và chưa có dòng `skus`; bấm một SKU → giống gõ `/intake SKU` (kể cả trả lời "đã có" hay "đang chờ"). `inbox` trống → tin "Không có SKU chờ nhập".
 - [ ] `MNU-7` "📦 Sản phẩm" hiện danh sách SKU ngắn theo luật mục 2 (tối đa `menu_sku_list_size`, kèm [Gõ mã SKU]); bấm SKU → thẻ có nội dung như `/status SKU` và các nút [Ảnh mới] [Viết bài] [Đăng] [Quảng cáo] [Prompt] [Tìm video], mỗi nút giống lệnh gõ tay tương ứng.
 - [ ] `MNU-8` "🖼 Hình ảnh" / "✍️ Viết bài": chọn SKU → [Không ý tưởng] chạy `/images SKU` / `/write SKU`; [Gõ ý tưởng] → câu hỏi ForceReply, trả lời câu hỏi đó → chạy `/images SKU <ý tưởng>` / `/write SKU <ý tưởng>`. Tin chữ không trả lời câu hỏi không bị tính là ý tưởng.
 - [ ] `MNU-9` "🚀 Đăng & QC": chọn SKU → [Đăng] giống `/post SKU`, [Quảng cáo] giống `/ads SKU`.
-- [ ] `MNU-10` Nút trong tin menu bấm một lần là gỡ bàn phím của tin đó; bấm lại tin cũ đã gỡ không chạy lệnh lần hai.
-- [ ] `MNU-11` Gõ `/` trong chat của Bắp Đại Ca → Telegram gợi ý danh sách lệnh đang chạy thật kèm mô tả tiếng Việt có cú pháp; không có `today`, `win`, `fail`, `relaunch`, `addpage`, `pause`, `resume`. Test đối chiếu danh sách với `routeCommand`.
-- [ ] `MNU-12` `check --full` xanh; `telegram.md`, `host_bridge_api.md`, `data_tables.md` (4 khóa `settings`) cập nhật cùng commit với code.
+- [x] `MNU-10` Nút trong tin menu bấm một lần là gỡ bàn phím của tin đó; bấm lại tin cũ đã gỡ không chạy lệnh lần hai.
+- [x] `MNU-11` Gõ `/` trong chat của Bắp Đại Ca → Telegram gợi ý danh sách lệnh đang chạy thật kèm mô tả tiếng Việt có cú pháp; không có `today`, `win`, `fail`, `relaunch`, `addpage`, `pause`, `resume`. Test đối chiếu danh sách với `routeCommand`.
+- [x] `MNU-12` `check --full` xanh; `telegram.md`, `host_bridge_api.md`, `data_tables.md` (4 khóa `settings`) cập nhật cùng commit với code.
+
+Ghi chú kiểm tay 2026-12-16: phần chỉ có test tự động (chưa thử trên Telegram thật): chat khác gõ `/menu` (`MNU-1`), chia trang (`MNU-3`), `inbox` trống (`MNU-6`). Còn chờ thử tay: `MNU-4` trường hợp tin gốc không còn; `MNU-5` nút [Chạy lại]; `MNU-7` nút [Gõ mã SKU], [Prompt], [Tìm video]; `MNU-8` [Không ý tưởng] và trả lời câu hỏi ý tưởng ảnh; `MNU-9` nút [Quảng cáo].
 
 ## 5. Edge cases
 - Bàn phím cố định gửi chữ: nhãn có emoji; so khớp nguyên nhãn sau khi bỏ khoảng trắng hai đầu. Chữ khác nhãn một ký tự → coi là chữ thường.

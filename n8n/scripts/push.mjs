@@ -5,7 +5,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { ApiError, createClient, fail, loadApiConfig, WORKFLOWS_DIR } from "./lib/api.mjs";
-import { normalizeWorkflow, toPushBody, validateWorkflowText } from "./lib/workflows.mjs";
+import { normalizeWorkflow, resolveCredentialIds, toPushBody, validateWorkflowText } from "./lib/workflows.mjs";
 
 const HTTP_NOT_FOUND = 404;
 
@@ -40,15 +40,27 @@ async function main() {
   }
 
   const client = createClient(loadApiConfig());
-  for (const { file, text } of loaded) {
-    const workflow = JSON.parse(text);
+  const live = [];
+  for await (const workflow of client.list("/workflows")) live.push(workflow);
+  const resolved = loaded.map(({ file, text }) => {
+    const source = JSON.parse(text);
+    return { file, source, ...resolveCredentialIds(source, live) };
+  });
+  const unresolved = resolved.flatMap((entry) => entry.problems);
+  if (unresolved.length > 0) {
+    for (const problem of unresolved) console.error(`[${problem.code}] ${problem.message_vi}\n  → ${problem.action_vi}`);
+    throw new Error(`${unresolved.length} lỗi credential, không đẩy workflow nào.`);
+  }
+
+  for (const { file, source, workflow, mapped } of resolved) {
+    for (const item of mapped) console.log(`${workflow.name}: ${item.name} → credential "${item.live_name}" (${item.nodes} node)`);
     const body = toPushBody(workflow);
     if (await existsOnServer(client, workflow.id)) {
       await client.request("PUT", `/workflows/${encodeURIComponent(workflow.id)}`, body);
       console.log(`đã cập nhật ${workflow.name} (id ${workflow.id})`);
     } else {
       const created = await client.request("POST", "/workflows", body);
-      writeFileSync(file, `${JSON.stringify(normalizeWorkflow({ ...workflow, id: created.id }), null, 2)}\n`, "utf8");
+      writeFileSync(file, `${JSON.stringify(normalizeWorkflow({ ...source, id: created.id }), null, 2)}\n`, "utf8");
       console.log(`đã tạo ${workflow.name} (id mới ${created.id}, đã ghi vào file)`);
     }
   }

@@ -23,6 +23,7 @@ export const ErrorCode = Object.freeze({
   RetryUnsafe: "RETRY_UNSAFE",
   WebhookAuthMissing: "WEBHOOK_AUTH_MISSING",
   TelegramPollSchedule: "TELEGRAM_POLL_SCHEDULE",
+  CredentialAmbiguous: "CREDENTIAL_AMBIGUOUS",
 });
 
 const HTTP_REQUEST_NODE = "n8n-nodes-base.httpRequest";
@@ -223,6 +224,48 @@ export function normalizeWorkflow(raw) {
 /** Body for POST/PUT /api/v1/workflows. */
 export function toPushBody(workflow) {
   return pick(workflow, PUSH_FIELDS);
+}
+
+/**
+ * A credential written by name only (telegram_bot: the API cannot list credentials) takes the id of a credential the live
+ * workflows already use: the one with the same name, else the only one of its type. Several and none with the name → a
+ * problem, never a guess. No live workflow uses the type (new install) → left as written.
+ */
+export function resolveCredentialIds(workflow, liveWorkflows) {
+  const known = new Map();
+  for (const node of liveWorkflows.flatMap((live) => live.nodes ?? [])) {
+    for (const [type, credential] of Object.entries(node.credentials ?? {})) {
+      if (!credential?.id) continue;
+      if (!known.has(type)) known.set(type, new Map());
+      known.get(type).set(credential.id, credential.name);
+    }
+  }
+  const mapped = new Map();
+  const problems = new Map();
+  const copy = structuredClone(workflow);
+  for (const node of copy.nodes ?? []) {
+    for (const [type, credential] of Object.entries(node.credentials ?? {})) {
+      const candidates = [...(known.get(type) ?? [])];
+      if (credential.id || candidates.length === 0) continue;
+      const sameName = candidates.filter(([, name]) => name === credential.name);
+      const matches = sameName.length > 0 ? sameName : candidates;
+      const key = `${type}:${credential.name}`;
+      if (matches.length > 1) {
+        problems.set(key, issue(
+          ErrorCode.CredentialAmbiguous,
+          `${workflow.name}: n8n có ${matches.length} credential loại ${type}, không biết "${credential.name}" là cái nào.`,
+          `Đổi tên đúng một credential trong n8n thành "${credential.name}" rồi đẩy lại.`,
+        ));
+        continue;
+      }
+      const [id, liveName] = matches[0];
+      node.credentials[type] = { id, name: liveName };
+      const entry = mapped.get(key) ?? { type, name: credential.name, id, live_name: liveName, nodes: 0 };
+      entry.nodes += 1;
+      mapped.set(key, entry);
+    }
+  }
+  return { workflow: copy, mapped: [...mapped.values()], problems: [...problems.values()] };
 }
 
 /** File name for a workflow; refuses anything that is not a plain snake_case name. */

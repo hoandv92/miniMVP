@@ -1,16 +1,16 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-pause`, `/bap-ship` and `kit.py commit`.
 
-- **Updated At:** `2026-12-17 00:55` (`/bap-plan`)
+- **Updated At:** `2026-12-17 01:05` (`/bap-pause`)
 - **Active Branch:** `feat/sku-verdict-tasks`
-- **Current Phase:** `READY_TO_BUILD` (`KQT`: kết quả SKU + task độc lập, plan 11 task). Đã đóng: `MNU` (merge cc72a4b), `feat/writing-formula-v2` (merge 225dd8d), `SCH-2`, `ADS-2`.
+- **Current Phase:** `KQT_LIVE_TEST`: `KQT` Task 1–9 đã commit, 4 workflow đã đẩy lên n8n, host_bridge đã nạp. Chờ Bắp Đại Ca thử trên Telegram (xem Next Action).
 - **Active Spec File:** `docs/specs/2026-12-16-sku-verdict-independent-tasks.md`
 - **Active Plan File:** `docs/plans/2026-12-16-sku-verdict-tasks-plan.md`
-- **Task Progress:** `9/11`
-- **Last Commit:** `feat(n8n): a cancelled task asks for no review (Task 9)` (đã push)
+- **Task Progress:** `9/11` (Task 10 chờ thử tay, Task 11 chưa làm)
+- **Last Commit:** `chore(state): kqt workflows deployed, waiting for the live test` (`d5a2c8e`, chưa push)
 
 ## Next Action
-- **Tiếp theo:** `KQT` Task 10: đã đẩy 4 workflow và khởi động lại host_bridge (2026-12-17, sao lưu `D:\camflow\backup\*_before_kqt_2026-12-17.json`), **chờ Bắp Đại Ca thử trên Telegram**; đạt thì `kit.py commit 10`, rồi Task 11. Còn chờ quyết: `/post` chọn xong khi lượt đăng khác đang chạy thì xếp hàng (đang giữ) hay chạy song song. Còn thử tay `MNU-4`, `MNU-5`, `MNU-7`, `MNU-8`, `MNU-9`.
+- **Tiếp theo:** `/bap-start`, rồi Bắp Đại Ca thử 9 bước `KQT` trên Telegram (bảng đã gửi: 📦 Sản phẩm → H0377 → Win/Fail/Testing, Viết bài, Bảng việc → Huỷ việc, /cancel H0807 post 01). Gửi kết quả; đạt thì `python .hooks/kit.py commit 10` rồi làm Task 11.
 - **Demo:** https://claude.ai/artifact/N1cnU4VjphEKKpeZPB5Mar (bấm thử, chưa kiểm trên trình duyệt thật, dữ liệu minh hoạ).
 - **Chưa kiểm tay trên Telegram:** nút Sửa với `selling_points` dùng `\|`; `/retry write NN` giữ `post_source`; Khmer mẫu `/SKU` khi `selling_points` có số đếm.
 - **Test 0:05 ngày mai (ADS-1):** để sau. Cách kiểm đã ghi ở Open items; giữ log ngày chạy thử.

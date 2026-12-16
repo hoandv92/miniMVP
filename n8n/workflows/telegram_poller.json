@@ -1273,7 +1273,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ command: $json.command, arg: $json.arg, sku_pattern: $json.sku_pattern, ...($json.approval_rows ? { approval_rows: $json.approval_rows } : {}), sku_row: $json.sku_row, task_rows: $json.task_rows ?? [] }) }}"
+        "jsonBody": "={{ JSON.stringify({ command: $json.command, arg: $json.arg, sku_pattern: $json.sku_pattern, ...($json.approval_rows ? { approval_rows: $json.approval_rows } : {}), sku_row: $json.sku_row, task_rows: $json.task_rows ?? [], ...($json.command === 'retry' ? { slot_rows: $('Load slots').all().map((i) => i.json).filter((r) => String(r.sku ?? '').toUpperCase() === String($json.arg ?? '').trim().split(/\\s+/)[0].toUpperCase()), meta_dry_run: $('Load settings').all().find((i) => i.json.key === 'meta_dry_run')?.json.value ?? '' } : {}) }) }}"
       },
       "credentials": {
         "httpHeaderAuth": {
@@ -1769,6 +1769,33 @@
           "name": "telegram_bot"
         }
       }
+    },
+    {
+      "id": "7b0c2a8e-4d51-4f0a-9a3e-5c2f1d9b6a40",
+      "name": "Load slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        770,
+        380
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "TQBMGpleXYmO6VY6"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
     },
     {
       "id": "7eef4d01-07b7-5ce8-984c-f8c481491429",
@@ -3756,7 +3783,7 @@
       "main": [
         [
           {
-            "node": "Load tasks",
+            "node": "Load slots",
             "type": "main",
             "index": 0
           }
@@ -5048,6 +5075,17 @@
           }
         ],
         []
+      ]
+    },
+    "Load slots": {
+      "main": [
+        [
+          {
+            "node": "Load tasks",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     }
   },

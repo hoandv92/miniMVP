@@ -659,7 +659,8 @@ describe("telegram_poller takes one update from host_bridge through the internal
     assert.deepEqual(targets(wf, "Telegram update"), [["Load settings"]]);
     assert.deepEqual(targets(wf, "Load settings"), [["Load skus"]]);
     assert.deepEqual(targets(wf, "Load skus"), [["Load approvals"]]);
-    assert.deepEqual(targets(wf, "Load approvals"), [["Load tasks"]]);
+    assert.deepEqual(targets(wf, "Load approvals"), [["Load slots"]]);
+    assert.deepEqual(targets(wf, "Load slots"), [["Load tasks"]]);
     // MNU (Task 10): a menu update goes through POST /logic/menu-route before Route updates (telegram-menu.test.mjs).
     assert.deepEqual(targets(wf, "Load tasks"), [["Menu request"]]);
     assert.deepEqual(targets(wf, "Menu update?"), [["Menu route"], ["Route updates"]]);
@@ -3978,7 +3979,7 @@ describe("tasks rows of the default flow and /retry, /status per task (TSK-1, Ta
     // 5 s of reads against the 9 s executionTimeout; the poll was cancelled after sending and before saving the offset.
     const wf = await load("telegram_poller");
     const reads = wf.nodes.filter((n) => n.type === "n8n-nodes-base.dataTable" && n.parameters.operation === "get" && n.parameters.returnAll === true);
-    assert.deepEqual(reads.map((n) => n.name).sort(), ["Load approvals", "Load scenes", "Load settings", "Load skus", "Load tasks"]);
+    assert.deepEqual(reads.map((n) => n.name).sort(), ["Load approvals", "Load scenes", "Load settings", "Load skus", "Load slots", "Load tasks"]);
     for (const node of reads.filter((n) => n.name !== "Load settings")) {
       assert.equal(node.executeOnce, true, `${node.name} reads its table once per poll, whatever the number of rows before it`);
     }
@@ -3986,7 +3987,8 @@ describe("tasks rows of the default flow and /retry, /status per task (TSK-1, Ta
 
   it("telegram_poller sends the SKU's tasks rows to /logic/route-command; the SKU is the first word of the argument", async () => {
     const wf = await load("telegram_poller");
-    assert.deepEqual(targets(wf, "Load approvals"), [["Load tasks"]]);
+    assert.deepEqual(targets(wf, "Load approvals"), [["Load slots"]]);
+    assert.deepEqual(targets(wf, "Load slots"), [["Load tasks"]]);
     assert.deepEqual(targets(wf, "Load tasks"), [["Menu request"]], "Menu request reads the tasks too (MNU, Task 10)");
     const loadTasks = nodeOf(wf, "Load tasks");
     assert.equal(loadTasks.parameters.dataTableId.value, "hvJiJtuO6frMvqkg");
@@ -4006,7 +4008,22 @@ describe("tasks rows of the default flow and /retry, /status per task (TSK-1, Ta
     assert.deepEqual(out[0].json.sku_row, { sku: "H0372", status: "blocked" });
     assert.deepEqual(out[0].json.task_rows, [{ task_id: "H0372-images-01", sku: "H0372", status: "blocked" }]);
     assert.equal(out[0].json.arg, "h0372 images 01");
-    assert.match(nodeOf(wf, "Route command").parameters.jsonBody, /sku_row: \$json\.sku_row, task_rows: \$json\.task_rows \?\? \[\] \}/);
+    const template = nodeOf(wf, "Route command").parameters.jsonBody;
+    assert.match(template, /sku_row: \$json\.sku_row, task_rows: \$json\.task_rows \?\? \[\], /);
+    // /retry also sends the SKU's slots and meta_dry_run (retry of a posting step needs a waiting slot).
+    const body = (json) =>
+      JSON.parse(
+        new Function("$json", "$", `return (${template.replace(/^=\{\{|\}\}$/g, "")});`)(json, (name) => ({
+          all: () =>
+            name === "Load slots"
+              ? [{ json: {} }, { json: { sku: "H0372", state: "dry_run" } }, { json: { sku: "GF393", state: "reserved" } }]
+              : [{ json: { key: "meta_dry_run", value: "true" } }],
+        })),
+      );
+    const retry = body(out[0].json);
+    assert.deepEqual([retry.slot_rows, retry.meta_dry_run], [[{ sku: "H0372", state: "dry_run" }], "true"]);
+    const other = body({ ...out[0].json, command: "status" });
+    assert.equal("slot_rows" in other || "meta_dry_run" in other, false);
   });
 
   it("kind retry_task writes the restored task status, then goes on through the legacy retry of its step or replies", async () => {

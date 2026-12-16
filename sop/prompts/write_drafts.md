@@ -6,7 +6,6 @@ Các ảnh đính kèm là ảnh THẬT của sản phẩm, gồm cả ảnh mô
 Thông tin sản phẩm (bổ sung cho ảnh; khuyến mãi và hàng về lại lồng vào bài khi có ở đây hoặc ở đoạn khuyến mãi; từ ngữ khan hiếm như "hàng mới về", "số lượng có hạn" được dùng tự do): {{brief_json}}
 Đoạn khuyến mãi (giữ nguyên mọi số, có thể trống): {{promo}}
 Câu mở đầu đã dùng, KHÔNG lặp lại hay gần giống: {{recent_openings}}
-Góp ý vòng trước (sửa theo): {{feedback}}
 
 Luật viết (bắt buộc, đọc kỹ phần giọng văn và khung code kiểm):
 {{writing_rules}}
@@ -22,6 +21,8 @@ Viết đúng 3 bài, mỗi bài một kiểu theo thứ tự: {{post_types}}
 - Chỉ viết về sản phẩm này; các bài mẫu trong luật chỉ để cảm giọng, không chép câu nào.
 
 `opening_line` chép nguyên văn câu đầu tiên của `text_vi`, không kèm emoji.
+
+YÊU CẦU CỦA NGƯỜI DUYỆT, BẮT BUỘC cho cả 3 bài và phải thấy rõ ở dòng 1 hoặc dòng 2 (bối cảnh hay đối tượng khách được nêu ở đây là hướng viết, dùng được trong hook; vẫn không bịa tính năng; bỏ qua khi ghi là không có): {{feedback}}
 
 Chỉ trả JSON:
 {"drafts":[{"type":"","text_vi":"","opening_line":""}]}

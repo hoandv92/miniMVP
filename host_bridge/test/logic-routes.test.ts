@@ -334,7 +334,7 @@ describe("logic routes", () => {
       await post("/logic/drafts-context", { sku: "GF393", types: ["aida_curiosity"], brief, fanpages: ["golden_home"], history: [], feedback: [{ sku: "GF393", stage: "content_post_02", round: 1, text: "vui hơn" }], post: 2, idea: "quà" })
     ).json()) as { feedback_text: string; variables: { feedback: string } };
     expect(context.feedback_text).toBe("Vòng 1: vui hơn");
-    expect(context.variables.feedback).toMatch(/quà\nVòng 1: vui hơn$/u);
+    expect(context.variables.feedback).toBe("Vòng 1: vui hơn");
   });
 
   it("video-targets, video-buttons and schedule-choice drive video_watch (P5 Task 4)", async () => {

@@ -17,6 +17,8 @@ export interface ApprovalButton {
 export const KEYBOARD_ROW_SIZE = 3;
 /** Same pattern as request_approval and telegram_poller (`^a:([a-z0-9]{1,16}):([a-z0-9]{1,16})$`). */
 const APPROVAL_ID_PATTERN = /^[a-z0-9]{1,16}$/;
+/** Approval states that still wait for Bắp Đại Ca: a button (`waiting`) or a typed answer (`awaiting_text:<choice>[:<update_id>]`). */
+export const OPEN_APPROVAL_STATE = /^(waiting|awaiting_text(:.*)?)$/;
 const STATE_WAITING = "waiting";
 /** Set 01's image review (image_generation, stage `images`); `/prompt SKU` sends set 01's prompts. */
 const STAGE_IMAGES = "images";

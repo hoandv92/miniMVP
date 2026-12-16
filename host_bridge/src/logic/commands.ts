@@ -1,4 +1,4 @@
-import { type ApprovalRow, INTAKE_INFO_STAGE, promptKeyboard } from "./approvals.js";
+import { type ApprovalRow, INTAKE_INFO_STAGE, OPEN_APPROVAL_STATE, promptKeyboard } from "./approvals.js";
 import { STEP_POST_CHOICE } from "./post-run.js";
 import {
   DEFAULT_FLOW_RUN,
@@ -303,9 +303,6 @@ function routeTaskRetry(arg: string, pattern: RegExp, input: RouteCommandInput):
   }
   return notBlocked();
 }
-
-/** Approval states that still wait for Bắp Đại Ca: a button (`waiting`) or a typed answer (`awaiting_text:<choice>[:<update_id>]`). */
-const OPEN_APPROVAL_STATE = /^(waiting|awaiting_text(:.*)?)$/;
 
 /** True while an /intake dialog question of this SKU (stage intake_info) is still open (INT-3, P6 Task 18). */
 function intakeDialogOpen(sku: string, rows: readonly ApprovalRow[]): boolean {

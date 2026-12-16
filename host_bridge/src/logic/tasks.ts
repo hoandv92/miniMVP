@@ -181,6 +181,12 @@ function rowsOfSku(rows: readonly TaskRow[], sku: string): TaskRow[] {
   return kept;
 }
 
+/** Every SKU's rows, one per task id (the latest `updated_at` wins): for views across SKUs (the task board). */
+export function uniqueTaskRows(rows: readonly TaskRow[]): TaskRow[] {
+  const skus = [...new Set(rows.map((row) => text(row.sku).toUpperCase()))];
+  return skus.flatMap((sku) => rowsOfSku(rows, sku));
+}
+
 const ofType = (rows: readonly TaskRow[], type: string): TaskRow[] => rows.filter((row) => text(row.type).toLowerCase() === type);
 const statusOf = (row: TaskRow): string => text(row.status).toLowerCase();
 /** The rows of one lane (sku, type), one per task id (the latest `updated_at` wins), in input order. */

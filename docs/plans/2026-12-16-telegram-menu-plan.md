@@ -57,7 +57,7 @@
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(logic): menu labels, text classification and callback data`
 
-### [ ] Task 5: Bảng việc thuần
+### [x] Task 5: Bảng việc thuần
 - **Criteria:** `MNU-3`, `MNU-4`, `MNU-5`
 - **Tier:** standard
 - **Check:** TDD

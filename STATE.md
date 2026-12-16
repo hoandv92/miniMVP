@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-pause`, `/bap-ship` and `kit.py commit`.
 
-- **Updated At:** `2026-12-16 23:58` (`/bap-plan`)
+- **Updated At:** `2026-12-17 00:06` (`/bap-plan`)
 - **Active Branch:** `feat/sku-verdict-tasks`
 - **Current Phase:** `READY_TO_BUILD` (`KQT`: kết quả SKU + task độc lập, plan 11 task). Đã đóng: `MNU` (merge cc72a4b), `feat/writing-formula-v2` (merge 225dd8d), `SCH-2`, `ADS-2`.
 - **Active Spec File:** `docs/specs/2026-12-16-sku-verdict-independent-tasks.md`
 - **Active Plan File:** `docs/plans/2026-12-16-sku-verdict-tasks-plan.md`
-- **Task Progress:** `4/11`
-- **Last Commit:** `feat(logic): sku card and status lead with the verdict (Task 4)` (đã push)
+- **Task Progress:** `5/11`
+- **Last Commit:** `feat(menu): verdict buttons and the fail reason question (Task 5)` (đã push)
 
 ## Next Action
 - **Tiếp theo:** `MNU` và 3 bản sửa (`/retry` không còn ô giờ, góp ý thay ý tưởng, khung Reply) đã ship, đang chạy trên n8n. Góp ý bài `NN ≥ 02` đã thử thật đạt (2026-12-16, `H0377 · bài 04`: cả 3 bài vòng 2 theo bối cảnh góp ý); `/retry H0377 write 04` sau khi Gemini quá 200 giây cũng chạy lại đúng vòng 2. Còn thử tay `MNU-4`, `MNU-5`, `MNU-7`, `MNU-8`, `MNU-9` (ghi chú trong `docs/specs/2026-12-16-telegram-menu.md`). Nên đổi tên credential `Telegram account` trong n8n thành `telegram_bot`. Việc kế theo lộ trình: `/bap-spec` cho Đang test / Win / Fail và task độc lập (bài mới chạy ngay, không chờ bài cũ).

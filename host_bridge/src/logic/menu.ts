@@ -79,6 +79,7 @@ export type TextClass =
   | { kind: "menu_button"; button: MenuButton }
   | { kind: "idea_reply"; command: IdeaCommand; sku: string; idea: string }
   | { kind: "sku_reply"; section: MenuSection; sku: string }
+  | { kind: "fail_reason_reply"; sku: string; reason: string }
   | { kind: "other" };
 
 const OTHER: TextClass = { kind: "other" };
@@ -93,6 +94,9 @@ export function classifyText(text: string, repliedText?: string | null): TextCla
   const [mark = "", target = ""] = (repliedText.split("\n")[0] ?? "").split(PROMPT_SEPARATOR);
   if (mark === SKU_PROMPT) {
     return SECTIONS.has(target) ? { kind: "sku_reply", section: target as MenuSection, sku: answer.toUpperCase() } : OTHER;
+  }
+  if (mark === FAIL_REASON_PROMPT) {
+    return target === "" ? OTHER : { kind: "fail_reason_reply", sku: target.toUpperCase(), reason: answer.replace(/\s+/g, " ") };
   }
   const command = IDEA_PROMPTS[mark];
   if (!command || target === "") return OTHER;

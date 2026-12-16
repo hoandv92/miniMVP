@@ -44,6 +44,7 @@ const INBOX_PER_ROW = 3;
 const MENU_OPENED_TEXT = "Menu đã mở. Chọn một mục ở dưới.";
 /** Sent after an answer to a ForceReply question: a new keyboard closes the reply box a client may keep open. */
 const IDEA_RECEIVED: MenuOutgoing = { text: "✅ Đã nhận ý tưởng.", reply_keyboard: MENU_KEYBOARD };
+const REASON_RECEIVED: MenuOutgoing = { text: "✅ Đã nhận lý do.", reply_keyboard: MENU_KEYBOARD };
 const SKU_RECEIVED: MenuOutgoing = { text: "✅ Đã nhận mã SKU.", reply_keyboard: MENU_KEYBOARD };
 const INBOX_TITLE = "📥 Nhập SKU";
 const INBOX_EMPTY_TEXT = "📥 Không có SKU chờ nhập.";
@@ -225,6 +226,8 @@ async function onMessage(context: Context, message: Record<string, unknown>): Pr
       return PASS;
     case "idea_reply":
       return { kind: "command", text: `/${meaning.command} ${meaning.sku} ${meaning.idea}`, keyboard_back: IDEA_RECEIVED };
+    case "fail_reason_reply":
+      return { kind: "command", text: `/fail ${meaning.sku} ${meaning.reason}`, keyboard_back: REASON_RECEIVED };
     case "sku_reply": {
       const chosen = chosenSku(context, meaning.section, meaning.sku);
       return chosen.kind === "menu" ? { ...chosen, messages: [...chosen.messages, SKU_RECEIVED] } : chosen;

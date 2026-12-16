@@ -57,7 +57,7 @@
 - **How to see:** không nhìn thấy được (Telegram ở Task 8).
 - **Planned commit:** `feat(logic): sku card and status lead with the verdict`
 
-### [ ] Task 5: Menu hỏi lý do fail qua ForceReply
+### [x] Task 5: Menu hỏi lý do fail qua ForceReply
 - **Criteria:** `KQT-3`
 - **Tier:** standard
 - **Check:** TDD

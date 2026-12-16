@@ -1,7 +1,8 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { waitUntil } from "./wait-until.js";
 import { breakerFilePath, BreakerTripKind, CircuitBreaker } from "../../src/flow/guard/breaker.js";
 import { FLOW_STATE_DIR } from "../../src/flow/guard/state-file.js";
 import type { FlowJobInput } from "../../src/flow/job/validate.js";
@@ -219,20 +220,20 @@ describe("FlowQueue enqueue and order", () => {
       { jobId: "job-b", enqueuedAt: FIXED_NOW.toISOString() },
       { jobId: "job-c", enqueuedAt: FIXED_NOW.toISOString() },
     ]);
-    await vi.waitFor(() => expect(runner.isWaiting("job-a")).toBe(true));
+    await waitUntil(() => expect(runner.isWaiting("job-a")).toBe(true));
   });
 
   it("runs exactly one job at a time, FIFO", async () => {
     const { queue, runner, store } = await harness();
     await queue.enqueue(job("job-a"));
     await queue.enqueue(job("job-b"));
-    await vi.waitFor(() => expect(runner.isWaiting("job-a")).toBe(true));
+    await waitUntil(() => expect(runner.isWaiting("job-a")).toBe(true));
     expect(runner.calls).toEqual(["run:job-a"]);
     expect(await storedStatus(store, "job-b")).toBe(JobStatus.QUEUED);
     expect(queue.health()).toEqual({ state: "running", reason_vi: null });
 
     runner.finish("job-a", JobStatus.COMPLETED);
-    await vi.waitFor(() => expect(runner.isWaiting("job-b")).toBe(true));
+    await waitUntil(() => expect(runner.isWaiting("job-b")).toBe(true));
     expect(runner.calls).toEqual(["run:job-a", "run:job-b"]);
     runner.finish("job-b", JobStatus.COMPLETED);
     await queue.whenIdle();
@@ -251,7 +252,7 @@ describe("FlowQueue enqueue and order", () => {
     const second = new FlowQueue({ dataRoot, runner, breaker: await loadBreaker(), store });
     await second.start();
     expect(second.items().map((item) => item.jobId)).toEqual(["job-a", "job-b"]);
-    await vi.waitFor(() => expect(runner.isWaiting("job-a")).toBe(true));
+    await waitUntil(() => expect(runner.isWaiting("job-a")).toBe(true));
     expect((await second.status("job-b")).queued_position).toBe(2);
   });
 
@@ -270,7 +271,7 @@ describe("FlowQueue enqueue and order", () => {
     const { queue, runner } = await harness();
     await queue.enqueue(job("job-a"));
     await expect(queue.enqueue(job("job-a"))).rejects.toMatchObject({ code: FlowRunnerErrorCode.JOB_CONFLICT });
-    await vi.waitFor(() => expect(runner.isWaiting("job-a")).toBe(true));
+    await waitUntil(() => expect(runner.isWaiting("job-a")).toBe(true));
     runner.finish("job-a", JobStatus.COMPLETED);
     await queue.whenIdle();
     await expect(queue.enqueue(job("job-a"))).rejects.toMatchObject({ code: FlowRunnerErrorCode.JOB_CONFLICT });
@@ -302,7 +303,7 @@ describe("FlowQueue and the circuit breaker", () => {
     const { queue, runner, breaker, store } = await harness();
     await queue.enqueue(job("job-a"));
     await queue.enqueue(job("job-b"));
-    await vi.waitFor(() => expect(runner.isWaiting("job-a")).toBe(true));
+    await waitUntil(() => expect(runner.isWaiting("job-a")).toBe(true));
 
     await breaker.trip(QUOTA_TRIP);
     runner.finish("job-a", JobStatus.PAUSED, { code: "FLOW_QUOTA", reasonKind: "quota", message_vi: QUOTA_TRIP.message_vi, action_vi: QUOTA_TRIP.action_vi });
@@ -314,14 +315,14 @@ describe("FlowQueue and the circuit breaker", () => {
 
     expect(await queue.resume()).toEqual({ was_paused: true, resumed_job_id: "job-a" });
     expect(breaker.isOpen()).toBe(false);
-    await vi.waitFor(() => expect(runner.isWaiting("job-a")).toBe(true));
+    await waitUntil(() => expect(runner.isWaiting("job-a")).toBe(true));
     expect(runner.calls).toEqual(["run:job-a", "resume:job-a"]);
 
     // A second resume while it runs changes nothing.
     expect(await queue.resume()).toEqual({ was_paused: false, resumed_job_id: null });
 
     runner.finish("job-a", JobStatus.COMPLETED);
-    await vi.waitFor(() => expect(runner.isWaiting("job-b")).toBe(true));
+    await waitUntil(() => expect(runner.isWaiting("job-b")).toBe(true));
     runner.finish("job-b", JobStatus.COMPLETED);
     await queue.whenIdle();
     expect(runner.calls).toEqual(["run:job-a", "resume:job-a", "run:job-b"]);
@@ -337,7 +338,7 @@ describe("FlowQueue and the circuit breaker", () => {
     const { queue, runner } = await harness();
     await queue.enqueue(job("job-a"));
     await queue.enqueue(job("job-b"));
-    await vi.waitFor(() => expect(runner.isWaiting("job-a")).toBe(true));
+    await waitUntil(() => expect(runner.isWaiting("job-a")).toBe(true));
     runner.finish("job-a", JobStatus.PAUSED, INTERNAL_REASON);
     await queue.whenIdle();
     expect(runner.calls).toEqual(["run:job-a"]);
@@ -345,7 +346,7 @@ describe("FlowQueue and the circuit breaker", () => {
     await expect(queue.enqueue(job("job-c"))).rejects.toMatchObject({ code: FlowRunnerErrorCode.PAUSED });
 
     expect(await queue.resume()).toEqual({ was_paused: true, resumed_job_id: "job-a" });
-    await vi.waitFor(() => expect(runner.isWaiting("job-a")).toBe(true));
+    await waitUntil(() => expect(runner.isWaiting("job-a")).toBe(true));
     expect(runner.calls).toEqual(["run:job-a", "resume:job-a"]);
   });
 
@@ -364,7 +365,7 @@ describe("FlowQueue and the circuit breaker", () => {
     expect(queue.health()).toEqual({ state: "paused", reason_vi: QUOTA_TRIP.message_vi });
 
     expect(await queue.resume()).toEqual({ was_paused: true, resumed_job_id: null });
-    await vi.waitFor(() => expect(runner.isWaiting("job-a")).toBe(true));
+    await waitUntil(() => expect(runner.isWaiting("job-a")).toBe(true));
     expect(runner.calls).toEqual(["run:job-a"]);
   });
 });
@@ -476,7 +477,7 @@ describe("FlowQueue failures, cancel and status", () => {
     );
     await queue.enqueue(job("job-a"));
     await queue.enqueue(job("job-b"));
-    await vi.waitFor(() => expect(runner.isWaiting("job-b")).toBe(true));
+    await waitUntil(() => expect(runner.isWaiting("job-b")).toBe(true));
     const view = await queue.status("job-a");
     expect(view.status).toBe(JobStatus.FAILED);
     expect(view.reason).toMatchObject({ code: FlowRunnerErrorCode.JOB_INVALID, message_vi: "Ảnh tham chiếu đã bị xóa." });
@@ -497,7 +498,7 @@ describe("FlowQueue failures, cancel and status", () => {
     const { queue, runner, store } = await harness();
     await queue.enqueue(job("job-a"));
     await queue.enqueue(job("job-b"));
-    await vi.waitFor(() => expect(runner.isWaiting("job-a")).toBe(true));
+    await waitUntil(() => expect(runner.isWaiting("job-a")).toBe(true));
     expect(await queue.cancel("job-b")).toEqual({ jobId: "job-b", cancelled: true, status: JobStatus.CANCELLED });
     expect(await storedStatus(store, "job-b")).toBe(JobStatus.CANCELLED);
     runner.finish("job-a", JobStatus.COMPLETED);
@@ -509,7 +510,7 @@ describe("FlowQueue failures, cancel and status", () => {
   it("asks the runner to stop a running job after the current shot", async () => {
     const { queue, runner } = await harness();
     await queue.enqueue(job("job-a"));
-    await vi.waitFor(() => expect(runner.isWaiting("job-a")).toBe(true));
+    await waitUntil(() => expect(runner.isWaiting("job-a")).toBe(true));
     expect(await queue.cancel("job-a")).toEqual({ jobId: "job-a", cancelled: true, status: JobStatus.RUNNING });
     expect(runner.calls).toContain("cancel:job-a");
     runner.finish("job-a", JobStatus.CANCELLED);
@@ -521,11 +522,11 @@ describe("FlowQueue failures, cancel and status", () => {
     const { queue, runner } = await harness();
     await queue.enqueue(job("job-a"));
     await queue.enqueue(job("job-b"));
-    await vi.waitFor(() => expect(runner.isWaiting("job-a")).toBe(true));
+    await waitUntil(() => expect(runner.isWaiting("job-a")).toBe(true));
     runner.finish("job-a", JobStatus.PAUSED, INTERNAL_REASON);
     await queue.whenIdle();
     expect(await queue.cancel("job-a")).toEqual({ jobId: "job-a", cancelled: true, status: JobStatus.CANCELLED });
-    await vi.waitFor(() => expect(runner.isWaiting("job-b")).toBe(true));
+    await waitUntil(() => expect(runner.isWaiting("job-b")).toBe(true));
     expect(runner.calls).toEqual(["run:job-a", "cancel:job-a", "run:job-b"]);
   });
 
@@ -533,12 +534,12 @@ describe("FlowQueue failures, cancel and status", () => {
     const { queue, runner, store } = await harness();
     await queue.enqueue(job("job-a"));
     await queue.enqueue(job("job-b"));
-    await vi.waitFor(() => expect(runner.isWaiting("job-a")).toBe(true));
+    await waitUntil(() => expect(runner.isWaiting("job-a")).toBe(true));
     expect(await queue.status("job-b")).toEqual({ jobId: "job-b", status: JobStatus.QUEUED, queued_position: 2, reason: null, manifest: null });
 
     await store.manifest("job-a").save(newManifest("job-a", ["1", "2"], FIXED_NOW));
     runner.finish("job-a", JobStatus.COMPLETED);
-    await vi.waitFor(() => expect(runner.isWaiting("job-b")).toBe(true));
+    await waitUntil(() => expect(runner.isWaiting("job-b")).toBe(true));
     const view = await queue.status("job-a");
     expect(view.status).toBe(JobStatus.COMPLETED);
     expect(view.queued_position).toBeNull();

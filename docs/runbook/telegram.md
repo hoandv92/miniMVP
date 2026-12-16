@@ -15,7 +15,7 @@
 ## telegram_poller
 - Trigger là webhook `telegram-update` (một update mỗi lần thực thi, không còn Schedule 10 giây, không còn `executionTimeout` 9 giây, không còn `timeout=0`).
 - Không lưu execution thành công (chỉ lưu lỗi) để khỏi phình ổ đĩa.
-- Workflow gắn credential Telegram theo **tên** `telegram_bot` (API không cho liệt kê credential để lấy id). Dựng lại n8n trên máy khác: tạo credential trùng tên.
+- Workflow gắn credential Telegram theo **tên** `telegram_bot` (API không cho liệt kê credential để lấy id). `push.mjs` lấy id từ workflow đang chạy trên n8n: credential trùng tên, không có thì credential duy nhất cùng loại (in ra dòng `telegram_bot → credential "…"`); có nhiều mà không cái nào trùng tên thì dừng, không đẩy gì. Dựng lại n8n trên máy khác: tạo credential trùng tên.
 - Workflow ghi cứng id của hai Data Table (`settings`, `skus`). Dựng lại n8n trên máy khác thì phải sửa id (xem `docs/runbook/restore.md` khi có).
 - Tin từ chat khác `settings.telegram_chat_id` bị bỏ qua, dòng cảnh báo nằm trong nhật ký n8n (không ghi nội dung tin).
 - Khi n8n tắt hoặc `telegram_poller` không ACTIVE: tin gửi trong lúc đó vẫn tới, host_bridge giữ offset và gửi lại khi n8n sống (không mất tin). Tin Telegram chỉ bị "treo" chứ không bị bỏ.

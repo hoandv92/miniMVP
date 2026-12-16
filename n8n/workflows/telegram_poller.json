@@ -111,12 +111,12 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1100,
-        0
+        1650,
+        200
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Shapes the one Telegram update host_bridge forwarded (TGL-3: one update per execution) into one item.\n// Hard business rules live in host_bridge, not here: a button press goes to POST /logic/route-callback (TGL-6), a command\n// to POST /logic/route-command.\nconst CALLBACK_PATTERN = /^a:([a-z0-9]{1,16}):([a-z0-9]{1,16})$/;\nconst STATE_AWAITING_TEXT = 'awaiting_text';\nconst STATE_ANSWERED = 'answered';\nconst N8N_LOCAL_ORIGIN = 'http://localhost:5678';\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst allowedChat = String(settings.telegram_chat_id ?? '').trim();\nconst skuPattern = new RegExp(String(settings.sku_pattern || '^[A-Z][A-Z0-9]{2,15}$'));\nconst skus = $('Load skus').all().map((i) => i.json).filter((row) => row.sku);\n// TSK-1: the SKU's tasks rows go to /logic/route-command (/retry per task, /status summary).\nconst tasks = $('Load tasks').all().map((i) => i.json).filter((row) => row.task_id);\n// The approvals rows by id. A second press of a button reaches n8n only after the webhook answered, i.e. after the\n// first press wrote its state (TGL-5), so it reads that state here.\nconst live = new Map($('Load approvals').all().map((i) => i.json).filter((row) => row.approval_id).map((row) => [row.approval_id, { ...row }]));\n// Only the origin is rewritten; path and signature query stay as n8n produced them.\nconst localResumeUrl = (url) => {\n  const parsed = /^https?:\\/\\/[^\\/?#]+(\\/webhook-waiting\\/[^\\s#]+)$/.exec(String(url));\n  return parsed ? N8N_LOCAL_ORIGIN + parsed[1] : null;\n};\n// TGL-3: host_bridge posts one update per execution to the Telegram update webhook (body = the update) and waits for\n// the answer before the next one. A body that is not an update object is answered as a noop.\nconst received = $('Telegram update').first().json.body;\nconst update = received && typeof received === 'object' && !Array.isArray(received) ? received : {};\nconst out = [];\nconst message = update.message;\nconst query = update.callback_query;\nconst chatId = String(message?.chat?.id ?? query?.message?.chat?.id ?? '');\nconst base = { update_id: update.update_id };\nif (allowedChat === '' || chatId !== allowedChat) {\n  console.warn('telegram_poller: update ' + update.update_id + ' from a chat that is not telegram_chat_id was ignored');\n  out.push({ json: { ...base, kind: 'noop' } });\n  return out;\n}\nif (query) {\n  // TGL-6: what the press means (stale, resume, ask, Huỷ, Lấy prompt) is decided by POST /logic/route-callback.\n  // Only the pressed approval's row goes with it (none when the button data is not a:<approval_id>:<choice>).\n  const pressed = live.get(CALLBACK_PATTERN.exec(String(query.data ?? ''))?.[1]);\n  out.push({ json: { ...base, kind: 'callback_raw', chat_id: allowedChat,\n    query: { id: query.id, data: query.data, message: { message_id: query.message?.message_id, text: query.message?.text, reply_markup: query.message?.reply_markup } },\n    approvals: pressed ? [pressed] : [], skus, sku_pattern: skuPattern.source } });\n  return out;\n}\n// A video (or a video sent as a file) goes to host_bridge POST /telegram/save-video, which checks the caption (VID-1).\nconst media = message?.video ?? (/^video\\//.test(String(message?.document?.mime_type ?? '')) ? message.document : null);\nif (media) {\n  out.push({ json: { ...base, kind: 'video', chat_id: allowedChat, caption: message.caption ?? '', file_id: media.file_id, file_name: media.file_name ?? null, mime_type: media.mime_type ?? null, file_size: media.file_size ?? null, sku_pattern: skuPattern.source } });\n  return out;\n}\nconst text = (message?.text ?? '').trim();\nconst match = /^\\/([a-zA-Z_]+)(?:@\\w+)?(?:\\s+([\\s\\S]*))?$/.exec(text);\nif (!match) {\n  // The approval whose Góp ý / Sửa was pressed last (update id in the state); rows written before that rank by creation time.\n  const askedAt = (r) => Number(String(r.state).split(':')[2] ?? 0) || 0;\n  const awaiting = [...live.values()]\n    .filter((r) => String(r.state).startsWith(STATE_AWAITING_TEXT + ':'))\n    .sort((a, b) => askedAt(b) - askedAt(a) || String(b.created_at).localeCompare(String(a.created_at)))[0];\n  const resumeUrl = awaiting ? localResumeUrl(awaiting.resume_url) : null;\n  if (text !== '' && awaiting && resumeUrl !== null) {\n    const choiceOfAwaiting = String(awaiting.state).split(':')[1] ?? '';\n    awaiting.state = STATE_ANSWERED;\n    out.push({ json: { ...base, kind: 'text_answer', approval_id: awaiting.approval_id, choice: choiceOfAwaiting, resume_url: resumeUrl, text } });\n    return out;\n  }\n  out.push({ json: { ...base, kind: 'noop' } });\n  return out;\n}\nconst command = match[1].toLowerCase();\nconst arg = (match[2] ?? '').trim();\n// Command rules (intake, retry, flow commands, unknown) live in host_bridge: POST /logic/route-command.\n// The SKU is the first word (/retry A0123 images 02).\nconst skuArg = (arg.split(/\\s+/)[0] ?? '').toUpperCase();\nout.push({ json: { ...base, kind: 'command', chat_id: allowedChat, command, arg, sku_pattern: skuPattern.source, sku_row: skus.find((r) => r.sku === skuArg) ?? null, task_rows: tasks.filter((r) => String(r.sku ?? '').toUpperCase() === skuArg),\n  // TSK-2: /prompt repeats the buttons of the SKU's approval still waiting (host_bridge picks it and rebuilds its keyboard).\n  // INT-3 (P6 Task 18): /intake gets them too, so a SKU whose /intake dialog still waits is told so (host_bridge decides).\n  ...(command === 'prompt' || command === 'intake' ? { approval_rows: [...live.values()].filter((r) => String(r.sku ?? '').toUpperCase() === skuArg).map((r) => ({ approval_id: r.approval_id, sku: r.sku, stage: r.stage, state: r.state, created_at: r.created_at })) } : {}) } });\nreturn out;"
+        "jsCode": "// Shapes the one Telegram update host_bridge forwarded (TGL-3: one update per execution) into one item.\n// Hard business rules live in host_bridge, not here: a button press goes to POST /logic/route-callback (TGL-6), a command\n// to POST /logic/route-command, and a menu update (MNU) was already sent to POST /logic/menu-route by Menu route.\nconst CALLBACK_PATTERN = /^a:([a-z0-9]{1,16}):([a-z0-9]{1,16})$/;\nconst COMMAND_PATTERN = /^\\/([a-zA-Z_]+)(?:@\\w+)?(?:\\s+([\\s\\S]*))?$/;\nconst MENU_CALLBACK_PREFIX = 'm:';\n// Commands the menu route answers (the keyboard): when it failed they would reach /logic/route-command as unknown commands.\nconst MENU_COMMANDS = ['menu', 'start'];\nconst STATE_AWAITING_TEXT = 'awaiting_text';\nconst STATE_ANSWERED = 'answered';\nconst N8N_LOCAL_ORIGIN = 'http://localhost:5678';\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst allowedChat = String(settings.telegram_chat_id ?? '').trim();\nconst skuPattern = new RegExp(String(settings.sku_pattern || '^[A-Z][A-Z0-9]{2,15}$'));\nconst skus = $('Load skus').all().map((i) => i.json).filter((row) => row.sku);\n// TSK-1: the SKU's tasks rows go to /logic/route-command (/retry per task, /status summary).\nconst tasks = $('Load tasks').all().map((i) => i.json).filter((row) => row.task_id);\n// The approvals rows by id. A second press of a button reaches n8n only after the webhook answered, i.e. after the\n// first press wrote its state (TGL-5), so it reads that state here.\nconst live = new Map($('Load approvals').all().map((i) => i.json).filter((row) => row.approval_id).map((row) => [row.approval_id, { ...row }]));\n// Only the origin is rewritten; path and signature query stay as n8n produced them.\nconst localResumeUrl = (url) => {\n  const parsed = /^https?:\\/\\/[^\\/?#]+(\\/webhook-waiting\\/[^\\s#]+)$/.exec(String(url));\n  return parsed ? N8N_LOCAL_ORIGIN + parsed[1] : null;\n};\n// TGL-3: host_bridge posts one update per execution to the Telegram update webhook (body = the update) and waits for\n// the answer before the next one. A body that is not an update object is answered as a noop.\nconst received = $('Telegram update').first().json.body;\nconst update = received && typeof received === 'object' && !Array.isArray(received) ? received : {};\nconst out = [];\nconst message = update.message;\nconst query = update.callback_query;\nconst chatId = String(message?.chat?.id ?? query?.message?.chat?.id ?? '');\nconst base = { update_id: update.update_id };\nif (allowedChat === '' || chatId !== allowedChat) {\n  console.warn('telegram_poller: update ' + update.update_id + ' from a chat that is not telegram_chat_id was ignored');\n  out.push({ json: { ...base, kind: 'noop' } });\n  return out;\n}\n// MNU: Menu route ran only for a text message or an m: button of telegram_chat_id (Menu request), and its answer comes\n// first: a menu button label or a reply to an idea question is never an awaiting_text answer (MNU-2, MNU-8).\n// pass = today's flow; command = the typed command it stands for; menu = messages to send (Route kind → Menu messages).\n// A failed call keeps today's flow (slash commands, approval answers) and tells a notice where nothing else would answer.\nconst menuRan = $('Menu route').isExecuted === true;\nconst menuRes = menuRan ? $('Menu route').first().json ?? {} : {};\nconst menuAnswer = menuRan && !menuRes.error && menuRes.statusCode === 200 && menuRes.body && typeof menuRes.body === 'object' ? menuRes.body : null;\nconst menuValid =\n  menuAnswer !== null &&\n  (menuAnswer.kind === 'pass' ||\n    (menuAnswer.kind === 'command' && typeof menuAnswer.text === 'string' && COMMAND_PATTERN.test(menuAnswer.text.trim())) ||\n    (menuAnswer.kind === 'menu' && Array.isArray(menuAnswer.messages) && menuAnswer.messages.length > 0 &&\n      menuAnswer.messages.every((m) => m && typeof m === 'object' && typeof m.text === 'string' && m.text.trim() !== '')));\nconst menuFailed = menuRan && !menuValid;\nconst menu = menuValid ? menuAnswer : { kind: 'pass' };\nif (menuFailed) {\n  console.warn('telegram_poller: /logic/menu-route failed for update ' + update.update_id + ' (HTTP ' + (menuRes.statusCode ?? 'ERR') + ')');\n}\nconst failedText = () =>\n  '⚠️ Menu chưa dùng được: ' + (menuRes.body?.error?.message_vi ?? ('host_bridge không trả lời đúng (HTTP ' + (menuRes.statusCode ?? 'ERR') + ')')) +\n  '\\nGõ lệnh trực tiếp (ví dụ /status A0123) hoặc thử lại sau ít phút.';\n// MNU-10: the pressed menu message is edited to this text with no keyboard (Menu pressed?) before anything runs.\nconst p = menu.pressed;\nconst pressed = p && typeof p === 'object' && Number.isInteger(p.message_id) && p.message_id > 0 && typeof p.text === 'string' && p.text.trim() !== ''\n  ? { pressed: { message_id: p.message_id, text: p.text } }\n  : {};\nconst menuItem = (messages, extra = {}) => ({ json: { ...base, kind: 'menu', chat_id: allowedChat, messages, ...extra } });\nif (menu.kind === 'menu') {\n  out.push(menuItem(menu.messages, pressed));\n  return out;\n}\nconst menuCommand = menu.kind === 'command' ? menu.text.trim() : null;\nif (query && menuCommand === null) {\n  if (String(query.data ?? '').startsWith(MENU_CALLBACK_PREFIX)) {\n    // An m: button is the menu's, never an approval's: it does not reach /logic/route-callback.\n    out.push(menuItem([{ text: menuFailed ? failedText() : '⚠️ Nút menu không dùng được. Gõ /menu để mở lại.' }]));\n    return out;\n  }\n  // TGL-6: what the press means (stale, resume, ask, Huỷ, Lấy prompt) is decided by POST /logic/route-callback.\n  // Only the pressed approval's row goes with it (none when the button data is not a:<approval_id>:<choice>).\n  const pressedApproval = live.get(CALLBACK_PATTERN.exec(String(query.data ?? ''))?.[1]);\n  out.push({ json: { ...base, kind: 'callback_raw', chat_id: allowedChat,\n    query: { id: query.id, data: query.data, message: { message_id: query.message?.message_id, text: query.message?.text, reply_markup: query.message?.reply_markup } },\n    approvals: pressedApproval ? [pressedApproval] : [], skus, sku_pattern: skuPattern.source } });\n  return out;\n}\n// A video (or a video sent as a file) goes to host_bridge POST /telegram/save-video, which checks the caption (VID-1).\nconst media = message?.video ?? (/^video\\//.test(String(message?.document?.mime_type ?? '')) ? message.document : null);\nif (media && menuCommand === null) {\n  out.push({ json: { ...base, kind: 'video', chat_id: allowedChat, caption: message.caption ?? '', file_id: media.file_id, file_name: media.file_name ?? null, mime_type: media.mime_type ?? null, file_size: media.file_size ?? null, sku_pattern: skuPattern.source } });\n  return out;\n}\n// A menu button or an idea reply runs as the command it stands for, on the same path as a typed one.\nconst text = menuCommand ?? (message?.text ?? '').trim();\nconst match = COMMAND_PATTERN.exec(text);\nif (!match) {\n  // The approval whose Góp ý / Sửa was pressed last (update id in the state); rows written before that rank by creation time.\n  const askedAt = (r) => Number(String(r.state).split(':')[2] ?? 0) || 0;\n  const awaiting = [...live.values()]\n    .filter((r) => String(r.state).startsWith(STATE_AWAITING_TEXT + ':'))\n    .sort((a, b) => askedAt(b) - askedAt(a) || String(b.created_at).localeCompare(String(a.created_at)))[0];\n  const resumeUrl = awaiting ? localResumeUrl(awaiting.resume_url) : null;\n  if (text !== '' && awaiting && resumeUrl !== null) {\n    const choiceOfAwaiting = String(awaiting.state).split(':')[1] ?? '';\n    awaiting.state = STATE_ANSWERED;\n    out.push({ json: { ...base, kind: 'text_answer', approval_id: awaiting.approval_id, choice: choiceOfAwaiting, resume_url: resumeUrl, text } });\n    return out;\n  }\n  if (menuFailed && text !== '') {\n    out.push(menuItem([{ text: failedText() }]));\n    return out;\n  }\n  out.push({ json: { ...base, kind: 'noop' } });\n  return out;\n}\nconst command = match[1].toLowerCase();\nconst arg = (match[2] ?? '').trim();\nif (menuFailed && MENU_COMMANDS.includes(command)) {\n  out.push(menuItem([{ text: failedText() }]));\n  return out;\n}\n// Command rules (intake, retry, flow commands, unknown) live in host_bridge: POST /logic/route-command.\n// The SKU is the first word (/retry A0123 images 02).\nconst skuArg = (arg.split(/\\s+/)[0] ?? '').toUpperCase();\nout.push({ json: { ...base, kind: 'command', chat_id: allowedChat, command, arg, sku_pattern: skuPattern.source, sku_row: skus.find((r) => r.sku === skuArg) ?? null, task_rows: tasks.filter((r) => String(r.sku ?? '').toUpperCase() === skuArg),\n  // TSK-2: /prompt repeats the buttons of the SKU's approval still waiting (host_bridge picks it and rebuilds its keyboard).\n  // INT-3 (P6 Task 18): /intake gets them too, so a SKU whose /intake dialog still waits is told so (host_bridge decides).\n  ...(command === 'prompt' || command === 'intake' ? { approval_rows: [...live.values()].filter((r) => String(r.sku ?? '').toUpperCase() === skuArg).map((r) => ({ approval_id: r.approval_id, sku: r.sku, stage: r.stage, state: r.state, created_at: r.created_at })) } : {}),\n  ...pressed } });\nreturn out;"
       }
     },
     {
@@ -125,7 +125,7 @@
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.2,
       "position": [
-        1980,
+        3410,
         0
       ],
       "parameters": {
@@ -525,6 +525,30 @@
                 },
                 "conditions": [
                   {
+                    "id": "954fc12b-2561-4140-953b-ba7852a8cc18",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "menu",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "menu"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
                     "id": "8823b018-fbbc-5369-bc9d-9d36eb97457b",
                     "leftValue": "={{ $json.kind }}",
                     "rightValue": "retry_task",
@@ -552,7 +576,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2220,
+        3650,
         -400
       ],
       "parameters": {
@@ -570,7 +594,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2440,
+        3870,
         -400
       ],
       "parameters": {
@@ -584,7 +608,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2660,
+        4090,
         -400
       ],
       "parameters": {
@@ -607,7 +631,7 @@
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.2,
       "position": [
-        2440,
+        3870,
         0
       ],
       "parameters": {
@@ -770,7 +794,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2660,
+        4090,
         0
       ],
       "parameters": {
@@ -797,7 +821,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2880,
+        4310,
         0
       ],
       "parameters": {
@@ -818,7 +842,7 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1,
       "position": [
-        3100,
+        4530,
         0
       ],
       "parameters": {
@@ -857,7 +881,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2660,
+        4090,
         200
       ],
       "parameters": {
@@ -884,7 +908,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2880,
+        4310,
         200
       ],
       "parameters": {
@@ -907,7 +931,7 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1,
       "position": [
-        3100,
+        4530,
         200
       ],
       "parameters": {
@@ -946,7 +970,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2220,
+        3650,
         400
       ],
       "parameters": {
@@ -967,7 +991,7 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1,
       "position": [
-        2440,
+        3870,
         400
       ],
       "parameters": {
@@ -1006,7 +1030,7 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.1,
       "position": [
-        2220,
+        3650,
         560
       ],
       "parameters": {
@@ -1027,7 +1051,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2220,
+        3650,
         740
       ],
       "parameters": {
@@ -1062,7 +1086,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2440,
+        3870,
         740
       ],
       "parameters": {
@@ -1076,7 +1100,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2660,
+        4090,
         740
       ],
       "parameters": {
@@ -1100,7 +1124,7 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1,
       "position": [
-        2220,
+        3650,
         920
       ],
       "parameters": {
@@ -1139,7 +1163,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2440,
+        3870,
         920
       ],
       "parameters": {
@@ -1153,7 +1177,7 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.1,
       "position": [
-        2660,
+        4090,
         920
       ],
       "parameters": {
@@ -1174,7 +1198,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2880,
+        4310,
         920
       ],
       "parameters": {
@@ -1198,7 +1222,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        1870,
+        3300,
         0
       ],
       "parameters": {
@@ -1230,7 +1254,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2090,
+        3520,
         -120
       ],
       "parameters": {
@@ -1267,7 +1291,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2310,
+        3740,
         -120
       ],
       "parameters": {
@@ -1310,7 +1334,7 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1,
       "position": [
-        2220,
+        3650,
         1100
       ]
     },
@@ -1324,7 +1348,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2440,
+        3870,
         1100
       ]
     },
@@ -1345,7 +1369,7 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.1,
       "position": [
-        2660,
+        4090,
         1100
       ]
     },
@@ -1363,7 +1387,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2880,
+        4310,
         1100
       ],
       "credentials": {
@@ -1408,7 +1432,7 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1,
       "position": [
-        2220,
+        3650,
         1280
       ]
     },
@@ -1422,7 +1446,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2440,
+        3870,
         1280
       ]
     },
@@ -1443,7 +1467,7 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.1,
       "position": [
-        2660,
+        4090,
         1280
       ]
     },
@@ -1461,7 +1485,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2880,
+        4310,
         1280
       ],
       "credentials": {
@@ -1495,7 +1519,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2220,
+        3650,
         1400
       ],
       "credentials": {
@@ -1515,7 +1539,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2440,
+        3870,
         1400
       ]
     },
@@ -1525,7 +1549,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2660,
+        4090,
         1400
       ],
       "parameters": {
@@ -1548,7 +1572,7 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.1,
       "position": [
-        2220,
+        3650,
         1600
       ],
       "parameters": {
@@ -1598,7 +1622,7 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1,
       "position": [
-        2220,
+        3650,
         1440
       ]
     },
@@ -1612,7 +1636,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2440,
+        3870,
         1440
       ]
     },
@@ -1630,7 +1654,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2660,
+        4090,
         1440
       ],
       "credentials": {
@@ -1646,7 +1670,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        2220,
+        3650,
         1760
       ],
       "parameters": {
@@ -1697,7 +1721,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2660,
+        4090,
         1760
       ],
       "credentials": {
@@ -1719,7 +1743,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2880,
+        4310,
         1760
       ]
     },
@@ -1729,7 +1753,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        3540,
+        4970,
         1880
       ],
       "parameters": {
@@ -1778,7 +1802,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2220,
+        3650,
         1920
       ],
       "parameters": {
@@ -1792,7 +1816,7 @@
       "typeVersion": 1.1,
       "onError": "continueRegularOutput",
       "position": [
-        2440,
+        3870,
         1920
       ],
       "parameters": {
@@ -1813,7 +1837,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2220,
+        3650,
         2100
       ],
       "parameters": {
@@ -1828,7 +1852,7 @@
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.2,
       "position": [
-        2440,
+        3870,
         2100
       ],
       "parameters": {
@@ -2039,7 +2063,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2220,
+        3650,
         2320
       ],
       "parameters": {
@@ -2053,7 +2077,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2440,
+        3870,
         2320
       ],
       "parameters": {
@@ -2088,7 +2112,7 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1,
       "position": [
-        2660,
+        4090,
         2320
       ],
       "parameters": {
@@ -2115,7 +2139,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2880,
+        4310,
         2320
       ],
       "parameters": {
@@ -2129,7 +2153,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        3100,
+        4530,
         2320
       ],
       "parameters": {
@@ -2167,7 +2191,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        3320,
+        4750,
         2320
       ],
       "parameters": {
@@ -2181,7 +2205,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        3540,
+        4970,
         2200
       ],
       "parameters": {
@@ -2214,7 +2238,7 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.1,
       "position": [
-        3760,
+        5190,
         2200
       ],
       "parameters": {
@@ -2236,7 +2260,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        3540,
+        4970,
         2380
       ],
       "parameters": {
@@ -2260,7 +2284,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2660,
+        4090,
         2300
       ],
       "parameters": {
@@ -2274,7 +2298,7 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.1,
       "position": [
-        2880,
+        4310,
         2300
       ],
       "parameters": {
@@ -2295,7 +2319,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        3100,
+        4530,
         2300
       ],
       "parameters": {
@@ -2319,7 +2343,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2220,
+        3650,
         2600
       ],
       "parameters": {
@@ -2333,7 +2357,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2440,
+        3870,
         2600
       ],
       "parameters": {
@@ -2371,7 +2395,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2660,
+        4090,
         2600
       ],
       "parameters": {
@@ -2385,7 +2409,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2880,
+        4310,
         2600
       ],
       "parameters": {
@@ -2423,7 +2447,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        3100,
+        4530,
         2600
       ],
       "parameters": {
@@ -2437,7 +2461,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        3320,
+        4750,
         2480
       ],
       "parameters": {
@@ -2470,7 +2494,7 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.1,
       "position": [
-        3540,
+        4970,
         2480
       ],
       "parameters": {
@@ -2492,7 +2516,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        3320,
+        4750,
         2660
       ],
       "parameters": {
@@ -2516,7 +2540,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2660,
+        4090,
         2500
       ],
       "parameters": {
@@ -2530,7 +2554,7 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.1,
       "position": [
-        2880,
+        4310,
         2500
       ],
       "parameters": {
@@ -2551,7 +2575,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        3100,
+        4530,
         2500
       ],
       "parameters": {
@@ -2575,7 +2599,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2660,
+        4090,
         2700
       ],
       "parameters": {
@@ -2589,7 +2613,7 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.1,
       "position": [
-        2880,
+        4310,
         2700
       ],
       "parameters": {
@@ -2610,7 +2634,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        3100,
+        4530,
         2700
       ],
       "parameters": {
@@ -2634,7 +2658,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2220,
+        3650,
         2920
       ],
       "parameters": {
@@ -2648,7 +2672,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        2440,
+        3870,
         2920
       ],
       "parameters": {
@@ -2681,7 +2705,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2660,
+        4090,
         2820
       ],
       "parameters": {
@@ -2704,7 +2728,7 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.1,
       "position": [
-        2660,
+        4090,
         3020
       ],
       "parameters": {
@@ -2749,7 +2773,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        3100,
+        4530,
         1760
       ],
       "credentials": {
@@ -2788,7 +2812,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        3320,
+        4750,
         1760
       ]
     },
@@ -2829,7 +2853,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2660,
+        4090,
         -1300
       ],
       "credentials": {
@@ -2856,7 +2880,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2660,
+        4090,
         -1140
       ],
       "credentials": {
@@ -2890,7 +2914,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2660,
+        4090,
         -820
       ],
       "credentials": {
@@ -2914,7 +2938,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2880,
+        4310,
         -820
       ]
     },
@@ -2947,7 +2971,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        3100,
+        4530,
         -820
       ]
     },
@@ -2968,7 +2992,7 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.1,
       "position": [
-        3320,
+        4750,
         -980
       ],
       "onError": "continueRegularOutput"
@@ -3002,7 +3026,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        3320,
+        4750,
         -820
       ]
     },
@@ -3046,7 +3070,7 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1,
       "position": [
-        3540,
+        4970,
         -820
       ],
       "onError": "continueRegularOutput"
@@ -3068,7 +3092,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        3320,
+        4750,
         -660
       ],
       "credentials": {
@@ -3094,7 +3118,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        3540,
+        4970,
         -660
       ],
       "onError": "continueRegularOutput"
@@ -3133,7 +3157,7 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1,
       "position": [
-        3760,
+        5190,
         -660
       ],
       "alwaysOutputData": true
@@ -3155,7 +3179,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        3320,
+        4750,
         -500
       ],
       "credentials": {
@@ -3171,7 +3195,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2220,
+        3650,
         3200
       ],
       "parameters": {
@@ -3185,7 +3209,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        2440,
+        3870,
         3200
       ],
       "parameters": {
@@ -3218,7 +3242,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2660,
+        4090,
         3100
       ],
       "parameters": {
@@ -3241,7 +3265,7 @@
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.1,
       "position": [
-        2660,
+        4090,
         3300
       ],
       "parameters": {
@@ -3262,7 +3286,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        1320,
+        2750,
         0
       ],
       "parameters": {
@@ -3295,7 +3319,7 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
       "position": [
-        1600,
+        3030,
         160
       ],
       "parameters": {
@@ -3310,7 +3334,7 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
       "position": [
-        4000,
+        5430,
         -200
       ],
       "parameters": {
@@ -3325,7 +3349,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        1100,
+        2530,
         -240
       ],
       "parameters": {
@@ -3357,7 +3381,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1320,
+        2750,
         -340
       ],
       "parameters": {
@@ -3394,7 +3418,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1540,
+        2970,
         -340
       ],
       "parameters": {
@@ -3408,7 +3432,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2660,
+        4090,
         -1460
       ],
       "parameters": {
@@ -3425,6 +3449,284 @@
         }
       },
       "onError": "continueRegularOutput"
+    },
+    {
+      "id": "56371be4-1393-444d-98eb-2cb96053ebef",
+      "name": "Menu request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        990,
+        200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// MNU: whether POST /logic/menu-route sees this update before Route updates shapes it, and the body it gets\n// (docs/contracts/host_bridge_api.md). Only updates of telegram_chat_id that can concern the menu: a text message (slash\n// commands, menu labels, replies to a question of the menu) or a button whose callback_data starts with m:. Approval\n// buttons (a:), videos and other chats skip it and go on exactly as before.\nconst MENU_CALLBACK_PREFIX = 'm:';\n// Closed rows only pile up and the menu never needs them: left out so the body stays under the route limits.\nconst CLOSED_APPROVAL_STATES = ['answered', 'expired', 'resume_failed'];\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst allowedChat = String(settings.telegram_chat_id ?? '').trim();\nconst received = $('Telegram update').first().json.body;\nconst update = received && typeof received === 'object' && !Array.isArray(received) ? received : {};\nconst message = update.message;\nconst query = update.callback_query;\nconst chatId = String(message?.chat?.id ?? query?.message?.chat?.id ?? '');\nconst fromOwner = allowedChat !== '' && chatId === allowedChat;\nconst menuUpdate = query\n  ? String(query.data ?? '').startsWith(MENU_CALLBACK_PREFIX)\n  : typeof message?.text === 'string' && message.text.trim() !== '';\nif (!fromOwner || !menuUpdate) {\n  return [{ json: { ask: false } }];\n}\nconst rows = (name, key) => $(name).all().map((i) => i.json).filter((row) => row[key]);\nconst skuPattern = String(settings.sku_pattern ?? '').trim();\nreturn [{ json: { ask: true, body: {\n  update,\n  tasks: rows('Load tasks', 'task_id'),\n  approvals: rows('Load approvals', 'approval_id').filter((row) => !CLOSED_APPROVAL_STATES.includes(row.state)),\n  skus: rows('Load skus', 'sku'),\n  settings,\n  ...(skuPattern !== '' ? { sku_pattern: skuPattern } : {}),\n} } }];"
+      }
+    },
+    {
+      "id": "71441792-caf0-4fd1-b886-25fbc7ba6553",
+      "name": "Menu update?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1210,
+        200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "ea35394b-c79a-406f-9729-93d1fe919d05",
+              "leftValue": "={{ $json.ask === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "91d6c268-5189-4543-b0be-0a9acb6e2e23",
+      "name": "Menu route",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1430,
+        100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/menu-route",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "timeout": 8000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "4148cc4e-76d0-4fe4-bac3-675a673fa6d9",
+      "name": "Menu pressed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1870,
+        200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "9353c12a-269a-4f2e-af04-bafed4f668af",
+              "leftValue": "={{ Boolean($json.pressed) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "c80b9176-8dcb-458d-be99-4689eb6ff18a",
+      "name": "Remove keyboard (menu)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2090,
+        100
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "editMessageText",
+        "chatId": "={{ $json.chat_id }}",
+        "messageId": "={{ $json.pressed.message_id }}",
+        "text": "={{ $json.pressed.text }}",
+        "replyMarkup": "none",
+        "additionalFields": {}
+      },
+      "credentials": {
+        "telegramApi": {
+          "name": "telegram_bot"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "e27510f2-7ef2-4bbf-aa3e-4a14b16c0a2e",
+      "name": "After menu press",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2310,
+        100
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// MNU-10: the pressed menu message was edited (or the edit failed, which must not block): the update item goes on.\nreturn { json: $('Route updates').item.json };"
+      }
+    },
+    {
+      "id": "f4d6054f-a0a1-4e65-8b58-fca0f0a9930e",
+      "name": "Menu messages",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3650,
+        3500
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// MNU: one POST /telegram/send-message body per message of the menu route's answer, in order. Menu texts are plain (no\n// parse_mode); not_found_text is sent instead when the message to reply to is gone (MNU-4, Menu reply gone?).\nconst SEND_FIELDS = ['buttons', 'reply_keyboard', 'force_reply', 'reply_to_message_id'];\nconst out = [];\n$input.all().forEach((input, index) => {\n  const item = input.json ?? {};\n  (Array.isArray(item.messages) ? item.messages : []).forEach((message) => {\n    const send_body = { chat_id: item.chat_id, text: message.text };\n    for (const field of SEND_FIELDS) {\n      if (message[field] !== undefined && message[field] !== null) send_body[field] = message[field];\n    }\n    out.push({ json: { chat_id: item.chat_id, send_body, not_found_text: message.not_found_text ?? null }, pairedItem: { item: index } });\n  });\n});\nreturn out;"
+      }
+    },
+    {
+      "id": "e1a01b13-db2f-49ab-8e4f-9f500da9a7df",
+      "name": "Send menu message",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3870,
+        3500
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/telegram/send-message",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.send_body) }}",
+        "options": {
+          "timeout": 15000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 700
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      }
+    },
+    {
+      "id": "03be502e-edc6-4b55-aa00-1c1ebdadaccd",
+      "name": "Menu reply gone?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4090,
+        3500
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "e421530e-aabe-4ad8-be66-9a6e97589fbc",
+              "leftValue": "={{ $json.body?.error?.code === 'TELEGRAM_MESSAGE_NOT_FOUND' && Boolean($('Menu messages').item.json.not_found_text) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "d0656a87-e129-4749-bd2e-62b620c697f4",
+      "name": "Send menu fallback",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4310,
+        3420
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/telegram/send-message",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $('Menu messages').item.json.chat_id, text: $('Menu messages').item.json.not_found_text }) }}",
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      }
     }
   ],
   "connections": {
@@ -3465,7 +3767,7 @@
       "main": [
         [
           {
-            "node": "Is callback?",
+            "node": "Menu pressed?",
             "type": "main",
             "index": 0
           }
@@ -3582,6 +3884,13 @@
         [
           {
             "node": "Ads command",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Menu messages",
             "type": "main",
             "index": 0
           }
@@ -4013,7 +4322,7 @@
       "main": [
         [
           {
-            "node": "Route updates",
+            "node": "Menu request",
             "type": "main",
             "index": 0
           }
@@ -4625,6 +4934,120 @@
             "index": 0
           }
         ]
+      ]
+    },
+    "Menu request": {
+      "main": [
+        [
+          {
+            "node": "Menu update?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Menu update?": {
+      "main": [
+        [
+          {
+            "node": "Menu route",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Route updates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Menu route": {
+      "main": [
+        [
+          {
+            "node": "Route updates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Menu pressed?": {
+      "main": [
+        [
+          {
+            "node": "Remove keyboard (menu)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Is callback?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remove keyboard (menu)": {
+      "main": [
+        [
+          {
+            "node": "After menu press",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "After menu press": {
+      "main": [
+        [
+          {
+            "node": "Is callback?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Menu messages": {
+      "main": [
+        [
+          {
+            "node": "Send menu message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send menu message": {
+      "main": [
+        [
+          {
+            "node": "Menu reply gone?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Menu reply gone?": {
+      "main": [
+        [
+          {
+            "node": "Send menu fallback",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
       ]
     }
   },

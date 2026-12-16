@@ -88,6 +88,11 @@ export interface InboxLoopOptions {
   failureAlertAfter?: number;
   /** Called once each time consecutive failures reach `failureAlertAfter`. Errors are ignored. */
   onFailureAlert?: (status: InboxStatus) => void;
+  /**
+   * Called with the allowed chat after every update n8n accepted and named the chat for (MNU-11: bot command suggestions).
+   * Must not block: it is not awaited, and its errors are ignored.
+   */
+  onChatId?: (chatId: string) => void;
 }
 
 export interface InboxLoop {
@@ -277,7 +282,14 @@ export function createInboxLoop(options: InboxLoopOptions): InboxLoop {
 
     if (result.ok) {
       state.n8n_reachable = true;
-      if (result.chatId !== null) knownChatId = result.chatId;
+      if (result.chatId !== null) {
+        knownChatId = result.chatId;
+        try {
+          options.onChatId?.(result.chatId);
+        } catch {
+          // A chat hook must never stop the loop.
+        }
+      }
       // First button after start (chat unknown before): answer now that n8n named the allowed chat.
       if (!answerOutcome && mayAnswer(update, result.chatId)) {
         answerOutcome = await untilStopped(answer(update.query.id), signal);

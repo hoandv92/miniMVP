@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { copySkuReferences, readSkuImages, readSkuJson, readSkuText, readSopFile } from "../files/analysis.js";
 import { readSkuImageSizes } from "../files/image-sizes.js";
+import { listInboxSkus } from "../files/inbox-list.js";
 import { cleanRoundWatermarks } from "../files/watermark.js";
 import { intakeSku } from "../files/intake.js";
 import { checkSkuVideo, listSkuVideos, openSkuVideo } from "../files/videos.js";
@@ -21,6 +22,8 @@ import { FIRST_VERSION, MAX_VERSION } from "../files/versions.js";
 import { readInboxProductInfo, writeInboxProductInfo } from "../files/inbox-info.js";
 
 export const ROUTE_FILES_INTAKE = "/files/intake";
+/** MNU-6: SKU folders waiting in inbox. */
+export const ROUTE_FILES_INBOX_LIST = "/files/inbox-list";
 export const ROUTE_FILES_WRITE_JSON = "/files/write-json";
 export const ROUTE_FILES_WRITE_TEXT = "/files/write-text";
 export const ROUTE_FILES_READ_SOP = "/files/read-sop";
@@ -60,6 +63,7 @@ const skuPattern = skuPatternSchema;
 const imageSet = z.number().int().min(FIRST_VERSION).max(MAX_VERSION).optional();
 
 const intakeBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), sku_pattern: skuPattern });
+const inboxListBody = z.strictObject({ sku_pattern: skuPattern });
 const writeJsonBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), path: z.string().max(MAX_PATH_LENGTH), content: z.unknown(), sku_pattern: skuPattern });
 const writeTextBody = z.strictObject({ sku: z.string().max(MAX_SKU_LENGTH), path: z.string().max(MAX_PATH_LENGTH), content: z.string().max(MAX_TEXT_CONTENT), sku_pattern: skuPattern });
 const readSopBody = z.strictObject({ path: z.string().min(1).max(MAX_PATH_LENGTH) });
@@ -178,6 +182,11 @@ export async function handleFilesRoute(req: IncomingMessage, res: ServerResponse
     const body = parse(intakeBody, await readJsonObject(req));
     ctx.sku = body.sku;
     sendJson(res, HttpStatus.Ok, await intakeSku(deps.dataRoot, body.sku, { skuPattern: body.sku_pattern }));
+    return true;
+  }
+  if (ctx.path === ROUTE_FILES_INBOX_LIST) {
+    const body = parse(inboxListBody, await readJsonObject(req));
+    sendJson(res, HttpStatus.Ok, { skus: await listInboxSkus(deps.dataRoot, body.sku_pattern) });
     return true;
   }
   if (ctx.path === ROUTE_FILES_WRITE_JSON) {

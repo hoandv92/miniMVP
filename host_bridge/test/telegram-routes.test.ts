@@ -63,6 +63,10 @@ class FakeTelegram implements TelegramApi {
     if (this.failure) throw this.failure;
     return { message_id: 300 + this.messages.length };
   }
+
+  async setMyCommands(): Promise<void> {
+    if (this.failure) throw this.failure;
+  }
 }
 
 let server: Server;
@@ -395,5 +399,105 @@ describe("telegram send-message route (TSK-2: the last prompt message repeats th
     const refused = await post(await start(fake), "/telegram/send-message", { chat_id: "555", text: "x", buttons: keyboard });
     expect(refused.status).toBe(502);
     expect(((await refused.json()) as { error: { code: string } }).error).toEqual({ code: "TELEGRAM_REJECTED", message_vi: "Telegram từ chối yêu cầu (mã 400).", action_vi: "Chạy lại." });
+  });
+});
+
+describe("telegram send-message route: menu keyboards, force reply and replies (MNU-1, MNU-4, MNU-8)", () => {
+  const menuRows = [
+    ["📋 Bảng việc", "📥 Nhập SKU", "📦 Sản phẩm"],
+    ["🖼 Hình ảnh", "✍️ Viết bài", "🚀 Đăng & QC"],
+  ];
+  const inline = [[{ text: "Mở", callback_data: "m:open:abcd1234" }]];
+
+  it("relays a reply keyboard of labels (MNU-1)", async () => {
+    const fake = new FakeTelegram();
+    const base = await start(fake);
+    const res = await post(base, "/telegram/send-message", { chat_id: "555", text: "Menu", reply_keyboard: menuRows });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, message_id: 301 });
+    expect(fake.messages).toEqual([{ chatId: "555", text: "Menu", replyKeyboard: menuRows }]);
+  });
+
+  it("relays force_reply with or without a placeholder (MNU-8)", async () => {
+    const fake = new FakeTelegram();
+    const base = await start(fake);
+    const asked = await post(base, "/telegram/send-message", { chat_id: "555", text: "🖼 Ý tưởng ảnh mới · H0422", force_reply: { input_field_placeholder: "Bãi biển" } });
+    expect(asked.status).toBe(200);
+    expect((await post(base, "/telegram/send-message", { chat_id: "555", text: "🔎 Gõ mã SKU · images", force_reply: {} })).status).toBe(200);
+    expect(fake.messages).toEqual([
+      { chatId: "555", text: "🖼 Ý tưởng ảnh mới · H0422", forceReply: { placeholder: "Bãi biển" } },
+      { chatId: "555", text: "🔎 Gõ mã SKU · images", forceReply: {} },
+    ]);
+  });
+
+  it("relays reply_to_message_id with any one keyboard kind or none (MNU-4)", async () => {
+    const fake = new FakeTelegram();
+    const base = await start(fake);
+    expect((await post(base, "/telegram/send-message", { chat_id: "555", text: "a", reply_to_message_id: 4242, buttons: inline })).status).toBe(200);
+    expect((await post(base, "/telegram/send-message", { chat_id: "555", text: "b", reply_to_message_id: 7 })).status).toBe(200);
+    expect(fake.messages).toEqual([
+      { chatId: "555", text: "a", replyToMessageId: 4242, buttons: inline },
+      { chatId: "555", text: "b", replyToMessageId: 7 },
+    ]);
+  });
+
+  it("treats an empty buttons array as no keyboard, so it may go with another kind", async () => {
+    const fake = new FakeTelegram();
+    const base = await start(fake);
+    const res = await post(base, "/telegram/send-message", { chat_id: "555", text: "Menu", buttons: [], reply_keyboard: menuRows });
+    expect(res.status).toBe(200);
+    expect(fake.messages).toEqual([{ chatId: "555", text: "Menu", replyKeyboard: menuRows }]);
+  });
+
+  it.each([
+    { label: "inline + reply keyboard", body: { buttons: inline, reply_keyboard: menuRows } },
+    { label: "inline + force reply", body: { buttons: inline, force_reply: {} } },
+    { label: "reply keyboard + force reply", body: { reply_keyboard: menuRows, force_reply: {} } },
+    { label: "all three", body: { buttons: inline, reply_keyboard: menuRows, force_reply: { input_field_placeholder: "x" } } },
+  ])("rejects two keyboard kinds in one message ($label) with 400 and a Vietnamese guide", async ({ body }) => {
+    const fake = new FakeTelegram();
+    const base = await start(fake);
+    const res = await post(base, "/telegram/send-message", { chat_id: "555", text: "x", ...body });
+    expect(res.status).toBe(400);
+    const error = ((await res.json()) as { error: { code: string; message_vi: string; action_vi: string } }).error;
+    expect(error.code).toBe("BODY_INVALID");
+    expect(error.message_vi).toMatch(/một loại bàn phím/);
+    expect(error.action_vi).not.toBe("");
+    expect(fake.messages).toEqual([]);
+  });
+
+  it.each([
+    { chat_id: "555", text: "x", reply_keyboard: [] },
+    { chat_id: "555", text: "x", reply_keyboard: [[]] },
+    { chat_id: "555", text: "x", reply_keyboard: [[""]] },
+    { chat_id: "555", text: "x", reply_keyboard: [["   "]] },
+    { chat_id: "555", text: "x", reply_keyboard: [["a".repeat(65)]] },
+    { chat_id: "555", text: "x", reply_keyboard: [[{ text: "Menu" }]] },
+    { chat_id: "555", text: "x", reply_keyboard: Array.from({ length: 11 }, () => ["a"]) },
+    { chat_id: "555", text: "x", reply_keyboard: [Array.from({ length: 9 }, () => "a")] },
+    { chat_id: "555", text: "x", force_reply: true },
+    { chat_id: "555", text: "x", force_reply: { input_field_placeholder: "" } },
+    { chat_id: "555", text: "x", force_reply: { input_field_placeholder: "a".repeat(65) } },
+    { chat_id: "555", text: "x", force_reply: { selective: true } },
+    { chat_id: "555", text: "x", reply_to_message_id: 0 },
+    { chat_id: "555", text: "x", reply_to_message_id: -3 },
+    { chat_id: "555", text: "x", reply_to_message_id: 1.5 },
+    { chat_id: "555", text: "x", reply_to_message_id: "4242" },
+  ])("rejects body %j with 400 and sends nothing", async (body) => {
+    const fake = new FakeTelegram();
+    const base = await start(fake);
+    const res = await post(base, "/telegram/send-message", body);
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("BODY_INVALID");
+    expect(fake.messages).toEqual([]);
+  });
+
+  it("answers 502 TELEGRAM_MESSAGE_NOT_FOUND when the replied message is gone (MNU-4)", async () => {
+    const fake = new FakeTelegram();
+    fake.failure = new TelegramError(TelegramErrorCode.MessageNotFound, "Tin gốc không còn.", "Gõ /status SKU.");
+    const base = await start(fake);
+    const res = await post(base, "/telegram/send-message", { chat_id: "555", text: "x", reply_to_message_id: 4242 });
+    expect(res.status).toBe(502);
+    expect(((await res.json()) as { error: unknown }).error).toEqual({ code: "TELEGRAM_MESSAGE_NOT_FOUND", message_vi: "Tin gốc không còn.", action_vi: "Gõ /status SKU." });
   });
 });

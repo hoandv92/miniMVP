@@ -4,6 +4,8 @@
  * cause or stack: every failure is rebuilt from fixed Vietnamese text plus the HTTP status.
  */
 
+import type { BotCommand } from "../logic/bot-commands.js";
+
 export const TELEGRAM_API_BASE_URL = "https://api.telegram.org";
 export const TELEGRAM_ALLOWED_UPDATES = ["message", "callback_query"] as const;
 /** The relay route `POST /telegram/get-updates` (diagnosis) never waits: timeout=0 returns at once. */
@@ -18,6 +20,8 @@ const HTTP_CONFLICT = 409;
 const HTTP_OK = 200;
 /** Telegram's 409 text when a webhook is set: "can't use getUpdates method while webhook is active". */
 const WEBHOOK_HINT = /webhook/i;
+/** Telegram's 400 text when `reply_parameters.message_id` is gone (not in the Bot API docs; checked on the real bot in MNU Task 10). */
+const REPLIED_MESSAGE_GONE_HINT = /message to be replied not found/i;
 
 export interface SendMediaGroupFile {
   fileName: string;
@@ -41,17 +45,52 @@ export interface InlineButton {
   callback_data: string;
 }
 
-export interface SendMessageInput {
+/** ForceReply: Telegram opens the reply box on the asked question; the placeholder (1-64 characters) shows in the empty field. */
+export interface ForceReplyOptions {
+  placeholder?: string;
+}
+
+interface SendMessageBase {
   chatId: string;
   text: string;
   parseMode?: "HTML";
-  /** Keyboard rows; absent or empty sends a plain message. */
-  buttons?: readonly (readonly InlineButton[])[];
+  /** Sends the message as a reply to this one; Telegram refuses (MESSAGE_NOT_FOUND) when it is gone instead of sending a detached message. */
+  replyToMessageId?: number;
 }
+
+/**
+ * The one keyboard kind a message carries (Telegram takes one `reply_markup` per message; MNU, docs/contracts/telegram.md):
+ * inline buttons, a reply keyboard or force_reply. The type forbids mixing them.
+ */
+export type ReplyMarkup =
+  | {
+      /** Inline keyboard rows; absent or empty sends no keyboard. */
+      buttons?: readonly (readonly InlineButton[])[];
+      replyKeyboard?: never;
+      forceReply?: never;
+    }
+  | {
+      /** Persistent, resized reply keyboard: rows of button labels; a press sends the label as a text message. */
+      replyKeyboard: readonly (readonly string[])[];
+      buttons?: never;
+      forceReply?: never;
+    }
+  | { forceReply: ForceReplyOptions; buttons?: never; replyKeyboard?: never };
+
+export type SendMessageInput = SendMessageBase & ReplyMarkup;
 
 export interface SendMessageResult {
   message_id: number;
 }
+
+/** `setMyCommands` for one chat only (BotCommandScopeChat, MNU-11): the suggestions show in Bắp Đại Ca's chat, nowhere else. */
+export interface SetMyCommandsInput {
+  chatId: string;
+  commands: readonly BotCommand[];
+}
+
+/** Bot API `BotCommandScope` type of a single chat. */
+const COMMAND_SCOPE_CHAT = "chat";
 
 export interface GetUpdatesOptions {
   /** Long poll (TGL-2): Telegram holds the call up to TELEGRAM_LONG_POLL_TIMEOUT_SECONDS. */
@@ -70,6 +109,8 @@ export interface TelegramApi {
   sendMessage(input: SendMessageInput): Promise<SendMessageResult>;
   /** getFile then download (VID-1); refuses a file above `maxBytes` before downloading it. */
   downloadFile(fileId: string, maxBytes: number): Promise<{ data: Uint8Array; file_path: string }>;
+  /** Replaces the `/` suggestions of one chat (MNU-11). */
+  setMyCommands(input: SetMyCommandsInput): Promise<void>;
 }
 
 export enum TelegramErrorCode {
@@ -81,6 +122,8 @@ export enum TelegramErrorCode {
   Timeout = "TELEGRAM_TIMEOUT",
   BadResponse = "TELEGRAM_BAD_RESPONSE",
   FileTooBig = "TELEGRAM_FILE_TOO_BIG",
+  /** The message to reply to no longer exists (deleted): MNU-4 tells the owner to type /status SKU. */
+  MessageNotFound = "TELEGRAM_MESSAGE_NOT_FOUND",
 }
 
 /** A Telegram call that failed. Never carries the token, the URL or the underlying error text. */
@@ -98,6 +141,13 @@ export class TelegramError extends Error {
 const RETRY_ACTION_VI = "Chạy lại; nếu vẫn lỗi, kiểm https://status.telegram.org và nhật ký host_bridge.";
 
 function refusal(status: number, description: string): TelegramError {
+  if (REPLIED_MESSAGE_GONE_HINT.test(description)) {
+    return new TelegramError(
+      TelegramErrorCode.MessageNotFound,
+      "Tin gốc cần trả lời không còn trên Telegram (có thể đã bị xoá).",
+      "Gõ /status SKU để xem lại việc của SKU đó.",
+    );
+  }
   if (status === HTTP_CONFLICT && !WEBHOOK_HINT.test(description)) {
     // Telegram also answers 409 when two getUpdates calls overlap (or another bot instance polls the same token).
     return new TelegramError(
@@ -161,6 +211,25 @@ async function refusalDescription(response: Response): Promise<string> {
   } catch {
     return "";
   }
+}
+
+/** The one `reply_markup` of a message, or undefined for a plain message (an empty inline keyboard counts as none). */
+function buildReplyMarkup(input: SendMessageInput): Record<string, unknown> | undefined {
+  if (input.replyKeyboard) {
+    return {
+      keyboard: input.replyKeyboard.map((row) => row.map((label) => ({ text: label }))),
+      is_persistent: true,
+      resize_keyboard: true,
+    };
+  }
+  if (input.forceReply) {
+    const { placeholder } = input.forceReply;
+    return { force_reply: true, ...(placeholder !== undefined ? { input_field_placeholder: placeholder } : {}) };
+  }
+  if (input.buttons && input.buttons.length > 0) {
+    return { inline_keyboard: input.buttons.map((row) => row.map((b) => ({ text: b.text, callback_data: b.callback_data }))) };
+  }
+  return undefined;
 }
 
 export function createTelegramClient(options: TelegramClientOptions): TelegramApi {
@@ -249,14 +318,20 @@ export function createTelegramClient(options: TelegramClientOptions): TelegramAp
     async sendMessage(input) {
       const payload: Record<string, unknown> = { chat_id: input.chatId, text: input.text };
       if (input.parseMode) payload.parse_mode = input.parseMode;
-      if (input.buttons && input.buttons.length > 0) {
-        payload.reply_markup = { inline_keyboard: input.buttons.map((row) => row.map((b) => ({ text: b.text, callback_data: b.callback_data }))) };
+      const replyMarkup = buildReplyMarkup(input);
+      if (replyMarkup) payload.reply_markup = replyMarkup;
+      if (input.replyToMessageId !== undefined) {
+        payload.reply_parameters = { message_id: input.replyToMessageId, allow_sending_without_reply: false };
       }
       const result = (await call("sendMessage", payload)) as { message_id?: unknown } | null;
       if (typeof result?.message_id !== "number") {
         throw new TelegramError(TelegramErrorCode.BadResponse, "Telegram trả về tin nhắn sai dạng (thiếu message_id).", RETRY_ACTION_VI);
       }
       return { message_id: result.message_id };
+    },
+    async setMyCommands(input) {
+      const commands = input.commands.map(({ command, description }) => ({ command, description }));
+      await call("setMyCommands", { commands, scope: { type: COMMAND_SCOPE_CHAT, chat_id: input.chatId } });
     },
     async sendMediaGroup(input) {
       const form = new FormData();

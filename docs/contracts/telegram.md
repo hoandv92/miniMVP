@@ -9,7 +9,8 @@ Telegram đặt token trong đường dẫn URL (`/bot<TOKEN>/...`). Node HTTP R
 - *(TGL-1, TGL-2, ADR 0014)* Client relay có thêm `getUpdates(offset, { longPoll, signal })` (long poll: `timeout` = 25 giây, hạn gọi = hạn thường + 25 giây; `POST /telegram/get-updates` vẫn `timeout=0`) và `answerCallbackQuery(callback_query_id, text)`. Hai hàm này dành cho vòng nhận tin trong host_bridge, không có đường HTTP.
 - `POST /telegram/send-media-group` `{"chat_id", "sku", "files": [...], "caption"?, "sku_pattern"?}` → `{"ok": true, "sku", "message_ids": [...]}`; đọc 2–10 ảnh từ `sku\<SKU>\` qua `resolveSkuPath`, gửi multipart tới Telegram `sendMediaGroup` (chú thích gắn vào ảnh đầu).
 - `POST /telegram/send-message` `{"chat_id", "text", "parse_mode"?: "HTML", "buttons"?: [[{"text", "callback_data"}]]}` → `{"ok": true, "message_id"}` (TSK-2, amend 2026-12-02): một tin chữ kèm bàn phím nút bấm **số nút tùy ý** (tối đa 10 hàng × 8 nút, `callback_data` ≤ 64 byte). Node Telegram của n8n chỉ dựng được bàn phím có số nút cố định (`request_approval` có một node cho mỗi số nút), nên tin cuối của loạt prompt (lặp lại bàn phím của lượt duyệt) đi qua đường này.
-- Thiếu token: 503 `TELEGRAM_UNAVAILABLE`. Telegram từ chối: 502 kèm `message_vi`/`action_vi` riêng cho từng loại: 409 do còn webhook (`TELEGRAM_WEBHOOK_SET`, gọi delete-webhook), 409 do có lệnh `getUpdates` khác chạy cùng token (`TELEGRAM_POLL_CONFLICT`, tìm tiến trình tranh chấp, không gọi delete-webhook), 401 sai token. Token không bao giờ có trong phản hồi, lỗi hay nhật ký.
+  - *(MNU-1, MNU-4, MNU-8, 2026-12-16)* Thân có thêm `"reply_keyboard"?: [["nhãn"]]` (bàn phím cố định: 1–10 hàng × 1–8 nhãn, mỗi nhãn 1–64 ký tự sau khi bỏ khoảng trắng hai đầu; host_bridge gửi `keyboard` + `is_persistent: true` + `resize_keyboard: true`), `"force_reply"?: {"input_field_placeholder"?: "1..64 ký tự"}` (gửi `force_reply: true`), `"reply_to_message_id"?: <số nguyên dương>` (gửi `reply_parameters {message_id, allow_sending_without_reply: false}`). Một tin chỉ một loại bàn phím trong `buttons` (khác rỗng), `reply_keyboard`, `force_reply`; gửi từ hai loại trở lên → 400 `BODY_INVALID` (`buttons: []` không tính là bàn phím). Tin gốc cần trả lời không còn (Telegram báo `message to be replied not found`) → 502 `TELEGRAM_MESSAGE_NOT_FOUND`.
+- Thiếu token: 503 `TELEGRAM_UNAVAILABLE`. Telegram từ chối: 502 kèm `message_vi`/`action_vi` riêng cho từng loại: 409 do còn webhook (`TELEGRAM_WEBHOOK_SET`, gọi delete-webhook), 409 do có lệnh `getUpdates` khác chạy cùng token (`TELEGRAM_POLL_CONFLICT`, tìm tiến trình tranh chấp, không gọi delete-webhook), 401 sai token, tin gốc cần trả lời không còn (`TELEGRAM_MESSAGE_NOT_FOUND`, MNU-4). Token không bao giờ có trong phản hồi, lỗi hay nhật ký.
 - Gửi tin, nút bấm, `editMessageText` vẫn do node Telegram của n8n làm với credential `telegram_bot`. `answerCallbackQuery` không còn ở n8n: vòng nhận tin của host_bridge trả lời nút ("Đã nhận") trước khi đẩy update sang n8n (TGL-1, TGL-4). Riêng các tin prompt (`/prompt`, nút Lấy prompt) đi qua `send-message` (relay lỗi, ví dụ host_bridge bản cũ, thì gửi lại bằng node Telegram, không kèm nút).
 
 ## telegram_poller (TG-1; TGL-3, TGL-5, TGL-9)
@@ -17,12 +18,12 @@ Telegram đặt token trong đường dẫn URL (`/bot<TOKEN>/...`). Node HTTP R
 - Một update là một execution. Execution vẫn đọc `settings`, `skus`, `approvals`, `tasks` (mỗi bảng một lần) trước `Route updates`. `executionTimeout` 180 giây (nhánh dài nhất là lưu video, tới 120 giây). Workflow không lưu execution thành công (`saveDataSuccessExecution: none`), vẫn lưu lỗi; Error Workflow là `error_handler`.
 - Trả lời Webhook đúng **một** lần mỗi execution, thân `{"ok": true, "telegram_chat_id": "<settings.telegram_chat_id>"}` (`null` khi chưa đặt); host_bridge nhớ chat id này để trả lời nút ngay ở lần bấm sau.
   - Update chạm lượt duyệt (nút `callback_query` trừ Lấy prompt, và tin chữ trả lời lượt đang chờ chữ): trả lời **sau** khi ghi bảng `approvals` (`Mark answered (button)`, `Mark awaiting text`, `Mark answered (text)`, `Mark answered (cancel)`), hoặc ở cuối nhánh ngắn không ghi gì (nút cũ hoặc sai: sau tin báo lý do; câu hỏi Huỷ, Quay lại, huỷ không được). Vì host_bridge chờ câu trả lời mới đẩy tiếp, update sau chỉ vào n8n khi trạng thái lượt duyệt đã ghi: bấm hai lần cùng nút thì lần hai nhận tin "Đã xử lý" (TGL-5).
-  - Mọi update khác (lệnh `/...`, video, nút Lấy prompt, update bị bỏ qua): trả lời **ngay** sau `Route updates` (nút Lấy prompt: ngay sau `/logic/route-callback`), rồi mới làm việc; host_bridge không chờ việc dài (lưu video, chạy workflow con).
+  - Mọi update khác (lệnh `/...`, video, nút Lấy prompt, tin và nút menu, update bị bỏ qua): trả lời **ngay** sau `Route updates` (nút Lấy prompt: ngay sau `/logic/route-callback`; nút menu `m:`: ngay sau khi gỡ bàn phím của tin đã bấm), rồi mới làm việc; host_bridge không chờ việc dài (lưu video, chạy workflow con, gửi tin menu).
 - Offset do host_bridge giữ trong `<CAMFLOW_DATA_ROOT>\logs\telegram_offset.json`, ghi sau mỗi update n8n trả 2xx; bảng `settings` không còn khóa `telegram_offset`.
 - Bỏ qua (không trả lời trên Telegram) mọi update không đến từ `settings.telegram_chat_id`, kể cả thân không phải update. Ghi một dòng cảnh báo vào nhật ký; Webhook vẫn trả `ok` để host_bridge đi tiếp.
 - Lỗi **trước** khi trả lời Webhook làm execution thất bại, host_bridge nhận lỗi và gửi lại đúng update đó; vì vậy mọi nhánh phải chịu được việc chạy lại (idempotent). Lỗi **sau** khi đã trả lời (nhánh lệnh, video) không được gửi lại: `error_handler` báo, Bắp Đại Ca gõ lại lệnh hoặc `/retry`.
 - Chặn trùng "hai lệnh cùng SKU trong một lượt" (`/images`, `/write`, `/post`, `/ads`) chỉ còn tác dụng trong một execution. Mỗi lệnh là một execution riêng và được trả lời ngay, nên hai lệnh cùng SKU gõ sát nhau có thể chạy song song; chưa có khóa giữa các execution.
-- Định tuyến: lệnh `/...` → workflow tương ứng (Execute Workflow). `callback_query` → `/logic/route-callback` với dòng `approvals` của nút (mục "Nút bấm và chờ duyệt"). Tin chữ thường khi có `approvals.state = awaiting_text` → góp ý của lượt đó. Video có chú thích là SKU → lưu vào `sku\<SKU>\video\` (VID-1).
+- Định tuyến: *(MNU, Task 10)* tin chữ (cả lệnh `/...` và tin trả lời) và nút có `callback_data` bắt đầu bằng `m:` của chat Bắp Đại Ca đi qua `/logic/menu-route` **trước** (mục "Menu (MNU)" → "Trong telegram_poller"); kết quả `pass` thì đi tiếp như dưới đây. Lệnh `/...` → workflow tương ứng (Execute Workflow). `callback_query` có `callback_data` khác `m:` → `/logic/route-callback` với dòng `approvals` của nút (mục "Nút bấm và chờ duyệt"); nút `m:` không bao giờ tới `/logic/route-callback`. Tin chữ thường khi có `approvals.state = awaiting_text` → góp ý của lượt đó. Video có chú thích là SKU → lưu vào `sku\<SKU>\video\` (VID-1).
 
 ## Lệnh
 | Lệnh | Việc | Workflow |
@@ -70,3 +71,42 @@ Lệnh sai cú pháp: trả lời mẫu đúng, không làm gì.
 - Bot chỉ tải được file tối đa 20 MB. Video lớn hơn: trả lời "Video quá 20 MB, hãy bỏ vào D:\camflow\sku\A0123\video\ rồi gõ /video A0123".
 - Một album tối đa 10 ảnh.
 - Tổng dung lượng một album tối đa 45 MB (`MAX_MEDIA_GROUP_BYTES`). Ảnh 2048×2048 của Nano Banana 3 nặng khoảng 5,5 MB: 6 ảnh (mặc định `images_per_set`) khoảng 33 MB đạt, 8 ảnh sát trần, **9 ảnh trở lên bị từ chối**. Đặt `images_per_set` trên 8 cần chia album trước (chưa làm; Bắp Đại Ca chốt 2026-12-12 chỉ ghi giới hạn).
+
+## Menu (MNU, spec `2026-12-16-telegram-menu`)
+
+### Bot API dùng thêm (tra ngày 2026-12-16 tại `https://core.telegram.org/bots/api`, Bot API 10.5)
+- `sendMessage.reply_markup`: một trong `InlineKeyboardMarkup`, `ReplyKeyboardMarkup` (`keyboard` = hàng các `KeyboardButton {text}`, `is_persistent`, `resize_keyboard`), `ForceReply` (`force_reply: true`, `input_field_placeholder` 1–64 ký tự). Một tin chỉ một loại.
+- `sendMessage.reply_parameters`: `{message_id, allow_sending_without_reply}`. Nút [Mở] gửi `allow_sending_without_reply: false` để tin gốc đã xoá thì Telegram báo lỗi thay vì gửi tin rời. Chuỗi lỗi `message to be replied not found` không ghi trong tài liệu, **chưa kiểm** trên bot thật (Task 10).
+- `sendMessage.text` 1–4096 ký tự; `callback_data` 1–64 byte.
+- `setMyCommands {commands, scope: {type: "chat", chat_id}}`: tối đa 100 lệnh; tên 1–32 ký tự `[a-z0-9_]`; mô tả 1–256 ký tự.
+- `editMessageReplyMarkup {chat_id, message_id, reply_markup?}`: tài liệu không ghi hạn giờ cho tin thường của bot (giới hạn 48 giờ chỉ cho tin business).
+
+### Bàn phím cố định và chữ nút
+`/menu` và `/start` gửi bàn phím cố định (`is_persistent`, `resize_keyboard`), 2 hàng × 3 nút: `📋 Bảng việc`, `📥 Nhập SKU`, `📦 Sản phẩm` / `🖼 Hình ảnh`, `✍️ Viết bài`, `🚀 Đăng & QC`.
+
+Tin chữ trùng đúng nhãn (bỏ khoảng trắng hai đầu) là lệnh menu, **luôn ưu tiên hơn** lượt `awaiting_text`; lượt chờ chữ vẫn mở.
+
+### `callback_data` của menu
+`m:<action>[:<arg>…]`, tối đa 64 byte. Nút duyệt giữ tiền tố `a:`. Hành động: `board`, `page`, `open`, `retry`, `inbox`, `intake`, `skus`, `sku`, `act`, `idea`, `noidea`, `typesku`. Nút menu được nhận thì gỡ bàn phím của tin đó và thêm `Đã chọn: <nhãn>` (bấm lại không chạy lần hai).
+
+### ForceReply (ý tưởng và mã SKU)
+Bot hỏi bằng câu có dấu cố định; chỉ tin **trả lời đúng câu đó** (`reply_to_message.text` bắt đầu bằng dấu) được tính:
+- `🖼 Ý tưởng ảnh mới · <SKU>` → `/images <SKU> <ý tưởng>`
+- `✍️ Ý tưởng bài mới · <SKU>` → `/write <SKU> <ý tưởng>`
+- `🔎 Gõ mã SKU · <mục>` → mở mục đó cho SKU vừa gõ; `<mục>` là `product`, `images`, `write`, `postads`.
+
+Tin chữ không trả lời câu nào đi theo luồng cũ.
+
+### Trong `telegram_poller` (Task 10)
+- `Load tasks` → `Menu request` (Code, một item mỗi execution) → `Menu update?`. Hỏi menu (`ask: true`) chỉ khi update thuộc `settings.telegram_chat_id` **và** là tin `message` có `text` khác rỗng (lệnh `/...`, nhãn nút, tin trả lời) hoặc nút có `callback_data` bắt đầu bằng `m:`. Nút duyệt `a:`, video, `edited_message`, chat khác: bỏ qua menu, đi thẳng `Route updates` như trước.
+- `Menu route`: `POST /logic/menu-route` với thân `{update: <update thô của node Telegram update>, tasks, approvals, skus (các dòng có khóa), settings: {key: value}, sku_pattern?}` (`sku_pattern` chỉ gửi khi `settings` có; không thì host_bridge dùng mẫu mặc định). Hạn 8 giây, thử lại 3 lần cách 1,5 giây (hàm thuần, chỉ đọc `inbox`), `onError: continueRegularOutput`: lỗi kết nối cũng thành item lỗi, không làm hỏng execution.
+- `Route updates` đọc kết quả `Menu route` (khi node đã chạy) **trước** mọi luật cũ:
+  - `menu` → item `kind: "menu"` (`chat_id`, `messages`, `pressed`?); tin chữ không bao giờ thành câu trả lời của lượt `awaiting_text` (MNU-2), lượt chờ chữ vẫn mở.
+  - `command` → chữ lệnh (`/retry H0422 images 01`, `/images H0422 bãi biển`…) thay chữ tin rồi dựng **đúng** item `kind: "command"` như lệnh gõ tay (`command`, `arg`, `sku_row`, `task_rows`, `approval_rows` cho `/prompt`, `/intake`, `sku_pattern`), kèm `pressed`? → `Route command` và các nhánh lệnh cũ (không có nhánh lệnh riêng của menu).
+  - `pass` → luồng cũ nguyên vẹn (lệnh, góp ý chờ chữ, video, noop). Nút `m:` mà menu trả `pass` (dữ liệu nút lạ) → tin "⚠️ Nút menu không dùng được. Gõ /menu để mở lại.", không tạo `callback_raw`.
+  - Menu lỗi (HTTP khác 200, lỗi kết nối, thân sai dạng: `kind` lạ, `messages` rỗng hay tin không có chữ, `text` của `command` không phải `/lệnh`) → ghi cảnh báo nhật ký, **giữ luồng cũ**: lệnh `/...` vẫn chạy, tin chữ vẫn trả lời lượt đang chờ chữ, nút duyệt không bị đụng. Chỗ không còn gì trả lời (tin chữ không có lượt chờ, nút `m:`, `/menu`, `/start`) → tin "⚠️ Menu chưa dùng được: <message_vi của host_bridge, hoặc host_bridge không trả lời đúng (HTTP …)> Gõ lệnh trực tiếp (ví dụ /status A0123) hoặc thử lại sau ít phút."
+- `Menu pressed?` (sau `Route updates`): item có `pressed` hợp lệ (`message_id` nguyên dương, `text` khác rỗng) → `Remove keyboard (menu)` (Telegram `editMessageText` thành `pressed.text`, chữ thường không `parse_mode`, không `reply_markup`, `onError: continueRegularOutput`) → `After menu press` (đưa lại item của `Route updates`) → `Is callback?`. Gỡ bàn phím chạy **trước** khi trả lời Webhook và trước lệnh; sửa tin lỗi không chặn lệnh (MNU-10).
+- Item `menu` trả lời Webhook ngay (`Respond (received)`, vẫn mang `telegram_chat_id`), rồi `Route kind` (đầu ra `menu`) → `Menu messages` (mỗi tin một item: thân `POST /telegram/send-message` gồm `chat_id`, `text` và các trường `buttons`, `reply_keyboard`, `force_reply`, `reply_to_message_id` khi có) → `Send menu message` (lần lượt, cách nhau 0,7 giây, không thử lại vì gửi tin không an toàn khi lặp) → `Menu reply gone?`: lỗi `TELEGRAM_MESSAGE_NOT_FOUND` và tin có `not_found_text` → `Send menu fallback` gửi `not_found_text` (MNU-4). Lỗi gửi khác không được báo lại (execution vẫn thành công và không được lưu); chỉ còn dòng `POST /telegram/send-message` với mã HTTP trong nhật ký yêu cầu `host_bridge-<ngày>.jsonl`.
+
+### Gợi ý lệnh (`/`)
+host_bridge gọi `setMyCommands` phạm vi chat của Bắp Đại Ca khi lần đầu biết `chat_id` (n8n trả về sau update đầu, TGL-3); lỗi chỉ ghi log. Danh sách: `menu`, `status`, `intake`, `images`, `write`, `post`, `ads`, `prompt`, `video`, `retry`, `resume_flow`, `login_flow`. Lệnh chỉ trả "chưa hỗ trợ" không vào danh sách.

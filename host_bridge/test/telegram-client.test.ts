@@ -353,3 +353,91 @@ describe("telegram client sendMessage (TSK-2)", () => {
     expectNoToken(error);
   });
 });
+
+describe("telegram client sendMessage menu markup (MNU-1, MNU-4, MNU-8)", () => {
+  const sentBody = (call: Call | undefined) => JSON.parse(String(call?.init.body)) as Record<string, unknown>;
+
+  it("sends a persistent, resized reply keyboard built from rows of labels (MNU-1)", async () => {
+    const { fetchImpl, calls } = recording(() => jsonResponse(200, { ok: true, result: { message_id: 9 } }));
+    const rows = [
+      ["📋 Bảng việc", "📥 Nhập SKU", "📦 Sản phẩm"],
+      ["🖼 Hình ảnh", "✍️ Viết bài", "🚀 Đăng & QC"],
+    ];
+    const result = await clientWith(fetchImpl).sendMessage({ chatId: "555", text: "Menu", replyKeyboard: rows });
+    expect(result).toEqual({ message_id: 9 });
+    expect(sentBody(calls[0])).toEqual({
+      chat_id: "555",
+      text: "Menu",
+      reply_markup: {
+        keyboard: [
+          [{ text: "📋 Bảng việc" }, { text: "📥 Nhập SKU" }, { text: "📦 Sản phẩm" }],
+          [{ text: "🖼 Hình ảnh" }, { text: "✍️ Viết bài" }, { text: "🚀 Đăng & QC" }],
+        ],
+        is_persistent: true,
+        resize_keyboard: true,
+      },
+    });
+  });
+
+  it("sends force_reply with the input field placeholder, and without one when it is not given (MNU-8)", async () => {
+    const { fetchImpl, calls } = recording(() => jsonResponse(200, { ok: true, result: { message_id: 10 } }));
+    await clientWith(fetchImpl).sendMessage({ chatId: "555", text: "🖼 Ý tưởng ảnh mới · H0422", forceReply: { placeholder: "Bãi biển, nắng chiều" } });
+    await clientWith(fetchImpl).sendMessage({ chatId: "555", text: "🔎 Gõ mã SKU · images", forceReply: {} });
+    expect(sentBody(calls[0])).toEqual({
+      chat_id: "555",
+      text: "🖼 Ý tưởng ảnh mới · H0422",
+      reply_markup: { force_reply: true, input_field_placeholder: "Bãi biển, nắng chiều" },
+    });
+    expect(sentBody(calls[1])).toEqual({ chat_id: "555", text: "🔎 Gõ mã SKU · images", reply_markup: { force_reply: true } });
+  });
+
+  it("replies to a message with reply_parameters that refuse to send a detached message (MNU-4)", async () => {
+    const { fetchImpl, calls } = recording(() => jsonResponse(200, { ok: true, result: { message_id: 11 } }));
+    const buttons = [[{ text: "Mở", callback_data: "m:open:abcd1234" }]];
+    await clientWith(fetchImpl).sendMessage({ chatId: "555", text: "Việc chờ duyệt", replyToMessageId: 4242, buttons });
+    expect(sentBody(calls[0])).toEqual({
+      chat_id: "555",
+      text: "Việc chờ duyệt",
+      reply_markup: { inline_keyboard: buttons },
+      reply_parameters: { message_id: 4242, allow_sending_without_reply: false },
+    });
+  });
+
+  it("maps Telegram's 'message to be replied not found' to MESSAGE_NOT_FOUND without leaking the token (MNU-4)", async () => {
+    const { fetchImpl } = recording(() => jsonResponse(400, { ok: false, error_code: 400, description: "Bad Request: message to be replied not found" }));
+    const error = await caught(clientWith(fetchImpl).sendMessage({ chatId: "555", text: "x", replyToMessageId: 4242 }));
+    expect(error.code).toBe(TelegramErrorCode.MessageNotFound);
+    expect(error.message_vi).toMatch(/tin gốc/i);
+    expect(error.action_vi).toMatch(/\/status/);
+    expectNoToken(error);
+  });
+
+  it("keeps any other 400 refusal as REJECTED", async () => {
+    const { fetchImpl } = recording(() => jsonResponse(400, { ok: false, description: "Bad Request: message text is empty" }));
+    const error = await caught(clientWith(fetchImpl).sendMessage({ chatId: "555", text: "x", replyToMessageId: 4242 }));
+    expect(error.code).toBe(TelegramErrorCode.Rejected);
+  });
+});
+
+describe("telegram client setMyCommands (MNU-11)", () => {
+  const commands = [
+    { command: "menu", description: "Mở bàn phím menu: /menu" },
+    { command: "status", description: "Xem việc của một SKU: /status SKU" },
+  ];
+
+  it("posts the commands with the scope of one chat", async () => {
+    const { fetchImpl, calls } = recording(() => jsonResponse(200, { ok: true, result: true }));
+    await expect(clientWith(fetchImpl).setMyCommands({ chatId: "555", commands })).resolves.toBeUndefined();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toBe(`https://api.telegram.org/bot${TOKEN}/setMyCommands`);
+    expect(calls[0]?.init.method).toBe("POST");
+    expect(JSON.parse(String(calls[0]?.init.body))).toEqual({ commands, scope: { type: "chat", chat_id: "555" } });
+  });
+
+  it("maps a refusal to a TelegramError without leaking the token", async () => {
+    const { fetchImpl } = recording(() => jsonResponse(400, { ok: false, description: "Bad Request: BOT_COMMAND_INVALID" }));
+    const error = await caught(clientWith(fetchImpl).setMyCommands({ chatId: "555", commands }));
+    expect(error.code).toBe(TelegramErrorCode.Rejected);
+    expectNoToken(error);
+  });
+});

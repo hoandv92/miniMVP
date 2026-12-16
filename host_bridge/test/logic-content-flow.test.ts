@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_MAX_SOURCE_INLINE_BYTES } from "../src/files/analysis.js";
 import {
@@ -678,7 +679,18 @@ describe("a new post NN >= 02 (/write, TXT-3, Task 8)", () => {
     }
   });
 
-  it("buildDraftsContext reads only the feedback of post NN and puts the idea first as a direction", () => {
+  it("buildDraftsContext: once there is feedback on post NN, the first idea is dropped", () => {
+    const base = { sku: "GF393", brief: BRIEF, fanpages: ["homehub"], history: [], promo: "", types: ["a", "b", "c"], days: 60, now: "2026-12-16T09:00:00Z" };
+    const feedback = [{ sku: "GF393", stage: "content_post_02", round: 1, text: "bối cảnh quán cà phê trường học" }];
+    expect(buildDraftsContext({ ...base, post: 2, idea: "khách đi biển", feedback: [] }).variables.feedback).toMatch(/khách đi biển$/);
+    expect(buildDraftsContext({ ...base, post: 2, idea: "khách đi biển", feedback }).variables.feedback).toBe("Vòng 1: bối cảnh quán cà phê trường học");
+  });
+  it("write_drafts.md puts the reviewer's words last, as binding for all three drafts", () => {
+    const template = readFileSync(new URL("../../sop/prompts/write_drafts.md", import.meta.url), "utf8");
+    expect(template.indexOf("{{feedback}}")).toBeGreaterThan(template.indexOf("{{post_types}}"));
+    expect(template).toMatch(/BẮT BUỘC cho cả 3 bài[^\n]*dòng 1 hoặc dòng 2[^\n]*\{\{feedback\}\}/);
+  });
+  it("buildDraftsContext reads only the feedback of post NN and uses the idea only before the first feedback", () => {
     const base = {
       sku: "GF393",
       types: ["aida_curiosity", "aida_pain", "aida_result"],
@@ -696,7 +708,7 @@ describe("a new post NN >= 02 (/write, TXT-3, Task 8)", () => {
     };
     const post2 = buildDraftsContext({ ...base, post: 2, idea: "quà tặng mẹ" });
     expect(post2.feedback_text).toBe("Vòng 1: vui hơn");
-    expect(post2.variables.feedback).toMatch(/^Ý tưởng .*quà tặng mẹ\nVòng 1: vui hơn$/su);
+    expect(post2.variables.feedback).toBe("Vòng 1: vui hơn");
     const first = buildDraftsContext({ ...base, post: 2, idea: "quà tặng mẹ", feedback: [] });
     expect(first.variables.feedback).toMatch(/quà tặng mẹ$/u);
     expect(first.variables.feedback).not.toContain(NO_FEEDBACK_VI);

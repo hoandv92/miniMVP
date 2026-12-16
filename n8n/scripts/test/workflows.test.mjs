@@ -743,7 +743,7 @@ describe("telegram_poller takes one update from host_bridge through the internal
   it("only a callback_raw item goes through Route callback and Merge callback route; everything else goes straight to Approval update?", async () => {
     const wf = await load("telegram_poller");
     // MNU-10: a pressed menu message loses its keyboard first (Menu pressed?), then every item reaches Is callback?.
-    assert.deepEqual(targets(wf, "Route updates"), [["Menu pressed?"]]);
+    assert.deepEqual(targets(wf, "Route updates"), [["Keyboard back?"]]);
     assert.deepEqual(targets(wf, "Menu pressed?"), [["Remove keyboard (menu)"], ["Is callback?"]]);
     assert.deepEqual(targets(wf, "After menu press"), [["Is callback?"]]);
     assert.deepEqual(targets(wf, "Is callback?"), [["Route callback"], ["Approval update?"]]);

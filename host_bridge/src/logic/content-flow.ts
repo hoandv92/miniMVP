@@ -448,9 +448,9 @@ function contentFeedback(sku: string, stage: string, rows: readonly Row[]): stri
 export function buildDraftsContext(input: DraftsContextInput): DraftsContext {
   const openings = recentOpenings({ history: input.history, fanpages: input.fanpages, days: input.days, now: input.now });
   const feedback_text = contentFeedback(input.sku, contentStage(input.post ?? FIRST_VERSION), input.feedback);
-  // A new post (TXT-3): the reviewer's idea leads, before the notes of earlier rounds of this post.
-  const hint = postIdeaHint(text(input.idea));
-  const feedback = [hint, feedback_text].filter((part) => part !== "").join("\n");
+  // A new post (TXT-3): the reviewer's idea directs the first round only. Once there are notes on this post they replace it:
+  // with both in the request the model kept writing to the idea and ignored the notes.
+  const feedback = feedback_text !== "" ? feedback_text : postIdeaHint(text(input.idea));
   const promo = text(input.promo);
   // Only the numbers go to the prompt: the whole field texts would bring the technical wording back (inspect 2026-11-26).
   const allowedNumbers = [...new Set(userBriefTexts(input.brief).flatMap((item) => numberTokens(item)))];

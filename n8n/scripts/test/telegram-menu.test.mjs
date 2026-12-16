@@ -138,6 +138,30 @@ describe("telegram_poller sends menu updates to POST /logic/menu-route first (MN
   });
 });
 
+describe("telegram_poller gives the menu keyboard back after an answer to a menu question", () => {
+  it("Route updates → Keyboard back? → Send keyboard back → After keyboard back → Menu pressed?", () => {
+    const wf = load();
+    assert.deepEqual(targets(wf, "Route updates"), [["Keyboard back?"]]);
+    assert.deepEqual(targets(wf, "Keyboard back?"), [["Send keyboard back"], ["Menu pressed?"]]);
+    assert.deepEqual(targets(wf, "Send keyboard back"), [["After keyboard back"]]);
+    assert.deepEqual(targets(wf, "After keyboard back"), [["Menu pressed?"]]);
+    const send = nodeOf(wf, "Send keyboard back");
+    assert.equal(send.parameters.url, "http://host.docker.internal:8790/telegram/send-message");
+    assert.equal(send.onError, "continueRegularOutput", "a failed send never stops the command");
+  });
+
+  it("Route updates puts the send body on the command item only when the menu route asked for it", () => {
+    const wf = load();
+    const update = text("bãi biển", { reply_to_message: { message_id: 3, text: "🖼 Ý tưởng ảnh mới · H0422" } });
+    const keyboard_back = { text: "✅ Đã nhận ý tưởng.", reply_keyboard: [["📋 Bảng việc"]] };
+    const [item] = routeUpdates(wf, { update, menu: answered({ kind: "command", text: "/images H0422 bãi biển", keyboard_back }) });
+    assert.equal(item.kind, "command");
+    assert.deepEqual(item.keyboard_back, { chat_id: "7", ...keyboard_back });
+    const [plain] = routeUpdates(wf, { update, menu: answered({ kind: "command", text: "/images H0422 bãi biển" }) });
+    assert.equal("keyboard_back" in plain, false);
+  });
+});
+
 describe("Route updates keeps, rewrites or replaces the update by the menu route answer (MNU-2, MNU-10)", () => {
   it("menu: a menu label never answers the awaiting_text approval; the item carries the messages", () => {
     const wf = load();
@@ -255,7 +279,7 @@ describe("Route updates keeps, rewrites or replaces the update by the menu route
 describe("telegram_poller removes the pressed menu keyboard first and sends menu messages through the relay (MNU-4, MNU-10)", () => {
   it("Route updates → Menu pressed? → Remove keyboard (menu) → After menu press → Is callback?; without pressed straight on", () => {
     const wf = load();
-    assert.deepEqual(targets(wf, "Route updates"), [["Menu pressed?"]]);
+    assert.deepEqual(targets(wf, "Route updates"), [["Keyboard back?"]]);
     assert.deepEqual(targets(wf, "Menu pressed?"), [["Remove keyboard (menu)"], ["Is callback?"]]);
     assert.deepEqual(targets(wf, "Remove keyboard (menu)"), [["After menu press"]]);
     assert.deepEqual(targets(wf, "After menu press"), [["Is callback?"]]);

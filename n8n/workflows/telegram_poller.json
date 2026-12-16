@@ -116,7 +116,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Shapes the one Telegram update host_bridge forwarded (TGL-3: one update per execution) into one item.\n// Hard business rules live in host_bridge, not here: a button press goes to POST /logic/route-callback (TGL-6), a command\n// to POST /logic/route-command, and a menu update (MNU) was already sent to POST /logic/menu-route by Menu route.\nconst CALLBACK_PATTERN = /^a:([a-z0-9]{1,16}):([a-z0-9]{1,16})$/;\nconst COMMAND_PATTERN = /^\\/([a-zA-Z_]+)(?:@\\w+)?(?:\\s+([\\s\\S]*))?$/;\nconst MENU_CALLBACK_PREFIX = 'm:';\n// Commands the menu route answers (the keyboard): when it failed they would reach /logic/route-command as unknown commands.\nconst MENU_COMMANDS = ['menu', 'start'];\nconst STATE_AWAITING_TEXT = 'awaiting_text';\nconst STATE_ANSWERED = 'answered';\nconst N8N_LOCAL_ORIGIN = 'http://localhost:5678';\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst allowedChat = String(settings.telegram_chat_id ?? '').trim();\nconst skuPattern = new RegExp(String(settings.sku_pattern || '^[A-Z][A-Z0-9]{2,15}$'));\nconst skus = $('Load skus').all().map((i) => i.json).filter((row) => row.sku);\n// TSK-1: the SKU's tasks rows go to /logic/route-command (/retry per task, /status summary).\nconst tasks = $('Load tasks').all().map((i) => i.json).filter((row) => row.task_id);\n// The approvals rows by id. A second press of a button reaches n8n only after the webhook answered, i.e. after the\n// first press wrote its state (TGL-5), so it reads that state here.\nconst live = new Map($('Load approvals').all().map((i) => i.json).filter((row) => row.approval_id).map((row) => [row.approval_id, { ...row }]));\n// Only the origin is rewritten; path and signature query stay as n8n produced them.\nconst localResumeUrl = (url) => {\n  const parsed = /^https?:\\/\\/[^\\/?#]+(\\/webhook-waiting\\/[^\\s#]+)$/.exec(String(url));\n  return parsed ? N8N_LOCAL_ORIGIN + parsed[1] : null;\n};\n// TGL-3: host_bridge posts one update per execution to the Telegram update webhook (body = the update) and waits for\n// the answer before the next one. A body that is not an update object is answered as a noop.\nconst received = $('Telegram update').first().json.body;\nconst update = received && typeof received === 'object' && !Array.isArray(received) ? received : {};\nconst out = [];\nconst message = update.message;\nconst query = update.callback_query;\nconst chatId = String(message?.chat?.id ?? query?.message?.chat?.id ?? '');\nconst base = { update_id: update.update_id };\nif (allowedChat === '' || chatId !== allowedChat) {\n  console.warn('telegram_poller: update ' + update.update_id + ' from a chat that is not telegram_chat_id was ignored');\n  out.push({ json: { ...base, kind: 'noop' } });\n  return out;\n}\n// MNU: Menu route ran only for a text message or an m: button of telegram_chat_id (Menu request), and its answer comes\n// first: a menu button label or a reply to an idea question is never an awaiting_text answer (MNU-2, MNU-8).\n// pass = today's flow; command = the typed command it stands for; menu = messages to send (Route kind → Menu messages).\n// A failed call keeps today's flow (slash commands, approval answers) and tells a notice where nothing else would answer.\nconst menuRan = $('Menu route').isExecuted === true;\nconst menuRes = menuRan ? $('Menu route').first().json ?? {} : {};\nconst menuAnswer = menuRan && !menuRes.error && menuRes.statusCode === 200 && menuRes.body && typeof menuRes.body === 'object' ? menuRes.body : null;\nconst menuValid =\n  menuAnswer !== null &&\n  (menuAnswer.kind === 'pass' ||\n    (menuAnswer.kind === 'command' && typeof menuAnswer.text === 'string' && COMMAND_PATTERN.test(menuAnswer.text.trim())) ||\n    (menuAnswer.kind === 'menu' && Array.isArray(menuAnswer.messages) && menuAnswer.messages.length > 0 &&\n      menuAnswer.messages.every((m) => m && typeof m === 'object' && typeof m.text === 'string' && m.text.trim() !== '')));\nconst menuFailed = menuRan && !menuValid;\nconst menu = menuValid ? menuAnswer : { kind: 'pass' };\nif (menuFailed) {\n  console.warn('telegram_poller: /logic/menu-route failed for update ' + update.update_id + ' (HTTP ' + (menuRes.statusCode ?? 'ERR') + ')');\n}\nconst failedText = () =>\n  '⚠️ Menu chưa dùng được: ' + (menuRes.body?.error?.message_vi ?? ('host_bridge không trả lời đúng (HTTP ' + (menuRes.statusCode ?? 'ERR') + ')')) +\n  '\\nGõ lệnh trực tiếp (ví dụ /status A0123) hoặc thử lại sau ít phút.';\n// MNU-10: the pressed menu message is edited to this text with no keyboard (Menu pressed?) before anything runs.\nconst p = menu.pressed;\nconst pressed = p && typeof p === 'object' && Number.isInteger(p.message_id) && p.message_id > 0 && typeof p.text === 'string' && p.text.trim() !== ''\n  ? { pressed: { message_id: p.message_id, text: p.text } }\n  : {};\nconst menuItem = (messages, extra = {}) => ({ json: { ...base, kind: 'menu', chat_id: allowedChat, messages, ...extra } });\nif (menu.kind === 'menu') {\n  out.push(menuItem(menu.messages, pressed));\n  return out;\n}\nconst menuCommand = menu.kind === 'command' ? menu.text.trim() : null;\nif (query && menuCommand === null) {\n  if (String(query.data ?? '').startsWith(MENU_CALLBACK_PREFIX)) {\n    // An m: button is the menu's, never an approval's: it does not reach /logic/route-callback.\n    out.push(menuItem([{ text: menuFailed ? failedText() : '⚠️ Nút menu không dùng được. Gõ /menu để mở lại.' }]));\n    return out;\n  }\n  // TGL-6: what the press means (stale, resume, ask, Huỷ, Lấy prompt) is decided by POST /logic/route-callback.\n  // Only the pressed approval's row goes with it (none when the button data is not a:<approval_id>:<choice>).\n  const pressedApproval = live.get(CALLBACK_PATTERN.exec(String(query.data ?? ''))?.[1]);\n  out.push({ json: { ...base, kind: 'callback_raw', chat_id: allowedChat,\n    query: { id: query.id, data: query.data, message: { message_id: query.message?.message_id, text: query.message?.text, reply_markup: query.message?.reply_markup } },\n    approvals: pressedApproval ? [pressedApproval] : [], skus, sku_pattern: skuPattern.source } });\n  return out;\n}\n// A video (or a video sent as a file) goes to host_bridge POST /telegram/save-video, which checks the caption (VID-1).\nconst media = message?.video ?? (/^video\\//.test(String(message?.document?.mime_type ?? '')) ? message.document : null);\nif (media && menuCommand === null) {\n  out.push({ json: { ...base, kind: 'video', chat_id: allowedChat, caption: message.caption ?? '', file_id: media.file_id, file_name: media.file_name ?? null, mime_type: media.mime_type ?? null, file_size: media.file_size ?? null, sku_pattern: skuPattern.source } });\n  return out;\n}\n// A menu button or an idea reply runs as the command it stands for, on the same path as a typed one.\nconst text = menuCommand ?? (message?.text ?? '').trim();\nconst match = COMMAND_PATTERN.exec(text);\nif (!match) {\n  // The approval whose Góp ý / Sửa was pressed last (update id in the state); rows written before that rank by creation time.\n  const askedAt = (r) => Number(String(r.state).split(':')[2] ?? 0) || 0;\n  const awaiting = [...live.values()]\n    .filter((r) => String(r.state).startsWith(STATE_AWAITING_TEXT + ':'))\n    .sort((a, b) => askedAt(b) - askedAt(a) || String(b.created_at).localeCompare(String(a.created_at)))[0];\n  const resumeUrl = awaiting ? localResumeUrl(awaiting.resume_url) : null;\n  if (text !== '' && awaiting && resumeUrl !== null) {\n    const choiceOfAwaiting = String(awaiting.state).split(':')[1] ?? '';\n    awaiting.state = STATE_ANSWERED;\n    out.push({ json: { ...base, kind: 'text_answer', approval_id: awaiting.approval_id, choice: choiceOfAwaiting, resume_url: resumeUrl, text } });\n    return out;\n  }\n  if (menuFailed && text !== '') {\n    out.push(menuItem([{ text: failedText() }]));\n    return out;\n  }\n  out.push({ json: { ...base, kind: 'noop' } });\n  return out;\n}\nconst command = match[1].toLowerCase();\nconst arg = (match[2] ?? '').trim();\nif (menuFailed && MENU_COMMANDS.includes(command)) {\n  out.push(menuItem([{ text: failedText() }]));\n  return out;\n}\n// Command rules (intake, retry, flow commands, unknown) live in host_bridge: POST /logic/route-command.\n// The SKU is the first word (/retry A0123 images 02).\nconst skuArg = (arg.split(/\\s+/)[0] ?? '').toUpperCase();\nout.push({ json: { ...base, kind: 'command', chat_id: allowedChat, command, arg, sku_pattern: skuPattern.source, sku_row: skus.find((r) => r.sku === skuArg) ?? null, task_rows: tasks.filter((r) => String(r.sku ?? '').toUpperCase() === skuArg),\n  // TSK-2: /prompt repeats the buttons of the SKU's approval still waiting (host_bridge picks it and rebuilds its keyboard).\n  // INT-3 (P6 Task 18): /intake gets them too, so a SKU whose /intake dialog still waits is told so (host_bridge decides).\n  ...(command === 'prompt' || command === 'intake' ? { approval_rows: [...live.values()].filter((r) => String(r.sku ?? '').toUpperCase() === skuArg).map((r) => ({ approval_id: r.approval_id, sku: r.sku, stage: r.stage, state: r.state, created_at: r.created_at })) } : {}),\n  ...pressed } });\nreturn out;"
+        "jsCode": "// Shapes the one Telegram update host_bridge forwarded (TGL-3: one update per execution) into one item.\n// Hard business rules live in host_bridge, not here: a button press goes to POST /logic/route-callback (TGL-6), a command\n// to POST /logic/route-command, and a menu update (MNU) was already sent to POST /logic/menu-route by Menu route.\nconst CALLBACK_PATTERN = /^a:([a-z0-9]{1,16}):([a-z0-9]{1,16})$/;\nconst COMMAND_PATTERN = /^\\/([a-zA-Z_]+)(?:@\\w+)?(?:\\s+([\\s\\S]*))?$/;\nconst MENU_CALLBACK_PREFIX = 'm:';\n// Commands the menu route answers (the keyboard): when it failed they would reach /logic/route-command as unknown commands.\nconst MENU_COMMANDS = ['menu', 'start'];\nconst STATE_AWAITING_TEXT = 'awaiting_text';\nconst STATE_ANSWERED = 'answered';\nconst N8N_LOCAL_ORIGIN = 'http://localhost:5678';\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst allowedChat = String(settings.telegram_chat_id ?? '').trim();\nconst skuPattern = new RegExp(String(settings.sku_pattern || '^[A-Z][A-Z0-9]{2,15}$'));\nconst skus = $('Load skus').all().map((i) => i.json).filter((row) => row.sku);\n// TSK-1: the SKU's tasks rows go to /logic/route-command (/retry per task, /status summary).\nconst tasks = $('Load tasks').all().map((i) => i.json).filter((row) => row.task_id);\n// The approvals rows by id. A second press of a button reaches n8n only after the webhook answered, i.e. after the\n// first press wrote its state (TGL-5), so it reads that state here.\nconst live = new Map($('Load approvals').all().map((i) => i.json).filter((row) => row.approval_id).map((row) => [row.approval_id, { ...row }]));\n// Only the origin is rewritten; path and signature query stay as n8n produced them.\nconst localResumeUrl = (url) => {\n  const parsed = /^https?:\\/\\/[^\\/?#]+(\\/webhook-waiting\\/[^\\s#]+)$/.exec(String(url));\n  return parsed ? N8N_LOCAL_ORIGIN + parsed[1] : null;\n};\n// TGL-3: host_bridge posts one update per execution to the Telegram update webhook (body = the update) and waits for\n// the answer before the next one. A body that is not an update object is answered as a noop.\nconst received = $('Telegram update').first().json.body;\nconst update = received && typeof received === 'object' && !Array.isArray(received) ? received : {};\nconst out = [];\nconst message = update.message;\nconst query = update.callback_query;\nconst chatId = String(message?.chat?.id ?? query?.message?.chat?.id ?? '');\nconst base = { update_id: update.update_id };\nif (allowedChat === '' || chatId !== allowedChat) {\n  console.warn('telegram_poller: update ' + update.update_id + ' from a chat that is not telegram_chat_id was ignored');\n  out.push({ json: { ...base, kind: 'noop' } });\n  return out;\n}\n// MNU: Menu route ran only for a text message or an m: button of telegram_chat_id (Menu request), and its answer comes\n// first: a menu button label or a reply to an idea question is never an awaiting_text answer (MNU-2, MNU-8).\n// pass = today's flow; command = the typed command it stands for; menu = messages to send (Route kind → Menu messages).\n// A failed call keeps today's flow (slash commands, approval answers) and tells a notice where nothing else would answer.\nconst menuRan = $('Menu route').isExecuted === true;\nconst menuRes = menuRan ? $('Menu route').first().json ?? {} : {};\nconst menuAnswer = menuRan && !menuRes.error && menuRes.statusCode === 200 && menuRes.body && typeof menuRes.body === 'object' ? menuRes.body : null;\nconst menuValid =\n  menuAnswer !== null &&\n  (menuAnswer.kind === 'pass' ||\n    (menuAnswer.kind === 'command' && typeof menuAnswer.text === 'string' && COMMAND_PATTERN.test(menuAnswer.text.trim())) ||\n    (menuAnswer.kind === 'menu' && Array.isArray(menuAnswer.messages) && menuAnswer.messages.length > 0 &&\n      menuAnswer.messages.every((m) => m && typeof m === 'object' && typeof m.text === 'string' && m.text.trim() !== '')));\nconst menuFailed = menuRan && !menuValid;\nconst menu = menuValid ? menuAnswer : { kind: 'pass' };\nif (menuFailed) {\n  console.warn('telegram_poller: /logic/menu-route failed for update ' + update.update_id + ' (HTTP ' + (menuRes.statusCode ?? 'ERR') + ')');\n}\nconst failedText = () =>\n  '⚠️ Menu chưa dùng được: ' + (menuRes.body?.error?.message_vi ?? ('host_bridge không trả lời đúng (HTTP ' + (menuRes.statusCode ?? 'ERR') + ')')) +\n  '\\nGõ lệnh trực tiếp (ví dụ /status A0123) hoặc thử lại sau ít phút.';\n// MNU-10: the pressed menu message is edited to this text with no keyboard (Menu pressed?) before anything runs.\nconst p = menu.pressed;\nconst pressed = p && typeof p === 'object' && Number.isInteger(p.message_id) && p.message_id > 0 && typeof p.text === 'string' && p.text.trim() !== ''\n  ? { pressed: { message_id: p.message_id, text: p.text } }\n  : {};\n// An answer to a menu question: the six buttons are sent again (Keyboard back?), which closes the reply box.\nconst back = menu.keyboard_back;\nconst keyboardBack = back && typeof back === 'object' && typeof back.text === 'string' && Array.isArray(back.reply_keyboard)\n  ? { keyboard_back: { chat_id: allowedChat, text: back.text, reply_keyboard: back.reply_keyboard } }\n  : {};\nconst menuItem = (messages, extra = {}) => ({ json: { ...base, kind: 'menu', chat_id: allowedChat, messages, ...extra } });\nif (menu.kind === 'menu') {\n  out.push(menuItem(menu.messages, pressed));\n  return out;\n}\nconst menuCommand = menu.kind === 'command' ? menu.text.trim() : null;\nif (query && menuCommand === null) {\n  if (String(query.data ?? '').startsWith(MENU_CALLBACK_PREFIX)) {\n    // An m: button is the menu's, never an approval's: it does not reach /logic/route-callback.\n    out.push(menuItem([{ text: menuFailed ? failedText() : '⚠️ Nút menu không dùng được. Gõ /menu để mở lại.' }]));\n    return out;\n  }\n  // TGL-6: what the press means (stale, resume, ask, Huỷ, Lấy prompt) is decided by POST /logic/route-callback.\n  // Only the pressed approval's row goes with it (none when the button data is not a:<approval_id>:<choice>).\n  const pressedApproval = live.get(CALLBACK_PATTERN.exec(String(query.data ?? ''))?.[1]);\n  out.push({ json: { ...base, kind: 'callback_raw', chat_id: allowedChat,\n    query: { id: query.id, data: query.data, message: { message_id: query.message?.message_id, text: query.message?.text, reply_markup: query.message?.reply_markup } },\n    approvals: pressedApproval ? [pressedApproval] : [], skus, sku_pattern: skuPattern.source } });\n  return out;\n}\n// A video (or a video sent as a file) goes to host_bridge POST /telegram/save-video, which checks the caption (VID-1).\nconst media = message?.video ?? (/^video\\//.test(String(message?.document?.mime_type ?? '')) ? message.document : null);\nif (media && menuCommand === null) {\n  out.push({ json: { ...base, kind: 'video', chat_id: allowedChat, caption: message.caption ?? '', file_id: media.file_id, file_name: media.file_name ?? null, mime_type: media.mime_type ?? null, file_size: media.file_size ?? null, sku_pattern: skuPattern.source } });\n  return out;\n}\n// A menu button or an idea reply runs as the command it stands for, on the same path as a typed one.\nconst text = menuCommand ?? (message?.text ?? '').trim();\nconst match = COMMAND_PATTERN.exec(text);\nif (!match) {\n  // The approval whose Góp ý / Sửa was pressed last (update id in the state); rows written before that rank by creation time.\n  const askedAt = (r) => Number(String(r.state).split(':')[2] ?? 0) || 0;\n  const awaiting = [...live.values()]\n    .filter((r) => String(r.state).startsWith(STATE_AWAITING_TEXT + ':'))\n    .sort((a, b) => askedAt(b) - askedAt(a) || String(b.created_at).localeCompare(String(a.created_at)))[0];\n  const resumeUrl = awaiting ? localResumeUrl(awaiting.resume_url) : null;\n  if (text !== '' && awaiting && resumeUrl !== null) {\n    const choiceOfAwaiting = String(awaiting.state).split(':')[1] ?? '';\n    awaiting.state = STATE_ANSWERED;\n    out.push({ json: { ...base, kind: 'text_answer', approval_id: awaiting.approval_id, choice: choiceOfAwaiting, resume_url: resumeUrl, text } });\n    return out;\n  }\n  if (menuFailed && text !== '') {\n    out.push(menuItem([{ text: failedText() }]));\n    return out;\n  }\n  out.push({ json: { ...base, kind: 'noop' } });\n  return out;\n}\nconst command = match[1].toLowerCase();\nconst arg = (match[2] ?? '').trim();\nif (menuFailed && MENU_COMMANDS.includes(command)) {\n  out.push(menuItem([{ text: failedText() }]));\n  return out;\n}\n// Command rules (intake, retry, flow commands, unknown) live in host_bridge: POST /logic/route-command.\n// The SKU is the first word (/retry A0123 images 02).\nconst skuArg = (arg.split(/\\s+/)[0] ?? '').toUpperCase();\nout.push({ json: { ...base, kind: 'command', chat_id: allowedChat, command, arg, sku_pattern: skuPattern.source, sku_row: skus.find((r) => r.sku === skuArg) ?? null, task_rows: tasks.filter((r) => String(r.sku ?? '').toUpperCase() === skuArg),\n  // TSK-2: /prompt repeats the buttons of the SKU's approval still waiting (host_bridge picks it and rebuilds its keyboard).\n  // INT-3 (P6 Task 18): /intake gets them too, so a SKU whose /intake dialog still waits is told so (host_bridge decides).\n  ...(command === 'prompt' || command === 'intake' ? { approval_rows: [...live.values()].filter((r) => String(r.sku ?? '').toUpperCase() === skuArg).map((r) => ({ approval_id: r.approval_id, sku: r.sku, stage: r.stage, state: r.state, created_at: r.created_at })) } : {}),\n  ...pressed, ...keyboardBack } });\nreturn out;"
       }
     },
     {
@@ -3754,6 +3754,88 @@
           "name": "host_bridge_secret"
         }
       }
+    },
+    {
+      "id": "0b05ffc2-efb5-4928-9f22-95f59798acd7",
+      "name": "Keyboard back?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1650,
+        400
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "0843a0bf-c381-4ffd-9615-65a7b207f15a",
+              "leftValue": "={{ Boolean($json.keyboard_back) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "d38908dc-b502-486b-8fea-1d86c5e35f52",
+      "name": "Send keyboard back",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1870,
+        500
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/telegram/send-message",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.keyboard_back) }}",
+        "options": {
+          "timeout": 15000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "a49e57e8-9465-44ab-a0dc-c1f83ff29730",
+      "name": "After keyboard back",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2090,
+        500
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// The keyboard message was sent (or failed, which must not block): the update item goes on.\nreturn { json: $('Route updates').item.json };"
+      }
     }
   ],
   "connections": {
@@ -3794,7 +3876,7 @@
       "main": [
         [
           {
-            "node": "Menu pressed?",
+            "node": "Keyboard back?",
             "type": "main",
             "index": 0
           }
@@ -5082,6 +5164,46 @@
         [
           {
             "node": "Load tasks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keyboard back?": {
+      "main": [
+        [
+          {
+            "node": "Send keyboard back",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Menu pressed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send keyboard back": {
+      "main": [
+        [
+          {
+            "node": "After keyboard back",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "After keyboard back": {
+      "main": [
+        [
+          {
+            "node": "Menu pressed?",
             "type": "main",
             "index": 0
           }

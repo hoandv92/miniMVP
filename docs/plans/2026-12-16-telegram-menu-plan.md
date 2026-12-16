@@ -101,7 +101,7 @@
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(logic): menu route deciding commands and menu messages`
 
-### [ ] Task 9: Thêm 4 khóa `settings`
+### [x] Task 9: Thêm 4 khóa `settings`
 - **Criteria:** `MNU-12`
 - **Tier:** light
 - **Check:** Verify

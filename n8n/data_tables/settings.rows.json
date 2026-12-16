@@ -33,5 +33,9 @@
   { "key": "pancake_dry_run", "value": "true" },
   { "key": "launch_paused", "value": "false" },
   { "key": "sku_pattern", "value": "^[A-Z][A-Z0-9]{2,15}$" },
-  { "key": "watermark_removal", "value": "off" }
+  { "key": "watermark_removal", "value": "off" },
+  { "key": "menu_active_days", "value": "14" },
+  { "key": "board_page_size", "value": "15" },
+  { "key": "board_done_count", "value": "5" },
+  { "key": "menu_sku_list_size", "value": "12" }
 ]

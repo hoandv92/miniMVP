@@ -47,6 +47,14 @@ describe("menu route: typed text", () => {
     expect((await messages(base(say("H9999", skuPromptText(MenuSection.IMAGES)))))[0]?.text).toContain("Không có SKU H9999");
   });
 
+  it("gives the menu keyboard back after an answer to a question, which closes the client's reply box", async () => {
+    const idea = await run(base(say("bãi biển", ideaPromptText(IDEA_PROMPT_IMAGES, "H0422"))));
+    expect(idea).toMatchObject({ kind: "command", keyboard_back: { reply_keyboard: MENU_KEYBOARD } });
+    const sku = await messages(base(say("h0422", skuPromptText(MenuSection.PRODUCT))));
+    expect(sku.at(-1)?.reply_keyboard).toEqual(MENU_KEYBOARD);
+    expect(await run(base(press("m:act:post:H0422")))).not.toHaveProperty("keyboard_back");
+  });
+
   it("passes ordinary text, other commands and unknown updates to the old flow", async () => {
     expect(await run(base(say("góp ý: sáng hơn")))).toEqual({ kind: "pass" });
     expect(await run(base(say("/status H0422")))).toEqual({ kind: "pass" });

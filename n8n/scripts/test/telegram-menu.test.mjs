@@ -128,6 +128,14 @@ describe("telegram_poller sends menu updates to POST /logic/menu-route first (MN
     const noPattern = menuRequest(wf, { update: text("/menu"), settings: [{ key: "telegram_chat_id", value: "7" }] })[0].body;
     assert.equal("sku_pattern" in noPattern, false, "host_bridge uses its default pattern");
   });
+  it("Menu request sends only approvals that can still be open: closed rows would grow past the route limits (2000 rows, 1 MB)", () => {
+    const wf = load();
+    const row = (id, state) => ({ approval_id: id, sku: "H0422", stage: "images", state });
+    const open = [row("a1", "waiting"), row("a2", "awaiting_text:fb:123"), row("a3", "awaiting_text:edit")];
+    const closed = [row("c1", "expired"), row("c2", "resume_failed"), ...Array.from({ length: 2500 }, (_, i) => row(`d${i}`, "answered"))];
+    const [out] = menuRequest(wf, { update: text("📋 Bảng việc"), approvals: [...closed, ...open] });
+    assert.deepEqual(out.body.approvals, open);
+  });
 });
 
 describe("Route updates keeps, rewrites or replaces the update by the menu route answer (MNU-2, MNU-10)", () => {

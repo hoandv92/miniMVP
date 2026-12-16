@@ -449,7 +449,7 @@ export function buildDraftsContext(input: DraftsContextInput): DraftsContext {
   const openings = recentOpenings({ history: input.history, fanpages: input.fanpages, days: input.days, now: input.now });
   const feedback_text = contentFeedback(input.sku, contentStage(input.post ?? FIRST_VERSION), input.feedback);
   // A new post (TXT-3): the reviewer's idea leads, before the notes of earlier rounds of this post.
-  const hint = postIdeaHint(text(input.idea));
+  const hint = postIdeaHint(text(input.idea), feedback_text !== "");
   const feedback = [hint, feedback_text].filter((part) => part !== "").join("\n");
   const promo = text(input.promo);
   // Only the numbers go to the prompt: the whole field texts would bring the technical wording back (inspect 2026-11-26).

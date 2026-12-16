@@ -678,6 +678,16 @@ describe("a new post NN >= 02 (/write, TXT-3, Task 8)", () => {
     }
   });
 
+  it("buildDraftsContext: once there is feedback on post NN, the feedback outranks the first idea", () => {
+    const base = { sku: "GF393", brief: BRIEF, fanpages: ["homehub"], history: [], promo: "", types: ["a", "b", "c"], days: 60, now: "2026-12-16T09:00:00Z" };
+    const feedback = [{ sku: "GF393", stage: "content_post_02", round: 1, text: "bối cảnh quán cà phê trường học" }];
+    const first = buildDraftsContext({ ...base, post: 2, idea: "khách đi biển", feedback: [] }).variables.feedback;
+    expect(first).toMatch(/dùng làm hướng viết cho cả 3 bài/);
+    const next = buildDraftsContext({ ...base, post: 2, idea: "khách đi biển", feedback }).variables.feedback;
+    expect(next).not.toMatch(/dùng làm hướng viết cho cả 3 bài/);
+    expect(next).toMatch(/trái nhau thì theo góp ý mới nhất/);
+    expect(next).toMatch(/khách đi biển\nVòng 1: bối cảnh quán cà phê trường học$/);
+  });
   it("buildDraftsContext reads only the feedback of post NN and puts the idea first as a direction", () => {
     const base = {
       sku: "GF393",

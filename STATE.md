@@ -7,7 +7,7 @@
 - **Active Spec File:** không
 - **Active Plan File:** không
 - **Task Progress:** `-`
-- **Last Commit:** `chore(release): merge fix/retry-no-waiting-slot` (đã push)
+- **Last Commit:** `fix(logic): newer feedback outranks the first idea of a post` (nhánh `fix/feedback-over-idea`, chưa merge, chưa nạp vào host_bridge)
 
 ## Next Action
 - **Tiếp theo:** `MNU` đã ship; menu và bản sửa lọc lượt duyệt đang chạy trên n8n. Còn thử tay `MNU-4` (tin gốc bị xoá), `MNU-5`, `MNU-7`, `MNU-8`, `MNU-9` (ghi chú trong `docs/specs/2026-12-16-telegram-menu.md`). Bắp Đại Ca nên đổi tên credential `Telegram account` trong n8n thành `telegram_bot`. Việc kế: `/bap-fix` lỗi góp ý bị ý tưởng ban đầu lấn át (bài `NN ≥ 02`), rồi `/bap-spec` cho Đang test / Win / Fail và task độc lập.

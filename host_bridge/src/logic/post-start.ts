@@ -31,10 +31,16 @@ export function contentStage(post: number = FIRST_VERSION): string {
   return post === FIRST_VERSION ? CONTENT_STAGE : `${POST_STAGE_PREFIX}${versionLabel(post)}`;
 }
 
-/** Direction line put first in the drafts request when the reviewer gave an idea; "" without an idea. */
-export function postIdeaHint(idea: string): string {
+/**
+ * Direction line put first in the drafts request when the reviewer gave an idea; "" without an idea. Once there is feedback on
+ * the post, the idea steps back: the newer words win where they differ, otherwise the model keeps writing to the first idea.
+ */
+export function postIdeaHint(idea: string, hasFeedback = false): string {
   const value = idea.trim();
   if (value === "") return "";
+  if (hasFeedback) {
+    return `Ý tưởng ban đầu của người duyệt cho bài này (góp ý bên dưới được ưu tiên: trái nhau thì theo góp ý mới nhất, chỉ giữ phần ý tưởng không trái; không thêm con số nào ngoài số được phép): ${value}`;
+  }
   return `Ý tưởng của người duyệt cho BÀI MỚI này (dùng làm hướng viết cho cả 3 bài; không chép bài cũ của sản phẩm; không thêm con số nào ngoài số được phép): ${value}`;
 }
 

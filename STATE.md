@@ -1,16 +1,16 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-pause`, `/bap-ship` and `kit.py commit`.
 
-- **Updated At:** `2026-12-16 16:19` (`/bap-plan`)
-- **Active Branch:** `feat/telegram-menu`
-- **Current Phase:** `READY_TO_SHIP`. Đã đóng: nhánh `feat/writing-formula-v2` (merge 225dd8d), `SCH-2`, `ADS-2`. Đang mở: `MNU` (menu + bảng việc Telegram) spec đã duyệt, plan 11 task.
-- **Active Spec File:** `docs/specs/2026-12-16-telegram-menu.md`
-- **Active Plan File:** `docs/plans/2026-12-16-telegram-menu-plan.md`
-- **Task Progress:** `11/11`
-- **Last Commit:** `fix(n8n): bind name-only credentials to the live ones on push` (nhánh `feat/telegram-menu`)
+- **Updated At:** `2026-12-16` (`/bap-ship`)
+- **Active Branch:** `main`
+- **Current Phase:** `IDLE`. Đã đóng: `MNU` (menu + bảng việc Telegram, merge cc72a4b), `feat/writing-formula-v2` (merge 225dd8d), `SCH-2`, `ADS-2`.
+- **Active Spec File:** không
+- **Active Plan File:** không
+- **Task Progress:** `-`
+- **Last Commit:** `chore(release): merge feat/telegram-menu` (cc72a4b, đã push)
 
 ## Next Action
-- **Tiếp theo:** 11/11 task `MNU` xong, menu đang chạy trên n8n. Còn thử tay `MNU-4` (tin gốc bị xoá), `MNU-5`, `MNU-7`, `MNU-8`, `MNU-9` (ghi chú trong spec). Giới hạn 2000 dòng / 1 MB của `/logic/menu-route` đã sửa trong repo, **chưa đẩy lên n8n** (bảng `tasks` vẫn gửi hết, đủ khoảng 11 tháng theo tốc độ hiện tại). Trước `/bap-ship`: đẩy bản sửa đó lên n8n. `push.mjs` đã tự gắn id credential (`telegram_bot` → `Telegram account`); Bắp Đại Ca nên đổi tên credential đó trong n8n thành `telegram_bot` để `pull.mjs` không ghi tên sai vào repo. Sau đó: `/bap-fix` lỗi `/retry` đăng bài (H0807), lỗi góp ý bị ý tưởng ban đầu lấn át (bài `NN ≥ 02`), rồi `/bap-spec` cho Đang test / Win / Fail và task độc lập.
+- **Tiếp theo:** `MNU` đã ship; menu và bản sửa lọc lượt duyệt đang chạy trên n8n. Còn thử tay `MNU-4` (tin gốc bị xoá), `MNU-5`, `MNU-7`, `MNU-8`, `MNU-9` (ghi chú trong `docs/specs/2026-12-16-telegram-menu.md`). Bắp Đại Ca nên đổi tên credential `Telegram account` trong n8n thành `telegram_bot`. Việc kế: `/bap-fix` lỗi `/retry` đăng bài (H0807), lỗi góp ý bị ý tưởng ban đầu lấn át (bài `NN ≥ 02`), rồi `/bap-spec` cho Đang test / Win / Fail và task độc lập.
 - **Demo:** https://claude.ai/artifact/N1cnU4VjphEKKpeZPB5Mar (bấm thử, chưa kiểm trên trình duyệt thật, dữ liệu minh hoạ).
 - **Chưa kiểm tay trên Telegram:** nút Sửa với `selling_points` dùng `\|`; `/retry write NN` giữ `post_source`; Khmer mẫu `/SKU` khi `selling_points` có số đếm.
 - **Test 0:05 ngày mai (ADS-1):** để sau. Cách kiểm đã ghi ở Open items; giữ log ngày chạy thử.
@@ -24,7 +24,7 @@
 - Telegram latency (2026-12-10): mạng từ máy tới Telegram thỉnh thoảng đứng vài giây đến vài chục giây; node Telegram của n8n gửi hỏng 2 lần trong buổi thử (H0316 tin duyệt vòng 2, `/intake H0377` câu hỏi). Chưa bật thử lại cho các node gửi tin. H0316 đang `images_review` không có lượt duyệt mở. `n8n/data_tables/settings.rows.json` còn dòng `telegram_offset` không ai đọc. Rollback qua Scheduled Task cần Bắp Đại Ca tự thêm `-- --no-telegram-inbox` vào `run-host-bridge.ps1`.
 - Ô camp 8 (H027) và 11 (H0414) kẹt `reserved` lúc 13:15/13:18 chưa rõ nguyên nhân; lần chạy thử sau đó đúng. Đã dọn về `dry_run`. Mark camp slot giờ báo lỗi khi 0 dòng (`launch_runner`, nhánh `fix/slot-mark-zero-rows`).
 - `skus.schedule_mode`: đã xoá giá trị cũ của H0807, H0414, H0376, H027 (2026-12-09). H0417 đang `now` (lượt chạy thật), giữ nguyên.
-- `meta_dry_run` và `pancake_dry_run` đang là **`false`** trong n8n (Bắp Đại Ca đặt cho cổng thật 2026-12-10, để nguyên). Mọi SKU tới giờ ô sẽ đăng và tạo camp thật. Chỉ Bắp Đại Ca đổi.
+- `meta_dry_run` và `pancake_dry_run` đang là `true` và `false` trong n8n (đo 2026-12-16). Chỉ Bắp Đại Ca đổi.
 - SKU H0372 waits at `post-01` for a video. GF393 is `launching`; H018, GM300, H013 are `ready`.
 - Cổng P4 Khmer: a Cambodian reader checks 5 posts + 5 quick replies (`docs/runbook/khmer-review.md`). Night translation falls back to `flash-lite` and can garble.
 - From `/bap-review` 2026-12-03: `/images` idea regex misses "2 đông" and "250k"; `/telegram/send-message` accepts any `chat_id`; four `/logic/task-*` routes have no caller; Huỷ hẳn on the default flow is unit-tested only.

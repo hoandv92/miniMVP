@@ -7,16 +7,16 @@
 - **Active Spec File:** không
 - **Active Plan File:** không
 - **Task Progress:** `-`
-- **Last Commit:** `fix(logic): /retry of a camp retries the camp, not the post` (nhánh `fix/retry-no-waiting-slot`, chưa merge)
+- **Last Commit:** `chore(release): merge fix/retry-no-waiting-slot` (đã push)
 
 ## Next Action
-- **Tiếp theo:** `MNU` đã ship; menu và bản sửa lọc lượt duyệt đang chạy trên n8n. Còn thử tay `MNU-4` (tin gốc bị xoá), `MNU-5`, `MNU-7`, `MNU-8`, `MNU-9` (ghi chú trong `docs/specs/2026-12-16-telegram-menu.md`). Bắp Đại Ca nên đổi tên credential `Telegram account` trong n8n thành `telegram_bot`. Việc kế: `/bap-fix` lỗi `/retry` đăng bài (H0807), lỗi góp ý bị ý tưởng ban đầu lấn át (bài `NN ≥ 02`), rồi `/bap-spec` cho Đang test / Win / Fail và task độc lập.
+- **Tiếp theo:** `MNU` đã ship; menu và bản sửa lọc lượt duyệt đang chạy trên n8n. Còn thử tay `MNU-4` (tin gốc bị xoá), `MNU-5`, `MNU-7`, `MNU-8`, `MNU-9` (ghi chú trong `docs/specs/2026-12-16-telegram-menu.md`). Bắp Đại Ca nên đổi tên credential `Telegram account` trong n8n thành `telegram_bot`. Việc kế: `/bap-fix` lỗi góp ý bị ý tưởng ban đầu lấn át (bài `NN ≥ 02`), rồi `/bap-spec` cho Đang test / Win / Fail và task độc lập.
 - **Demo:** https://claude.ai/artifact/N1cnU4VjphEKKpeZPB5Mar (bấm thử, chưa kiểm trên trình duyệt thật, dữ liệu minh hoạ).
 - **Chưa kiểm tay trên Telegram:** nút Sửa với `selling_points` dùng `\|`; `/retry write NN` giữ `post_source`; Khmer mẫu `/SKU` khi `selling_points` có số đếm.
 - **Test 0:05 ngày mai (ADS-1):** để sau. Cách kiểm đã ghi ở Open items; giữ log ngày chạy thử.
 
 ## Open items
-- **`/retry` bước đăng (sửa 2026-12-16, nhánh `fix/retry-no-waiting-slot`, đã đẩy lên n8n, chưa thử trên Telegram, chưa merge):** không còn ô giờ nào đang chờ thì bot trả lý do (`retry_no_slot`), giữ nguyên trạng thái. Task `H0807-post-01` còn treo `running` từ lần `/retry` trước; đổi `meta_dry_run` sang `false` thì H0807 đăng thật ngay.
+- **`/retry` bước đăng (sửa 2026-12-16, đã merge và đẩy lên n8n; chưa xác nhận tin trả lời trên Telegram):** không còn ô giờ nào đang chờ thì bot trả lý do (`retry_no_slot`), giữ nguyên trạng thái. Task `H0807-post-01` còn treo `running` từ lần `/retry` trước; đổi `meta_dry_run` sang `false` thì H0807 đăng thật ngay.
 - **`ADS-1` chờ test "Camp 0:05 ngày mai" thật (Bắp Đại Ca hoãn 2026-12-13, chưa lên lịch).** Cách kiểm sau: chọn "Camp 0:05 ngày mai" cho một bài (nên `meta_dry_run = true` để khỏi tốn tiền) rồi sau 0:05 giờ Campuchia đọc `D:\camflow\logs\host_bridge-<ngày>.jsonl` (các dòng `/logic/launch-target`, `/logic/camp-*`, `/logic/task-track` của SKU đó quanh 17:05 UTC) và file `D:\camflow\sku\<SKU>\04_launch\*_ads_*.json`; đối chiếu `slot_at` của ô camp (`schedule_slots`) với giờ chạy thật, các camp sau cách 3 phút, ô chuyển `used` hoặc `dry_run` (không kẹt `reserved`). Log ngày đó cần giữ lại tới lúc kiểm.
 - Camp `H0414 | HOMEHUB | Mess` còn nhóm `120250716633690173` và quảng cáo `120250716634470173` thừa (nhóm đã tắt, Bắp Đại Ca xoá tay). `/retry` qua ngày tạo nhóm quảng cáo trùng vì tên có ngày (runbook launch.md, Cổng thật P6).
 - Pancake: phím tắt `/H0422` đã có trên Pancake (không rõ ai tạo), hệ thống không ghi đè; trả lời nhanh H0422 chưa gắn.

@@ -10,7 +10,7 @@
 - **Last Commit:** `feat(n8n): a cancelled task asks for no review (Task 9)` (đã push)
 
 ## Next Action
-- **Tiếp theo:** `MNU` và 3 bản sửa (`/retry` không còn ô giờ, góp ý thay ý tưởng, khung Reply) đã ship, đang chạy trên n8n. Góp ý bài `NN ≥ 02` đã thử thật đạt (2026-12-16, `H0377 · bài 04`: cả 3 bài vòng 2 theo bối cảnh góp ý); `/retry H0377 write 04` sau khi Gemini quá 200 giây cũng chạy lại đúng vòng 2. Còn thử tay `MNU-4`, `MNU-5`, `MNU-7`, `MNU-8`, `MNU-9` (ghi chú trong `docs/specs/2026-12-16-telegram-menu.md`). Nên đổi tên credential `Telegram account` trong n8n thành `telegram_bot`. Việc kế theo lộ trình: `/bap-spec` cho Đang test / Win / Fail và task độc lập (bài mới chạy ngay, không chờ bài cũ).
+- **Tiếp theo:** `KQT` Task 1–9 đã commit trên `feat/sku-verdict-tasks`, `check --full` xanh, **chưa đẩy gì**. Task 10 chờ Bắp Đại Ca đồng ý: khởi động lại host_bridge trước, sao lưu rồi đẩy `telegram_poller`, `image_generation`, `content_writing`, `khmer_translation`, thử trên Telegram. Còn chờ quyết: `/post` chọn xong khi lượt đăng khác đang chạy thì xếp hàng (đang giữ) hay chạy song song. Còn thử tay `MNU-4`, `MNU-5`, `MNU-7`, `MNU-8`, `MNU-9`.
 - **Demo:** https://claude.ai/artifact/N1cnU4VjphEKKpeZPB5Mar (bấm thử, chưa kiểm trên trình duyệt thật, dữ liệu minh hoạ).
 - **Chưa kiểm tay trên Telegram:** nút Sửa với `selling_points` dùng `\|`; `/retry write NN` giữ `post_source`; Khmer mẫu `/SKU` khi `selling_points` có số đếm.
 - **Test 0:05 ngày mai (ADS-1):** để sau. Cách kiểm đã ghi ở Open items; giữ log ngày chạy thử.

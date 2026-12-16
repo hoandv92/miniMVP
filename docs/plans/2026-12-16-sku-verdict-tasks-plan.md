@@ -118,7 +118,7 @@
 - **Check:** Verify
 - **Files:** `STATE.md`
 - **Config / constants:** —
-- **Red / verification step:** cần Bắp Đại Ca đồng ý: khởi động lại host_bridge, sao lưu rồi đẩy `telegram_poller`, `image_generation`, `content_writing`. Thử trên Telegram: thẻ SKU (Đang test, Win, Fail có lý do, về Đang test); `/status`; bài mới chạy khi bài cũ chờ duyệt; Huỷ việc `H0316-images-01` và `H0807-post-01`; huỷ một task còn lượt duyệt mở rồi bấm nút cũ.
+- **Red / verification step:** cần Bắp Đại Ca đồng ý: khởi động lại host_bridge, sao lưu rồi đẩy `telegram_poller`, `image_generation`, `content_writing`, `khmer_translation`. Thử trên Telegram: thẻ SKU (Đang test, Win, Fail có lý do, về Đang test); `/status`; bài mới chạy khi bài cũ chờ duyệt; Huỷ việc `H0316-images-01` và `H0807-post-01`; huỷ một task còn lượt duyệt mở rồi bấm nút cũ.
 - **Green implementation:** sửa theo kết quả thử (tính vào Rule 2B).
 - **How to see:** Telegram → 📦 Sản phẩm → một SKU → thẻ mở đầu bằng `Kết quả: 🧪 Đang test`, có nút Win / Fail.
 - **Planned commit:** `chore(n8n): ship sku verdict and task cancel`

@@ -90,7 +90,7 @@
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(menu): cancel list on the task board`
 
-### [ ] Task 8: Gắn kết quả và huỷ vào `telegram_poller`
+### [x] Task 8: Gắn kết quả và huỷ vào `telegram_poller`
 - **Criteria:** `KQT-2`, `KQT-3`, `KQT-8`, `KQT-9`, `KQT-10`
 - **Tier:** deep
 - **Check:** Verify

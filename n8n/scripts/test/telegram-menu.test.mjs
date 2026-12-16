@@ -208,6 +208,24 @@ describe("Route updates keeps, rewrites or replaces the update by the menu route
     assert.equal("pressed" in intake, false);
   });
 
+  it("command (KQT): Huỷ hẳn of the cancel list runs /cancel … confirm with the SKU's open approvals; verdict buttons and the fail reason run /win, /fail", () => {
+    const wf = load();
+    const pressed = { message_id: 60, text: "Chắc chắn huỷ bộ ảnh 01 của H0422?\nĐã chọn: Huỷ hẳn" };
+    const closed = { ...AWAITING, approval_id: "img0", state: "answered" };
+    const [cancel] = routeUpdates(wf, { update: press("m:cxly:images:H0422:01"), approvals: [AWAITING, closed], menu: answered({ kind: "command", text: "/cancel H0422 images 01 confirm", pressed }) });
+    assert.deepEqual([cancel.kind, cancel.command, cancel.arg, cancel.sku_row, cancel.task_rows, cancel.pressed], ["command", "cancel", "H0422 images 01 confirm", SKU_ROW, [TASK_ROW], pressed]);
+    // The open review with what its Huỷ hẳn needs (message and resume_url); closed rows stay out.
+    assert.deepEqual(cancel.approval_rows, [AWAITING]);
+    const [win] = routeUpdates(wf, { update: press("m:act:win:H0422"), menu: answered({ kind: "command", text: "/win H0422", pressed }) });
+    assert.deepEqual([win.command, win.arg, win.sku_row, "approval_rows" in win], ["win", "H0422", SKU_ROW, false]);
+    // A reply to "❌ Lý do fail · H0422" is the reason, never the answer of the awaiting_text review.
+    const back = { text: "Menu đã mở.", reply_keyboard: [["📋 Bảng việc"]] };
+    const update = text("khách chê màu", { reply_to_message: { message_id: 3, text: "❌ Lý do fail · H0422" } });
+    const [fail] = routeUpdates(wf, { update, approvals: [AWAITING], menu: answered({ kind: "command", text: "/fail H0422 khách chê màu", keyboard_back: back }) });
+    assert.deepEqual([fail.kind, fail.command, fail.arg, fail.sku_row], ["command", "fail", "H0422 khách chê màu", SKU_ROW]);
+    assert.deepEqual(fail.keyboard_back, { chat_id: "7", ...back });
+  });
+
   it("command: a reply to the idea question runs /images SKU idea, and is not the awaiting_text answer (MNU-8)", () => {
     const wf = load();
     const update = text("bãi biển", { reply_to_message: { message_id: 3, text: "🖼 Ý tưởng ảnh mới · H0422" } });

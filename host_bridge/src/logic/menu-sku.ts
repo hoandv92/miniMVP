@@ -130,6 +130,12 @@ export function skuMessage(section: MenuSection, sku: string, data: { tasks: rea
   };
 }
 
+/** Inbox folders without a `skus` row yet (MNU-6). */
+export function pendingInboxSkus(inbox: readonly string[], skus: readonly SkuListRow[]): string[] {
+  const known = new Set(skus.map((row) => text(row.sku).toUpperCase()));
+  return inbox.filter((sku) => !known.has(sku.toUpperCase()));
+}
+
 export function actionCommand(action: SkuAction, sku: string): string {
   return `/${action} ${sku}`;
 }

@@ -79,7 +79,7 @@
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(logic): active sku list, sku card and action buttons`
 
-### [ ] Task 7: Liệt kê SKU chờ nhập trong `inbox`
+### [x] Task 7: Liệt kê SKU chờ nhập trong `inbox`
 - **Criteria:** `MNU-6`
 - **Tier:** standard
 - **Check:** TDD

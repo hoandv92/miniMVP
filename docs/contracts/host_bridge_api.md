@@ -32,6 +32,9 @@ host_bridge là dịch vụ Node + TypeScript chạy **ngoài Docker**, trong ph
 
 ## files/*
 
+### `POST /files/inbox-list` (MNU-6)
+Vào: `{"sku_pattern"?}` → `{"skus": ["A0123", …]}`: tên thư mục con **trực tiếp** của `inbox`, in hoa rồi khớp `sku_pattern` (mặc định như `/intake`), đã sắp xếp; file thường và tên không khớp bị bỏ; chưa có `inbox` → mảng rỗng. Chỉ đọc; lọc SKU đã có dòng `skus` là việc của luật menu.
+
 ### `POST /files/intake` (INT-1)
 Vào: `{"sku": "A0123"}`
 - Có `inbox\A0123\`, chưa có `sku\A0123\` → chuyển cả thư mục thành `sku\A0123\00_source\`, tạo các thư mục `01_analysis` … `05_result` và `video\`.

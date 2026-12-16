@@ -1,16 +1,16 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-pause`, `/bap-ship` and `kit.py commit`.
 
-- **Updated At:** `2026-12-16` (`/bap-ship`)
-- **Active Branch:** `main`
-- **Current Phase:** `IDLE`. Đã đóng: `MNU` (menu + bảng việc Telegram, merge cc72a4b), `feat/writing-formula-v2` (merge 225dd8d), `SCH-2`, `ADS-2`.
-- **Active Spec File:** không
-- **Active Plan File:** không
-- **Task Progress:** `-`
+- **Updated At:** `2026-12-16` (`/bap-plan`)
+- **Active Branch:** `feat/sku-verdict-tasks`
+- **Current Phase:** `READY_TO_BUILD` (`KQT`: kết quả SKU + task độc lập, plan 11 task). Đã đóng: `MNU` (merge cc72a4b), `feat/writing-formula-v2` (merge 225dd8d), `SCH-2`, `ADS-2`.
+- **Active Spec File:** `docs/specs/2026-12-16-sku-verdict-independent-tasks.md`
+- **Active Plan File:** `docs/plans/2026-12-16-sku-verdict-tasks-plan.md`
+- **Task Progress:** `0/11`
 - **Last Commit:** `chore(release): merge fix/feedback-over-idea` (đã push)
 
 ## Next Action
-- **Tiếp theo:** `MNU` và 3 bản sửa (`/retry` không còn ô giờ, góp ý thay ý tưởng, khung Reply) đã ship, đang chạy trên n8n. **Góp ý bài `NN ≥ 02` chưa thử thật:** Huỷ `H0377 · bài 03`, chờ bài 04, bấm Viết lại, gõ một bối cảnh khác, 3 bài phải theo bối cảnh đó. Còn thử tay `MNU-4`, `MNU-5`, `MNU-7`, `MNU-8`, `MNU-9` (ghi chú trong `docs/specs/2026-12-16-telegram-menu.md`). Nên đổi tên credential `Telegram account` trong n8n thành `telegram_bot`. Việc kế theo lộ trình: `/bap-spec` cho Đang test / Win / Fail và task độc lập (bài mới chạy ngay, không chờ bài cũ).
+- **Tiếp theo:** `MNU` và 3 bản sửa (`/retry` không còn ô giờ, góp ý thay ý tưởng, khung Reply) đã ship, đang chạy trên n8n. Góp ý bài `NN ≥ 02` đã thử thật đạt (2026-12-16, `H0377 · bài 04`: cả 3 bài vòng 2 theo bối cảnh góp ý); `/retry H0377 write 04` sau khi Gemini quá 200 giây cũng chạy lại đúng vòng 2. Còn thử tay `MNU-4`, `MNU-5`, `MNU-7`, `MNU-8`, `MNU-9` (ghi chú trong `docs/specs/2026-12-16-telegram-menu.md`). Nên đổi tên credential `Telegram account` trong n8n thành `telegram_bot`. Việc kế theo lộ trình: `/bap-spec` cho Đang test / Win / Fail và task độc lập (bài mới chạy ngay, không chờ bài cũ).
 - **Demo:** https://claude.ai/artifact/N1cnU4VjphEKKpeZPB5Mar (bấm thử, chưa kiểm trên trình duyệt thật, dữ liệu minh hoạ).
 - **Chưa kiểm tay trên Telegram:** nút Sửa với `selling_points` dùng `\|`; `/retry write NN` giữ `post_source`; Khmer mẫu `/SKU` khi `selling_points` có số đếm.
 - **Test 0:05 ngày mai (ADS-1):** để sau. Cách kiểm đã ghi ở Open items; giữ log ngày chạy thử.

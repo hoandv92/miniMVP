@@ -397,7 +397,7 @@ export interface SummaryResult {
 function isKnownStatus(status: string): status is TaskStatus {
   return (STATUS_ORDER as readonly string[]).includes(status);
 }
-const statusLabel = (status: string): string => (isKnownStatus(status) ? STATUS_LABEL_VI[status] : `${UNKNOWN_VI} (${status})`);
+export const statusLabel = (status: string): string => (isKnownStatus(status) ? STATUS_LABEL_VI[status] : `${UNKNOWN_VI} (${status})`);
 /** Known types start with a capital at the start of a line; an unknown type is shown as written. */
 const lineTypeLabel = (type: string): string => (isTaskType(type) ? capitalize(TYPE_LABEL_VI[type]) : type);
 function shortError(value: unknown): string {

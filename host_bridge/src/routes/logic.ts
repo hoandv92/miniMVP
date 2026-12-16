@@ -296,6 +296,7 @@ const routeCommandBody = z.strictObject({
   approval_rows: approvalRows.nullable().optional(),
   slot_rows: z.array(z.object({}).passthrough()).max(MAX_TASK_ROWS).nullable().optional(),
   meta_dry_run: z.unknown().optional(),
+  launch_lock: z.unknown().optional(),
   now: z.string().max(MAX_TEXT_LENGTH).optional(),
 });
 

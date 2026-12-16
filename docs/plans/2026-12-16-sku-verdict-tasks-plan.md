@@ -68,7 +68,7 @@
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(menu): verdict buttons and the fail reason question`
 
-### [ ] Task 6: Luật huỷ task và lệnh `/cancel`
+### [x] Task 6: Luật huỷ task và lệnh `/cancel`
 - **Criteria:** `KQT-8`, `KQT-9`, `KQT-10`
 - **Tier:** deep
 - **Check:** TDD

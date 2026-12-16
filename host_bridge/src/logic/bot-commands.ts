@@ -37,4 +37,5 @@ export const BOT_COMMANDS: readonly BotCommand[] = [
   { command: "win", description: "Đánh dấu SKU thắng: /win SKU" },
   { command: "fail", description: "Đánh dấu SKU fail: /fail SKU <lý do>" },
   { command: "testing", description: "Đưa SKU về đang test: /testing SKU" },
+  { command: "cancel", description: "Huỷ một task chưa xong (hỏi lại trước): /cancel SKU <images|write|post|ads> NN" },
 ];

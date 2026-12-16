@@ -39,6 +39,10 @@ export enum MenuAction {
   IDEA = "idea",
   NO_IDEA = "noidea",
   TYPE_SKU = "typesku",
+  /** Huỷ hẳn of a task cancel (KQT): args type, SKU, NN; rebuilds `/cancel SKU type NN confirm`. */
+  CANCEL_YES = "cxly",
+  /** Quay lại of a task cancel (KQT): only removes the buttons. */
+  CANCEL_NO = "cxln",
 }
 
 export const MENU_CALLBACK_PREFIX = "m:";

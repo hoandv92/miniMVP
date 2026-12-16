@@ -16,7 +16,7 @@ const SKU_ROW = { sku: SKU, status: "images", image_round: 0, status_before_bloc
 /** Commands that only answer "not supported yet": never suggested (MNU-11). */
 const NOT_SUGGESTED = ["today", "relaunch", "addpage", "pause", "resume"];
 /** The list of docs/contracts/telegram.md "Gợi ý lệnh", in its order. */
-const CONTRACT_LIST = ["menu", "status", "intake", "images", "write", "post", "ads", "prompt", "video", "retry", "resume_flow", "login_flow", "win", "fail", "testing"];
+const CONTRACT_LIST = ["menu", "status", "intake", "images", "write", "post", "ads", "prompt", "video", "retry", "resume_flow", "login_flow", "win", "fail", "testing", "cancel"];
 
 const names = BOT_COMMANDS.map((entry) => entry.command);
 

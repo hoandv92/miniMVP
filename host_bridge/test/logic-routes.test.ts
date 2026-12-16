@@ -54,6 +54,23 @@ describe("logic routes", () => {
     expect(bad.status).toBe(400);
   });
 
+  it("route-command takes launch_lock for /cancel and refuses a post run being posted (KQT-10)", async () => {
+    const body = {
+      command: "cancel",
+      arg: "A0123 post 02 confirm",
+      sku_pattern: "^[A-Z][A-Z0-9]{2,15}$",
+      sku_row: { sku: "A0123", status: "live" },
+      task_rows: [{ task_id: "A0123-post-02", sku: "A0123", type: "post", run_no: 2, status: "running", step: "scheduled" }],
+      slot_rows: [{ id: 5, sku: "A0123", fanpage: "khmall", run_no: 2, state: "reserved", slot_at: "2026-12-17T09:59:00+07:00" }],
+      now: "2026-12-17T03:00:00.000Z",
+    };
+    const posting = await post("/logic/route-command", { ...body, launch_lock: "8123|2026-12-17T10:40:00+07:00" });
+    expect(posting.status).toBe(200);
+    expect(await posting.json()).toMatchObject({ item: { kind: "reply", command: "cancel_refused", reason: "posting" } });
+    const free = await post("/logic/route-command", { ...body, launch_lock: "" });
+    expect(await free.json()).toMatchObject({ item: { kind: "cancel_task", release_slot_ids: [5] } });
+  });
+
   it("approval-cancel answers what Huỷ hẳn closes and refuses a bad body (TSK-2)", async () => {
     const ok = await post("/logic/approval-cancel", { sku: "GF393", stage: "images_set_02", sku_row: { sku: "GF393", status: "live" }, sku_pattern: "^[A-Z][A-Z0-9]{2,15}$" });
     expect(ok.status).toBe(200);

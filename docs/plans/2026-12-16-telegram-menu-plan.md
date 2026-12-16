@@ -24,7 +24,7 @@
 - **How to see:** mở `docs/contracts/telegram.md`, mục "Menu (MNU)".
 - **Planned commit:** `docs(contracts): telegram menu, force reply and bot commands`
 
-### [ ] Task 2: Relay gửi bàn phím cố định, ForceReply và trả lời vào tin
+### [x] Task 2: Relay gửi bàn phím cố định, ForceReply và trả lời vào tin
 - **Criteria:** `MNU-1`, `MNU-4`, `MNU-8`
 - **Tier:** deep
 - **Check:** TDD

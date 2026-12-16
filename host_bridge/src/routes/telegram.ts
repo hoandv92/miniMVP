@@ -14,7 +14,7 @@ import { readJsonObject } from "../http/body.js";
 import { ApiError, ErrorCode, HttpStatus, sendJson, telegramInboxRunningError, telegramUnavailableError } from "../http/errors.js";
 import { MAX_PATH_LENGTH, MAX_SKU_LENGTH, skuPatternSchema } from "../http/schemas.js";
 import { checkTelegramVideo, TELEGRAM_VIDEO_MAX_BYTES } from "../logic/video.js";
-import type { SendMediaGroupFile, TelegramApi } from "../telegram/client.js";
+import type { ReplyMarkup, SendMediaGroupFile, TelegramApi } from "../telegram/client.js";
 
 export const ROUTE_TELEGRAM_GET_UPDATES = "/telegram/get-updates";
 export const ROUTE_TELEGRAM_DELETE_WEBHOOK = "/telegram/delete-webhook";
@@ -35,6 +35,8 @@ const MAX_BUTTON_TEXT_LENGTH = 64;
 /** Well under Telegram's own keyboard limits; request_approval lays out at most 4 rows of 3. */
 const MAX_KEYBOARD_ROWS = 10;
 const MAX_ROW_BUTTONS = 8;
+/** Telegram's ForceReply.input_field_placeholder: 1-64 characters. */
+const MAX_PLACEHOLDER_LENGTH = 64;
 const MAX_MEDIA_GROUP_FILES = 10;
 const MAX_CAPTION_LENGTH = 1024;
 /** Safe margin under Telegram Bot API's 50 MB multipart upload limit. */
@@ -80,7 +82,42 @@ const sendMessageBody = z.strictObject({
   text: z.string().min(1).max(MAX_MESSAGE_LENGTH),
   parse_mode: z.literal("HTML").optional(),
   buttons: z.array(z.array(inlineButton).min(1).max(MAX_ROW_BUTTONS)).max(MAX_KEYBOARD_ROWS).optional(),
+  /** MNU-1: persistent reply keyboard, rows of labels; unlike `buttons`, an empty keyboard is refused. */
+  reply_keyboard: z
+    .array(z.array(z.string().trim().min(1).max(MAX_BUTTON_TEXT_LENGTH)).min(1).max(MAX_ROW_BUTTONS))
+    .min(1)
+    .max(MAX_KEYBOARD_ROWS)
+    .optional(),
+  /** MNU-8: the question the owner answers by replying to it. */
+  force_reply: z.strictObject({ input_field_placeholder: z.string().trim().min(1).max(MAX_PLACEHOLDER_LENGTH).optional() }).optional(),
+  /** MNU-4: reply to this message; gone => TELEGRAM_MESSAGE_NOT_FOUND. */
+  reply_to_message_id: z.number().int().positive().optional(),
 });
+type SendMessageBody = z.infer<typeof sendMessageBody>;
+
+/** The one keyboard kind of the message; refuses a body that asks for more than one (Telegram takes one reply_markup). */
+function replyMarkupOf(body: SendMessageBody): ReplyMarkup {
+  const { buttons, reply_keyboard, force_reply } = body;
+  const hasInline = buttons !== undefined && buttons.length > 0;
+  const given = [hasInline ? "buttons" : undefined, reply_keyboard ? "reply_keyboard" : undefined, force_reply ? "force_reply" : undefined].filter(
+    (field) => field !== undefined,
+  );
+  if (given.length > 1) {
+    throw new ApiError(
+      HttpStatus.BadRequest,
+      ErrorCode.BodyInvalid,
+      `Một tin chỉ mang được một loại bàn phím, thân yêu cầu có cả ${given.join(", ")}.`,
+      "Chỉ gửi một trong buttons, reply_keyboard, force_reply cho mỗi tin (docs/contracts/telegram.md, mục Menu).",
+    );
+  }
+  if (reply_keyboard) return { replyKeyboard: reply_keyboard };
+  if (force_reply) {
+    const placeholder = force_reply.input_field_placeholder;
+    return { forceReply: placeholder !== undefined ? { placeholder } : {} };
+  }
+  return hasInline ? { buttons } : {};
+}
+
 const sendMediaGroupBody = z.strictObject({
   chat_id: z.string().trim().min(1).max(64),
   sku: z.string().max(MAX_SKU_LENGTH),
@@ -219,12 +256,13 @@ export async function handleTelegramRoute(
     if (!body.success) {
       throw bodyShapeError(body.error);
     }
-    const { chat_id, text, parse_mode, buttons } = body.data;
+    const { chat_id, text, parse_mode, reply_to_message_id } = body.data;
     const sent = await telegram.sendMessage({
       chatId: chat_id,
       text,
       ...(parse_mode ? { parseMode: parse_mode } : {}),
-      ...(buttons && buttons.length > 0 ? { buttons } : {}),
+      ...(reply_to_message_id !== undefined ? { replyToMessageId: reply_to_message_id } : {}),
+      ...replyMarkupOf(body.data),
     });
     sendJson(res, HttpStatus.Ok, { ok: true, message_id: sent.message_id });
     return true;

@@ -68,7 +68,7 @@
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(logic): task board groups, paging and buttons`
 
-### [ ] Task 6: Danh sách SKU ngắn, thẻ SKU và nút hành động
+### [x] Task 6: Danh sách SKU ngắn, thẻ SKU và nút hành động
 - **Criteria:** `MNU-7`, `MNU-8`, `MNU-9`
 - **Tier:** standard
 - **Check:** TDD

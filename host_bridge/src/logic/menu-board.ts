@@ -5,7 +5,7 @@
 import type { InlineButton } from "../telegram/client.js";
 import { type ApprovalRow, OPEN_APPROVAL_STATE } from "./approvals.js";
 import { encodeMenuCallback, MenuAction } from "./menu.js";
-import { runOf, type TaskRow, TaskStatus, TaskType, TYPE_LABEL_VI, uniqueTaskRows } from "./tasks.js";
+import { runOf, type TaskRow, TaskStatus, type TaskType, TYPE_LABEL_VI, uniqueTaskRows } from "./tasks.js";
 
 export enum BoardGroup {
   WAITING = "waiting",

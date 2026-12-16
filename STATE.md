@@ -7,7 +7,7 @@
 - **Active Spec File:** `docs/specs/2026-12-16-telegram-menu.md`
 - **Active Plan File:** `docs/plans/2026-12-16-telegram-menu-plan.md`
 - **Task Progress:** `2/11`
-- **Last Commit:** `feat(telegram): send reply keyboards, force reply and replies to a message (Task 2)` → sửa `4b998a6` (đã push origin)
+- **Last Commit:** `fix(test): give flow tests time budgets that survive a loaded machine` (nhánh `feat/telegram-menu`)
 
 ## Next Action
 - **Tiếp theo:** `/bap-code all` cho plan `MNU` (11 task, nhánh `feat/telegram-menu`). Đã chốt 2026-12-16: làm cả 6 mục menu; nút Mở trả lời vào tin duyệt gốc (`approvals` không lưu nội dung tin); bàn phím cố định + gợi ý lệnh; danh sách SKU ngắn; ý tưởng qua ForceReply; bảng việc không hiện việc huỷ, hiện 5 việc xong.

@@ -3,7 +3,8 @@ import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { waitUntil } from "./wait-until.js";
 import { breakerFilePath, BreakerTripKind, CircuitBreaker } from "../../src/flow/guard/breaker.js";
 import type { FlowJobInput } from "../../src/flow/job/validate.js";
 import { FlowQueue, type QueueRunner } from "../../src/flow/queue.js";
@@ -168,7 +169,7 @@ describe("POST /flow/jobs", () => {
     expect(await first.json()).toEqual({ jobId: "A0123-r1-1", queued_position: 1 });
     const second = await post("/flow/jobs", jobBody("A0123-r1-2"));
     expect(await second.json()).toEqual({ jobId: "A0123-r1-2", queued_position: 2 });
-    await vi.waitFor(() => expect(runner.runs).toHaveLength(1));
+    await waitUntil(() => expect(runner.runs).toHaveLength(1));
     expect(runner.runs[0]?.defaults.sendIntervalMs).toBe(6500);
   });
 
@@ -178,7 +179,7 @@ describe("POST /flow/jobs", () => {
     body.defaults = { ...body.defaults, projectSwitchRestMs: 600_000 };
     const response = await post("/flow/jobs", body);
     expect(response.status).toBe(202);
-    await vi.waitFor(() => expect(runner.runs).toHaveLength(1));
+    await waitUntil(() => expect(runner.runs).toHaveLength(1));
     expect(runner.runs[0]?.defaults.projectSwitchRestMs).toBe(600_000);
   });
 
@@ -188,7 +189,7 @@ describe("POST /flow/jobs", () => {
     body.defaults = { ...body.defaults, flowMode: "agent", agentBatchSize: 3, promptStyle: "json" };
     const response = await post("/flow/jobs", body);
     expect(response.status).toBe(202);
-    await vi.waitFor(() => expect(runner.runs).toHaveLength(1));
+    await waitUntil(() => expect(runner.runs).toHaveLength(1));
     expect(runner.runs[0]?.defaults).toMatchObject({ flowMode: "agent", agentBatchSize: 3, promptStyle: "json" });
   });
 
@@ -209,7 +210,7 @@ describe("POST /flow/jobs", () => {
     body.defaults = { ...body.defaults, restartBrowserOnProjectSwitch: false };
     const response = await post("/flow/jobs", body);
     expect(response.status).toBe(202);
-    await vi.waitFor(() => expect(runner.runs).toHaveLength(1));
+    await waitUntil(() => expect(runner.runs).toHaveLength(1));
     expect(runner.runs[0]?.defaults.restartBrowserOnProjectSwitch).toBe(false);
   });
 
@@ -367,7 +368,7 @@ describe("GET /health flow state", () => {
     const health = async () => (await (await fetch(`${baseUrl}/health`)).json()).flow;
     expect(await health()).toEqual({ state: "idle", reason_vi: null });
     await post("/flow/jobs", jobBody());
-    await vi.waitFor(() => expect(runner.runs).toHaveLength(1));
+    await waitUntil(() => expect(runner.runs).toHaveLength(1));
     expect(await health()).toEqual({ state: "running", reason_vi: null });
     await breaker.trip(QUOTA_TRIP);
     expect(await health()).toEqual({ state: "paused", reason_vi: QUOTA_TRIP.message_vi });

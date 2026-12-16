@@ -13,7 +13,7 @@
 
 ## Tasks
 
-### [ ] Task 1: Hợp đồng kết quả SKU, hàng chờ mới và huỷ task
+### [x] Task 1: Hợp đồng kết quả SKU, hàng chờ mới và huỷ task
 - **Criteria:** `KQT-12` (một phần), nền cho mọi tiêu chí
 - **Tier:** standard
 - **Check:** Verify

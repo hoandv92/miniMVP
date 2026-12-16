@@ -20,8 +20,8 @@ Thời gian lưu ISO 8601 có múi giờ. Giờ đăng tính theo `Asia/Phnom_Pe
 | `content_round` | number | Vòng viết bài hiện tại |
 | `scene_ids` | string | JSON mảng bối cảnh đã dùng cho SKU |
 | `created_at`, `launched_at`, `verdict_at`, `cleaned_at` | date | `launched_at`: `meta_ads` ghi khi camp thật đầu tiên của SKU xong (bất kỳ fanpage, bất kỳ lượt; 2026-12-03) (cùng lúc `status = live`); đã có thì giữ (P6 Task 11) |
-| `verdict` | string | `win` \| `failed` \| rỗng |
-| `verdict_reason` | string | |
+| `verdict` | string | Kết quả do Bắp Đại Ca đặt (KQT): `win` \| `failed` \| rỗng = **Đang test**. Chỉ là nhãn: không đổi `status`, task, ô giờ hay camp |
+| `verdict_reason` | string | Lý do của `failed` (bắt buộc, tối đa 300 ký tự); `win` và `/testing` xoá |
 | `last_error` | string | Thông điệp tiếng Việt, kèm workflow và bước. *(P6 Task 15)* `video_watch` ghi `[video_watch] <message_vi>` khi video vừa chọn bị hỏng (SKU giữ trạng thái, thường `waiting_video`) để lượt im lặng không báo lại cùng file; `Mark SKU ready` xoá |
 | `video_file` | string | Video sẽ đăng, đường dẫn tương đối trong thư mục SKU, ví dụ `video/clip.mp4`; `video_watch` ghi khi SKU sang `ready` (VID-1, P5 Task 4) |
 
@@ -48,8 +48,8 @@ Mỗi việc (bộ ảnh, viết bài, đăng bài; sau này quảng cáo) là m
 
 **Luật** (`host_bridge/src/logic/tasks.ts`, `/logic/task-*`):
 1. **Lượt:** `/logic/task-next-run`. Dòng trùng `task_id` (không có ràng buộc duy nhất) tính một lần, dòng có `updated_at` mới nhất thắng; `run_no` thiếu thì đọc `NN` cuối `task_id`. Quá 99 lượt thì từ chối (`TASK_RUN_LIMIT`).
-2. **Bắt đầu hay xếp hàng:** `/logic/task-start`. Cùng SKU cùng loại đã có task `queued`/`running`/`waiting` → task mới `queued`; khác loại, khác SKU, hay task cùng loại đã `done`/`blocked`/`cancelled` → `running`. Trả về nguyên dòng để ghi.
-3. **Task kế tiếp khi một task kết thúc** (`done`, `blocked`, `cancelled`): `/logic/task-next-queued`. Hàng còn task `running`/`waiting` → chưa chạy gì; ngược lại chạy task `queued` có lượt nhỏ nhất (rồi `created_at` cũ nhất). `/logic/task-track` làm luôn việc này (Task 7): sau mỗi lần ghi, ở mỗi hàng vừa có thay đổi mà không còn task `running`/`waiting`, task `queued` đầu tiên **tự chạy được** (`images` và `write` lượt ≥ 02) được ghi `running` và trả trong `starts`; `task_track` chạy `image_generation` (bộ ảnh), `content_writing` (bài, hoặc `khmer_translation` khi task dừng ở bước `translating` rồi được `/retry` lúc hàng bận) cho nó (không chờ) và báo Telegram khi task đó vốn nằm trong hàng chờ (`from_queue`). Task `queued` lượt 01 (`/retry` của luồng mặc định khi hàng bận) không tự chạy, cũng không chặn bộ ảnh xếp sau nó.
+2. **Bắt đầu hay xếp hàng:** `/logic/task-start`. Cùng SKU cùng loại đã có task `queued`/`running` → task mới `queued`; khác loại, khác SKU, hay task cùng loại đang `waiting` (chờ duyệt) hoặc đã `done`/`blocked`/`cancelled` → `running` (KQT, thay luật hàng của TSK-1). Trả về nguyên dòng để ghi. Vòng mới của một task đang chờ (`waiting` → `running`) không bao giờ xếp hàng.
+3. **Task kế tiếp khi một task kết thúc** (`done`, `blocked`, `cancelled`): `/logic/task-next-queued`. Hàng còn task `running` → chưa chạy gì; ngược lại chạy task `queued` có lượt nhỏ nhất (rồi `created_at` cũ nhất). `/logic/task-track` làm luôn việc này (Task 7): sau mỗi lần ghi, ở mỗi hàng vừa có thay đổi mà không còn task `running` (kể cả khi task trước vừa sang `waiting`), task `queued` đầu tiên **tự chạy được** (`images` và `write` lượt ≥ 02) được ghi `running` và trả trong `starts`; `task_track` chạy `image_generation` (bộ ảnh), `content_writing` (bài, hoặc `khmer_translation` khi task dừng ở bước `translating` rồi được `/retry` lúc hàng bận) cho nó (không chờ) và báo Telegram khi task đó vốn nằm trong hàng chờ (`from_queue`). Task `queued` lượt 01 (`/retry` của luồng mặc định khi hàng bận) không tự chạy, cũng không chặn bộ ảnh xếp sau nó.
 4. **`/retry SKU [loại] [NN]`** (`/logic/route-command` với `task_rows`): đúng một task `blocked` → chạy lại task đó; nhiều → hỏi lệnh nào; không có → `/retry` cũ theo `skus.status` (có nêu loại thì chỉ khi `/retry` cũ chạy lại đúng loại đó).
 5. **Tóm tắt `/status`:** `/logic/task-summary`.
 

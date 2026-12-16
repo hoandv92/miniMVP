@@ -296,6 +296,7 @@ const routeCommandBody = z.strictObject({
   approval_rows: approvalRows.nullable().optional(),
   slot_rows: z.array(z.object({}).passthrough()).max(MAX_TASK_ROWS).nullable().optional(),
   meta_dry_run: z.unknown().optional(),
+  now: z.string().max(MAX_TEXT_LENGTH).optional(),
 });
 
 const imageSettingsBody = z.strictObject({
@@ -1308,7 +1309,7 @@ export async function handleLogicRoute(
     if (!body.success) {
       throw bodyShapeError(body.error);
     }
-    sendJson(res, HttpStatus.Ok, { item: routeCommand(body.data) });
+    sendJson(res, HttpStatus.Ok, { item: routeCommand({ ...body.data, now: body.data.now ?? new Date().toISOString() }) });
     return true;
   }
   if (ctx.path === ROUTE_LOGIC_IMAGE_SETTINGS) {

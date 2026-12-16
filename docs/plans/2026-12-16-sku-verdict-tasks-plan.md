@@ -35,7 +35,7 @@
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(logic): only a running task holds its lane`
 
-### [ ] Task 3: Lệnh `/win`, `/fail`, `/testing`
+### [x] Task 3: Lệnh `/win`, `/fail`, `/testing`
 - **Criteria:** `KQT-2`, `KQT-3`, `KQT-12`
 - **Tier:** standard
 - **Check:** TDD

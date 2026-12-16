@@ -49,6 +49,14 @@ const CALLBACK_SEPARATOR = ":";
 /** Fixed marks of the ForceReply questions; a reply is read from the first line of the replied message. */
 export const IDEA_PROMPT_IMAGES = "🖼 Ý tưởng ảnh mới";
 export const IDEA_PROMPT_WRITE = "✍️ Ý tưởng bài mới";
+/** ForceReply mark of the /fail reason question (KQT). */
+export const FAIL_REASON_PROMPT = "❌ Lý do fail";
+/** A menu message a command answers with (`messages` result of routeCommand). */
+export interface PromptMessage {
+  text: string;
+  force_reply?: Record<string, never>;
+  buttons?: { text: string; callback_data: string }[][];
+}
 export const SKU_PROMPT = "🔎 Gõ mã SKU";
 const PROMPT_SEPARATOR = " · ";
 

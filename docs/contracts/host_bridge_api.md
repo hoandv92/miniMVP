@@ -30,6 +30,9 @@ host_bridge là dịch vụ Node + TypeScript chạy **ngoài Docker**, trong ph
   - `running`: hàng đợi còn job (đang chạy hoặc sắp chạy) và không tạm dừng.
   - `idle`: hàng đợi rỗng, cầu dao đóng. `reason_vi` là `null` khi không `paused`.
 
+### `POST /logic/menu-route` (MNU)
+Vào: `{"update": <update Telegram thô>, "tasks": [...], "approvals": [...], "skus": [...], "settings": {key: value}, "sku_pattern"?}`. Chỉ gọi khi update thuộc chat của Bắp Đại Ca. Ra một trong: `{"kind": "pass"}` (không phải việc của menu, đi luồng cũ); `{"kind": "command", "text": "/images H0422 …", "pressed"?}` (chạy như lệnh gõ tay); `{"kind": "menu", "messages": [{"text", "buttons"?, "reply_keyboard"?, "force_reply"?, "reply_to_message_id"?, "not_found_text"?}], "pressed"?}` (mỗi tin gửi qua `POST /telegram/send-message`; lỗi `TELEGRAM_MESSAGE_NOT_FOUND` thì gửi `not_found_text`). `pressed` = `{message_id, text}`: sửa tin menu vừa bấm thành `text`, không kèm bàn phím (MNU-10). Route tự đọc `inbox` khi cần.
+
 ## files/*
 
 ### `POST /files/inbox-list` (MNU-6)

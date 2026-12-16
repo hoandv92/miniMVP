@@ -90,7 +90,7 @@
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(files): list sku folders waiting in the inbox`
 
-### [ ] Task 8: Route `/logic/menu-route` ghép luồng menu
+### [x] Task 8: Route `/logic/menu-route` ghép luồng menu
 - **Criteria:** `MNU-1`…`MNU-10`
 - **Tier:** standard
 - **Check:** TDD

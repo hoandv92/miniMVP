@@ -2,11 +2,13 @@
  * logic/* routes (docs/contracts/host_bridge_api.md): pure text parsers for Telegram replies.
  * A parser finding mistakes in the text still answers 200 with `errors`; only a wrong body shape is 400.
  */
+import { listInboxSkus } from "../files/inbox-list.js";
+import { menuRoute } from "../logic/menu-route.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
 import { readJsonObject } from "../http/body.js";
 import { ApiError, ErrorCode, HttpStatus, sendJson } from "../http/errors.js";
-import { MAX_SKU_LENGTH } from "../http/schemas.js";
+import { MAX_SKU_LENGTH, skuPatternSchema } from "../http/schemas.js";
 import { parseEdits } from "../logic/edits.js";
 import { parseFeedback } from "../logic/feedback.js";
 import { parseProductInfo } from "../logic/product-info.js";
@@ -149,6 +151,8 @@ export const ROUTE_LOGIC_APPROVAL_CANCEL = "/logic/approval-cancel";
 export const ROUTE_LOGIC_ROUTE_CALLBACK = "/logic/route-callback";
 /** Folders of an image set and a post inside a SKU (TSK-1, IMG-3, TXT-3). */
 export const ROUTE_LOGIC_VERSION_PATHS = "/logic/version-paths";
+/** MNU: what one Telegram update means for the menu (command, menu messages or pass). */
+export const ROUTE_LOGIC_MENU_ROUTE = "/logic/menu-route";
 
 /** A SKU album has 6 images (IMG-1); the caller may pass another count. */
 const DEFAULT_IMAGE_COUNT = 6;
@@ -1161,6 +1165,16 @@ const routeCallbackBody = z.strictObject({
 });
 const taskSummaryBody = z.strictObject({ sku: z.string().min(1).max(MAX_SKU_LENGTH), rows: taskRows, sku_row: z.object({}).passthrough().nullable().optional() });
 
+const menuRows = z.array(z.object({}).passthrough()).max(MAX_TASK_ROWS);
+const menuRouteBody = z.strictObject({
+  update: z.object({}).passthrough(),
+  tasks: menuRows,
+  approvals: menuRows,
+  skus: menuRows,
+  settings: z.object({}).passthrough(),
+  sku_pattern: skuPatternSchema,
+});
+
 function bodyShapeError(error: z.ZodError): ApiError {
   const detail = error.issues.map((issue) => `${issue.path.join(".") || "thân"}: ${issue.message}`).join("; ");
   return new ApiError(
@@ -1171,9 +1185,23 @@ function bodyShapeError(error: z.ZodError): ApiError {
   );
 }
 
-export async function handleLogicRoute(req: IncomingMessage, res: ServerResponse, ctx: { method: string; path: string }): Promise<boolean> {
+export async function handleLogicRoute(
+  req: IncomingMessage,
+  res: ServerResponse,
+  ctx: { method: string; path: string },
+  deps: { dataRoot: string },
+): Promise<boolean> {
   if (ctx.method !== "POST") {
     return false;
+  }
+  if (ctx.path === ROUTE_LOGIC_MENU_ROUTE) {
+    const body = menuRouteBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    const { sku_pattern, ...input } = body.data;
+    sendJson(res, HttpStatus.Ok, await menuRoute(input, () => listInboxSkus(deps.dataRoot, sku_pattern)));
+    return true;
   }
   if (ctx.path === ROUTE_LOGIC_PARSE_FEEDBACK) {
     const body = feedbackBody.safeParse(await readJsonObject(req));

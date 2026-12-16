@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-pause`, `/bap-ship` and `kit.py commit`.
 
-- **Updated At:** `2026-12-16 08:43` (`/bap-plan`)
+- **Updated At:** `2026-12-16 08:45` (`/bap-plan`)
 - **Active Branch:** `feat/telegram-menu`
 - **Current Phase:** `READY_TO_BUILD`. Đã đóng: nhánh `feat/writing-formula-v2` (merge 225dd8d), `SCH-2`, `ADS-2`. Đang mở: `MNU` (menu + bảng việc Telegram) spec đã duyệt, plan 11 task.
 - **Active Spec File:** `docs/specs/2026-12-16-telegram-menu.md`
 - **Active Plan File:** `docs/plans/2026-12-16-telegram-menu-plan.md`
-- **Task Progress:** `7/11`
-- **Last Commit:** `feat(files): list sku folders waiting in the inbox (Task 7)` (nhánh `feat/telegram-menu`)
+- **Task Progress:** `8/11`
+- **Last Commit:** `feat(logic): menu route deciding commands and menu messages (Task 8)` (nhánh `feat/telegram-menu`)
 
 ## Next Action
 - **Tiếp theo:** `/bap-code all` cho plan `MNU` (11 task, nhánh `feat/telegram-menu`). Đã chốt 2026-12-16: làm cả 6 mục menu; nút Mở trả lời vào tin duyệt gốc (`approvals` không lưu nội dung tin); bàn phím cố định + gợi ý lệnh; danh sách SKU ngắn; ý tưởng qua ForceReply; bảng việc không hiện việc huỷ, hiện 5 việc xong.

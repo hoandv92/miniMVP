@@ -88,7 +88,7 @@ async function route(req: IncomingMessage, ctx: RequestContext, res: ServerRespo
   if (await handleFilesRoute(req, res, ctx, deps)) {
     return;
   }
-  if (await handleLogicRoute(req, res, ctx)) {
+  if (await handleLogicRoute(req, res, ctx, deps)) {
     return;
   }
   sendError(res, notFoundError(ctx.method, ctx.path));

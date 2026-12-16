@@ -1,16 +1,16 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-pause`, `/bap-ship` and `kit.py commit`.
 
-- **Updated At:** `2026-12-13 11:00` (`/bap-pause`)
-- **Active Branch:** `main`
-- **Current Phase:** `IDLE`. Đã đóng: nhánh `feat/writing-formula-v2` (merge 225dd8d), `SCH-2`, `ADS-2`. Đang mở: `MNU` (menu + bảng việc Telegram) chưa có spec; demo bấm thử đã đăng.
-- **Active Spec File:** không
-- **Active Plan File:** không
-- **Task Progress:** `0/0`
+- **Updated At:** `2026-12-16` (`/bap-plan`)
+- **Active Branch:** `feat/telegram-menu`
+- **Current Phase:** `READY_TO_BUILD`. Đã đóng: nhánh `feat/writing-formula-v2` (merge 225dd8d), `SCH-2`, `ADS-2`. Đang mở: `MNU` (menu + bảng việc Telegram) spec đã duyệt, plan 11 task.
+- **Active Spec File:** `docs/specs/2026-12-16-telegram-menu.md`
+- **Active Plan File:** `docs/plans/2026-12-16-telegram-menu-plan.md`
+- **Task Progress:** `0/11`
 - **Last Commit:** `docs(state): note how to check the 0:05 next-day camp later (ADS-1)` → sửa `4b998a6` (đã push origin)
 
 ## Next Action
-- **Tiếp theo:** `/bap-amend` đưa `MNU-1`…`MNU-5` (menu + bảng việc Telegram) vào spec sau khi Bắp Đại Ca trả lời 3 câu trong demo: (1) đợt 1 (Menu + Bảng việc) hay cả 5; (2) cho kiểm bảng `approvals` có lưu đủ nội dung tin duyệt để gửi lại (nút Mở); (3) bảng việc có hiện bài đã huỷ không.
+- **Tiếp theo:** `/bap-code all` cho plan `MNU` (11 task, nhánh `feat/telegram-menu`). Đã chốt 2026-12-16: làm cả 6 mục menu; nút Mở trả lời vào tin duyệt gốc (`approvals` không lưu nội dung tin); bàn phím cố định + gợi ý lệnh; danh sách SKU ngắn; ý tưởng qua ForceReply; bảng việc không hiện việc huỷ, hiện 5 việc xong.
 - **Demo:** https://claude.ai/artifact/N1cnU4VjphEKKpeZPB5Mar (bấm thử, chưa kiểm trên trình duyệt thật, dữ liệu minh hoạ).
 - **Chưa kiểm tay trên Telegram:** nút Sửa với `selling_points` dùng `\|`; `/retry write NN` giữ `post_source`; Khmer mẫu `/SKU` khi `selling_points` có số đếm.
 - **Test 0:05 ngày mai (ADS-1):** để sau. Cách kiểm đã ghi ở Open items; giữ log ngày chạy thử.

@@ -13,7 +13,7 @@
 
 ## Tasks
 
-### [ ] Task 1: Contract check Bot API và hợp đồng menu
+### [x] Task 1: Contract check Bot API và hợp đồng menu
 - **Criteria:** `MNU-12` (một phần), nền cho `MNU-1`, `MNU-4`, `MNU-8`, `MNU-10`, `MNU-11`
 - **Tier:** standard
 - **Check:** Verify

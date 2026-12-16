@@ -70,3 +70,31 @@ Lệnh sai cú pháp: trả lời mẫu đúng, không làm gì.
 - Bot chỉ tải được file tối đa 20 MB. Video lớn hơn: trả lời "Video quá 20 MB, hãy bỏ vào D:\camflow\sku\A0123\video\ rồi gõ /video A0123".
 - Một album tối đa 10 ảnh.
 - Tổng dung lượng một album tối đa 45 MB (`MAX_MEDIA_GROUP_BYTES`). Ảnh 2048×2048 của Nano Banana 3 nặng khoảng 5,5 MB: 6 ảnh (mặc định `images_per_set`) khoảng 33 MB đạt, 8 ảnh sát trần, **9 ảnh trở lên bị từ chối**. Đặt `images_per_set` trên 8 cần chia album trước (chưa làm; Bắp Đại Ca chốt 2026-12-12 chỉ ghi giới hạn).
+
+## Menu (MNU, spec `2026-12-16-telegram-menu`)
+
+### Bot API dùng thêm (tra ngày 2026-12-16 tại `https://core.telegram.org/bots/api`, Bot API 10.5)
+- `sendMessage.reply_markup`: một trong `InlineKeyboardMarkup`, `ReplyKeyboardMarkup` (`keyboard` = hàng các `KeyboardButton {text}`, `is_persistent`, `resize_keyboard`), `ForceReply` (`force_reply: true`, `input_field_placeholder` 1–64 ký tự). Một tin chỉ một loại.
+- `sendMessage.reply_parameters`: `{message_id, allow_sending_without_reply}`. Nút [Mở] gửi `allow_sending_without_reply: false` để tin gốc đã xoá thì Telegram báo lỗi thay vì gửi tin rời. Chuỗi lỗi `message to be replied not found` không ghi trong tài liệu, **chưa kiểm** trên bot thật (Task 10).
+- `sendMessage.text` 1–4096 ký tự; `callback_data` 1–64 byte.
+- `setMyCommands {commands, scope: {type: "chat", chat_id}}`: tối đa 100 lệnh; tên 1–32 ký tự `[a-z0-9_]`; mô tả 1–256 ký tự.
+- `editMessageReplyMarkup {chat_id, message_id, reply_markup?}`: tài liệu không ghi hạn giờ cho tin thường của bot (giới hạn 48 giờ chỉ cho tin business).
+
+### Bàn phím cố định và chữ nút
+`/menu` và `/start` gửi bàn phím cố định (`is_persistent`, `resize_keyboard`), 2 hàng × 3 nút: `📋 Bảng việc`, `📥 Nhập SKU`, `📦 Sản phẩm` / `🖼 Hình ảnh`, `✍️ Viết bài`, `🚀 Đăng & QC`.
+
+Tin chữ trùng đúng nhãn (bỏ khoảng trắng hai đầu) là lệnh menu, **luôn ưu tiên hơn** lượt `awaiting_text`; lượt chờ chữ vẫn mở.
+
+### `callback_data` của menu
+`m:<action>[:<arg>…]`, tối đa 64 byte. Nút duyệt giữ tiền tố `a:`. Hành động: `board`, `page`, `open`, `retry`, `inbox`, `intake`, `skus`, `sku`, `act`, `idea`, `noidea`, `typesku`. Nút menu được nhận thì gỡ bàn phím của tin đó và thêm `Đã chọn: <nhãn>` (bấm lại không chạy lần hai).
+
+### ForceReply (ý tưởng và mã SKU)
+Bot hỏi bằng câu có dấu cố định; chỉ tin **trả lời đúng câu đó** (`reply_to_message.text` bắt đầu bằng dấu) được tính:
+- `🖼 Ý tưởng ảnh mới · <SKU>` → `/images <SKU> <ý tưởng>`
+- `✍️ Ý tưởng bài mới · <SKU>` → `/write <SKU> <ý tưởng>`
+- `🔎 Gõ mã SKU · <mục>` → mở mục đó cho SKU vừa gõ; `<mục>` là `product`, `images`, `write`, `postads`.
+
+Tin chữ không trả lời câu nào đi theo luồng cũ.
+
+### Gợi ý lệnh (`/`)
+host_bridge gọi `setMyCommands` phạm vi chat của Bắp Đại Ca khi lần đầu biết `chat_id` (n8n trả về sau update đầu, TGL-3); lỗi chỉ ghi log. Danh sách: `menu`, `status`, `intake`, `images`, `write`, `post`, `ads`, `prompt`, `video`, `retry`, `resume_flow`, `login_flow`. Lệnh chỉ trả "chưa hỗ trợ" không vào danh sách.

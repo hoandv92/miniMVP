@@ -46,7 +46,7 @@
 - **How to see:** sau khi khởi động lại host_bridge và gửi một tin bất kỳ, gõ `/` trong chat bot → hiện danh sách lệnh kèm mô tả tiếng Việt.
 - **Planned commit:** `feat(telegram): set bot command suggestions for the owner chat`
 
-### [ ] Task 4: Luật thuần của menu: nhãn, phân loại chữ, `callback_data`
+### [x] Task 4: Luật thuần của menu: nhãn, phân loại chữ, `callback_data`
 - **Criteria:** `MNU-2`, `MNU-8`, `MNU-10`
 - **Tier:** standard
 - **Check:** TDD

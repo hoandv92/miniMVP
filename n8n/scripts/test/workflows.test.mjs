@@ -660,7 +660,10 @@ describe("telegram_poller takes one update from host_bridge through the internal
     assert.deepEqual(targets(wf, "Load settings"), [["Load skus"]]);
     assert.deepEqual(targets(wf, "Load skus"), [["Load approvals"]]);
     assert.deepEqual(targets(wf, "Load approvals"), [["Load tasks"]]);
-    assert.deepEqual(targets(wf, "Load tasks"), [["Route updates"]]);
+    // MNU (Task 10): a menu update goes through POST /logic/menu-route before Route updates (telegram-menu.test.mjs).
+    assert.deepEqual(targets(wf, "Load tasks"), [["Menu request"]]);
+    assert.deepEqual(targets(wf, "Menu update?"), [["Menu route"], ["Route updates"]]);
+    assert.deepEqual(targets(wf, "Menu route"), [["Route updates"]]);
   });
 
   it("no longer polls: no schedule, no getUpdates relay, no offset; the file is valid and its graph consistent", async () => {
@@ -738,7 +741,10 @@ describe("telegram_poller takes one update from host_bridge through the internal
 
   it("only a callback_raw item goes through Route callback and Merge callback route; everything else goes straight to Approval update?", async () => {
     const wf = await load("telegram_poller");
-    assert.deepEqual(targets(wf, "Route updates"), [["Is callback?"]]);
+    // MNU-10: a pressed menu message loses its keyboard first (Menu pressed?), then every item reaches Is callback?.
+    assert.deepEqual(targets(wf, "Route updates"), [["Menu pressed?"]]);
+    assert.deepEqual(targets(wf, "Menu pressed?"), [["Remove keyboard (menu)"], ["Is callback?"]]);
+    assert.deepEqual(targets(wf, "After menu press"), [["Is callback?"]]);
     assert.deepEqual(targets(wf, "Is callback?"), [["Route callback"], ["Approval update?"]]);
     assert.deepEqual(targets(wf, "Route callback"), [["Merge callback route"]]);
     assert.deepEqual(targets(wf, "Merge callback route"), [["Approval update?"]]);
@@ -3981,7 +3987,7 @@ describe("tasks rows of the default flow and /retry, /status per task (TSK-1, Ta
   it("telegram_poller sends the SKU's tasks rows to /logic/route-command; the SKU is the first word of the argument", async () => {
     const wf = await load("telegram_poller");
     assert.deepEqual(targets(wf, "Load approvals"), [["Load tasks"]]);
-    assert.deepEqual(targets(wf, "Load tasks"), [["Route updates"]]);
+    assert.deepEqual(targets(wf, "Load tasks"), [["Menu request"]], "Menu request reads the tasks too (MNU, Task 10)");
     const loadTasks = nodeOf(wf, "Load tasks");
     assert.equal(loadTasks.parameters.dataTableId.value, "hvJiJtuO6frMvqkg");
     assert.equal(loadTasks.alwaysOutputData, true, "an empty tasks table must not stop the poller");

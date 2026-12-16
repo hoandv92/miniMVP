@@ -112,7 +112,7 @@
 - **How to see:** n8n `http://localhost:5678` → Data Tables → `settings` có 4 khóa mới sau khi chạy `create-tables.mjs`.
 - **Planned commit:** `chore(n8n): settings keys for the telegram menu`
 
-### [ ] Task 10: Gắn menu vào `telegram_poller`
+### [x] Task 10: Gắn menu vào `telegram_poller`
 - **Criteria:** `MNU-1`…`MNU-10`
 - **Tier:** deep
 - **Check:** Verify

@@ -10,7 +10,7 @@
 - **Last Commit:** `feat(n8n): a cancelled task asks for no review (Task 9)` (đã push)
 
 ## Next Action
-- **Tiếp theo:** `KQT` Task 1–9 đã commit trên `feat/sku-verdict-tasks`, `check --full` xanh, **chưa đẩy gì**. Task 10 chờ Bắp Đại Ca đồng ý: khởi động lại host_bridge trước, sao lưu rồi đẩy `telegram_poller`, `image_generation`, `content_writing`, `khmer_translation`, thử trên Telegram. Còn chờ quyết: `/post` chọn xong khi lượt đăng khác đang chạy thì xếp hàng (đang giữ) hay chạy song song. Còn thử tay `MNU-4`, `MNU-5`, `MNU-7`, `MNU-8`, `MNU-9`.
+- **Tiếp theo:** `KQT` Task 10: đã đẩy 4 workflow và khởi động lại host_bridge (2026-12-17, sao lưu `D:\camflow\backup\*_before_kqt_2026-12-17.json`), **chờ Bắp Đại Ca thử trên Telegram**; đạt thì `kit.py commit 10`, rồi Task 11. Còn chờ quyết: `/post` chọn xong khi lượt đăng khác đang chạy thì xếp hàng (đang giữ) hay chạy song song. Còn thử tay `MNU-4`, `MNU-5`, `MNU-7`, `MNU-8`, `MNU-9`.
 - **Demo:** https://claude.ai/artifact/N1cnU4VjphEKKpeZPB5Mar (bấm thử, chưa kiểm trên trình duyệt thật, dữ liệu minh hoạ).
 - **Chưa kiểm tay trên Telegram:** nút Sửa với `selling_points` dùng `\|`; `/retry write NN` giữ `post_source`; Khmer mẫu `/SKU` khi `selling_points` có số đếm.
 - **Test 0:05 ngày mai (ADS-1):** để sau. Cách kiểm đã ghi ở Open items; giữ log ngày chạy thử.

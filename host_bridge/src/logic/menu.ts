@@ -43,6 +43,10 @@ export enum MenuAction {
   CANCEL_YES = "cxly",
   /** Quay lại of a task cancel (KQT): only removes the buttons. */
   CANCEL_NO = "cxln",
+  /** The 🗑 Huỷ việc list of the board (KQT): arg page. */
+  CANCELS = "cancels",
+  /** One task picked in that list: args type, SKU, NN; rebuilds `/cancel SKU type NN`, which asks. */
+  CANCEL_PICK = "cxl",
 }
 
 export const MENU_CALLBACK_PREFIX = "m:";

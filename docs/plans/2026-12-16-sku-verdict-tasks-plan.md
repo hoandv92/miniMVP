@@ -79,7 +79,7 @@
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(logic): cancel any unfinished task with a confirmation`
 
-### [ ] Task 7: Bảng việc có nút 🗑 Huỷ việc
+### [x] Task 7: Bảng việc có nút 🗑 Huỷ việc
 - **Criteria:** `KQT-8`
 - **Tier:** standard
 - **Check:** TDD

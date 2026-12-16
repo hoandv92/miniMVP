@@ -48,6 +48,11 @@ export const BOARD_PAGE_SIZE_MAX = BUTTONS_PER_ROW * MAX_ITEM_ROWS;
 const MAX_LINE_CHARS = 120;
 const PREVIOUS_LABEL = "◀ Trước";
 const NEXT_LABEL = "Sau ▶";
+const CANCEL_LIST_LABEL = "🗑 Huỷ việc";
+export const CANCEL_LIST_TITLE = "🗑 Huỷ việc · chọn một việc";
+export const CANCEL_LIST_EMPTY_TEXT = "🗑 Không có việc nào để huỷ.";
+/** Tasks a cancel can still close, in board order. */
+const UNFINISHED_STATUSES: readonly string[] = [TaskStatus.Waiting, TaskStatus.Blocked, TaskStatus.Running, TaskStatus.Queued];
 
 export interface BoardInput {
   tasks: readonly TaskRow[];
@@ -153,9 +158,40 @@ export function buildBoard(input: BoardInput): BoardMessage {
   for (let at = 0; at < itemButtons.length; at += BUTTONS_PER_ROW) {
     buttons.push(itemButtons.slice(at, at + BUTTONS_PER_ROW));
   }
-  const paging: InlineButton[] = [];
-  if (page > 0) paging.push({ text: PREVIOUS_LABEL, callback_data: encodeMenuCallback(MenuAction.PAGE, String(page - 1)) });
-  if (page < pages - 1) paging.push({ text: NEXT_LABEL, callback_data: encodeMenuCallback(MenuAction.PAGE, String(page + 1)) });
+  const paging = pageButtons(MenuAction.PAGE, page, pages);
+  // Shares the paging row: a row of its own would pass the relay's 10 rows.
+  if (uniqueTaskRows(input.tasks).some((row) => UNFINISHED_STATUSES.includes(statusOf(row)))) {
+    paging.push({ text: CANCEL_LIST_LABEL, callback_data: encodeMenuCallback(MenuAction.CANCELS, "0") });
+  }
   if (paging.length > 0) buttons.push(paging);
   return { text: lines.join("\n"), buttons };
+}
+
+function pageButtons(action: MenuAction, page: number, pages: number): InlineButton[] {
+  const buttons: InlineButton[] = [];
+  if (page > 0) buttons.push({ text: PREVIOUS_LABEL, callback_data: encodeMenuCallback(action, String(page - 1)) });
+  if (page < pages - 1) buttons.push({ text: NEXT_LABEL, callback_data: encodeMenuCallback(action, String(page + 1)) });
+  return buttons;
+}
+
+/** Every unfinished task with a button that asks to cancel it (KQT-8), one page at a time. */
+export function buildCancelList(input: { tasks: readonly TaskRow[]; page: number; pageSize: number }): BoardMessage {
+  const rows = uniqueTaskRows(input.tasks)
+    .filter((row) => UNFINISHED_STATUSES.includes(statusOf(row)) && runOf(row) !== null)
+    .sort((a, b) => taskName(a).localeCompare(taskName(b), "vi"));
+  if (rows.length === 0) return { text: CANCEL_LIST_EMPTY_TEXT, buttons: [] };
+  const size = Math.min(Math.max(1, Math.floor(input.pageSize) || 1), BOARD_PAGE_SIZE_MAX);
+  const pages = Math.ceil(rows.length / size);
+  const page = Math.min(Math.max(0, Math.floor(input.page) || 0), pages - 1);
+  const shown = rows.slice(page * size, (page + 1) * size);
+  const items = shown.map((row) => ({
+    text: taskName(row),
+    callback_data: encodeMenuCallback(MenuAction.CANCEL_PICK, text(row.type).toLowerCase(), skuOf(row), String(runOf(row)).padStart(2, "0")),
+  }));
+  const buttons: InlineButton[][] = [];
+  for (let at = 0; at < items.length; at += BUTTONS_PER_ROW) buttons.push(items.slice(at, at + BUTTONS_PER_ROW));
+  const paging = pageButtons(MenuAction.CANCELS, page, pages);
+  if (paging.length > 0) buttons.push(paging);
+  const title = pages > 1 ? `${CANCEL_LIST_TITLE} · Trang ${page + 1}/${pages}` : CANCEL_LIST_TITLE;
+  return { text: [title, "", ...shown.map((row) => `• ${taskName(row)}`)].join("\n"), buttons };
 }

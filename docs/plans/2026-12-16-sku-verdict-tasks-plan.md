@@ -101,7 +101,7 @@
 - **How to see:** không nhìn thấy được tới Task 10.
 - **Planned commit:** `feat(n8n): verdict and task cancel branches in the poller`
 
-### [ ] Task 9: Task bị huỷ không xin duyệt nữa
+### [x] Task 9: Task bị huỷ không xin duyệt nữa
 - **Criteria:** `KQT-11`
 - **Tier:** deep
 - **Check:** TDD

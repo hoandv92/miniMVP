@@ -325,6 +325,17 @@ describe("trackTasks (TSK-1, the default flow writes run 01)", () => {
     expect(trackTasks({ sku: "GF393", rows: [task({ status: "cancelled" })], now: NOW, sku_row: skuRow() })).toEqual({ ok: true, sku: "GF393", writes: [], starts: [] });
     expect(trackTasks({ sku: "GF393", rows: [], now: NOW, sku_row: skuRow({ status: "analyzing" }) })).toEqual({ ok: true, sku: "GF393", writes: [], starts: [] });
   });
+  it("KQT-11: a late change of a cancelled task (error_handler blocking it, a step its execution finished) writes nothing", () => {
+    const cancelled = task({ task_id: "GF393-images-02", run_no: 2, status: "cancelled", step: "images" });
+    for (const status of ["blocked", "running", "waiting", "done"]) {
+      expect(trackTasks({ sku: "GF393", rows: [cancelled], now: NOW, changes: [{ type: "images", run_no: 2, status, step: "images_review", last_error: "boom" }] }), status).toEqual({
+        ok: true,
+        sku: "GF393",
+        writes: [],
+        starts: [],
+      });
+    }
+  });
   it("content closes the image task and opens the write task; duplicate rows of one task count once (latest wins)", () => {
     const older = task({ status: "running", updated_at: "2026-12-01T09:00:00+07:00" });
     const newer = task({ status: "waiting", updated_at: "2026-12-01T10:00:00+07:00", round: 4 });

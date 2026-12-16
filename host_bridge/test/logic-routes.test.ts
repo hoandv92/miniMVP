@@ -1136,6 +1136,31 @@ describe("logic routes", () => {
     expect((await post("/logic/task-track", { sku: "GF393", rows: [], now, changes: [{ type: "post", status: "done", step: "", extra: 1 }] })).status).toBe(400);
   });
 
+  it("task-alive answers false only for a cancelled task; no row is alive; a bad body is 400 (KQT-11)", async () => {
+    const task = (status: string) => ({ task_id: "H0316-images-02", sku: "H0316", type: "images", run_no: 2, status, id: 9, createdAt: "2026-12-16T00:00:00.000Z" });
+    const alive = async (body: unknown) => {
+      const res = await post("/logic/task-alive", body);
+      expect(res.status).toBe(200);
+      return res.json();
+    };
+    expect(await alive({ sku: "H0316", type: "images", run_no: 2, rows: [task("cancelled")] })).toEqual({ alive: false });
+    expect(await alive({ sku: "H0316", type: "images", run_no: 2, rows: [task("running")] })).toEqual({ alive: true });
+    expect(await alive({ sku: "H0316", type: "images", run_no: 2, rows: [task("waiting")] })).toEqual({ alive: true });
+    expect(await alive({ sku: "H0316", type: "images", run_no: 1, rows: [{}] })).toEqual({ alive: true });
+    expect(await alive({ sku: "H0807", type: "write", run_no: null, rows: [{ task_id: "H0807-write-01", sku: "H0807", type: "write", run_no: 1, status: "cancelled" }] })).toEqual({ alive: false });
+    for (const bad of [
+      { sku: "H0316", type: "seo", run_no: 2, rows: [] },
+      { sku: "H0316", type: "images", run_no: 0, rows: [] },
+      { sku: "H0316", type: "images", run_no: 100, rows: [] },
+      { sku: "H0316", type: "images", run_no: 1.5, rows: [] },
+      { sku: "", type: "images", run_no: 2, rows: [] },
+      { sku: "H0316", type: "images", run_no: 2 },
+      { sku: "H0316", type: "images", run_no: 2, rows: [], extra: true },
+    ]) {
+      expect((await post("/logic/task-alive", bad)).status, JSON.stringify(bad)).toBe(400);
+    }
+  });
+
   it("answers 401 without the secret", async () => {
     const res = await post("/logic/parse-edits", { text: "a: b" }, { "content-type": "application/json" });
     expect(res.status).toBe(401);

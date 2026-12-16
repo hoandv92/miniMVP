@@ -212,6 +212,25 @@ function wentOut(type: TaskType, step: string, slots: readonly OwnSlot[]): strin
   return null;
 }
 
+export interface TaskAliveInput {
+  sku: string;
+  type: TaskType | string;
+  /** Absent or null: run 01 of the default flow (post 01 has no `post_run`). */
+  run_no?: number | null;
+  /** The SKU's `tasks` rows, read just before the check. */
+  rows: readonly TaskRow[];
+}
+
+/**
+ * KQT-11 (`POST /logic/task-alive`): a task cancelled while its images or post were being made asks for no review and writes no
+ * task or SKU status any more. Only a `cancelled` task is dead; a task without a row (an old SKU) is alive, as before KQT.
+ */
+export function taskAlive(input: TaskAliveInput): { alive: boolean } {
+  const type = text(input.type).toLowerCase() as TaskType;
+  const task = latestTask(input.rows, input.sku, type, input.run_no ?? DEFAULT_FLOW_RUN);
+  return { alive: text(task?.status).toLowerCase() !== TaskStatus.Cancelled };
+}
+
 export function planTaskCancel(input: TaskCancelInput): TaskCancelResult {
   const parts = input.arg.split(/\s+/).filter((part) => part !== "");
   const [rawSku = "", rawType = "", rawRun = "", rawConfirm, ...rest] = parts;

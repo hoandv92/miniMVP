@@ -2207,7 +2207,9 @@ describe("content_writing workflow (P4 Task 10, TXT-1, TXT-2)", () => {
     assert.deepEqual(targets(wf, "Check user post"), [["Inspect user post check"]]);
     assert.deepEqual(targets(wf, "Inspect user post check"), [["User post ok?"]]);
     assert.deepEqual(targets(wf, "User post ok?"), [["Prepare chosen post"], ["Build user post blocked notice"]]);
-    assert.deepEqual(targets(wf, "Build user post blocked notice"), [["Send user post blocked notice"]]);
+    // KQT-11 (Task 9): the refusal and the same question are only for a live task (the re-ask gate).
+    assert.deepEqual(targets(wf, "Build user post blocked notice"), [["Load tasks (re-ask)"]]);
+    assert.deepEqual(targets(wf, "Task alive? (re-ask)"), [["Send user post blocked notice"]]);
     assert.deepEqual(targets(wf, "Send user post blocked notice"), [["Build approval prompt"]]);
     const inspect = nodeOf(wf, "Inspect user post check");
     assert.throws(() => run(inspect, { "Round loop state": st }, { statusCode: 400, body: { error: { message_vi: "Thân sai" } } }), /^Error: \[sku=GF393\] Lỗi gọi \/logic\/check-user-post: Thân sai/);
@@ -2242,7 +2244,17 @@ describe("content_writing workflow (P4 Task 10, TXT-1, TXT-2)", () => {
       seen.push(name);
       queue.push(...targets(wf, name).flat());
     }
-    assert.deepEqual(seen, ["Build user post check", "Check user post", "Inspect user post check", "User post ok?", "Build user post blocked notice", "Send user post blocked notice"]);
+    assert.deepEqual(seen, [
+      "Build user post check",
+      "Check user post",
+      "Inspect user post check",
+      "User post ok?",
+      "Build user post blocked notice",
+      "Load tasks (re-ask)",
+      "Task alive (re-ask)",
+      "Task alive? (re-ask)",
+      "Send user post blocked notice",
+    ]);
     for (const name of seen) {
       const n = nodeOf(wf, name);
       assert.doesNotMatch(`${name} ${n.parameters.url ?? ""}`, /gemini|Round loop state|Advance content round/i, name);
@@ -2703,7 +2715,9 @@ describe("khmer_translation workflow (P4 Task 11, KM-1)", () => {
     assert.doesNotMatch(same.notice_text, /model dự phòng/);
     assert.throws(() => run(node, refs, [ok({}), { statusCode: 500, body: { error: { message_vi: "đĩa đầy" } } }]), /\[sku=GF393\] Không ghi được 03_content\/checks\.json: đĩa đầy/);
     // Task 8 (TXT-3): the skus write is post 01's, behind the post gate (post NN ends its task instead).
-    assert.deepEqual(targets(wf, "Verify Khmer files written"), [["Main post? (done)"]]);
+    // KQT-11 (Task 9): the post gate is reached through the task-alive gate (a cancelled task writes nothing).
+    assert.deepEqual(targets(wf, "Verify Khmer files written"), [["Load tasks (done)"]]);
+    assert.deepEqual(targets(wf, "Task alive? (done)"), [["Main post? (done)"]]);
     assert.deepEqual(targets(wf, "Main post? (done)")[0], ["Mark SKU waiting_video"]);
     assert.deepEqual(nodeOf(wf, "Mark SKU waiting_video").parameters.columns.value, { status: "waiting_video", last_error: "" });
     assert.deepEqual(targets(wf, "Mark SKU waiting_video"), [["Send Khmer done notice", "Track task"]], "Track task: TSK-1 side branch (Task 5)");
@@ -4217,7 +4231,9 @@ describe("image set NN >= 02 on demand: /images SKU [idea] (IMG-3, TSK-1, Task 7
     );
     assert.deepEqual(targets(wf, "Verify approve round"), [["Approved done"]]);
     assert.deepEqual(targets(wf, "Prepare approved from check"), [["Approved done"]]);
-    assert.deepEqual(targets(wf, "Approved done"), [["Main set? (done)"]]);
+    // KQT-11 (Task 9): the set gate is reached through the task-alive gate (a cancelled task writes nothing).
+    assert.deepEqual(targets(wf, "Approved done"), [["Load tasks (done)"]]);
+    assert.deepEqual(targets(wf, "Task alive? (done)"), [["Main set? (done)"]]);
     assert.deepEqual(targets(wf, "If approved ready")[0], ["Prepare approved from check"]);
     const main = runAll(nodeOf(wf, "Approved done"), { "Validate input and settings": set1 }, [{ sku: "GF393", chat_id: "7", quick_reply_images: 6, approved_names: ["a.png", "b.png"], from_check_approved: false }])[0].json;
     assert.deepEqual(main, { outcome: "ok", sku: "GF393", chat_id: "7", notice_text: "✅ Bộ ảnh SKU GF393 đã duyệt (2 ảnh trong approved/, dùng 2 ảnh đầu cho mẫu /GF393). Trạng thái: content." });
@@ -8712,6 +8728,254 @@ describe("telegram_poller writes the sku verdict and cancels any unfinished task
     for (const [from, conn] of Object.entries(wf.connections)) {
       assert.ok(names.has(from), from);
       for (const out of conn.main) for (const t of out ?? []) assert.ok(names.has(t.node), `${from} → ${t.node}`);
+    }
+  });
+});
+
+describe("a task cancelled while its images or post are being made asks for no review and writes no status (KQT-11, Task 9)", () => {
+  async function load(name) {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    return JSON.parse(readFileSync(fileURLToPath(new URL(`../../workflows/${name}.json`, import.meta.url)), "utf8"));
+  }
+  const nodeOf = (wf, name) => {
+    const found = wf.nodes.find((n) => n.name === name);
+    assert.ok(found, `node ${name} exists`);
+    return found;
+  };
+  const targets = (wf, name) => (wf.connections[name]?.main ?? []).map((out) => (out ?? []).map((t) => t.node));
+  const into = (wf, name) => Object.entries(wf.connections).filter(([, c]) => c.main.flat().some((t) => t?.node === name)).map(([from]) => from);
+  const expr = (value) => value.replace(/^=\{\{|\}\}$/g, "");
+  const refsOf = (refs) => (name) => {
+    if (!(name in refs)) throw new Error(`unexpected $('${name}')`);
+    const list = (Array.isArray(refs[name]) ? refs[name] : [refs[name]]).map((json) => ({ json, pairedItem: { item: 0 } }));
+    return { isExecuted: true, first: () => list[0], all: () => list, item: list[0] };
+  };
+  const runCode = (wf, name, refs, json) => {
+    const list = [{ json }];
+    const out = new Function("$", "$input", "$json", nodeOf(wf, name).parameters.jsCode)(refsOf(refs), { first: () => list[0], all: () => list, item: list[0] }, json);
+    return (Array.isArray(out) ? out : [out]).map((i) => i.json);
+  };
+  const value = (template, refs) => new Function("$json", "$", `return (${expr(template)});`)({}, refsOf(refs));
+  /** Nodes reachable from `starts`, never passing through `cut`. */
+  const reach = (wf, starts, cut = new Set()) => {
+    const seen = new Set();
+    const queue = [...starts];
+    while (queue.length > 0) {
+      const name = queue.shift();
+      if (seen.has(name) || cut.has(name)) continue;
+      seen.add(name);
+      for (const out of targets(wf, name)) queue.push(...out);
+    }
+    return seen;
+  };
+  const SKUS_TABLE = "3fue6piiRntYFHx5";
+  const TASKS_TABLE = "hvJiJtuO6frMvqkg";
+  const ROUTE = "http://host.docker.internal:8790/logic/task-alive";
+
+  const set1 = { sku: "H0316", set: 1, is_main_set: true, task_id: null };
+  const set2 = { sku: "H0316", set: 2, is_main_set: false, task_id: "H0316-images-02" };
+  const post1 = { sku: "H0807", round: 1 };
+  const post3 = { sku: "H0807", round: 1, post_run: { post: 3, approval_stage: "content_post_03" } };
+  /** Each gate: the node it follows, the Main set?/Main post? check it guards, the config node and the type. */
+  const WORKFLOWS = {
+    image_generation: {
+      config: "Validate input and settings",
+      type: "images",
+      main: set1,
+      extra: set2,
+      gates: {
+        round: ["Round loop state", "Main set? (round)"],
+        review: ["Verify image_round output", "Main set? (review)"],
+        done: ["Approved done", "Main set? (done)"],
+        "max rounds": ["Build manual fallback alert", "Main set? (max rounds)"],
+        // A feedback it could not read asks the same review again: the review is asked only for a live task.
+        "re-ask": ["Keep approval on fb syntax error", "Approval loop state"],
+      },
+    },
+    content_writing: {
+      config: "Validate input and config",
+      type: "write",
+      main: post1,
+      extra: post3,
+      gates: {
+        round: ["Round loop state", "Main post? (round)"],
+        review: ["Verify drafts written", "Main post? (review)"],
+        translating: ["Verify quick replies written", "Main post? (translating)"],
+        "max rounds": ["Build content fallback alert", "Main post? (max rounds)"],
+        // A pasted post it could not use (Sửa): the refusal and the same draft choice again, only for a live task.
+        "re-ask": ["Build user post blocked notice", "Send user post blocked notice"],
+      },
+    },
+    khmer_translation: {
+      config: "Validate input and config",
+      type: "write",
+      main: post1,
+      extra: post3,
+      gates: { done: ["Verify Khmer files written", "Main post? (done)"] },
+    },
+  };
+  const gateNames = (label) => [`Load tasks (${label})`, `Task alive (${label})`, `Task alive? (${label})`];
+
+  /** The review loop entry also follows the first review (album sent): only the step checks have a single way in. */
+  const SHARED_ENTRY = new Set(["Approval loop state"]);
+
+  it("every Main set? / Main post? check and every re-ask is reached only through its gate: fresh tasks read, /logic/task-alive, then the go-on check", async () => {
+    for (const [name, spec] of Object.entries(WORKFLOWS)) {
+      const wf = await load(name);
+      for (const [label, [source, check]] of Object.entries(spec.gates)) {
+        const [loadTasks, alive, goOn] = gateNames(label);
+        assert.deepEqual(targets(wf, source), [[loadTasks]], `${name}: ${source} → ${loadTasks}`);
+        assert.deepEqual(targets(wf, loadTasks), [[alive]], `${name}: ${loadTasks}`);
+        assert.deepEqual(targets(wf, alive), [[goOn]], `${name}: ${alive}`);
+        assert.deepEqual(targets(wf, goOn), [[check]], `${name}: ${goOn}`);
+        if (SHARED_ENTRY.has(check)) {
+          assert.deepEqual(into(wf, check).sort(), [goOn, "Verify album sent"].sort(), `${name}: ${check}`);
+          assert.ok(reach(wf, ["Task alive? (review)"]).has("Verify album sent"), "the first review passed the review gate");
+        } else {
+          assert.deepEqual(into(wf, check), [goOn], `${name}: ${check} is only reached through ${goOn}`);
+        }
+        assert.deepEqual(into(wf, loadTasks), [source], `${name}: ${loadTasks}`);
+      }
+    }
+  });
+
+  it("with every gate closed, nothing that writes skus or tasks, asks for a review, sends to Telegram or starts the next workflow is reachable", async () => {
+    for (const [name, spec] of Object.entries(WORKFLOWS)) {
+      const wf = await load(name);
+      const cut = new Set(Object.keys(spec.gates).map((label) => `Task alive? (${label})`));
+      const open = reach(wf, ["When called"], cut);
+      const writers = wf.nodes.filter(
+        (n) =>
+          (n.type === "n8n-nodes-base.dataTable" && n.parameters.operation !== "get" && [SKUS_TABLE, TASKS_TABLE].includes(n.parameters.dataTableId?.value)) ||
+          n.type === "n8n-nodes-base.executeWorkflow" ||
+          n.type === "n8n-nodes-base.telegram" ||
+          /\/telegram\//.test(n.parameters.url ?? ""),
+      );
+      assert.ok(writers.length > 0, name);
+      const leaks = writers.map((n) => n.name).filter((n) => open.has(n));
+      assert.deepEqual(leaks, [], `${name}: reachable without a gate`);
+    }
+  });
+
+  it("Load tasks (…) reads the SKU's tasks again right before the check, once, and goes on with no row", async () => {
+    for (const [name, spec] of Object.entries(WORKFLOWS)) {
+      const wf = await load(name);
+      for (const label of Object.keys(spec.gates)) {
+        const node = nodeOf(wf, `Load tasks (${label})`);
+        assert.equal(node.type, "n8n-nodes-base.dataTable");
+        assert.equal(node.parameters.operation, "get");
+        assert.equal(node.parameters.dataTableId.value, TASKS_TABLE);
+        assert.equal(node.parameters.returnAll, true);
+        assert.equal(node.alwaysOutputData, true, `${name} ${label}: an old SKU without rows still reaches the check`);
+        assert.equal(node.executeOnce, true);
+        const [filter] = node.parameters.filters.conditions;
+        assert.equal(node.parameters.filters.conditions.length, 1);
+        assert.deepEqual([filter.keyName, filter.condition], ["sku", "eq"]);
+        assert.equal(value(filter.keyValue, { [spec.config]: spec.main }), spec.main.sku);
+      }
+    }
+  });
+
+  it("Task alive (…) posts sku, type, run and the fresh rows to host_bridge, with retries, and hands any answer to the check", async () => {
+    const rows = [{ task_id: "H0316-images-02", sku: "H0316", type: "images", run_no: 2, status: "cancelled", id: 4 }];
+    for (const [name, spec] of Object.entries(WORKFLOWS)) {
+      const wf = await load(name);
+      for (const label of Object.keys(spec.gates)) {
+        const node = nodeOf(wf, `Task alive (${label})`);
+        assert.equal(node.type, "n8n-nodes-base.httpRequest");
+        assert.equal(node.parameters.method, "POST");
+        assert.equal(node.parameters.url, ROUTE);
+        assert.equal(node.credentials?.httpHeaderAuth?.name, "host_bridge_secret");
+        assert.deepEqual(node.parameters.options.response.response, { fullResponse: true, neverError: true });
+        assert.equal(node.retryOnFail, true);
+        assert.equal(node.maxTries, 3);
+        assert.equal(node.executeOnce, true);
+        assert.equal(node.onError, undefined);
+        const body = (cfg) => JSON.parse(value(node.parameters.jsonBody, { [spec.config]: cfg, [`Load tasks (${label})`]: rows }));
+        const mainRun = name === "image_generation" ? 1 : null;
+        const extraRun = name === "image_generation" ? 2 : 3;
+        assert.deepEqual(body(spec.main), { sku: spec.main.sku, type: spec.type, run_no: mainRun, rows }, `${name} ${label}`);
+        assert.deepEqual(body(spec.extra), { sku: spec.extra.sku, type: spec.type, run_no: extraRun, rows }, `${name} ${label}`);
+      }
+    }
+  });
+
+  it("Task alive? (…) goes on with the items it was given when alive, stops quietly when cancelled, and throws tagged when unsure", async () => {
+    for (const [name, spec] of Object.entries(WORKFLOWS)) {
+      const wf = await load(name);
+      for (const [label, [source]] of Object.entries(spec.gates)) {
+        const gate = `Task alive? (${label})`;
+        const items = [{ sku: spec.main.sku, round: 2, marker: label }];
+        const refs = (cfg, taskId) => ({ [spec.config]: cfg, [source]: items, "When called": { sku: cfg.sku, ...(taskId ? { task_id: taskId } : {}) } });
+        assert.deepEqual(runCode(wf, gate, refs(spec.main), { statusCode: 200, body: { alive: true } }), items, `${name} ${label}: alive`);
+        assert.deepEqual(runCode(wf, gate, refs(spec.main), { statusCode: 200, body: { alive: false } }), [], `${name} ${label}: cancelled`);
+        // A failed or unreadable check never asks for a review: error_handler blocks a live task (never a cancelled one) with /retry.
+        for (const res of [{ statusCode: 502, body: null }, { error: { message: "ECONNREFUSED" } }, { statusCode: 200, body: {} }, { statusCode: 400, body: { error: { message_vi: "Thân sai" } } }]) {
+          assert.throws(() => runCode(wf, gate, refs(spec.main), res), new RegExp(`^Error: \\[sku=${spec.main.sku}\\] Lỗi gọi /logic/task-alive`), `${name} ${label}`);
+        }
+        const taskId = name === "image_generation" ? "H0316-images-02" : "H0807-write-03";
+        assert.throws(() => runCode(wf, gate, refs(spec.extra, taskId), { statusCode: 502 }), new RegExp(`^Error: \\[sku=${spec.extra.sku}\\] \\[task=${taskId}\\] Lỗi gọi`), `${name} ${label}: NN`);
+        assert.ok(nodeOf(wf, gate).parameters.jsCode.split("\n").length < 20, gate);
+      }
+    }
+  });
+
+  it("the review is asked only after the review gate: album, drafts and request_approval all sit behind it", async () => {
+    const image = await load("image_generation");
+    const afterReview = reach(image, ["Task alive? (review)"]);
+    for (const name of ["Mark SKU images_review", "Extra set waiting", "Send album to Telegram", "Ask image approval"]) assert.ok(afterReview.has(name), name);
+    const content = await load("content_writing");
+    const afterDrafts = reach(content, ["Task alive? (review)"]);
+    for (const name of ["Mark SKU content_review", "Extra post waiting", "Send draft messages", "Ask draft choice"]) assert.ok(afterDrafts.has(name), name);
+    // After an approval, the next status (content, translating, waiting_video) and the next workflow sit behind a gate too.
+    assert.ok(reach(image, ["Task alive? (done)"]).has("Start content writing"));
+    assert.ok(reach(content, ["Task alive? (translating)"]).has("Start khmer translation"));
+    assert.ok(reach(await load("khmer_translation"), ["Task alive? (done)"]).has("Start video watch"));
+    // A new round is not started for a cancelled task: no Flow or Gemini call between rounds.
+    assert.ok(reach(image, ["Task alive? (round)"]).has("Call image_round"));
+    assert.ok(reach(content, ["Task alive? (round)"]).has("Call Gemini drafts (try 1)"));
+  });
+
+  it("a failure of a cancelled task's run never blocks a cancelled SKU; a task tag only asks task_track, which leaves a cancelled task alone", async () => {
+    const handler = await load("error_handler");
+    const alert = (message, status) =>
+      new Function("$", "$getWorkflowStaticData", nodeOf(handler, "Build alert").parameters.jsCode)(
+        (name) => {
+          if (name === "Error Trigger") return { first: () => ({ json: { workflow: { name: "image_generation" }, execution: { id: "77", lastNodeExecuted: "Task alive? (review)", error: { message } } } }) };
+          if (name === "Load settings") return { all: () => [{ json: { key: "telegram_chat_id", value: "7" } }] };
+          return { all: () => [{ json: { sku: "H0316", status } }] };
+        },
+        () => ({}),
+      )[0].json;
+    // Run 01 cancelled by /cancel: skus.status is cancelled, so Should block stays closed.
+    const main = alert("[sku=H0316] Lỗi gọi /logic/task-alive: HTTP 502.", "cancelled");
+    assert.deepEqual([main.block, main.task_changes], [false, null]);
+    assert.equal(nodeOf(handler, "Should block").parameters.conditions.conditions[0].leftValue, "={{ $json.block }}");
+    // Run NN: only the task is named; task_track (trackTasks) writes nothing for a cancelled task (host_bridge test).
+    const extra = alert("[sku=H0316] [task=H0316-images-02] Lỗi gọi /logic/task-alive: HTTP 502.", "content");
+    assert.equal(extra.block, false);
+    assert.deepEqual(extra.task_changes, [{ type: "images", run_no: 2, status: "blocked", step: "", last_error: "Lỗi gọi /logic/task-alive: HTTP 502." }]);
+    assert.deepEqual(targets(handler, "Blocked task change"), [["Track task"]]);
+    assert.equal(nodeOf(handler, "Track task").parameters.workflowId.value, (await load("task_track")).id);
+    // approval_watchdog only expires open reviews: a /cancel closes the task's review first, and a cancelled SKU is never blocked.
+    assert.match(nodeOf(await load("approval_watchdog"), "Plan").parameters.jsCode, /'cancelled'\]\.includes\(skuRow\.status\)/);
+  });
+
+  it("the changed workflows still validate and every connection names a node", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    for (const name of Object.keys(WORKFLOWS)) {
+      const text = readFileSync(fileURLToPath(new URL(`../../workflows/${name}.json`, import.meta.url)), "utf8");
+      assert.deepEqual(validateWorkflowText(text, `${name}.json`), [], name);
+      const wf = JSON.parse(text);
+      assert.equal(new Set(wf.nodes.map((n) => n.id)).size, wf.nodes.length, `${name}: node ids stay unique`);
+      assert.equal(new Set(wf.nodes.map((n) => n.name)).size, wf.nodes.length, `${name}: node names stay unique`);
+      const names = new Set(wf.nodes.map((n) => n.name));
+      for (const [from, conn] of Object.entries(wf.connections)) {
+        assert.ok(names.has(from), from);
+        for (const out of conn.main) for (const t of out ?? []) assert.ok(names.has(t.node), `${name}: ${from} → ${t.node}`);
+      }
     }
   });
 });

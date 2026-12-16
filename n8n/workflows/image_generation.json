@@ -1965,6 +1965,431 @@
       "retryOnFail": true,
       "maxTries": 3,
       "waitBetweenTries": 1500
+    },
+    {
+      "id": "87d02a62-a31d-480a-af1a-c75e243e58c7",
+      "name": "Load tasks (round)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        2000,
+        -280
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "hvJiJtuO6frMvqkg"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sku",
+              "condition": "eq",
+              "keyValue": "={{ $('Validate input and settings').first().json.sku }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "92cb0351-4dc8-4f8e-abf4-5b7e33d25f64",
+      "name": "Task alive (round)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2110,
+        -280
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/task-alive",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $('Validate input and settings').first().json.sku, type: 'images', run_no: $('Validate input and settings').first().json.set, rows: $('Load tasks (round)').all().map((i) => i.json) }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "c9ae4504-95ef-446b-9d58-fc887b027771",
+      "name": "Task alive? (round)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2220,
+        -280
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\n// KQT-11 (Task 9): checked before a new round starts (no Flow or Gemini call for a cancelled task).\n// A task cancelled meanwhile (/cancel) stops here quietly: no review, no skus or task write, no error.\n// An unsure answer throws (tagged): error_handler blocks a live task with /retry, never a cancelled task or SKU.\nconst sku = $('Validate input and settings').first().json.sku;\nconst res = $input.first().json ?? {};\nif (res.error || res.statusCode !== 200 || typeof res.body?.alive !== 'boolean') {\n  throw new Error('[sku=' + sku + '] ' + TASK_TAG + 'Lỗi gọi /logic/task-alive: ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '. Chưa rõ task còn chạy hay đã huỷ nên dừng ở đây.');\n}\nreturn res.body.alive ? $('Round loop state').all().map((i) => ({ json: i.json })) : [];\n"
+      }
+    },
+    {
+      "id": "8be58b6d-c68a-4c1a-a3fe-1d0424b9274b",
+      "name": "Load tasks (review)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        3320,
+        -280
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "hvJiJtuO6frMvqkg"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sku",
+              "condition": "eq",
+              "keyValue": "={{ $('Validate input and settings').first().json.sku }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "8acb723d-a8eb-4641-9989-ad59fc1dd035",
+      "name": "Task alive (review)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3430,
+        -280
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/task-alive",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $('Validate input and settings').first().json.sku, type: 'images', run_no: $('Validate input and settings').first().json.set, rows: $('Load tasks (review)').all().map((i) => i.json) }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "8ecb0238-e997-4766-974b-7835e047b372",
+      "name": "Task alive? (review)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3540,
+        -280
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\n// KQT-11 (Task 9): checked before the review step is written and the review is asked.\n// A task cancelled meanwhile (/cancel) stops here quietly: no review, no skus or task write, no error.\n// An unsure answer throws (tagged): error_handler blocks a live task with /retry, never a cancelled task or SKU.\nconst sku = $('Validate input and settings').first().json.sku;\nconst res = $input.first().json ?? {};\nif (res.error || res.statusCode !== 200 || typeof res.body?.alive !== 'boolean') {\n  throw new Error('[sku=' + sku + '] ' + TASK_TAG + 'Lỗi gọi /logic/task-alive: ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '. Chưa rõ task còn chạy hay đã huỷ nên dừng ở đây.');\n}\nreturn res.body.alive ? $('Verify image_round output').all().map((i) => ({ json: i.json })) : [];\n"
+      }
+    },
+    {
+      "id": "bb590abd-0eed-4991-b8b4-50a9101d88b0",
+      "name": "Load tasks (done)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        6940,
+        -560
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "hvJiJtuO6frMvqkg"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sku",
+              "condition": "eq",
+              "keyValue": "={{ $('Validate input and settings').first().json.sku }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "1de6a98d-9feb-4900-a627-692def266ef9",
+      "name": "Task alive (done)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        7050,
+        -560
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/task-alive",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $('Validate input and settings').first().json.sku, type: 'images', run_no: $('Validate input and settings').first().json.set, rows: $('Load tasks (done)').all().map((i) => i.json) }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "1b796657-02fe-48b7-a27a-a7c44280fe15",
+      "name": "Task alive? (done)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7160,
+        -560
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\n// KQT-11 (Task 9): checked after the approval, before the next status and the next workflow.\n// A task cancelled meanwhile (/cancel) stops here quietly: no review, no skus or task write, no error.\n// An unsure answer throws (tagged): error_handler blocks a live task with /retry, never a cancelled task or SKU.\nconst sku = $('Validate input and settings').first().json.sku;\nconst res = $input.first().json ?? {};\nif (res.error || res.statusCode !== 200 || typeof res.body?.alive !== 'boolean') {\n  throw new Error('[sku=' + sku + '] ' + TASK_TAG + 'Lỗi gọi /logic/task-alive: ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '. Chưa rõ task còn chạy hay đã huỷ nên dừng ở đây.');\n}\nreturn res.body.alive ? $('Approved done').all().map((i) => ({ json: i.json })) : [];\n"
+      }
+    },
+    {
+      "id": "eb97b4d0-dce2-4c12-ae11-5d3dfc719a39",
+      "name": "Load tasks (max rounds)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        7960,
+        -160
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "hvJiJtuO6frMvqkg"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sku",
+              "condition": "eq",
+              "keyValue": "={{ $('Validate input and settings').first().json.sku }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "2613b7dd-5f8d-40f7-a814-bdcba6853670",
+      "name": "Task alive (max rounds)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        8070,
+        -160
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/task-alive",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $('Validate input and settings').first().json.sku, type: 'images', run_no: $('Validate input and settings').first().json.set, rows: $('Load tasks (max rounds)').all().map((i) => i.json) }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "b58fc279-41f1-4a75-8fb6-abd3a1839607",
+      "name": "Task alive? (max rounds)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8180,
+        -160
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\n// KQT-11 (Task 9): checked before the task or SKU is blocked at the round limit.\n// A task cancelled meanwhile (/cancel) stops here quietly: no review, no skus or task write, no error.\n// An unsure answer throws (tagged): error_handler blocks a live task with /retry, never a cancelled task or SKU.\nconst sku = $('Validate input and settings').first().json.sku;\nconst res = $input.first().json ?? {};\nif (res.error || res.statusCode !== 200 || typeof res.body?.alive !== 'boolean') {\n  throw new Error('[sku=' + sku + '] ' + TASK_TAG + 'Lỗi gọi /logic/task-alive: ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '. Chưa rõ task còn chạy hay đã huỷ nên dừng ở đây.');\n}\nreturn res.body.alive ? $('Build manual fallback alert').all().map((i) => ({ json: i.json })) : [];\n"
+      }
+    },
+    {
+      "id": "066a6836-1735-4a09-b8b1-4a57880b895a",
+      "name": "Load tasks (re-ask)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        4090,
+        -140
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "hvJiJtuO6frMvqkg"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sku",
+              "condition": "eq",
+              "keyValue": "={{ $('Validate input and settings').first().json.sku }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "c0d00df1-d447-4dbe-a4ac-92f5f07931b4",
+      "name": "Task alive (re-ask)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4200,
+        -140
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/task-alive",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $('Validate input and settings').first().json.sku, type: 'images', run_no: $('Validate input and settings').first().json.set, rows: $('Load tasks (re-ask)').all().map((i) => i.json) }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "b9aa15e5-504b-4142-a2ef-0a83c7640106",
+      "name": "Task alive? (re-ask)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4310,
+        -140
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\n// KQT-11 (Task 9): checked before the same review is asked again after a reply it could not use.\n// A task cancelled meanwhile (/cancel) stops here quietly: no review, no skus or task write, no error.\n// An unsure answer throws (tagged): error_handler blocks a live task with /retry, never a cancelled task or SKU.\nconst sku = $('Validate input and settings').first().json.sku;\nconst res = $input.first().json ?? {};\nif (res.error || res.statusCode !== 200 || typeof res.body?.alive !== 'boolean') {\n  throw new Error('[sku=' + sku + '] ' + TASK_TAG + 'Lỗi gọi /logic/task-alive: ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '. Chưa rõ task còn chạy hay đã huỷ nên dừng ở đây.');\n}\nreturn res.body.alive ? $('Keep approval on fb syntax error').all().map((i) => ({ json: i.json })) : [];\n"
+      }
     }
   ],
   "connections": {
@@ -2107,7 +2532,7 @@
       "main": [
         [
           {
-            "node": "Main set? (round)",
+            "node": "Load tasks (round)",
             "type": "main",
             "index": 0
           }
@@ -2178,7 +2603,7 @@
       "main": [
         [
           {
-            "node": "Main set? (review)",
+            "node": "Load tasks (review)",
             "type": "main",
             "index": 0
           }
@@ -2372,7 +2797,7 @@
       "main": [
         [
           {
-            "node": "Approval loop state",
+            "node": "Load tasks (re-ask)",
             "type": "main",
             "index": 0
           }
@@ -2562,7 +2987,7 @@
       "main": [
         [
           {
-            "node": "Main set? (max rounds)",
+            "node": "Load tasks (max rounds)",
             "type": "main",
             "index": 0
           }
@@ -2873,7 +3298,7 @@
       "main": [
         [
           {
-            "node": "Main set? (done)",
+            "node": "Load tasks (done)",
             "type": "main",
             "index": 0
           }
@@ -2885,6 +3310,171 @@
         [
           {
             "node": "Round note",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load tasks (round)": {
+      "main": [
+        [
+          {
+            "node": "Task alive (round)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Task alive (round)": {
+      "main": [
+        [
+          {
+            "node": "Task alive? (round)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Task alive? (round)": {
+      "main": [
+        [
+          {
+            "node": "Main set? (round)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load tasks (review)": {
+      "main": [
+        [
+          {
+            "node": "Task alive (review)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Task alive (review)": {
+      "main": [
+        [
+          {
+            "node": "Task alive? (review)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Task alive? (review)": {
+      "main": [
+        [
+          {
+            "node": "Main set? (review)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load tasks (done)": {
+      "main": [
+        [
+          {
+            "node": "Task alive (done)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Task alive (done)": {
+      "main": [
+        [
+          {
+            "node": "Task alive? (done)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Task alive? (done)": {
+      "main": [
+        [
+          {
+            "node": "Main set? (done)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load tasks (max rounds)": {
+      "main": [
+        [
+          {
+            "node": "Task alive (max rounds)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Task alive (max rounds)": {
+      "main": [
+        [
+          {
+            "node": "Task alive? (max rounds)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Task alive? (max rounds)": {
+      "main": [
+        [
+          {
+            "node": "Main set? (max rounds)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load tasks (re-ask)": {
+      "main": [
+        [
+          {
+            "node": "Task alive (re-ask)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Task alive (re-ask)": {
+      "main": [
+        [
+          {
+            "node": "Task alive? (re-ask)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Task alive? (re-ask)": {
+      "main": [
+        [
+          {
+            "node": "Approval loop state",
             "type": "main",
             "index": 0
           }

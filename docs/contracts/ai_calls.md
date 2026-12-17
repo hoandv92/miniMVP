@@ -59,6 +59,7 @@ Quy tắc chung:
 ```
 - Kiểm: đủ `images_per_set` cảnh (hoặc đúng các số cần làm lại); `prompt_en` ≤ 480 ký tự, một dòng, không có ký tự `@`; `scene_id` thuộc danh sách ứng viên.
 - Amend 2026-12-17 (`ANC-4`, `ANC-5`): prompt có thêm hai biến `image_facts_text` (các câu `image_facts` đã xác nhận nối bằng `; `, hoặc `không có`) và `prompt_max_chars` (360, hoặc ít hơn khi SKU có ảnh mỏ neo: phần còn lại của dòng Agent 480 ký tự sau câu cố định `SCALE_ANCHOR_SENTENCE` mà mã thêm vào cảnh có người). Quy tắc mới: mỗi `prompt_en` có người nói bằng chữ (không chữ số) sản phẩm to cỡ nào cạnh cơ thể, suy từ `image_facts_text`; không có thông số thì không viết gì về cỡ. Kiểm: `validate-ai` schema `script` nhận `scale_anchor: true` và khi đó dòng Agent của cảnh có người (cụm `young slim Khmer woman|man`) cộng câu cố định phải ≤ 480 ký tự (`PROMPT_TOO_LONG`); luật không chữ số giữ nguyên.
+- Amend 2026-12-17 (nền nghèo chi tiết, Bắp Đại Ca báo sau lần chạy H0351T): câu cố định của mỏ neo rút còn khoảng 100 ký tự nên `prompt_max_chars` của SKU có mỏ neo lên khoảng 300 (trước 262); câu bắt buộc trong mọi `prompt_en` là `real-life setting, natural uncluttered background` (trước `…simple background`); luật 5 của `image_script.md` đòi hai đến ba chi tiết đời thật và cấm chữ đọc được trong nền.
 
 ## 3. `score_images` → schema `scores` (IMG-2)
 - Prompt: `sop/prompts/score_images.md`. Đầu vào: ảnh vừa sinh, ảnh tham chiếu, `fragile_details`.

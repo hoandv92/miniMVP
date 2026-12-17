@@ -45,13 +45,13 @@ function goodScores(imageNumbers: readonly number[] = [1, 2, 3, 4, 5, 6]): Recor
 const codes = (issues: { code: string }[]) => issues.map((issue) => issue.code);
 
 describe("validateScript with a scale anchor (ANC-4)", () => {
-  const person = "young slim Khmer woman, fair warm skin, chic outfit, alone holding the bag. Real-life setting, simple background.";
+  const person = "young slim Khmer woman, fair warm skin, chic outfit, alone holding the bag. Real-life setting, natural uncluttered background.";
   const filler = (length: number) => `${person} ${"calm light ".repeat(Math.ceil(length / 11))}`.slice(0, length).trimEnd();
   const one = (promptEn: string) => ({ scene_id: "cafe_morning", story_vi: "Nhân viên văn phòng mang túi.", shots: [makeShot(1, { prompt_en: promptEn })] });
   const CTX = { ...SCRIPT_CTX, expected_shots: [1] };
 
   it("a person prompt that fits alone but not with the anchor sentence is refused only when the anchor is on", () => {
-    const prompt = filler(330);
+    const prompt = filler(360);
     expect(validateScript(one(prompt), CTX)).toEqual([]);
     expect(codes(validateScript(one(prompt), { ...CTX, scale_anchor: true }))).toContain("PROMPT_TOO_LONG");
     expect(validateScript(one(prompt), { ...CTX, scale_anchor: false })).toEqual([]);
@@ -59,7 +59,7 @@ describe("validateScript with a scale anchor (ANC-4)", () => {
 
   it("the room promptMaxChars(true) promises is really enough, and a prompt without a person is not charged for the sentence", () => {
     expect(validateScript(one(filler(promptMaxChars(true))), { ...CTX, scale_anchor: true })).toEqual([]);
-    const object = "Matte black bag on a wooden table, soft morning window light. Real-life setting, simple background. ".repeat(3).slice(0, 330).trimEnd();
+    const object = "Matte black bag on a wooden table, soft morning window light. Real-life setting, natural uncluttered background. ".repeat(3).slice(0, 330).trimEnd();
     expect(validateScript(one(object), { ...CTX, scale_anchor: true })).toEqual([]);
   });
 
@@ -68,7 +68,7 @@ describe("validateScript with a scale anchor (ANC-4)", () => {
   });
 
   it("validate-ai accepts scale_anchor in its context (ANC-4)", () => {
-    const result = validateAi("script", one(filler(330)), { ...CTX, scale_anchor: true });
+    const result = validateAi("script", one(filler(360)), { ...CTX, scale_anchor: true });
     expect(result.ok).toBe(false);
     expect(codes(result.ok ? [] : result.errors)).toContain("PROMPT_TOO_LONG");
   });

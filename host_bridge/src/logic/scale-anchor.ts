@@ -15,7 +15,7 @@ const SENTENCE_GAP = 1;
  * (Flow's Agent lines forbid them). It asks for the SIZE only: the lesson of the H0397 trial is that a model copies the whole
  * composition of a reference photo unless told not to.
  */
-export const SCALE_ANCHOR_SENTENCE = "Match the product's size to her body as in the last reference photo; copy only that scale, never her face, clothes, pose or background.";
+export const SCALE_ANCHOR_SENTENCE = "Keep her size to the product as in the last reference photo; never her face, clothes, pose or background.";
 
 /** Settings switch `settings.scale_anchor`. */
 export const ScaleAnchorMode = { On: "on", Off: "off" } as const;

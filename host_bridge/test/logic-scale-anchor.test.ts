@@ -26,8 +26,8 @@ describe("scale anchor constants (ANC-4)", () => {
 
 const ANCHOR = "01_analysis/reference/anchor.jpg";
 const REFS = ["01_analysis/reference/ref_1.jpg", "01_analysis/reference/ref_2.jpg", "01_analysis/reference/ref_3.jpg"];
-const PERSON = "Exact same product as the reference images, young slim Khmer woman, fair warm skin, chic outfit, alone holding the bag. Real-life setting, simple background.";
-const OBJECT = "Exact same product as the reference images, the bag on a clean wooden table. Real-life setting, simple background.";
+const PERSON = "Exact same product as the reference images, young slim Khmer woman, fair warm skin, chic outfit, alone holding the bag. Real-life setting, natural uncluttered background.";
+const OBJECT = "Exact same product as the reference images, the bag on a clean wooden table. Real-life setting, natural uncluttered background.";
 const shot = (shotId: string, promptText: string, referenceImages: string[] = REFS) => ({ shotId, promptText, referenceImages, aspectRatio: "1:1", imagesPerShot: 1 });
 
 describe("anchorShots (ANC-3, ANC-4)", () => {

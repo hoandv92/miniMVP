@@ -1,16 +1,16 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-pause`, `/bap-ship` and `kit.py commit`.
 
-- **Updated At:** `2026-12-18` (`/bap-start`, chuẩn bị `/bap-ship`)
-- **Active Branch:** `fix/image-scale-ratio`
-- **Current Phase:** `READY_TO_SHIP` (tạm gộp): nhánh `fix/image-scale-ratio` gồm FMS Task 1–9, ANC Task 1–8 và đợt chỉnh chất lượng ảnh 17–18/12. Bắp Đại Ca chốt tạm gộp khi còn việc mở: xem `docs/ideas/2026-12-18-image-quality-open-issues.md`. Chưa merge, chưa push.
+- **Updated At:** `2026-12-18` (`/bap-ship`)
+- **Active Branch:** `main`
+- **Current Phase:** `IDLE`: `fix/image-scale-ratio` đã merge vào `main` (`e133f78`) và push, bằng quyết định tạm gộp của Bắp Đại Ca. Việc mở: `docs/ideas/2026-12-18-image-quality-open-issues.md`. Spec FMS và ANC chưa tick FMS-9(a, c), ANC-9, ANC-10.
 - **Active Spec File:** `docs/specs/2026-12-17-flow-model-selection.md` (dở: `docs/specs/2026-12-17-image-scale-anchor.md`)
 - **Active Plan File:** `docs/plans/2026-12-17-flow-model-selection-plan.md` (dở: `docs/plans/2026-12-17-image-scale-anchor-plan.md`, 8/10)
 - **Task Progress:** `9/11` FMS (Task 10 đã triển khai, chờ chạy thật; Task 11 chưa làm); ANC `8/10` (Task 9–10 đóng ở FMS Task 11)
-- **Last Commit:** `a1cbf36 docs(ideas): open issues after the image quality round` (nhánh chưa push, chưa merge)
+- **Last Commit:** `e133f78 chore(release): merge fix/image-scale-ratio` (đã push)
 
 ## Next Action
-- **Lệnh tiếp theo:** Bắp Đại Ca gõ `/bap-ship` (kiểm đủ, hỏi duyệt rồi merge `fix/image-scale-ratio` vào `main` và push). Lưu ý: FMS-9(a), FMS-9(c), FMS Task 10–11 và ANC-9, ANC-10 chưa có bằng chứng; bước kiểm của `/bap-ship` có thể dừng ở đó và cần Bắp Đại Ca quyết định.
+- **Lệnh tiếp theo:** `/bap-pause`, hoặc xử lý việc mở mức A (`/bap-amend` ANC cho mỏ neo từ video; mã gắn áo và cổ tay trống cho cảnh có người).
 - **Việc mở sau khi gộp** (chi tiết, mức ưu tiên và hướng xử lý ở `docs/ideas/2026-12-18-image-quality-open-issues.md`): (A1) trang phục dồn màu be, mã tự gắn áo từ bảng 12 màu; (A2) trang sức lạ ở cổ tay, mã gắn `bare wrists, no jewelry`; (A3) cỡ sản phẩm không đồng nhất khi không có mỏ neo, ý tưởng lấy khung từ video (`docs/ideas/2026-12-18-video-scale-anchor.md`); (B) AI tách một màu thành hai, mâu thuẫn chữ màu trong prompt, nền giống nhau; thử độ dài prompt 480 chưa chạy (`docs/runbook/flow-trial.md`); quy trình `/intake` và `cancelled` (`docs/ideas/2026-12-17-intake-cancel-semantics.md`); `H0351T` còn `blocked`, `H0397W` chưa được xem.
 - **Lệnh tiếp theo:** `/intake H0351T` (Bắp Đại Ca gõ lại; `D:\camflow\inbox\H0351T` đã có 64 file, 25 MB, không có video, chép từ H0351; `product_info.txt` còn mục cũ koko/giá 13: không đưa H0351T tới đăng bài hay quảng cáo), rồi làm FMS-9(b) bên dưới.
 - **Thử FMS-9:** (a) lúc Nano Banana 3 còn hết hạn mức (đặt lại khoảng sáng 18/12), `/images` một SKU không nhạy cảm cỡ: ảnh ra bằng 2.1 không chờ 150 giây, tin duyệt có dòng 🔁, `D:\camflow\flow\quota.json` có `nano banana 3`; (b) nhập SKU túi hoặc đồng hồ mới: bảng xác nhận có `size_sensitive: yes`, `/images` dùng 2.1 ngay (dòng ℹ️); (c) sau giờ đặt lại, SKU thường dùng lại Nano Banana 3. Gửi kết quả; đạt thì `python .hooks/kit.py commit 10` rồi Task 11. Sao lưu ba workflow: `D:\camflow\backup\*_before_fms_2026-12-17.json`. Rollback nhanh: đặt `settings.flow_model_small` bằng `settings.flow_model` (một model, không chuyển dự phòng).

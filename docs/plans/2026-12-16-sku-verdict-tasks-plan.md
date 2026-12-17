@@ -112,7 +112,7 @@
 - **How to see:** không nhìn thấy được tới Task 10.
 - **Planned commit:** `feat(n8n): a cancelled task asks for no review`
 
-### [ ] Task 10: Đưa lên và thử thật
+### [x] Task 10: Đưa lên và thử thật
 - **Criteria:** `KQT-1`…`KQT-11`
 - **Tier:** deep
 - **Check:** Verify

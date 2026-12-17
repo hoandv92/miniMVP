@@ -1,16 +1,17 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-pause`, `/bap-ship` and `kit.py commit`.
 
-- **Updated At:** `2026-12-17 01:05` (`/bap-pause`)
+- **Updated At:** `2026-12-17 08:50` (`/bap-pause`)
 - **Active Branch:** `feat/sku-verdict-tasks`
 - **Current Phase:** `KQT_LIVE_TEST`: `KQT` Task 1–9 đã commit, 4 workflow đã đẩy lên n8n, host_bridge đã nạp. Chờ Bắp Đại Ca thử trên Telegram (xem Next Action).
 - **Active Spec File:** `docs/specs/2026-12-16-sku-verdict-independent-tasks.md`
 - **Active Plan File:** `docs/plans/2026-12-16-sku-verdict-tasks-plan.md`
-- **Task Progress:** `9/11` (Task 10 chờ thử tay, Task 11 chưa làm)
-- **Last Commit:** `chore(state): kqt workflows deployed, waiting for the live test` (`d5a2c8e`, chưa push)
+- **Task Progress:** `10/11` (Task 10 đã thử tay một phần, Task 11 chưa làm)
+- **Last Commit:** `chore(n8n): ship sku verdict and task cancel (Task 10)` (`a7871bf`, chưa push)
 
 ## Next Action
-- **Tiếp theo:** `/bap-start`, rồi Bắp Đại Ca thử 9 bước `KQT` trên Telegram (bảng đã gửi: 📦 Sản phẩm → H0377 → Win/Fail/Testing, Viết bài, Bảng việc → Huỷ việc, /cancel H0807 post 01). Gửi kết quả; đạt thì `python .hooks/kit.py commit 10` rồi làm Task 11.
+- **Tiếp theo:** Task 11 (tick tiêu chí KQT đã thấy đạt, ghi phần chưa thử vào Open items), rồi `/bap-review` (tuỳ chọn) và `/bap-ship`.
+- **Thử thật KQT (2026-12-17, Bắp Đại Ca chốt "tạm pass", dừng thử):** thấy đạt trên Telegram: KQT-2, 3, 4 (phần mở đầu bằng kết quả), 5, 7. Đạt một phần: KQT-6, 8, 9 (huỷ bài 07 được và biến khỏi Bảng việc; chưa bấm Quay lại, nút cũ "Đã xử lý", ô giờ `released`). Chưa thử: KQT-1 với SKU `cancelled`, KQT-11, dòng "Luồng chính" (luật 2.2). KQT-10 chỉ có unit test (`logic-task-cancel.test.ts:176-204`), `meta_dry_run = true` nên không dựng tay được. `check --full` đạt.
 - **Demo:** https://claude.ai/artifact/N1cnU4VjphEKKpeZPB5Mar (bấm thử, chưa kiểm trên trình duyệt thật, dữ liệu minh hoạ).
 - **Chưa kiểm tay trên Telegram:** nút Sửa với `selling_points` dùng `\|`; `/retry write NN` giữ `post_source`; Khmer mẫu `/SKU` khi `selling_points` có số đếm.
 - **Test 0:05 ngày mai (ADS-1):** để sau. Cách kiểm đã ghi ở Open items; giữ log ngày chạy thử.

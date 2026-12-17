@@ -133,7 +133,7 @@ Mỗi task một commit. `Tier`: `light` (Haiku), `standard` (Sonnet), `deep` (O
 - **How to see:** không có thay đổi nhìn thấy được (hàm thuần).
 - **Planned commit:** `feat(logic): assign neutral outfit colours and bare wrists to person shots`
 
-### [ ] Task 12: Đổi mã sang chỉ cổ tay; SOP, workflow và hợp đồng (amend 2026-12-18)
+### [x] Task 12: Đổi mã sang chỉ cổ tay; SOP, workflow và hợp đồng (amend 2026-12-18)
 - **Criteria:** `ANC-11`, `ANC-12`, `ANC-9`
 - **Tier:** standard
 - **Check:** Verify

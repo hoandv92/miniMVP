@@ -5,8 +5,8 @@
 - **Active Branch:** `feat/anc-outfit`
 - **Current Phase:** `IDLE`: `fix/image-scale-ratio` đã merge vào `main` (`e133f78`), đã push. Spec FMS và ANC còn FMS-9(a, c), ANC-9, ANC-10 chưa có bằng chứng.
 - **Active Spec File:** `docs/specs/2026-12-17-flow-model-selection.md` (và `docs/specs/2026-12-17-image-scale-anchor.md`, chưa đóng)
-- **Active Plan File:** `docs/plans/2026-12-17-flow-model-selection-plan.md` (Task 10–11 chưa làm); `docs/plans/2026-12-17-image-scale-anchor-plan.md` (Task 12, 13, 9, 10 chưa làm, theo thứ tự này)
-- **Task Progress:** FMS `9/11`; ANC `9/13` (Task 11 xong, 12 chưa, 13 chưa; Task 9, 10 chờ sau Task 12)
+- **Active Plan File:** `docs/plans/2026-12-17-flow-model-selection-plan.md` (Task 10–11 chưa làm); `docs/plans/2026-12-17-image-scale-anchor-plan.md` (Task 13, 9, 10 chưa làm, theo thứ tự này)
+- **Task Progress:** FMS `9/11`; ANC `10/13` (Task 11, 12 xong; Task 13, 9, 10 chưa)
 - **Last Commit:** `1a14c4e feat(logic): neutral outfit colours and bare wrists for person shots (ANC Task 11)` (chưa push; `kit.py commit N` chỉ đọc plan FMS, nên ANC đóng tay; commit này mang nhầm thông điệp FMS Task 11, đã sửa bằng commit kế tiếp)
 
 ## Next Action

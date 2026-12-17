@@ -50,6 +50,9 @@ export interface ShotEntry {
   durationMs: number | null;
   error?: ShotError;
   attempts: number;
+  /** Flow model the shot was generated with and why (`preferred`, `fallback_quota`, `all_exhausted`), spec FMS-4; absent for older jobs. */
+  model?: string;
+  modelReason?: string;
 }
 
 export interface Manifest {
@@ -80,6 +83,8 @@ const shotSchema = z.object({
   durationMs: z.number().nonnegative().nullable(),
   error: shotErrorSchema.optional(),
   attempts: z.number().int().nonnegative(),
+  model: z.string().optional(),
+  modelReason: z.string().optional(),
 });
 
 const manifestSchema = z.object({

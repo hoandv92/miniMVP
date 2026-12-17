@@ -53,6 +53,8 @@ export interface FlowJobInput {
     aspectRatio?: string;
     imagesPerShot?: number;
     model?: string;
+    /** Model the job starts on when `model` is out of quota (spec FMS-2); absent means there is none. */
+    fallbackModel?: string;
     sendIntervalMs?: number;
     projectSwitchRestMs?: number;
     restartBrowserOnProjectSwitch?: boolean;
@@ -131,6 +133,16 @@ function validateModeLevel(job: FlowJobInput): JobIssue[] {
         "AGENT_BATCH_SIZE_INVALID",
         `Số cảnh mỗi lô Agent ${JSON.stringify(size)} không hợp lệ.`,
         `Đặt settings.flow_agent_batch_size là số nguyên từ ${MIN_AGENT_BATCH_SIZE} đến ${MAX_AGENT_BATCH_SIZE} (mặc định ${DEFAULT_AGENT_BATCH_SIZE}: bộ 6 ảnh chạy 3 + 3), rồi gửi lại job.`,
+      ),
+    );
+  }
+  const fallbackModel: unknown = job.defaults?.fallbackModel;
+  if (fallbackModel !== undefined && (typeof fallbackModel !== "string" || fallbackModel.trim() === "")) {
+    issues.push(
+      issue(
+        "FALLBACK_MODEL_INVALID",
+        `Model dự phòng ${JSON.stringify(fallbackModel)} không hợp lệ (cần tên model Flow, không rỗng).`,
+        "Bỏ trường defaults.fallbackModel hoặc điền tên model đúng như menu Flow (settings.flow_model_small), rồi gửi lại job. Chưa có gì được gửi sang Flow.",
       ),
     );
   }

@@ -34,6 +34,7 @@ import {
   type RunnerObserver,
 } from "../../src/flow/runner-types.js";
 import { type Manifest, newManifest, ShotStatus } from "../../src/flow/store/manifest.js";
+import { QuotaStore } from "../../src/flow/guard/quota.js";
 
 /* ---------- constants ---------- */
 
@@ -47,6 +48,7 @@ const PROJECT_C = "https://flow.google.com/project/ccc-333";
 const LOGIN_URL = "https://accounts.google.com/v3/signin/identifier";
 const REF_OK = "01_analysis/reference/ref_1.png";
 const MODEL = "Nano Banana 2.1";
+const FALLBACK_MODEL = "Nano Banana 3";
 const FIXED_NOW = new Date("2026-11-19T01:00:00.000Z");
 const IMAGE_BYTES_PADDED = 12_000;
 const RANDOM_MID = 0.5;
@@ -433,6 +435,44 @@ describe("Agent mode happy path", () => {
       "driver:send:S1+S2",
       "agent-collector:wait:S1+S2",
     ]);
+  });
+
+  it("starts on the fallback model while the job's model is out of quota, and records the model of every shot (FMS-4)", async () => {
+    const quota = new QuotaStore(join(root, "flow", "quota.json"), { now: () => FIXED_NOW });
+    await quota.load();
+    await quota.markExhausted(MODEL, 19);
+    await makeRunner({ quota }).run(job(ids(2), {}, { fallbackModel: FALLBACK_MODEL }));
+    expect(driver.batches[0]?.settings).toEqual({ aspectRatio: "1:1", model: FALLBACK_MODEL });
+    const manifest = readManifest();
+    expect(manifest.shots.map((shot) => [shot.model, shot.modelReason])).toEqual([
+      [FALLBACK_MODEL, "fallback_quota"],
+      [FALLBACK_MODEL, "fallback_quota"],
+    ]);
+  });
+
+  it("keeps the job's model while it has quota, and says so in the manifest", async () => {
+    const quota = new QuotaStore(join(root, "flow", "quota.json"), { now: () => FIXED_NOW });
+    await quota.load();
+    await makeRunner({ quota }).run(job(ids(2), {}, { fallbackModel: FALLBACK_MODEL }));
+    expect(driver.batches[0]?.settings).toEqual({ aspectRatio: "1:1", model: MODEL });
+    expect(readManifest().shots.map((shot) => [shot.model, shot.modelReason])).toEqual([
+      [MODEL, "preferred"],
+      [MODEL, "preferred"],
+    ]);
+  });
+
+  it("a job without a fallback still runs on its own model when it is out of quota (the wait then explains)", async () => {
+    const quota = new QuotaStore(join(root, "flow", "quota.json"), { now: () => FIXED_NOW });
+    await quota.load();
+    await quota.markExhausted(MODEL, 19);
+    await makeRunner({ quota }).run(job(ids(1)));
+    expect(driver.batches[0]?.settings.model).toBe(MODEL);
+  });
+
+  it("without a quota store nothing changes: the job's model, and no model fields in the manifest", async () => {
+    await makeRunner().run(job(ids(1), {}, { fallbackModel: FALLBACK_MODEL }));
+    expect(driver.batches[0]?.settings.model).toBe(MODEL);
+    expect(readManifest().shots[0]?.model).toBeUndefined();
   });
 
   it("hands the driver the batch: shots, union references, aspect ratio, model and the JSON style", async () => {

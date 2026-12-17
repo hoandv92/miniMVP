@@ -18,6 +18,7 @@ import { createFlowSession, type FlowSession } from "./browser/session.js";
 import { createFlowPageDriver } from "./driver/page-driver.js";
 import { flowUploadsDir } from "./driver/staging.js";
 import { breakerFilePath, CircuitBreaker } from "./guard/breaker.js";
+import { QuotaStore, quotaFilePath } from "./guard/quota.js";
 import { ErrorGuard } from "./guard/error-guard.js";
 import type { StateWarning } from "./guard/state-file.js";
 import { TaintStore, taintFilePath } from "./guard/taint.js";
@@ -225,6 +226,8 @@ export async function createFlowRuntime(options: FlowRuntimeOptions): Promise<Fl
   await breaker.load();
   const taint = new TaintStore(taintFilePath(dataRoot));
   await taint.load();
+  const quota = new QuotaStore(quotaFilePath(dataRoot));
+  await quota.load();
 
   const session = createFlowSession({ profileDir: options.chromeProfileDir, cdpPort: options.chromeCdpPort, isTainted: taint.isTainted });
   // The closures run only during a job, after `bound` exists.
@@ -260,6 +263,7 @@ export async function createFlowRuntime(options: FlowRuntimeOptions): Promise<Fl
     guard,
     breaker,
     taint,
+    quota,
     restartBrowser: browserRestarter(session),
     createCollector: (spec) =>
       new ImageCollector({
@@ -282,6 +286,6 @@ export async function createFlowRuntime(options: FlowRuntimeOptions): Promise<Fl
   return {
     session,
     queue,
-    warnings: () => [...breaker.warnings(), ...taint.warnings(), ...queue.warnings()],
+    warnings: () => [...breaker.warnings(), ...taint.warnings(), ...quota.warnings, ...queue.warnings()],
   };
 }

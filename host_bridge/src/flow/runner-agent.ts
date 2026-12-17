@@ -22,9 +22,16 @@ import type { FlowJobStore } from "./runner-store.js";
 import { type AgentBatchLogEntry, type AgentCollectorFactory, FlowShotError } from "./runner-types.js";
 import { type ManifestStore, type ShotError, ShotStatus } from "./store/manifest.js";
 
+/** What the runner needs of the quota store (FMS): which model to start a batch on. */
+export interface QuotaChooser {
+  chooseModel(preferred: string, fallback: string | undefined): { model: string; reason: string };
+}
+
 export interface AgentBatchRunnerDeps extends RunnerStepDeps {
   createAgentCollector: AgentCollectorFactory;
   store: FlowJobStore;
+  /** Absent: every batch uses `job.defaults.model`, as before FMS. */
+  quota?: QuotaChooser;
 }
 
 const NOT_COLLECTED = "not_collected";
@@ -47,9 +54,16 @@ export class AgentBatchRunner extends RunnerStep<AgentBatchRunnerDeps> {
     }
     const startedAt = clock.now();
     const shotIds = batch.map((shot) => shot.shotId);
+    const preferredModel = job.defaults.model ?? "";
+    const choice = this.deps.quota === undefined ? null : this.deps.quota.chooseModel(preferredModel, job.defaults.fallbackModel);
+    const model = choice === null ? preferredModel : choice.model;
     const positions = new Map(job.shots.map((shot, index) => [shot.shotId, index]));
     for (const shotId of shotIds) {
-      const running = await manifest.updateShot(shotId, (entry) => ({ status: ShotStatus.RUNNING, attempts: entry.attempts + 1 }));
+      const running = await manifest.updateShot(shotId, (entry) => ({
+        status: ShotStatus.RUNNING,
+        attempts: entry.attempts + 1,
+        ...(choice === null ? {} : { model: choice.model, modelReason: choice.reason }),
+      }));
       events.emit("shot_started", { jobId: job.jobId, shotId, attempt: running.attempts, index: positions.get(shotId) ?? 0, total: job.shots.length });
     }
 
@@ -92,7 +106,7 @@ export class AgentBatchRunner extends RunnerStep<AgentBatchRunnerDeps> {
         projectUrl,
         // Batches never mix reference sets (agent/batches.ts), so the first shot's list is the batch's union.
         references: first.references,
-        settings: { aspectRatio: first.aspectRatio, model: job.defaults.model ?? "" },
+        settings: { aspectRatio: first.aspectRatio, model },
         shots,
         promptStyle: promptStyleOf(job),
         // Recorded before chips and Send, so a pre-Send failure never leaks a new Project per retry (B1).

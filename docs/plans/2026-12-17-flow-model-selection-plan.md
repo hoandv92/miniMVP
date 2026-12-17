@@ -68,7 +68,7 @@ Mỗi task một commit. `Tier`: `light` (Haiku), `standard` (Sonnet), `deep` (O
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(flow): remember until when a Flow model is out of quota`
 
-### [ ] Task 6: Job mang model dự phòng, runner chọn model khi bắt đầu
+### [x] Task 6: Job mang model dự phòng, runner chọn model khi bắt đầu
 - **Criteria:** `FMS-2`, `FMS-4`
 - **Tier:** deep
 - **Check:** TDD

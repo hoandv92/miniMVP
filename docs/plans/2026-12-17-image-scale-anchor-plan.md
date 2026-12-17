@@ -122,7 +122,7 @@ Mỗi task một commit. `Tier`: `light` (Haiku), `standard` (Sonnet), `deep` (O
 - **How to see:** mở spec, mục 4.
 - **Planned commit:** `docs(spec): tick the scale anchor criteria after the live run`
 
-### [ ] Task 11: Hàm gắn áo và cổ tay trống (amend 2026-12-18)
+### [x] Task 11: Hàm gắn áo và cổ tay trống (amend 2026-12-18)
 - **Criteria:** `ANC-11`, `ANC-12`
 - **Tier:** standard
 - **Check:** TDD

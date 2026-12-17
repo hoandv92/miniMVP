@@ -67,7 +67,7 @@ Mỗi task một commit. `Tier`: `light` (Haiku), `standard` (Sonnet), `deep` (O
 - **How to see:** không nhìn thấy được tới Task 9.
 - **Planned commit:** `feat(logic): add the scale anchor to the shots with a person`
 
-### [ ] Task 6: Kịch bản ảnh để chỗ cho câu cố định và mô tả cỡ bằng chữ
+### [x] Task 6: Kịch bản ảnh để chỗ cho câu cố định và mô tả cỡ bằng chữ
 - **Criteria:** `ANC-4`, `ANC-5`
 - **Tier:** standard
 - **Check:** TDD

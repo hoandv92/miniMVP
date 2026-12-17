@@ -36,6 +36,9 @@ const REFERENCES_BEFORE_ANCHOR = 2;
 /** Position of a shot in an Agent batch: the largest wraps the longest line, so the check uses it. */
 const WIDEST_BATCH_POSITION = 4;
 
+/** True when a shot prompt shows a person (see `PERSON_SHOT_PATTERN`). */
+export const isPersonShotPrompt = (promptText: string): boolean => PERSON_SHOT_PATTERN.test(promptText);
+
 export interface AnchorableShot {
   shotId: string;
   promptText: string;
@@ -58,7 +61,7 @@ export function anchorShots<T extends AnchorableShot>(shots: readonly T[], ancho
   const anchor = anchorFile.trim();
   const out: T[] = [];
   for (const shot of shots) {
-    if (!PERSON_SHOT_PATTERN.test(shot.promptText)) {
+    if (!isPersonShotPrompt(shot.promptText)) {
       out.push(shot);
       continue;
     }

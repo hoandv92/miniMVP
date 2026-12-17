@@ -193,6 +193,7 @@ const aiContext = {
   expected_shots: z.array(z.number().int().min(1).max(MAX_IMAGE_COUNT)).max(MAX_IMAGE_COUNT).optional(),
   images_per_set: z.number().int().min(1).max(MAX_IMAGE_COUNT).optional(),
   flow_mode: z.enum(FLOW_MODES).optional(),
+  scale_anchor: z.boolean().optional(),
   allowed_types: z.array(z.enum(POST_TYPES as [string, ...string[]])).max(POST_TYPES.length).optional(),
   has_promo: z.boolean().optional(),
   allowed_numbers: z.array(z.string().max(MAX_TEXT_LENGTH)).max(MAX_ALLOWED_NUMBER_ENTRIES).optional(),

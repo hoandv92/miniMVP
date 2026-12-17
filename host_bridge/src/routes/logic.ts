@@ -327,13 +327,22 @@ const nextRoundBody = z.strictObject({
   redo: z.array(z.number().int().min(1).max(MAX_IMAGE_COUNT)).max(MAX_IMAGE_COUNT).optional(),
   items: z.array(feedbackLine).max(MAX_FILE_LIST).optional(),
 });
-const roundImageSize = z.strictObject({ index: z.number().int().min(1).max(MAX_IMAGE_COUNT), width: z.number().int().min(0), height: z.number().int().min(0) });
+const roundImageSize = z.strictObject({
+  index: z.number().int().min(1).max(MAX_IMAGE_COUNT),
+  width: z.number().int().min(0),
+  height: z.number().int().min(0),
+  model: z.string().max(80).optional(),
+  model_reason: z.string().max(40).optional(),
+});
 const roundImageWatermark = z.strictObject({ index: z.number().int().min(1).max(MAX_IMAGE_COUNT), outcome: z.string().max(40), reason: z.string().max(40).optional() });
 const roundNoteBody = z.strictObject({
   round: z.number().int().min(1).max(MAX_ROUNDS + 1),
   max_image_rounds: z.number().int().min(1).max(MAX_ROUNDS),
   images: z.array(roundImageSize).max(MAX_IMAGE_COUNT).optional(),
   watermarks: z.array(roundImageWatermark).max(MAX_IMAGE_COUNT).optional(),
+  main_model: z.string().max(80).optional(),
+  preferred_model: z.string().max(80).optional(),
+  size_sensitive: z.boolean().optional(),
 });
 const scoreBatchesBody = z.strictObject({
   reference_bytes: z.number().int().min(0).max(1_000_000_000),

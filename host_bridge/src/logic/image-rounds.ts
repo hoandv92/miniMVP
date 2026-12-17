@@ -166,6 +166,9 @@ export interface RoundImageSize {
   index: number;
   width: number;
   height: number;
+  /** Flow model the image was made with and why (`preferred`, `fallback_quota`, `all_exhausted`), from the job manifest (FMS-4); absent for older jobs. */
+  model?: string;
+  model_reason?: string;
 }
 
 /** Result of the watermark step for one image (WMK-7); the outcome names are those of `WatermarkOutcome`. */
@@ -183,7 +186,17 @@ export interface RoundNoteInput {
   images?: RoundImageSize[];
   /** What the watermark step did to each image (WMK-7); omitted when the step did not run. */
   watermarks?: RoundImageWatermark[];
+  /** `settings.flow_model`: the model that gives 2048 px images; an image from another model is not expected to be 2048 (FMS-7). */
+  main_model?: string;
+  /** The model the job started on for this SKU (FMS-2), named when images fell back to another one. */
+  preferred_model?: string;
+  /** The SKU's `size_sensitive` flag (FMS-1). */
+  size_sensitive?: boolean;
 }
+
+const sameModel = (a: string, b: string): boolean => a.replace(/\s+/g, " ").trim().toLowerCase() === b.replace(/\s+/g, " ").trim().toLowerCase();
+const MODEL_REASON_FALLBACK = "fallback_quota";
+const MODEL_REASON_PREFERRED = "preferred";
 
 /** Why an image still needs a look, per watermark outcome; images that were cleaned or are clean are not listed. */
 const WATERMARK_FLAG_TEXT: Record<string, string> = {
@@ -210,9 +223,34 @@ function watermarkWarning(watermarks: readonly RoundImageWatermark[] | undefined
   return `⚠️ Dấu Flow: ${parts.join("; ")}. Xem kỹ góc dưới phải khi duyệt.`;
 }
 
+/** An image from a model other than the main one is not expected to be 2048 px (Nano Banana 2.1 gives 1024); the rest are (FMS-7). */
+function expects2048(image: RoundImageSize, mainModel: string | undefined): boolean {
+  return image.model === undefined || mainModel === undefined || sameModel(image.model, mainModel);
+}
+
+/** Lines about the Flow model: images that fell back because their model ran out of quota, and the info line of a size-sensitive SKU (FMS-7). */
+function modelLines(input: RoundNoteInput): string[] {
+  const images = input.images ?? [];
+  const lines: string[] = [];
+  const fellBack = images.filter((image) => image.model !== undefined && image.model_reason === MODEL_REASON_FALLBACK);
+  for (const model of [...new Set(fellBack.map((image) => image.model as string))]) {
+    const indexes = fellBack.filter((image) => image.model === model).map((image) => image.index);
+    const ranOut = input.preferred_model === undefined || input.preferred_model === "" ? "model chính" : input.preferred_model;
+    lines.push(`🔁 Ảnh ${indexes.join(", ")} tạo bằng ${model} vì ${ranOut} hết hạn mức.`);
+  }
+  if (input.size_sensitive === true) {
+    const own = images.filter((image) => image.model !== undefined && image.model_reason === MODEL_REASON_PREFERRED);
+    for (const model of [...new Set(own.map((image) => image.model as string))]) {
+      const indexes = own.filter((image) => image.model === model).map((image) => image.index);
+      lines.push(`ℹ️ Hàng nhạy cảm cỡ nên ảnh ${indexes.join(", ")} tạo bằng ${model}.`);
+    }
+  }
+  return lines;
+}
+
 /** Warning line for images whose long side is under `EXPECTED_IMAGE_LONG_SIDE_PX`; `null` when none is. */
-function sizeWarning(images: readonly RoundImageSize[] | undefined): string | null {
-  const small = (images ?? []).filter((image) => Math.max(image.width, image.height) < EXPECTED_IMAGE_LONG_SIDE_PX);
+function sizeWarning(images: readonly RoundImageSize[] | undefined, mainModel?: string): string | null {
+  const small = (images ?? []).filter((image) => expects2048(image, mainModel) && Math.max(image.width, image.height) < EXPECTED_IMAGE_LONG_SIDE_PX);
   if (small.length === 0) {
     return null;
   }
@@ -235,6 +273,6 @@ function roundLine(input: RoundNoteInput): string | null {
  * round under the safety cap.
  */
 export function roundNote(input: RoundNoteInput): { note_vi: string | null } {
-  const lines = [sizeWarning(input.images), watermarkWarning(input.watermarks), roundLine(input)].filter((line): line is string => line !== null);
+  const lines = [...modelLines(input), sizeWarning(input.images, input.main_model), watermarkWarning(input.watermarks), roundLine(input)].filter((line): line is string => line !== null);
   return { note_vi: lines.length === 0 ? null : lines.join("\n") };
 }

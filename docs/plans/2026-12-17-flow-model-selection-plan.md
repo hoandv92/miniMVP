@@ -90,7 +90,7 @@ Mỗi task một commit. `Tier`: `light` (Haiku), `standard` (Sonnet), `deep` (O
 - **How to see:** không nhìn thấy được tới Task 10.
 - **Planned commit:** `feat(flow): switch to the fallback model when Flow runs out of quota`
 
-### [ ] Task 8: Tin duyệt nói model đã dùng
+### [x] Task 8: Tin duyệt nói model đã dùng
 - **Criteria:** `FMS-7`
 - **Tier:** standard
 - **Check:** TDD

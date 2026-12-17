@@ -170,3 +170,37 @@ describe("open review rounds (IMG-4, amend 2026-12-02)", () => {
     });
   });
 });
+
+describe("roundNote names the Flow model behind the images (FMS-7)", () => {
+  const MAIN = "Nano Banana 3";
+  const SMALL = "Nano Banana 2.1";
+  const note = (input: Record<string, unknown>) => roundNote({ round: 1, max_image_rounds: 10, ...input } as never).note_vi;
+  const img = (index: number, side: number, extra: Record<string, unknown> = {}) => ({ index, width: side, height: side, ...extra });
+
+  it("images made on the fallback model say so and why, with the model that ran out", () => {
+    const text = note({ main_model: MAIN, preferred_model: MAIN, images: [img(1, 1024, { model: SMALL, model_reason: "fallback_quota" }), img(2, 1024, { model: SMALL, model_reason: "fallback_quota" }), img(3, 2048, { model: MAIN, model_reason: "preferred" })] });
+    expect(text).toMatch(/Ảnh 1, 2 tạo bằng Nano Banana 2\.1 vì Nano Banana 3 hết hạn mức/);
+    expect(text).not.toMatch(/chỉ 1024/);
+    expect(text).not.toMatch(/Ảnh 3 tạo bằng/);
+  });
+
+  it("a size-sensitive SKU on its small model gets one info line and no 2048 warning", () => {
+    const text = note({ main_model: MAIN, preferred_model: SMALL, size_sensitive: true, images: [img(1, 1024, { model: SMALL, model_reason: "preferred" }), img(2, 1024, { model: SMALL, model_reason: "preferred" })] });
+    expect(text).toMatch(/Hàng nhạy cảm cỡ[^\n]*Ảnh 1, 2[^\n]*Nano Banana 2\.1|Hàng nhạy cảm cỡ[^\n]*ảnh 1, 2[^\n]*Nano Banana 2\.1/i);
+    expect(text).not.toMatch(/chỉ 1024/);
+  });
+
+  it("a small image from the main model is still the old warning", () => {
+    const text = note({ main_model: MAIN, preferred_model: MAIN, images: [img(1, 1024, { model: MAIN, model_reason: "preferred" })] });
+    expect(text).toMatch(/Ảnh 1 chỉ 1024×1024 \(cần 2048\)/);
+  });
+
+  it("older jobs without model fields behave as before", () => {
+    expect(note({ images: [img(1, 1024)] })).toMatch(/Ảnh 1 chỉ 1024×1024 \(cần 2048\)/);
+    expect(note({ images: [img(1, 2048)] })).toBeNull();
+  });
+
+  it("a fallback line without the name of the model that ran out still reads well", () => {
+    expect(note({ images: [img(1, 1024, { model: SMALL, model_reason: "fallback_quota" })] })).toMatch(/Ảnh 1 tạo bằng Nano Banana 2\.1 vì model chính hết hạn mức/);
+  });
+});

@@ -78,7 +78,7 @@ Mỗi task một commit. `Tier`: `light` (Haiku), `standard` (Sonnet), `deep` (O
 - **How to see:** không nhìn thấy được tới Task 9.
 - **Planned commit:** `feat(sop): the image script leaves room for the anchor and states size in words`
 
-### [ ] Task 7: Luật ảnh và bộ chấm biết kích thước, ảnh mỏ neo
+### [x] Task 7: Luật ảnh và bộ chấm biết kích thước, ảnh mỏ neo
 - **Criteria:** `ANC-6`, `ANC-7`
 - **Tier:** light
 - **Check:** Verify

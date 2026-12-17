@@ -112,7 +112,7 @@ Mỗi task một commit. `Tier`: `light` (Haiku), `standard` (Sonnet), `deep` (O
 - **How to see:** không nhìn thấy được tới Task 10.
 - **Planned commit:** `feat(n8n): image rounds pick the Flow model per SKU`
 
-### [ ] Task 10: Đưa lên và chạy thật
+### [x] Task 10: Đưa lên và chạy thật
 - **Criteria:** `FMS-8`, `FMS-9`
 - **Tier:** deep
 - **Check:** Verify

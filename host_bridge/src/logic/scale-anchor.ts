@@ -5,7 +5,9 @@
 import { MAX_SHOT_LINE_CHARS, shotLine } from "../flow/agent/prompt.js";
 
 /** Longest `prompt_en` the script writer may produce when no anchor sentence follows it. */
-export const PROMPT_EN_MAX_CHARS = 360;
+export const PROMPT_EN_MAX_CHARS = 330;
+/** What the script writer is told to stay under the real limit by: live runs (H0351, 2026-12-18) show Gemini overshoots a told maximum by 15 to 30 percent, and the validator's limit is hard. */
+const PROMPT_TOLD_MARGIN = 30;
 /** What an Agent shot line adds around the scene text (`N. [SHOT_ID: S10] Shot #N (1x): {"Scene:":"…"}`), with room to spare. */
 const AGENT_WRAPPER_ALLOWANCE = 56;
 const SENTENCE_GAP = 1;
@@ -21,9 +23,16 @@ export const SCALE_ANCHOR_SENTENCE = "Keep her size to the product as in the las
 export const ScaleAnchorMode = { On: "on", Off: "off" } as const;
 export type ScaleAnchorModeValue = (typeof ScaleAnchorMode)[keyof typeof ScaleAnchorMode];
 
-/** Characters the script writer may use for `prompt_en`: all 360, or what is left once the anchor sentence is appended. */
+/**
+ * Room kept for the wrists sentence the code appends to every person shot (`outfit.ts`, ANC-12). An upper bound: a test checks
+ * every real sentence against it. Lives here so the script validator and `promptMaxChars` need no import of `outfit.ts`.
+ */
+export const WRIST_SENTENCE_MAX_CHARS = 26;
+
+/** Characters the script writer may use for `prompt_en`: what is left of the Agent line once the wrists sentence (and the anchor sentence, with an anchor) are appended. */
 export function promptMaxChars(anchorOn: boolean): number {
-  return anchorOn ? MAX_SHOT_LINE_CHARS - AGENT_WRAPPER_ALLOWANCE - SENTENCE_GAP - SCALE_ANCHOR_SENTENCE.length : PROMPT_EN_MAX_CHARS;
+  const anchorRoom = anchorOn ? SENTENCE_GAP + SCALE_ANCHOR_SENTENCE.length : 0;
+  return Math.min(PROMPT_EN_MAX_CHARS, MAX_SHOT_LINE_CHARS - AGENT_WRAPPER_ALLOWANCE - SENTENCE_GAP - WRIST_SENTENCE_MAX_CHARS - anchorRoom - PROMPT_TOLD_MARGIN);
 }
 
 /**

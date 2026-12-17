@@ -1,15 +1,20 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-pause`, `/bap-ship` and `kit.py commit`.
 
-- **Updated At:** `2026-12-18 00:40` (`/bap-pause`)
-- **Active Branch:** `main`
-- **Current Phase:** `IDLE`: `fix/image-scale-ratio` đã merge vào `main` (`e133f78`), đã push. Spec FMS và ANC còn FMS-9(a, c), ANC-9, ANC-10 chưa có bằng chứng.
+- **Updated At:** `2026-12-18 01:53` (`/bap-pause`)
+- **Active Branch:** `feat/anc-outfit`
+- **Current Phase:** `READY_TO_SHIP`: nhánh `feat/anc-outfit` (16 commit trước `main`) đã qua `check --full`. ANC-9, 11, 12 đạt; ANC-10 còn mở (cần SKU có ảnh nhà cung cấp có người). FMS-9 đã đóng; FMS Task 11 chưa làm.
 - **Active Spec File:** `docs/specs/2026-12-17-flow-model-selection.md` (và `docs/specs/2026-12-17-image-scale-anchor.md`, chưa đóng)
-- **Active Plan File:** `docs/plans/2026-12-17-flow-model-selection-plan.md` (Task 10–11 chưa làm); `docs/plans/2026-12-17-image-scale-anchor-plan.md` (Task 9–10 chưa làm)
-- **Task Progress:** FMS `9/11`; ANC `8/10`
-- **Last Commit:** `9be7e1a chore(state): idle on main after shipping fix/image-scale-ratio` (đã push `origin/main`)
+- **Active Plan File:** `docs/plans/2026-12-17-flow-model-selection-plan.md` (Task 11 chưa làm: cổng `check --full` và đóng ANC); `docs/plans/2026-12-17-image-scale-anchor-plan.md` (chỉ Task 9 còn mở)
+- **Task Progress:** `10/11`
+- **Last Commit:** `2fb7a77 docs(spec): close ANC Task 13 and 10` (chưa push)
 
 ## Next Action
+- **Lệnh tiếp theo:** Bắp Đại Ca gõ `/bap-ship` để gộp `feat/anc-outfit` vào `main` và push (MeoHuHong không tự gộp theo luật dự án). Sau đó `/bap-pause`.
+- **SOP ảnh (2026-12-18):** `image_script.md` và `image_rules.md` về bản 4/12 + luật 7 (cỡ bằng chữ); bộ chấm không chấm lộ mặt; mã chỉ thêm câu cổ tay; giới hạn `prompt_max_chars` = 330; Flow dùng Nano Banana 2.1.
+- **Model Flow (2026-12-18, Bắp Đại Ca chốt):** miniMVP dùng Nano Banana 2.1 cho mọi SKU: bảng `settings` trên n8n đặt `flow_model` = `Nano Banana 2.1` (trước là Nano Banana 3), `flow_model_small` đã là 2.1; không còn chuyển dự phòng. Đổi lại Nano Banana 3: đặt `flow_model` về `Nano Banana 3` (hàng id 21). Nâng 2K đã bỏ từ spec `2026-12-11-drop-2k-upscale` (không còn mã nâng 2K). Seed `n8n/data_tables/settings.rows.json` giữ `flow_model` rỗng, không đổi. FMS-9 (a) (c) hết ý nghĩa nếu giữ một model: hỏi lại Bắp Đại Ca có đóng FMS bằng cách này không.
+- **Sửa lỗi H0351 đã đẩy (2026-12-18, `f2d3f1c`):** giới hạn `prompt_en` dặn AI giảm còn 330 (không mỏ neo) vì câu cổ tay làm trần thật tụt còn 397 trong khi Gemini viết 421–466; tin thử lại nêu đúng giới hạn. `image_round` đã đẩy (sao lưu `image_round_before_anc2_2026-12-18.json`), host_bridge đã khởi động lại (health ok). **Bắp Đại Ca gõ lại `/retry H0351 images 02`** và báo kết quả; nếu AI vẫn viết quá dài thì cân nhắc rút phần cố định hoặc thêm lần thử thứ ba.
+- **Đã đẩy lên n8n (2026-12-18, Bắp Đại Ca đồng ý):** `image_round` (node `Anchor shots` gửi thêm `product_name`); sao lưu trước đó ở `D:\camflow\backup\{sku_intake,image_round,image_score_batch}_before_anc_2026-12-18.json`. `sku_intake` và `image_score_batch` live đã khớp repo, không cần đẩy. host_bridge khởi động lại qua `camflow_host_bridge` (Flow `idle`, `/health` ok). Dòng `settings.scale_anchor` chưa thêm: thiếu dòng thì mặc định `on`. **Chờ Bắp Đại Ca** nhập một SKU mới có người và chạy `/images` rồi nhìn: trang phục đa dạng, nhẹ nhàng, không dồn một tông; cổ tay trống; có `anchor.*`. Có kết quả thì tick `ANC-10/11/12` (Task 13, 9, 10). `pull.mjs` ghi lại cả 18 workflow khác chỉ đổi thứ tự khoá (nhiễu), nên không commit kết quả pull.
 - **Lệnh tiếp theo:** `/bap-start`, rồi chọn một việc mở trong `docs/ideas/2026-12-18-image-quality-open-issues.md` (mức A trước: mã tự gắn áo từ bảng 12 màu và `bare wrists, no jewelry` cho cảnh có người; cỡ không đồng nhất qua `/bap-amend` ANC với ý tưởng khung video).
 - **Thử chưa làm:** FMS-9 (a) và (c) (Nano Banana 3 hết hạn mức, rồi dùng lại sau giờ đặt lại); thử độ dài prompt (`host_bridge/scripts/flow-length-trial.json`, `docs/runbook/flow-trial.md`); xem bộ H0397W (đồng hồ).
 - **Dữ liệu dở:** H0351T còn `blocked` ở vòng 1 (ảnh đã sinh). Các SKU thử `H0397T`, `H0398T`, `H0397U`, `H0398U` đều `cancelled`; đừng dùng Huỷ hẳn để bỏ bộ ảnh.

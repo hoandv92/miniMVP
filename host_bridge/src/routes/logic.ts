@@ -17,6 +17,7 @@ import { mergeBrief } from "../logic/brief.js";
 import { routeCommand } from "../logic/commands.js";
 import { nextRound, resolveImageSettings, restoreRound, roundNote } from "../logic/image-rounds.js";
 import { pickFlowModels } from "../logic/flow-models.js";
+import { clearWrists } from "../logic/outfit.js";
 import { anchorShots } from "../logic/scale-anchor.js";
 import { buildRetryPrompt, parseAiReply } from "../logic/ai-reply.js";
 import { decideFlowPoll } from "../logic/flow-poll.js";
@@ -374,6 +375,8 @@ const roundContextBody = z.strictObject({
 const anchorShotsBody = z.strictObject({
   shots: z.array(z.looseObject({ shotId: z.string().min(1).max(32), promptText: z.string().max(MAX_TEXT_LENGTH), referenceImages: z.array(z.string().min(1).max(MAX_NAME_LENGTH)).max(MAX_FILE_LIST) })).min(1).max(MAX_IMAGE_COUNT),
   scale_anchor_file: z.string().max(MAX_NAME_LENGTH).nullable(),
+  /** Brief `name`: a watch or jewellery keeps its own wrist, so the bare-wrists sentence becomes "no other jewelry" (ANC-12). */
+  product_name: z.string().max(MAX_NAME_LENGTH).optional(),
 });
 const matchRoundFilesBody = z.strictObject({
   sku: z.string().max(MAX_SKU_LENGTH),
@@ -1400,7 +1403,8 @@ export async function handleLogicRoute(
     if (!body.success) {
       throw bodyShapeError(body.error);
     }
-    sendJson(res, HttpStatus.Ok, anchorShots(body.data.shots, body.data.scale_anchor_file));
+    const anchored = anchorShots(body.data.shots, body.data.scale_anchor_file);
+    sendJson(res, HttpStatus.Ok, anchored.ok ? clearWrists(anchored.shots, body.data.product_name ?? "") : anchored);
     return true;
   }
   if (ctx.path === ROUTE_LOGIC_PICK_FLOW_MODEL) {

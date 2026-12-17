@@ -1,3 +1,4 @@
+import { promptMaxChars } from "../src/logic/scale-anchor.js";
 import { describe, expect, it } from "vitest";
 import { buildRoundContext, matchRoundFiles, SCORING_MAX_IMAGE_BYTES } from "../src/logic/round-context.js";
 
@@ -24,9 +25,9 @@ const baseInput = () => ({
 describe("buildRoundContext scale anchor (ANC-3, ANC-5, ANC-7, ANC-8)", () => {
   const withAnchor = () => ({ ...baseInput(), brief: { ...baseInput().brief, scale_anchor_file: { value: "01_analysis/reference/anchor.jpg", source: "ai" } } });
 
-  it("an older brief has no anchor and keeps the 360-character prompt", () => {
+  it("an older brief has no anchor and keeps the anchor-free prompt limit", () => {
     const result = buildRoundContext(baseInput());
-    expect(result).toMatchObject({ ok: true, context: { scale_anchor_file: null, prompt_max_chars: 360, image_facts_text: "không có" } });
+    expect(result).toMatchObject({ ok: true, context: { scale_anchor_file: null, prompt_max_chars: promptMaxChars(false), image_facts_text: "không có" } });
   });
 
   it("a brief with an anchor and the switch on carries the anchor and the shorter prompt limit", () => {
@@ -37,8 +38,8 @@ describe("buildRoundContext scale anchor (ANC-3, ANC-5, ANC-7, ANC-8)", () => {
     }
   });
 
-  it("the switch off drops the anchor and restores the old limit", () => {
-    expect(buildRoundContext({ ...withAnchor(), scale_anchor: "off" as const })).toMatchObject({ ok: true, context: { scale_anchor_file: null, prompt_max_chars: 360 } });
+  it("the switch off drops the anchor and restores the anchor-free limit", () => {
+    expect(buildRoundContext({ ...withAnchor(), scale_anchor: "off" as const })).toMatchObject({ ok: true, context: { scale_anchor_file: null, prompt_max_chars: promptMaxChars(false) } });
   });
 
   it("image_facts_text lists the confirmed facts and ignores unconfirmed ones", () => {

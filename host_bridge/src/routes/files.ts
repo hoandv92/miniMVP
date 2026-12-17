@@ -94,6 +94,8 @@ const readImagesBody = z
 const copyReferencesBody = z.strictObject({
   sku: z.string().max(MAX_SKU_LENGTH),
   source_files: z.array(z.string().min(1).max(MAX_PATH_LENGTH)).min(1).max(MAX_REFERENCE_FILES),
+  /** Scale anchor photo of `00_source` (spec ANC): copied as `anchor.<ext>`; null or "" means none. */
+  anchor_file: z.string().max(MAX_PATH_LENGTH).nullable().optional(),
   sku_pattern: skuPattern,
 });
 const MAX_ROUND = 20;
@@ -268,7 +270,7 @@ export async function handleFilesRoute(req: IncomingMessage, res: ServerResponse
   if (ctx.path === ROUTE_FILES_COPY_REFERENCES) {
     const body = parse(copyReferencesBody, await readJsonObject(req));
     ctx.sku = body.sku;
-    sendJson(res, HttpStatus.Ok, await copySkuReferences(deps.dataRoot, body.sku, body.source_files, { skuPattern: body.sku_pattern }));
+    sendJson(res, HttpStatus.Ok, await copySkuReferences(deps.dataRoot, body.sku, body.source_files, { skuPattern: body.sku_pattern, anchorFile: body.anchor_file }));
     return true;
   }
   if (ctx.path === ROUTE_FILES_PREPARE_ROUND) {

@@ -23,7 +23,7 @@ Mỗi task một commit. `Tier`: `light` (Haiku), `standard` (Sonnet), `deep` (O
 - **How to see:** không nhìn thấy được tới Task 3.
 - **Planned commit:** `feat(logic): the product brief names a scale anchor photo`
 
-### [ ] Task 2: Chép ảnh mỏ neo cùng ảnh tham chiếu
+### [x] Task 2: Chép ảnh mỏ neo cùng ảnh tham chiếu
 - **Criteria:** `ANC-2`
 - **Tier:** standard
 - **Check:** TDD

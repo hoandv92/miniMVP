@@ -103,7 +103,7 @@ Vào: `{"sku", "pick_source": true, "max_count"?: 14, "max_total_bytes"?: 140000
 - `paths`: đọc đúng danh sách ảnh tương đối trong thư mục SKU (dùng cho `score_images`; từ `NOUP-10` mỗi lượt chấm đọc ảnh tham chiếu cộng ảnh của lượt đó, trong sub-workflow `image_score_batch`).
 
 ### `POST /files/copy-references` (INT-2)
-Vào: `{"sku", "source_files": ["Chính 1.jpg", "主图/1.webp"]}` → chép nguyên tử sang `01_analysis/reference/ref_1.<ext>`, `ref_2.<ext>`… (thay thế thư mục `reference` cũ qua thư mục tạm), trả `200 {"sku", "files": ["01_analysis/reference/ref_1.jpg", ...]}`.
+Vào: `{"sku", "source_files": ["Chính 1.jpg", "主图/1.webp"]}` → chép nguyên tử sang `01_analysis/reference/ref_1.<ext>`, `ref_2.<ext>`… (thay thế thư mục `reference` cũ qua thư mục tạm), trả `200 {"sku", "files": ["01_analysis/reference/ref_1.jpg", ...], "anchor_file": "01_analysis/reference/anchor.jpg" | null}`. Amend 2026-12-17 (`ANC-2`): vào có thể kèm `"anchor_file"` (file ảnh của `00_source`, có thể trùng một ảnh trong `source_files`); được chép thành `anchor.<ext>` cùng thư mục tạm; thiếu, `null` hoặc `""` thì `anchor_file: null` và không có file `anchor`. File không có hoặc không phải ảnh: `404 SKU_FILE_NOT_FOUND` / `422 EXTENSION_NOT_ALLOWED`, thư mục `reference` cũ giữ nguyên.
 
 ### `POST /files/cleanup` (LIF-1)
 Vào: `{"sku", "mode": "failed|win_rounds"}`

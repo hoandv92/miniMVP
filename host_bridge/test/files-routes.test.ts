@@ -198,6 +198,12 @@ describe("files routes", () => {
     expect(refs.status).toBe(200);
     expect(((await refs.json()) as { files: string[] }).files).toEqual(["01_analysis/reference/ref_1.jpg", "01_analysis/reference/ref_2.png"]);
     expect(existsSync(join(root, "sku", "R0001", "01_analysis", "reference", "ref_2.png"))).toBe(true);
+    expect(((await (await post("/files/copy-references", { sku: "R0001", source_files: ["a.jpg", "b.png"] })).json()) as { anchor_file: unknown }).anchor_file).toBeNull();
+    const anchored = await post("/files/copy-references", { sku: "R0001", source_files: ["a.jpg", "b.png"], anchor_file: "b.png" });
+    expect(anchored.status).toBe(200);
+    expect(((await anchored.json()) as { anchor_file: string }).anchor_file).toBe("01_analysis/reference/anchor.png");
+    expect(existsSync(join(root, "sku", "R0001", "01_analysis", "reference", "anchor.png"))).toBe(true);
+    expect((await post("/files/copy-references", { sku: "R0001", source_files: ["a.jpg", "b.png"], anchor_file: "missing.jpg" })).status).toBe(404);
 
     const prep1 = await post("/files/prepare-round", { sku: "R0001", round: 1, keep: [] });
     expect(prep1.status).toBe(200);

@@ -1,16 +1,16 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-pause`, `/bap-ship` and `kit.py commit`.
 
-- **Updated At:** `2026-12-17 16:29` (`/bap-plan`)
+- **Updated At:** `2026-12-17` (`/bap-code`)
 - **Active Branch:** `fix/image-scale-ratio`
-- **Current Phase:** `READY_TO_BUILD`: spec `FMS` (chọn model Flow theo SKU, tự chuyển khi hết hạn mức), plan 11 task. Plan `ANC` dừng ở 8/10; Task 9, 10 của `ANC` đóng tay trong Task 11 của `FMS`. Nhánh `fix/image-scale-ratio` chưa merge.
+- **Current Phase:** `FMS_LIVE_TEST`: spec `FMS` Task 1–9 đã commit; ba workflow (`sku_intake`, `image_round`, `image_generation`) đã đẩy lên n8n, dòng `settings.flow_model_small` đã thêm, host_bridge đã khởi động lại (16:36). Chờ Bắp Đại Ca thử `/images` và nhập SKU mới (Task 10). Nhánh `fix/image-scale-ratio` chưa merge.
 - **Active Spec File:** `docs/specs/2026-12-17-flow-model-selection.md` (dở: `docs/specs/2026-12-17-image-scale-anchor.md`)
 - **Active Plan File:** `docs/plans/2026-12-17-flow-model-selection-plan.md` (dở: `docs/plans/2026-12-17-image-scale-anchor-plan.md`, 8/10)
-- **Task Progress:** `9/11`
+- **Task Progress:** `9/11` (Task 10 đã triển khai, chờ chạy thật; Task 11 chưa làm)
 - **Last Commit:** `feat(n8n): image rounds pick the Flow model per SKU (Task 9)` (`c40c9e3`, đã push)
 
 ## Next Action
-- **Tiếp theo:** `/bap-code all` (hoặc `/bap-code` từng task). Task 1 sửa chữ SOP `analyze_product.md`: Bắp Đại Ca duyệt chữ trước khi commit. Việc dở của `ANC`: chốt Task 9 (đã chạy thật: đồng hồ H0397T đạt, túi H0398T không mỏ neo thì sai tỉ lệ, 2.1 tốt hơn Nano Banana 3 cho túi nhỏ), ghi giới hạn, Task 10. Bỏ hoặc siết quy tắc "cỡ bằng chữ" trong `sop/prompts/image_script.md` (AI viết sai số: nửa vòng eo, hai bàn tay). Hạn mức Nano Banana 3 hết lúc 15:00 ngày 17, đặt lại sau khoảng 19 giờ. `settings.gemini_model_vision` đang tạm `gemini-3.5-flash-lite` (đặt lại `gemini-3.5-flash` khi `flash` hết chậm). Dữ liệu thử cần dọn (ngoài repo): `H0398\02_images\round_90`, `H0351\02_images\round_91`, `H0397\02_images\round_91`, SKU thử `H0397T`, `H0398T` (nhiều `round_9x`). Cửa sổ Chrome Flow tự bật lên chiếm màn hình (`bringToFront`) chưa xử lý.
+- **Tiếp theo:** Bắp Đại Ca thử `FMS-9`: (a) lúc Nano Banana 3 còn hết hạn mức (đặt lại khoảng sáng 18/12), `/images` một SKU không nhạy cảm cỡ: ảnh ra bằng 2.1 không chờ 150 giây, tin duyệt có dòng 🔁, `D:\camflow\flow\quota.json` có `nano banana 3`; (b) nhập SKU túi hoặc đồng hồ mới: bảng xác nhận có `size_sensitive: yes`, `/images` dùng 2.1 ngay (dòng ℹ️); (c) sau giờ đặt lại, SKU thường dùng lại Nano Banana 3. Gửi kết quả; đạt thì `python .hooks/kit.py commit 10` rồi Task 11. Sao lưu ba workflow: `D:\camflow\backup\*_before_fms_2026-12-17.json`. Rollback nhanh: đặt `settings.flow_model_small` bằng `settings.flow_model` (một model, không chuyển dự phòng).
 - **Thử thật KQT (2026-12-17, Bắp Đại Ca chốt "tạm pass", dừng thử):** thấy đạt trên Telegram: KQT-2, 3, 4 (phần mở đầu bằng kết quả), 5, 7. Đạt một phần: KQT-6, 8, 9 (huỷ bài 07 được và biến khỏi Bảng việc; chưa bấm Quay lại, nút cũ "Đã xử lý", ô giờ `released`). Chưa thử: KQT-1 với SKU `cancelled`, KQT-11, dòng "Luồng chính" (luật 2.2). KQT-10 chỉ có unit test (`logic-task-cancel.test.ts:176-204`), `meta_dry_run = true` nên không dựng tay được. `check --full` đạt.
 - **Demo:** https://claude.ai/artifact/N1cnU4VjphEKKpeZPB5Mar (bấm thử, chưa kiểm trên trình duyệt thật, dữ liệu minh hoạ).
 - **Chưa kiểm tay trên Telegram:** nút Sửa với `selling_points` dùng `\|`; `/retry write NN` giữ `post_source`; Khmer mẫu `/SKU` khi `selling_points` có số đếm.

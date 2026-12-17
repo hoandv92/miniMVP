@@ -59,6 +59,10 @@ export interface BatchPromptOptions {
   model: string;
   /** Defaults to JSON. */
   style?: PromptStyleValue;
+  /** EXPERIMENT ONLY (scripts/flow-agent-trial.ts): replaces MAX_SHOT_LINE_CHARS. Production never sets it. */
+  maxLineChars?: number;
+  /** EXPERIMENT ONLY: replaces MAX_AGENT_BATCH_CHARS. Production never sets it. */
+  maxBatchChars?: number;
 }
 
 /** `Nano Banana 2.1` → `nano-banana-2.1`, the model id form the older tool's header used. */
@@ -132,20 +136,22 @@ export function buildAgentBatchPrompt(shots: readonly AgentShot[], options: Batc
   const lines = shots.map((shot, index) => {
     checkShot(shot, seen);
     const line = shotLine(index, shot, options.style);
-    if (line.length > MAX_SHOT_LINE_CHARS) {
+    const maxLine = options.maxLineChars ?? MAX_SHOT_LINE_CHARS;
+    if (line.length > maxLine) {
       throw new AgentPromptError(
         AgentPromptErrorCode.ShotLineTooLong,
-        `Dòng của cảnh ${shot.shotId} dài ${line.length} ký tự; tối đa ${MAX_SHOT_LINE_CHARS}.`,
+        `Dòng của cảnh ${shot.shotId} dài ${line.length} ký tự; tối đa ${maxLine}.`,
         `Rút gọn câu cảnh của ${shot.shotId} (prompt dài gây cảnh báo bất thường trên Flow), rồi chạy lại. ${NOTHING_SENT}`,
       );
     }
     return line;
   });
   const prompt = [batchHeader(shots.length, options), ...lines].join(LINE_BREAK);
-  if (prompt.length > MAX_AGENT_BATCH_CHARS) {
+  const maxBatch = options.maxBatchChars ?? MAX_AGENT_BATCH_CHARS;
+  if (prompt.length > maxBatch) {
     throw new AgentPromptError(
       AgentPromptErrorCode.BatchTooLong,
-      `Kịch bản lô Agent dài ${prompt.length} ký tự; tối đa ${MAX_AGENT_BATCH_CHARS}.`,
+      `Kịch bản lô Agent dài ${prompt.length} ký tự; tối đa ${maxBatch}.`,
       `Rút gọn câu cảnh hoặc chia lô nhỏ hơn rồi chạy lại. ${NOTHING_SENT}`,
     );
   }

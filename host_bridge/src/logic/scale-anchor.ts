@@ -7,7 +7,7 @@ import { MAX_SHOT_LINE_CHARS, shotLine } from "../flow/agent/prompt.js";
 /** Longest `prompt_en` the script writer may produce when no anchor sentence follows it. */
 export const PROMPT_EN_MAX_CHARS = 360;
 /** What an Agent shot line adds around the scene text (`N. [SHOT_ID: S10] Shot #N (1x): {"Scene:":"…"}`), with room to spare. */
-const AGENT_WRAPPER_ALLOWANCE = 80;
+const AGENT_WRAPPER_ALLOWANCE = 56;
 const SENTENCE_GAP = 1;
 
 /**

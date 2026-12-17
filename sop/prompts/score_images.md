@@ -12,6 +12,8 @@ Check strictly for every generated image:
 - Natural hands, fingers, and faces (if any people appear).
 - Follows these image rules: {{image_rules}}
 - If a person appears: exactly one young slim person of the product's gender (a woman for women's products, a man for men's products) with fair, light, warm natural skin and a modern outfit; a person of the wrong gender fails (issue "sai giới tính người mẫu"). Dark or tanned skin, traditional or rural clothes, winter clothes (sweater, coat, scarf) or a second person anywhere in the image make the image fail (issues such as "da ngăm", "trang phục truyền thống", "có người phía sau").
+- A person's face visible in any way (full, partial, profile, reflection) makes the image fail (issue "lộ mặt người mẫu"); the frame must be cut from the neck down or show no person.
+- More than one colour of the product together in the same image, or a second unit of the product, makes the image fail (issue "nhiều màu sản phẩm trong một ảnh"). Jewelry, a bracelet, a ring, a watch or another bag that is not the product, worn or held by the person, makes the image fail (issue "thừa phụ kiện").
 - Background must be minimal and uncluttered: a market, street crowd, shop shelves, goods for sale or many small objects make the image fail (issue "nền rối"). A studio, seamless or plain backdrop also fails (issue "nền studio, không tự nhiên"). Dense trees, foliage or many details behind the subject fail too (issue "nền nhiều chi tiết").
 
 Rules for scoring:

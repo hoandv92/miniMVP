@@ -24,7 +24,7 @@ Mỗi task một commit. `Tier`: `light` (Haiku), `standard` (Sonnet), `deep` (O
 - **How to see:** không nhìn thấy được tới Task 2.
 - **Planned commit:** `feat(logic): the product brief carries a size_sensitive flag`
 
-### [ ] Task 2: Nhập SKU hỏi và hiện cờ `size_sensitive`
+### [x] Task 2: Nhập SKU hỏi và hiện cờ `size_sensitive`
 - **Criteria:** `FMS-1`
 - **Tier:** standard
 - **Check:** Verify

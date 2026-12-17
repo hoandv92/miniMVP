@@ -1293,6 +1293,29 @@ describe("sku_intake reads Gemini answers through host_bridge (LOGIC-1)", () => 
     assert.doesNotMatch(run({ name: { value: "Túi", source: "ai" } }), /scale_anchor_image/);
   });
 
+  it("the analysis asks for the size_sensitive flag as a required boolean (FMS-1)", async () => {
+    const wf = await load();
+    const node = wf.nodes.find((n) => n.name === "Build Gemini request");
+    const images = [1, 2].map((i) => ({ path: "p" + i + ".jpg", mime_type: "image/jpeg", data_base64: "AAA" }));
+    const verify = { sku: "GM300", chat_id: "1", vision_model: "m", product_info: {}, source_files: [], categories: ["bag"], prompt_template: "x", product_info_text: "" };
+    const out = new Function("$", "$input", node.parameters.jsCode)(() => ({ first: () => ({ json: verify }) }), { first: () => ({ json: { statusCode: 200, body: { images } } }) });
+    const schema = out[0].json.gemini_body.generationConfig.responseSchema;
+    assert.ok(schema.required.includes("size_sensitive"));
+    assert.deepEqual(schema.properties.size_sensitive, { type: "BOOLEAN" });
+  });
+
+  it("the confirmation table shows size_sensitive as yes or no, marks an operator choice, and explains what it does (FMS-1)", async () => {
+    const wf = await load();
+    const node = wf.nodes.find((n) => n.name === "Format proposal");
+    const run = (b) => new Function("$", "$input", node.parameters.jsCode)(() => ({}), { first: () => ({ json: { sku: "H0399", chat_id: "1", brief: b } }) })[0].json.approval_request.text;
+    const base = { name: { value: "Túi", source: "ai" } };
+    assert.match(run({ ...base, size_sensitive: { value: true, source: "ai" } }), /\nsize_sensitive: yes\n/);
+    assert.match(run({ ...base, size_sensitive: { value: false, source: "ai" } }), /\nsize_sensitive: no\n/);
+    assert.match(run({ ...base, size_sensitive: { value: false, source: "user" } }), /\nsize_sensitive: no \[chốt\]\n/);
+    assert.match(run({ ...base, size_sensitive: { value: true, source: "ai" } }), /size_sensitive: yes[^\n]*model/);
+    assert.doesNotMatch(run(base), /size_sensitive/);
+  });
+
   it("Copy references sends the scale anchor, Finalize brief data stores where it was copied (ANC-2)", async () => {
     const wf = await load();
     const copy = wf.nodes.find((n) => n.name === "Copy references");

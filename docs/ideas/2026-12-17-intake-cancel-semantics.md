@@ -37,6 +37,14 @@ Bắp Đại Ca bấm Huỷ rồi Huỷ hẳn trên tin duyệt ảnh bộ 01 c�
 - `docs/contracts/data_tables.md` (enum `status`, luật TSK-2), `host_bridge/src/logic/` (`/logic/approval-cancel`, `task-cancel`), workflow `telegram_poller`, `error_handler`, `approval_watchdog`.
 - Test hiện có cho TSK-2 và KQT (`logic-task-cancel.test.ts`) sẽ phải đổi theo.
 
+## 5b. Bổ sung cùng ngày: sau khi huỷ không có đường quay lại luồng nhiều task
+
+Bắp Đại Ca báo từ ảnh Telegram (H0397U): tin huỷ chỉ gợi `/images`, `/write`, `/post`, mà đó là các task rời. Đã kiểm mã (`host_bridge/src/logic/commands.ts`):
+- `/retry` với SKU `cancelled` trả `retry_cancelled` (dòng 110-112), không chạy.
+- `/intake` với SKU đã có trả `intake_exists` (dòng 372), không chạy lại.
+- Vậy **không có lệnh nào** dựng lại cả chuỗi ảnh → bài → video → đăng cho SKU đã huỷ. Cách duy nhất là sửa tay dòng `skus` về `blocked` với `status_before_block` đúng bước (đã dùng cho H0351T), rồi `/retry`. Đó là mẹo vận hành, không phải tính năng.
+- Hệ quả cho thiết kế: ngoài việc không đặt `cancelled` cho cả SKU, cần **một lệnh làm tiếp luồng chính từ một bước** (ví dụ `/resume SKU` hoặc cho `/retry` chạy với task đã huỷ), để dựng lại chuỗi nhiều task như `/intake`.
+
 ## 6. Bước kế tiếp (chưa làm)
 
 Bắp Đại Ca đánh giá mục 3 và 4, chốt từng câu hỏi; sau đó `/bap-amend` TSK-2 (và KQT nếu đụng trạng thái SKU). Không sửa mã trước khi có amend.

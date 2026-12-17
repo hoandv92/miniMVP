@@ -56,7 +56,7 @@ Mỗi task một commit. `Tier`: `light` (Haiku), `standard` (Sonnet), `deep` (O
 - **How to see:** không nhìn thấy được tới Task 9.
 - **Planned commit:** `feat(logic): image settings and round context carry the scale anchor`
 
-### [ ] Task 5: Gắn ảnh mỏ neo và câu cố định vào cảnh có người
+### [x] Task 5: Gắn ảnh mỏ neo và câu cố định vào cảnh có người
 - **Criteria:** `ANC-3`, `ANC-4`
 - **Tier:** standard
 - **Check:** TDD

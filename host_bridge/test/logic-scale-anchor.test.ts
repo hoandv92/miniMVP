@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MAX_SHOT_LINE_CHARS, shotLine } from "../src/flow/agent/prompt.js";
-import { PROMPT_EN_MAX_CHARS, promptMaxChars, SCALE_ANCHOR_SENTENCE } from "../src/logic/scale-anchor.js";
+import { anchorShots, PROMPT_EN_MAX_CHARS, promptMaxChars, SCALE_ANCHOR_SENTENCE } from "../src/logic/scale-anchor.js";
 
 describe("scale anchor constants (ANC-4)", () => {
   it("the fixed sentence is one line of plain English with no digit, bracket or @ (Flow's Agent lines forbid them)", () => {
@@ -21,5 +21,56 @@ describe("scale anchor constants (ANC-4)", () => {
     expect(room).toBeLessThan(PROMPT_EN_MAX_CHARS);
     const worst = shotLine(4, { shotId: "S10", promptText: `${"x".repeat(room)} ${SCALE_ANCHOR_SENTENCE}` });
     expect(worst.length).toBeLessThanOrEqual(MAX_SHOT_LINE_CHARS);
+  });
+});
+
+const ANCHOR = "01_analysis/reference/anchor.jpg";
+const REFS = ["01_analysis/reference/ref_1.jpg", "01_analysis/reference/ref_2.jpg", "01_analysis/reference/ref_3.jpg"];
+const PERSON = "Exact same product as the reference images, young slim Khmer woman, fair warm skin, chic outfit, alone holding the bag. Real-life setting, simple background.";
+const OBJECT = "Exact same product as the reference images, the bag on a clean wooden table. Real-life setting, simple background.";
+const shot = (shotId: string, promptText: string, referenceImages: string[] = REFS) => ({ shotId, promptText, referenceImages, aspectRatio: "1:1", imagesPerShot: 1 });
+
+describe("anchorShots (ANC-3, ANC-4)", () => {
+  it("gives a shot with a person the first two references, the anchor last, and the fixed sentence", () => {
+    const result = anchorShots([shot("S2", PERSON)], ANCHOR);
+    expect(result).toEqual({
+      ok: true,
+      shots: [{ ...shot("S2", `${PERSON} ${SCALE_ANCHOR_SENTENCE}`, [REFS[0] as string, REFS[1] as string, ANCHOR]) }],
+    });
+  });
+
+  it("does not touch a shot without a person", () => {
+    expect(anchorShots([shot("S1", OBJECT)], ANCHOR)).toEqual({ ok: true, shots: [shot("S1", OBJECT)] });
+  });
+
+  it("recognises a man too, in any case", () => {
+    const man = "Exact same product, Young Slim Khmer Man, fair warm skin, smart casual, alone wearing the watch.";
+    const result = anchorShots([shot("S3", man)], ANCHOR);
+    expect(result).toMatchObject({ ok: true, shots: [{ referenceImages: [REFS[0], REFS[1], ANCHOR] }] });
+  });
+
+  it("keeps two references plus the anchor when the SKU has only two references", () => {
+    const result = anchorShots([shot("S2", PERSON, [REFS[0] as string, REFS[1] as string])], ANCHOR);
+    expect(result).toMatchObject({ ok: true, shots: [{ referenceImages: [REFS[0], REFS[1], ANCHOR] }] });
+  });
+
+  it("never sends the same photo twice when the anchor is also a reference", () => {
+    const result = anchorShots([shot("S2", PERSON, [REFS[0] as string, ANCHOR, REFS[2] as string])], ANCHOR);
+    expect(result).toMatchObject({ ok: true, shots: [{ referenceImages: [REFS[0], REFS[2], ANCHOR] }] });
+  });
+
+  it("without an anchor every shot is returned unchanged", () => {
+    const shots = [shot("S1", OBJECT), shot("S2", PERSON)];
+    expect(anchorShots(shots, null)).toEqual({ ok: true, shots });
+    expect(anchorShots(shots, "")).toEqual({ ok: true, shots });
+  });
+
+  it("refuses, never cuts, a shot whose Agent line would pass 480 characters with the sentence", () => {
+    const longPerson = `${PERSON} ${"x".repeat(promptMaxChars(true) + 60)}`;
+    const result = anchorShots([shot("S2", longPerson)], ANCHOR);
+    expect(result).toMatchObject({ ok: false, error: { code: "ANCHOR_PROMPT_TOO_LONG" } });
+    expect((result as { error: { message_vi: string } }).error.message_vi).toMatch(/S2/);
+    const fits = `${PERSON}${" x".repeat(Math.floor((promptMaxChars(true) - PERSON.length) / 2))}`;
+    expect(anchorShots([shot("S2", fits)], ANCHOR)).toMatchObject({ ok: true });
   });
 });

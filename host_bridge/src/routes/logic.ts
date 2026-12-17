@@ -16,6 +16,7 @@ import { validateAi } from "../logic/ai-schemas/index.js";
 import { mergeBrief } from "../logic/brief.js";
 import { routeCommand } from "../logic/commands.js";
 import { nextRound, resolveImageSettings, restoreRound, roundNote } from "../logic/image-rounds.js";
+import { anchorShots } from "../logic/scale-anchor.js";
 import { buildRetryPrompt, parseAiReply } from "../logic/ai-reply.js";
 import { decideFlowPoll } from "../logic/flow-poll.js";
 import { checkIntakeInput, checkRoundInput } from "../logic/inputs.js";
@@ -76,6 +77,8 @@ export const ROUTE_LOGIC_ROUND_NOTE = "/logic/round-note";
 export const ROUTE_LOGIC_SCORE_BATCHES = "/logic/score-batches";
 export const ROUTE_LOGIC_RESTORE_ROUND = "/logic/restore-round";
 export const ROUTE_LOGIC_ROUND_CONTEXT = "/logic/round-context";
+/** ANC-3: adds the scale anchor photo and sentence to the shots with a person of a Flow job. */
+export const ROUTE_LOGIC_ANCHOR_SHOTS = "/logic/anchor-shots";
 export const ROUTE_LOGIC_CHECK_INTAKE_INPUT = "/logic/check-intake-input";
 export const ROUTE_LOGIC_FLOW_POLL_DECISION = "/logic/flow-poll-decision";
 export const ROUTE_LOGIC_PARSE_AI_REPLY = "/logic/parse-ai-reply";
@@ -354,6 +357,10 @@ const roundContextBody = z.strictObject({
   scale_anchor: z.enum(["on", "off"]).optional(),
   /** Returned untouched, so a workflow can carry a value across the call. */
   carry: z.record(z.string(), z.unknown()).optional(),
+});
+const anchorShotsBody = z.strictObject({
+  shots: z.array(z.looseObject({ shotId: z.string().min(1).max(32), promptText: z.string().max(MAX_TEXT_LENGTH), referenceImages: z.array(z.string().min(1).max(MAX_NAME_LENGTH)).max(MAX_FILE_LIST) })).min(1).max(MAX_IMAGE_COUNT),
+  scale_anchor_file: z.string().max(MAX_NAME_LENGTH).nullable(),
 });
 const matchRoundFilesBody = z.strictObject({
   sku: z.string().max(MAX_SKU_LENGTH),
@@ -1372,6 +1379,14 @@ export async function handleLogicRoute(
     }
     const { carry, ...input } = body.data;
     sendJson(res, HttpStatus.Ok, { ...buildRoundContext(input), carry: carry ?? {} });
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_ANCHOR_SHOTS) {
+    const body = anchorShotsBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, anchorShots(body.data.shots, body.data.scale_anchor_file));
     return true;
   }
   if (ctx.path === ROUTE_LOGIC_MATCH_ROUND_FILES) {

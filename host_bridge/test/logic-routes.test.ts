@@ -101,6 +101,22 @@ describe("logic routes", () => {
     expect((await post("/logic/route-callback", body, { "content-type": "application/json" })).status).toBe(401);
   });
 
+  it("anchor-shots adds the anchor to the shots with a person and rejects unknown fields (ANC-3)", async () => {
+    const shots = [
+      { shotId: "S1", promptText: "Exact same product, the bag on a table.", referenceImages: ["a.jpg", "b.jpg", "c.jpg"], imagesPerShot: 1 },
+      { shotId: "S2", promptText: "Exact same product, young slim Khmer woman, fair warm skin, chic outfit, alone holding the bag.", referenceImages: ["a.jpg", "b.jpg", "c.jpg"], imagesPerShot: 1 },
+    ];
+    const ok = await post("/logic/anchor-shots", { shots, scale_anchor_file: "anchor.jpg" });
+    expect(ok.status).toBe(200);
+    const body = (await ok.json()) as { ok: boolean; shots: { referenceImages: string[]; promptText: string; imagesPerShot: number }[] };
+    expect(body.ok).toBe(true);
+    expect(body.shots[0]?.referenceImages).toEqual(["a.jpg", "b.jpg", "c.jpg"]);
+    expect(body.shots[1]?.referenceImages).toEqual(["a.jpg", "b.jpg", "anchor.jpg"]);
+    expect(body.shots[1]?.imagesPerShot).toBe(1);
+    expect((await post("/logic/anchor-shots", { shots, scale_anchor_file: null })).status).toBe(200);
+    expect((await post("/logic/anchor-shots", { shots, scale_anchor_file: "anchor.jpg", extra: 1 })).status).toBe(400);
+  });
+
   it("image-settings, next-round and restore-round answer with the round rules", async () => {
     const settings = await post("/logic/image-settings", { max_image_rounds: "2", start_round: 5 });
     expect(await settings.json()).toEqual({ ok: true, settings: { images_per_set: 6, max_image_rounds: 2, quick_reply_images: 6, start_round: 2, scale_anchor: "on" } });

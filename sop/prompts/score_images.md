@@ -6,14 +6,14 @@ The attached parts are labeled in order:
 - Next: Generated image(s) to score, each labeled with its exact integer `image_no` (e.g. `image_no = 1`, `image_no = 2`, ...).
 
 Check strictly for every generated image:
-- Identical shape, colors, proportions, and details (pay special attention to fragile_details: {{fragile_details}}).
+- Identical shape, proportions, and details (pay special attention to fragile_details: {{fragile_details}}). Colour: the image must show the product in ONE of the colour variants of the same model that appear in the reference photos (a colour chart or several colour photos count); a different variant colour is NOT "sai màu sản phẩm". Fail for colour only when the colour matches none of the references or the shade is clearly off.
 - Size (only for an image that shows a person): real product facts are {{image_facts_text}}. Use them, and the "Scale reference" photo when it is attached, to judge how big the product should look next to the person's body. If the product in the generated image looks CLEARLY larger than that (about one third larger or more), set `pass` false with the issue "sản phẩm to hơn thật so với người mẫu"; if it looks CLEARLY smaller, "sản phẩm nhỏ hơn thật so với người mẫu". A small difference is NOT a failure; never fail an image for size when you are unsure, and never judge size on an image without a person.
 - No extra text, foreign logos, watermarks, or extra buttons/parts.
 - Natural hands, fingers, and faces (if any people appear).
 - Follows these image rules: {{image_rules}}
 - If a person appears: exactly one young slim person of the product's gender (a woman for women's products, a man for men's products) with fair, light, warm natural skin and a modern outfit; a person of the wrong gender fails (issue "sai giới tính người mẫu"). Dark or tanned skin, traditional or rural clothes, winter clothes (sweater, coat, scarf) or a second person anywhere in the image make the image fail (issues such as "da ngăm", "trang phục truyền thống", "có người phía sau").
 - A person's face visible in any way (full, partial, profile, reflection) makes the image fail (issue "lộ mặt người mẫu"); the frame must be cut from the neck down or show no person.
-- More than one colour of the product together in the same image, or a second unit of the product, makes the image fail (issue "nhiều màu sản phẩm trong một ảnh"). Jewelry, a bracelet, a ring, a watch or another bag that is not the product, worn or held by the person, makes the image fail (issue "thừa phụ kiện").
+- Two or more product units of different colours (or a second unit of the product) visible together in the same image make the image fail; ONE product unit in ONE colour never triggers this, whichever variant colour it is. Such an image fails (issue "nhiều màu sản phẩm trong một ảnh"). Jewelry, a bracelet, a ring, a watch or another bag that is not the product, worn or held by the person, makes the image fail (issue "thừa phụ kiện").
 - Background must be minimal and uncluttered: a market, street crowd, shop shelves, goods for sale or many small objects make the image fail (issue "nền rối"). A studio, seamless or plain backdrop also fails (issue "nền studio, không tự nhiên"). Dense trees, foliage or many details behind the subject fail too (issue "nền nhiều chi tiết").
 
 Rules for scoring:

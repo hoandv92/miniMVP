@@ -74,6 +74,13 @@ describe("checkIntakeInput", () => {
 describe("checkRoundInput", () => {
   const base = () => ({ sku: "a0123", round: 1, settings: settings(), sku_row_exists: true });
 
+  it("reads settings.scale_anchor into the round config: off only when it says off, otherwise on", () => {
+    for (const [raw, mode] of [[undefined, "on"], ["on", "on"], [" OFF ", "off"], ["maybe", "on"]] as const) {
+      const result = checkRoundInput({ ...base(), settings: settings(raw === undefined ? {} : { scale_anchor: raw }) });
+      expect(result).toMatchObject({ ok: true, config: { scale_anchor: mode } });
+    }
+  });
+
   it("reads defaults for a first round: every image, nothing kept, Flow and scene settings with their defaults", () => {
     expect(checkRoundInput(base())).toEqual({
       ok: true,
@@ -96,6 +103,7 @@ describe("checkRoundInput", () => {
         flow_restart_browser_on_project_switch: true,
         flow_agent_batch_size: 3,
         explore_ratio: 0.3,
+        scale_anchor: "on",
         recent_scene_window: 10,
       },
     });

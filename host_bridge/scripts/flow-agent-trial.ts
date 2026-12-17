@@ -49,6 +49,7 @@ import {
   type AgentTrialSpec,
   batchReferences,
   buildAgentBatchPrompt,
+  trialPromptOptions,
   type CandidateImage,
   containsUnusualActivity,
   extensionFor,
@@ -509,7 +510,7 @@ async function runBatch(ctx: Ctx, batch: AgentBatchSpec, index: number): Promise
   };
 
   try {
-    const prompt = buildAgentBatchPrompt(batch.shots, { aspectRatio: spec.aspectRatio, model: spec.model, style: spec.promptStyle });
+    const prompt = buildAgentBatchPrompt(batch.shots, trialPromptOptions(spec));
     report.promptChars = prompt.length;
     const references = batchReferences(batch).map((relative) => {
       const form = resolveReferenceForm(relative, (candidate) => existsSync(resolveSkuPath(config.dataRoot, batch.sku, candidate)));
@@ -771,7 +772,7 @@ async function main(argv: readonly string[]): Promise<number> {
   }
   const spec = parseAgentTrialSpec(JSON.parse(readFileSync(resolve(specPath), "utf8")));
   for (const batch of spec.batches) {
-    buildAgentBatchPrompt(batch.shots, { aspectRatio: spec.aspectRatio, model: spec.model, style: spec.promptStyle }); // fail before Flow
+    buildAgentBatchPrompt(batch.shots, trialPromptOptions(spec)); // fail before Flow
     batchReferences(batch);
   }
   process.loadEnvFile(ENV_FILE);

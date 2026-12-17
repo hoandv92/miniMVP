@@ -15,12 +15,13 @@ import {
   turnAgentModeOn,
 } from "./agent.js";
 import { type AttachedChip, type AttachResult, ChipAttacher, type ReferenceFile, readReferences, type UploadProgress } from "./chips.js";
-import { driverErrors } from "./errors.js";
+import { driverErrors, FlowDriverError, FlowDriverErrorCode } from "./errors.js";
 import { bodyTextContains, pasteText, readEditorText } from "./page-scripts.js";
 import { FLOW_SELECTORS, FLOW_TEXT, flowSelector } from "./selectors.js";
 import {
   BACKSPACE_KEY,
   type DriverPage,
+  HOME_TABS_POLLS,
   PASTE_SETTLE_MS,
   PROJECT_NAVIGATION_TIMEOUT_MS,
   PROJECT_SETTLE_MS,
@@ -472,9 +473,46 @@ export class FlowPageDriver {
     }
   }
 
+  /**
+   * Flow home (2026-12-17) has two tabs and hides "New project" under Quick Flows; Flow reopens the tab it remembers.
+   * Waits a moment for the tabs to render, then makes sure Projects is the selected one. An older layout without tabs
+   * (the button is already there) is left alone.
+   */
+  private async ensureProjectsTab(ui: UiActions): Promise<void> {
+    for (let poll = 0; poll < HOME_TABS_POLLS; poll += 1) {
+      if (await ui.isVisible(S.projectsTabSelected)) return;
+      if (await ui.isVisible(S.projectsTab)) {
+        await ui.click(S.projectsTab, 'tab "Projects"');
+        return;
+      }
+      if (await ui.isVisible(S.newProjectButton)) return;
+      await ui.poll();
+    }
+  }
+
+  /** One line for the UI_CONTROL_MISSING message: what the Flow home looked like when New project could not be clicked. */
+  private async describeHome(ui: UiActions): Promise<string> {
+    const yes = (value: boolean): string => (value ? "có" : "không");
+    return [
+      `URL ${ui.page.url()}`,
+      `tab Projects đang chọn: ${yes(await ui.isVisible(S.projectsTabSelected))}`,
+      `tab Quick Flows đang chọn: ${yes(await ui.isVisible(S.quickFlowsTabSelected))}`,
+      `nút New project hiện: ${yes(await ui.isVisible(S.newProjectButton))}`,
+      `hộp thoại đang mở: ${yes(await ui.isVisible(S.overlayPane))}`,
+    ].join("; ");
+  }
+
   private async createProject(ui: UiActions): Promise<string> {
     await this.navigate(ui, FLOW_HOME_URL);
-    await ui.click(S.newProjectButton, 'nút "New project"');
+    await this.ensureProjectsTab(ui);
+    try {
+      await ui.click(S.newProjectButton, 'nút "New project"');
+    } catch (error) {
+      if (error instanceof FlowDriverError && error.code === FlowDriverErrorCode.UiControlMissing) {
+        throw driverErrors.newProjectMissing(UI_CONTROL_TIMEOUT_MS, await this.describeHome(ui));
+      }
+      throw error;
+    }
     try {
       await ui.page.waitForURL((url) => isFlowProjectUrl(url.href) && !this.isTainted(url.href), {
         timeout: PROJECT_NAVIGATION_TIMEOUT_MS,

@@ -1,0 +1,84 @@
+/**
+ * Scale anchor (spec ANC): a supplier photo of a person using the product is sent to Flow as the LAST reference photo of every
+ * shot that shows a person, so the product keeps its real size next to a body. Pure: no browser, no file system.
+ */
+import { MAX_SHOT_LINE_CHARS, shotLine } from "../flow/agent/prompt.js";
+
+/** Longest `prompt_en` the script writer may produce when no anchor sentence follows it. */
+export const PROMPT_EN_MAX_CHARS = 360;
+/** What an Agent shot line adds around the scene text (`N. [SHOT_ID: S10] Shot #N (1x): {"Scene:":"…"}`), with room to spare. */
+const AGENT_WRAPPER_ALLOWANCE = 56;
+const SENTENCE_GAP = 1;
+
+/**
+ * Fixed text the code appends to the `prompt_en` of a shot with a person and an anchor. English, one line, no digit, bracket or @
+ * (Flow's Agent lines forbid them). It asks for the SIZE only: the lesson of the H0397 trial is that a model copies the whole
+ * composition of a reference photo unless told not to.
+ */
+export const SCALE_ANCHOR_SENTENCE = "Keep her size to the product as in the last reference photo; never her face, clothes, pose or background.";
+
+/** Settings switch `settings.scale_anchor`. */
+export const ScaleAnchorMode = { On: "on", Off: "off" } as const;
+export type ScaleAnchorModeValue = (typeof ScaleAnchorMode)[keyof typeof ScaleAnchorMode];
+
+/** Characters the script writer may use for `prompt_en`: all 360, or what is left once the anchor sentence is appended. */
+export function promptMaxChars(anchorOn: boolean): number {
+  return anchorOn ? MAX_SHOT_LINE_CHARS - AGENT_WRAPPER_ALLOWANCE - SENTENCE_GAP - SCALE_ANCHOR_SENTENCE.length : PROMPT_EN_MAX_CHARS;
+}
+
+/**
+ * A shot shows a person when its prompt carries the model phrase the script prompt makes the writer copy verbatim
+ * (`young slim Khmer woman|man, fair warm skin, ...`, sop/prompts/image_script.md rule 5). The scripts hold no other flag for it.
+ */
+const PERSON_SHOT_PATTERN = /\byoung slim Khmer (?:woman|man)\b/iu;
+/** Photos that go with a shot, the anchor included: Flow's Agent attaches at most three per shot in this pipeline. */
+const REFERENCES_BEFORE_ANCHOR = 2;
+/** Position of a shot in an Agent batch: the largest wraps the longest line, so the check uses it. */
+const WIDEST_BATCH_POSITION = 4;
+
+/** True when a shot prompt shows a person (see `PERSON_SHOT_PATTERN`). */
+export const isPersonShotPrompt = (promptText: string): boolean => PERSON_SHOT_PATTERN.test(promptText);
+
+export interface AnchorableShot {
+  shotId: string;
+  promptText: string;
+  referenceImages: readonly string[];
+}
+
+export type AnchorShotsResult<T extends AnchorableShot> =
+  | { ok: true; shots: T[] }
+  | { ok: false; error: { code: string; message_vi: string; action_vi: string } };
+
+/**
+ * Gives every shot with a person the anchor photo as its LAST reference (replacing the third one) and the fixed sentence at the end
+ * of its prompt. Shots without a person, and every shot when there is no anchor, come back unchanged. A line that would pass the
+ * Agent limit is refused, never cut (Flow's own rule, `AGENT_SHOT_LINE_TOO_LONG`).
+ */
+export function anchorShots<T extends AnchorableShot>(shots: readonly T[], anchorFile: string | null): AnchorShotsResult<T> {
+  if (anchorFile === null || anchorFile.trim() === "") {
+    return { ok: true, shots: [...shots] };
+  }
+  const anchor = anchorFile.trim();
+  const out: T[] = [];
+  for (const shot of shots) {
+    if (!isPersonShotPrompt(shot.promptText)) {
+      out.push(shot);
+      continue;
+    }
+    const promptText = `${shot.promptText.trimEnd()} ${SCALE_ANCHOR_SENTENCE}`;
+    const line = shotLine(WIDEST_BATCH_POSITION, { shotId: shot.shotId, promptText });
+    if (line.length > MAX_SHOT_LINE_CHARS) {
+      return {
+        ok: false,
+        error: {
+          code: "ANCHOR_PROMPT_TOO_LONG",
+          message_vi: `Cảnh ${shot.shotId} có người dài ${line.length} ký tự sau khi thêm câu giữ tỉ lệ, vượt tối đa ${MAX_SHOT_LINE_CHARS} ký tự của một dòng Agent.`,
+          action_vi: "Chạy lại vòng ảnh để AI viết kịch bản ngắn hơn, hoặc đặt settings.scale_anchor thành off. Chưa có gì được gửi sang Flow.",
+        },
+      };
+    }
+    const referenceImages = [...shot.referenceImages.filter((file) => file !== anchor).slice(0, REFERENCES_BEFORE_ANCHOR), anchor];
+    out.push({ ...shot, promptText, referenceImages });
+  }
+  return { ok: true, shots: out };
+}

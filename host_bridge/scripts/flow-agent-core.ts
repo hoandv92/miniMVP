@@ -90,12 +90,29 @@ const agentTrialSpecSchema = z.strictObject({
   aspectRatio: z.string().min(1).default("9:16"),
   model: z.string().min(1).default("Nano Banana 2.1"),
   promptStyle: z.enum([PromptStyle.JSON, PromptStyle.TEXT]).default(PromptStyle.JSON),
+  /** Length experiment only: raises the 480 / 2800 caps for this trial run. Production keeps the constants. */
+  limits: z
+    .strictObject({
+      maxLineChars: z.number().int().min(MAX_SHOT_LINE_CHARS).max(4000),
+      maxBatchChars: z.number().int().min(MAX_AGENT_BATCH_CHARS).max(8000),
+    })
+    .optional(),
   batches: z.array(batchSchema).min(1).max(MAX_SENDS_PER_RUN),
 });
 
 export type AgentShotSpec = z.infer<typeof shotSchema>;
 export type AgentBatchSpec = z.infer<typeof batchSchema>;
 export type AgentTrialSpec = z.infer<typeof agentTrialSpecSchema>;
+
+/** Prompt options of a trial run: the spec's header fields plus its optional length experiment. */
+export function trialPromptOptions(spec: AgentTrialSpec): BatchPromptOptions {
+  return {
+    aspectRatio: spec.aspectRatio,
+    model: spec.model,
+    style: spec.promptStyle,
+    ...(spec.limits === undefined ? {} : { maxLineChars: spec.limits.maxLineChars, maxBatchChars: spec.limits.maxBatchChars }),
+  };
+}
 
 export function parseAgentTrialSpec(raw: unknown): AgentTrialSpec {
   const parsed = agentTrialSpecSchema.safeParse(raw);

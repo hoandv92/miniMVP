@@ -3,14 +3,27 @@ import { DEFAULT_MAX_IMAGE_ROUNDS, EXPECTED_IMAGE_LONG_SIDE_PX, FULL_REDO_FEEDBA
 
 describe("resolveImageSettings", () => {
   it("fills the defaults when the settings are empty", () => {
-    expect(resolveImageSettings({})).toEqual({ ok: true, settings: { images_per_set: 6, max_image_rounds: 10, quick_reply_images: 6, start_round: 1 } });
+    expect(resolveImageSettings({})).toEqual({ ok: true, settings: { images_per_set: 6, max_image_rounds: 10, quick_reply_images: 6, start_round: 1, scale_anchor: "on" } });
+  });
+
+  it("reads settings.scale_anchor: on and off in any case, anything else is on with a warning (ANC-8)", () => {
+    for (const [raw, mode] of [["on", "on"], [" OFF ", "off"], ["Off", "off"], [undefined, "on"], ["", "on"]] as const) {
+      const result = resolveImageSettings({ scale_anchor: raw });
+      expect(result).toMatchObject({ ok: true, settings: { scale_anchor: mode } });
+      expect(result).not.toHaveProperty("warnings_vi");
+    }
+    for (const raw of ["maybe", "0", 1, true]) {
+      const result = resolveImageSettings({ scale_anchor: raw });
+      expect(result).toMatchObject({ ok: true, settings: { scale_anchor: "on" } });
+      expect((result as { warnings_vi: string[] }).warnings_vi[0]).toMatch(/scale_anchor/);
+    }
     expect(resolveImageSettings({ images_per_set: "", max_image_rounds: null })).toMatchObject({ ok: true, settings: { images_per_set: 6, max_image_rounds: 10 } });
   });
 
   it("reads numbers and numeric strings from the settings table", () => {
     expect(resolveImageSettings({ images_per_set: "4", max_image_rounds: 2, quick_reply_images: "3", start_round: 2 })).toEqual({
       ok: true,
-      settings: { images_per_set: 4, max_image_rounds: 2, quick_reply_images: 3, start_round: 2 },
+      settings: { images_per_set: 4, max_image_rounds: 2, quick_reply_images: 3, start_round: 2, scale_anchor: "on" },
     });
   });
 
@@ -155,5 +168,39 @@ describe("open review rounds (IMG-4, amend 2026-12-02)", () => {
       expect(note.indexOf("chỉ 1024")).toBeLessThan(note.indexOf("chưa xoá được dấu"));
       expect(note.indexOf("chưa xoá được dấu")).toBeLessThan(note.indexOf("Đã 3 vòng"));
     });
+  });
+});
+
+describe("roundNote names the Flow model behind the images (FMS-7)", () => {
+  const MAIN = "Nano Banana 3";
+  const SMALL = "Nano Banana 2.1";
+  const note = (input: Record<string, unknown>) => roundNote({ round: 1, max_image_rounds: 10, ...input } as never).note_vi;
+  const img = (index: number, side: number, extra: Record<string, unknown> = {}) => ({ index, width: side, height: side, ...extra });
+
+  it("images made on the fallback model say so and why, with the model that ran out", () => {
+    const text = note({ main_model: MAIN, preferred_model: MAIN, images: [img(1, 1024, { model: SMALL, model_reason: "fallback_quota" }), img(2, 1024, { model: SMALL, model_reason: "fallback_quota" }), img(3, 2048, { model: MAIN, model_reason: "preferred" })] });
+    expect(text).toMatch(/Ảnh 1, 2 tạo bằng Nano Banana 2\.1 vì Nano Banana 3 hết hạn mức/);
+    expect(text).not.toMatch(/chỉ 1024/);
+    expect(text).not.toMatch(/Ảnh 3 tạo bằng/);
+  });
+
+  it("a size-sensitive SKU on its small model gets one info line and no 2048 warning", () => {
+    const text = note({ main_model: MAIN, preferred_model: SMALL, size_sensitive: true, images: [img(1, 1024, { model: SMALL, model_reason: "preferred" }), img(2, 1024, { model: SMALL, model_reason: "preferred" })] });
+    expect(text).toMatch(/Hàng nhạy cảm cỡ[^\n]*Ảnh 1, 2[^\n]*Nano Banana 2\.1|Hàng nhạy cảm cỡ[^\n]*ảnh 1, 2[^\n]*Nano Banana 2\.1/i);
+    expect(text).not.toMatch(/chỉ 1024/);
+  });
+
+  it("a small image from the main model is still the old warning", () => {
+    const text = note({ main_model: MAIN, preferred_model: MAIN, images: [img(1, 1024, { model: MAIN, model_reason: "preferred" })] });
+    expect(text).toMatch(/Ảnh 1 chỉ 1024×1024 \(cần 2048\)/);
+  });
+
+  it("older jobs without model fields behave as before", () => {
+    expect(note({ images: [img(1, 1024)] })).toMatch(/Ảnh 1 chỉ 1024×1024 \(cần 2048\)/);
+    expect(note({ images: [img(1, 2048)] })).toBeNull();
+  });
+
+  it("a fallback line without the name of the model that ran out still reads well", () => {
+    expect(note({ images: [img(1, 1024, { model: SMALL, model_reason: "fallback_quota" })] })).toMatch(/Ảnh 1 tạo bằng Nano Banana 2\.1 vì model chính hết hạn mức/);
   });
 });

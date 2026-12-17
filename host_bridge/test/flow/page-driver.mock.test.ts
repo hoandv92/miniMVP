@@ -160,6 +160,10 @@ class FakeFlowPage implements DriverPage {
   aspectMenu = false;
   agentModeOn = false;
   agentToggleWorks = true;
+  /** Flow home of 2026-12-17: `none` = older layout without tabs, `projects` / `quick` = the tab Flow shows. */
+  homeTab: "none" | "projects" | "quick" = "none";
+  /** False: clicking the Projects tab does nothing (the New project button never appears). */
+  projectsTabWorks = true;
   drawerButtons = 0;
   drawerStuck = false;
   overlayLayers = 0;
@@ -327,8 +331,12 @@ class FakeFlowPage implements DriverPage {
         return this.chips > 0 || this.editorText !== "";
       case S.chipSpinner:
         return this.spinnerPolls > 0;
+      case S.projectsTab:
+        return this.currentUrl === HOME && this.homeTab !== "none";
+      case S.projectsTabSelected:
+        return this.currentUrl === HOME && this.homeTab === "projects";
       case S.newProjectButton:
-        return this.currentUrl === HOME;
+        return this.currentUrl === HOME && this.homeTab !== "quick";
       case S.aspectRatioMenuTrigger:
         return this.aspectMenu && this.overlayLayers > 0;
     }
@@ -402,6 +410,9 @@ class FakeFlowPage implements DriverPage {
           this.addChip(this.activeAsset);
           this.lagLeft = this.chipRenderLagReads;
         }
+        return;
+      case S.projectsTab:
+        if (this.projectsTabWorks) this.homeTab = "projects";
         return;
       case S.newProjectButton:
         this.currentUrl = NEW_PROJECT;
@@ -1207,6 +1218,38 @@ describe("openProject (spec 7.1)", () => {
 
     expect(await driver.openProject(null)).toBe(NEW_PROJECT);
     expect(page.actions()).toEqual([`goto:${HOME}`, click(S.newProjectButton)]);
+  });
+
+  it("switches Flow's home to the Projects tab before New project when Flow opened Quick Flows (2026-12-17)", async () => {
+    const { page, driver } = setup((p) => {
+      p.homeTab = "quick";
+    });
+
+    expect(await driver.openProject(null)).toBe(NEW_PROJECT);
+    expect(page.actions()).toEqual([`goto:${HOME}`, click(S.projectsTab), click(S.newProjectButton)]);
+  });
+
+  it("does not touch the tabs when the Projects tab is already selected", async () => {
+    const { page, driver } = setup((p) => {
+      p.homeTab = "projects";
+    });
+
+    expect(await driver.openProject(null)).toBe(NEW_PROJECT);
+    expect(page.actions()).toEqual([`goto:${HOME}`, click(S.newProjectButton)]);
+  });
+
+  it("says what the Flow home looked like when New project cannot be clicked", async () => {
+    const { driver } = setup((p) => {
+      p.homeTab = "quick";
+      p.projectsTabWorks = false;
+    });
+
+    const error = await driver.openProject(null).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(FlowDriverError);
+    expect((error as FlowDriverError).code).toBe(FlowDriverErrorCode.UiControlMissing);
+    expect((error as FlowDriverError).message_vi).toContain("tab Projects đang chọn: không");
+    expect((error as FlowDriverError).message_vi).toContain(HOME);
   });
 
   it("never reopens a tainted Project; makes a new one instead (spec 10.3)", async () => {

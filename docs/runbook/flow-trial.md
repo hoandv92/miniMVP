@@ -689,3 +689,14 @@ Chạy qua `flow-trial.ts` (luồng chính `POST /flow/jobs`, `flowMode` `agent`
 - Đã kiểm trên đĩa: `approved\` có 6 PNG đều **2048×2048** (5,4–6,1 MB), không có thư mục `2k`, log host_bridge ngày 2026-12-12 không có dòng `upscale` nào. Đạt `NOUP-4`, `NOUP-7`, `NOUP-11`.
 - Chưa kiểm: tải ảnh 2048 lên Pancake (giới hạn dung lượng của Pancake chưa rõ); giới hạn base64 của Gemini (các lượt đều qua nên chưa gặp).
 - Điểm AI lần này: 5/6 ảnh "CẦN XEM" (hình mờ, áo len); là chất lượng ảnh, không liên quan việc chấm theo lượt.
+
+## Thử độ dài prompt (2026-12-17): ngưỡng 480 ký tự/cảnh và 2.800 ký tự/lô chưa từng đo
+
+Mục đích: biết Flow Agent nhận được dòng cảnh dài tới đâu trước khi có cảnh báo hay ảnh hỏng, để quyết định có nâng `MAX_SHOT_LINE_CHARS` / `MAX_AGENT_BATCH_CHARS` hay không. Mã chạy thật (`src/flow/agent/prompt.ts`) **không đổi** giá trị: script thử có khoá `limits` (chỉ trong file thử) để nâng trần cho riêng lượt thử.
+
+- File thử: `host_bridge/scripts/flow-length-trial.json`: 4 lô, mỗi lô **một cảnh** (một lần Send) cho SKU `H0398T`, vòng 97 đến 100, cùng ba ảnh tham chiếu, cùng nội dung tả cảnh (túi hồng, người mẫu, sảnh nhà) kéo dài dần. Độ dài cả tin gửi Agent (đầu lô cộng dòng cảnh): `LEN400` 576, `LEN700` 873, `LEN1100` 1.277, `LEN1700` 1.870 ký tự. Dòng cảnh riêng: khoảng 450, 750, 1.150, 1.750.
+- Chạy từ gốc repo, host_bridge **không** có job đang chạy (`/health` báo `flow.state` là `idle`), Chrome Flow đã đăng nhập:
+  `npx --prefix host_bridge tsx host_bridge/scripts/flow-agent-trial.ts host_bridge/scripts/flow-length-trial.json`
+- Script dừng ở lô đầu tiên không lưu đủ ảnh hoặc gặp cảnh báo bất thường, nên mức sau không chạy. Xem kết quả ở `D:\camflow\sku\H0398T\02_images\round_97` … `round_100` (`agent_trial.json`: `promptChars`, `imagesSaved`, `unusual`).
+- Đọc kết quả: mức cao nhất mà `imagesSaved = 1`, không `unusual`, không đứng chờ quá 150 giây, và ảnh còn giống ý tả (không bỏ nửa sau câu) là ngưỡng an toàn. Đặt hằng số thấp hơn ngưỡng đó một mức.
+- Cầu dao: nếu Flow phản ứng bất thường, cầu dao có thể mở; chỉ Bắp Đại Ca mở lại bằng `/resume_flow`.

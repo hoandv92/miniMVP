@@ -129,6 +129,8 @@ export interface AgentCollectorSpec {
   outputDir: string;
   /** The batch's aspect ratio (batches never mix ratios); images in another ratio are refused (FLW-9). */
   aspectRatio?: string;
+  /** Model the batch runs on; given only when the runner has a quota store, so the wait looks for Flow's quota notice of that model (FMS-5). */
+  model?: string;
 }
 
 /** One Agent batch's collector; production wraps AgentBatchCollector and AgentPageWatch (runtime.ts). */

@@ -68,7 +68,12 @@ export interface ReadSkuImagesResult {
 export interface CopyReferencesResult {
   sku: string;
   files: string[];
+  /** `01_analysis/reference/anchor.<ext>` when a scale anchor photo was copied (spec ANC-2), otherwise null. */
+  anchor_file: string | null;
 }
+
+/** Stem of the scale anchor copy beside `ref_N` (spec ANC). */
+export const ANCHOR_FILE_STEM = "anchor";
 
 function stripBom(text: string): string {
   return text.startsWith(BOM) ? text.slice(1) : text;
@@ -310,18 +315,16 @@ export async function readSkuImages(dataRoot: string, sku: string, options: Read
   return { sku, images };
 }
 
-/** Copies 2–3 chosen source images from `00_source/<rel>` to `01_analysis/reference/ref_N.<ext>` atomically. */
+/** Copies 2–3 chosen source images from `00_source/<rel>` to `01_analysis/reference/ref_N.<ext>` atomically, plus an optional scale anchor as `anchor.<ext>`. */
 export async function copySkuReferences(
   dataRoot: string,
   sku: string,
   sourceFiles: readonly string[],
-  options: { skuPattern?: RegExp } = {},
+  options: { skuPattern?: RegExp; anchorFile?: string | null } = {},
 ): Promise<CopyReferencesResult> {
   const analysisDir = resolveSkuPath(dataRoot, sku, "01_analysis", { area: DataArea.Sku, skuPattern: options.skuPattern });
   const refDir = resolveSkuPath(dataRoot, sku, REFERENCE_DIR_REL, { area: DataArea.Sku, skuPattern: options.skuPattern });
-  const resolvedSources: { full: string; ext: string }[] = [];
-
-  for (const rel of sourceFiles) {
+  const resolveSource = async (rel: string): Promise<{ full: string; ext: string }> => {
     const normalized = rel.replace(/\\/g, "/");
     const skuRel = normalized.startsWith(`${SOURCE_FOLDER}/`) ? normalized : `${SOURCE_FOLDER}/${normalized}`;
     const full = resolveSkuPath(dataRoot, sku, skuRel, { area: DataArea.Sku, skuPattern: options.skuPattern });
@@ -336,14 +339,22 @@ export async function copySkuReferences(
     } catch {
       throw new FilesError(FilesErrorCode.SkuFileNotFound, `Ảnh tham chiếu "${rel}" không tồn tại trong 00_source của ${sku}.`, "Chỉ chọn ảnh có thật trong 00_source.");
     }
-    resolvedSources.push({ full, ext });
+    return { full, ext };
+  };
+
+  const resolvedSources: { full: string; ext: string }[] = [];
+  for (const rel of sourceFiles) {
+    resolvedSources.push(await resolveSource(rel));
   }
+  // The anchor may also be one of the references; it is then copied once more under its own name.
+  const anchorSource = options.anchorFile ? await resolveSource(options.anchorFile) : null;
 
   await mkdir(analysisDir, { recursive: true });
   const staging = join(analysisDir, `.reference-tmp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`);
   const backup = join(analysisDir, `.reference-bak-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`);
   await mkdir(staging, { recursive: true });
   const outFiles: string[] = [];
+  let anchorFile: string | null = null;
   try {
     for (let i = 0; i < resolvedSources.length; i++) {
       const item = resolvedSources[i];
@@ -351,6 +362,11 @@ export async function copySkuReferences(
       const fileName = `ref_${i + 1}${item.ext}`;
       await copyFile(item.full, join(staging, fileName));
       outFiles.push(`${REFERENCE_DIR_REL}/${fileName}`);
+    }
+    if (anchorSource !== null) {
+      const anchorName = `${ANCHOR_FILE_STEM}${anchorSource.ext}`;
+      await copyFile(anchorSource.full, join(staging, anchorName));
+      anchorFile = `${REFERENCE_DIR_REL}/${anchorName}`;
     }
     let hadOld = false;
     try {
@@ -376,5 +392,5 @@ export async function copySkuReferences(
     }
     throw new FilesError(FilesErrorCode.WriteFailed, `Không chép được ảnh tham chiếu cho ${sku} (${(error as NodeJS.ErrnoException).code ?? "lỗi"}).`, "Kiểm ổ đĩa và quyền ghi rồi chạy lại.");
   }
-  return { sku, files: outFiles };
+  return { sku, files: outFiles, anchor_file: anchorFile };
 }

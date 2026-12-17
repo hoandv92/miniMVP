@@ -2,6 +2,7 @@
  * Image round rules (LOGIC-1, decision 0008): settings limits, the next round after feedback or a full redo, and the state
  * restored on /retry. Moved out of the image_generation Code nodes; pure.
  */
+import { ScaleAnchorMode, type ScaleAnchorModeValue } from "./scale-anchor.js";
 
 export const DEFAULT_IMAGES_PER_SET = 6;
 /** Safety cap only (IMG-4, amend 2026-12-02): rounds end when Bắp Đại Ca approves; the cap guards against endless mis-clicks. */
@@ -23,6 +24,8 @@ export interface ImageSettings {
   max_image_rounds: number;
   quick_reply_images: number;
   start_round: number;
+  /** `settings.scale_anchor` (ANC-8). */
+  scale_anchor: ScaleAnchorModeValue;
 }
 
 export interface SettingsInput {
@@ -30,9 +33,10 @@ export interface SettingsInput {
   max_image_rounds?: unknown;
   quick_reply_images?: unknown;
   start_round?: unknown;
+  scale_anchor?: unknown;
 }
 
-export type SettingsResult = { ok: true; settings: ImageSettings } | { ok: false; error: { code: string; message_vi: string; action_vi: string } };
+export type SettingsResult = { ok: true; settings: ImageSettings; warnings_vi?: string[] } | { ok: false; error: { code: string; message_vi: string; action_vi: string } };
 
 class SettingError extends Error {
   constructor(readonly label: string, readonly raw: unknown) {
@@ -51,6 +55,18 @@ function boundedInteger(raw: unknown, fallback: number, label: string): number {
   return value;
 }
 
+/** `settings.scale_anchor`: on or off in any case; missing or empty is on; any other value is on with a warning (a typo never stops a job). */
+export function resolveScaleAnchor(raw: unknown): { mode: ScaleAnchorModeValue; warning_vi?: string } {
+  if (raw === undefined || raw === null || (typeof raw === "string" && raw.trim() === "")) {
+    return { mode: ScaleAnchorMode.On };
+  }
+  const text = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+  if (text === ScaleAnchorMode.On || text === ScaleAnchorMode.Off) {
+    return { mode: text };
+  }
+  return { mode: ScaleAnchorMode.On, warning_vi: `settings.scale_anchor có giá trị lạ (${JSON.stringify(raw)}): dùng "on". Đặt "on" hoặc "off" trong bảng settings của n8n.` };
+}
+
 /** Reads `settings.images_per_set`, `max_image_rounds`, `quick_reply_images` (1–20 each) and the round to start at. */
 export function resolveImageSettings(input: SettingsInput): SettingsResult {
   try {
@@ -59,7 +75,8 @@ export function resolveImageSettings(input: SettingsInput): SettingsResult {
     const quick_reply_images = boundedInteger(input.quick_reply_images, DEFAULT_QUICK_REPLY_IMAGES, "quick_reply_images");
     const rawStart = Number(input.start_round ?? FIRST_ROUND);
     const start_round = Number.isFinite(rawStart) && rawStart >= FIRST_ROUND ? Math.min(Math.floor(rawStart), max_image_rounds) : FIRST_ROUND;
-    return { ok: true, settings: { images_per_set, max_image_rounds, quick_reply_images, start_round } };
+    const anchor = resolveScaleAnchor(input.scale_anchor);
+    return { ok: true, settings: { images_per_set, max_image_rounds, quick_reply_images, start_round, scale_anchor: anchor.mode }, ...(anchor.warning_vi ? { warnings_vi: [anchor.warning_vi] } : {}) };
   } catch (error) {
     if (error instanceof SettingError) {
       return {
@@ -149,6 +166,9 @@ export interface RoundImageSize {
   index: number;
   width: number;
   height: number;
+  /** Flow model the image was made with and why (`preferred`, `fallback_quota`, `all_exhausted`), from the job manifest (FMS-4); absent for older jobs. */
+  model?: string;
+  model_reason?: string;
 }
 
 /** Result of the watermark step for one image (WMK-7); the outcome names are those of `WatermarkOutcome`. */
@@ -166,7 +186,17 @@ export interface RoundNoteInput {
   images?: RoundImageSize[];
   /** What the watermark step did to each image (WMK-7); omitted when the step did not run. */
   watermarks?: RoundImageWatermark[];
+  /** `settings.flow_model`: the model that gives 2048 px images; an image from another model is not expected to be 2048 (FMS-7). */
+  main_model?: string;
+  /** The model the job started on for this SKU (FMS-2), named when images fell back to another one. */
+  preferred_model?: string;
+  /** The SKU's `size_sensitive` flag (FMS-1). */
+  size_sensitive?: boolean;
 }
+
+const sameModel = (a: string, b: string): boolean => a.replace(/\s+/g, " ").trim().toLowerCase() === b.replace(/\s+/g, " ").trim().toLowerCase();
+const MODEL_REASON_FALLBACK = "fallback_quota";
+const MODEL_REASON_PREFERRED = "preferred";
 
 /** Why an image still needs a look, per watermark outcome; images that were cleaned or are clean are not listed. */
 const WATERMARK_FLAG_TEXT: Record<string, string> = {
@@ -193,9 +223,34 @@ function watermarkWarning(watermarks: readonly RoundImageWatermark[] | undefined
   return `⚠️ Dấu Flow: ${parts.join("; ")}. Xem kỹ góc dưới phải khi duyệt.`;
 }
 
+/** An image from a model other than the main one is not expected to be 2048 px (Nano Banana 2.1 gives 1024); the rest are (FMS-7). */
+function expects2048(image: RoundImageSize, mainModel: string | undefined): boolean {
+  return image.model === undefined || mainModel === undefined || sameModel(image.model, mainModel);
+}
+
+/** Lines about the Flow model: images that fell back because their model ran out of quota, and the info line of a size-sensitive SKU (FMS-7). */
+function modelLines(input: RoundNoteInput): string[] {
+  const images = input.images ?? [];
+  const lines: string[] = [];
+  const fellBack = images.filter((image) => image.model !== undefined && image.model_reason === MODEL_REASON_FALLBACK);
+  for (const model of [...new Set(fellBack.map((image) => image.model as string))]) {
+    const indexes = fellBack.filter((image) => image.model === model).map((image) => image.index);
+    const ranOut = input.preferred_model === undefined || input.preferred_model === "" ? "model chính" : input.preferred_model;
+    lines.push(`🔁 Ảnh ${indexes.join(", ")} tạo bằng ${model} vì ${ranOut} hết hạn mức.`);
+  }
+  if (input.size_sensitive === true) {
+    const own = images.filter((image) => image.model !== undefined && image.model_reason === MODEL_REASON_PREFERRED);
+    for (const model of [...new Set(own.map((image) => image.model as string))]) {
+      const indexes = own.filter((image) => image.model === model).map((image) => image.index);
+      lines.push(`ℹ️ Hàng nhạy cảm cỡ nên ảnh ${indexes.join(", ")} tạo bằng ${model}.`);
+    }
+  }
+  return lines;
+}
+
 /** Warning line for images whose long side is under `EXPECTED_IMAGE_LONG_SIDE_PX`; `null` when none is. */
-function sizeWarning(images: readonly RoundImageSize[] | undefined): string | null {
-  const small = (images ?? []).filter((image) => Math.max(image.width, image.height) < EXPECTED_IMAGE_LONG_SIDE_PX);
+function sizeWarning(images: readonly RoundImageSize[] | undefined, mainModel?: string): string | null {
+  const small = (images ?? []).filter((image) => expects2048(image, mainModel) && Math.max(image.width, image.height) < EXPECTED_IMAGE_LONG_SIDE_PX);
   if (small.length === 0) {
     return null;
   }
@@ -218,6 +273,6 @@ function roundLine(input: RoundNoteInput): string | null {
  * round under the safety cap.
  */
 export function roundNote(input: RoundNoteInput): { note_vi: string | null } {
-  const lines = [sizeWarning(input.images), watermarkWarning(input.watermarks), roundLine(input)].filter((line): line is string => line !== null);
+  const lines = [...modelLines(input), sizeWarning(input.images, input.main_model), watermarkWarning(input.watermarks), roundLine(input)].filter((line): line is string => line !== null);
   return { note_vi: lines.length === 0 ? null : lines.join("\n") };
 }

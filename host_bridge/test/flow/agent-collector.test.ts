@@ -390,6 +390,28 @@ describe("AgentBatchCollector: while waiting", () => {
     expect(shotOf(result, "AG03")?.error?.code).toBe(AgentCollectErrorCode.CHAT_FAILURE);
   });
 
+  it("a quota notice ends the batch at once: saved shots stay, the others get FLOW_MODEL_QUOTA_EXHAUSTED, the hours are reported (FMS-5)", async () => {
+    let notice: { exhausted: true; resets_in_hours: number | null } | null = null;
+    const { collector, clock } = harness({ checkQuota: async () => notice }, Object.fromEntries([served(1)]));
+    collector.accept([agentRecord(1, tagged("AG01"))]);
+    await collector.whenIdle();
+    notice = { exhausted: true, resets_in_hours: 19 };
+    const result = await collector.wait();
+    expect(clock.now()).toBeLessThan(AGENT_COLLECT_TIMEOUT_MS);
+    expect(result.status).toBe(AgentCollectStatus.QUOTA_EXHAUSTED);
+    expect(result.quota).toEqual({ resets_in_hours: 19 });
+    expect(shotOf(result, "AG01")).toMatchObject({ error: null, image: { fileName: "image_AG01.jpg" } });
+    expect(shotOf(result, "AG02")?.error?.code).toBe(AgentCollectErrorCode.QUOTA_EXHAUSTED);
+    expect(shotOf(result, "AG03")?.error?.code).toBe(AgentCollectErrorCode.QUOTA_EXHAUSTED);
+  });
+
+  it("a quota check that throws or answers null is no signal", async () => {
+    const throwing = harness({ shots: [FIRST_SHOT], timeoutMs: 2_000, checkQuota: async () => { throw new Error("page gone"); } });
+    await expect(throwing.collector.wait()).resolves.toMatchObject({ status: AgentCollectStatus.NONE, quota: null });
+    const quiet = harness({ shots: [FIRST_SHOT], timeoutMs: 2_000, checkQuota: async () => null });
+    await expect(quiet.collector.wait()).resolves.toMatchObject({ status: AgentCollectStatus.NONE, quota: null });
+  });
+
   it("unusual activity in the chat ends the batch without shot errors: the guard trips the breaker (shots back to pending)", async () => {
     const { collector } = harness({ checkChat: async () => AgentChatSignal.UNUSUAL_ACTIVITY });
     const result = await collector.wait();

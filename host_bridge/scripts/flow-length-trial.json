@@ -1,0 +1,75 @@
+{
+ "aspectRatio": "1:1",
+ "model": "Nano Banana 2.1",
+ "promptStyle": "json",
+ "limits": {
+  "maxLineChars": 2000,
+  "maxBatchChars": 3000
+ },
+ "batches": [
+  {
+   "sku": "H0398T",
+   "round": 97,
+   "projectKey": "H0398T",
+   "shots": [
+    {
+     "shotId": "LEN400",
+     "promptText": "Exact same product as the reference images, same shape, colors and details, held by top handle by a young slim Khmer woman, fair warm skin, chic outfit, alone, in a navy blazer over a white tee. Real-life setting, natural uncluttered background in a sunlit home entryway with a wooden console table and a small potted green plant. Soft warm morning sunlight from a tall window casts gentle shadows.",
+     "referenceImages": [
+      "01_analysis/reference/ref_1.jpg",
+      "01_analysis/reference/ref_2.jpeg",
+      "01_analysis/reference/ref_3.jpg"
+     ]
+    }
+   ]
+  },
+  {
+   "sku": "H0398T",
+   "round": 98,
+   "projectKey": "H0398T",
+   "shots": [
+    {
+     "shotId": "LEN700",
+     "promptText": "Exact same product as the reference images, same shape, colors and details, held by top handle by a young slim Khmer woman, fair warm skin, chic outfit, alone, in a navy blazer over a white tee. Real-life setting, natural uncluttered background in a sunlit home entryway with a wooden console table and a small potted green plant. Soft warm morning sunlight from a tall window casts gentle shadows on the cream wall behind her. The small rectangular bag is about half as wide as her waist and sits at hip height with the gold twist lock facing the camera. The embossed crocodile texture of the pink leather, the stitched belt strap and the metal lock stay sharp and clearly visible. Her pose is.",
+     "referenceImages": [
+      "01_analysis/reference/ref_1.jpg",
+      "01_analysis/reference/ref_2.jpeg",
+      "01_analysis/reference/ref_3.jpg"
+     ]
+    }
+   ]
+  },
+  {
+   "sku": "H0398T",
+   "round": 99,
+   "projectKey": "H0398T",
+   "shots": [
+    {
+     "shotId": "LEN1100",
+     "promptText": "Exact same product as the reference images, same shape, colors and details, held by top handle by a young slim Khmer woman, fair warm skin, chic outfit, alone, in a navy blazer over a white tee. Real-life setting, natural uncluttered background in a sunlit home entryway with a wooden console table and a small potted green plant. Soft warm morning sunlight from a tall window casts gentle shadows on the cream wall behind her. The small rectangular bag is about half as wide as her waist and sits at hip height with the gold twist lock facing the camera. The embossed crocodile texture of the pink leather, the stitched belt strap and the metal lock stay sharp and clearly visible. Her pose is relaxed and natural, one hand on the handle, a calm friendly look toward the light, shoulders turned slightly. A slim wooden bench with a folded linen throw stands to the left and a round mirror with a thin black frame hangs on the right wall. The floor is warm light wood, the air feels fresh and the colors are true to life, with no filter and no extra accessories on her wrists or fingers. Camera at.",
+     "referenceImages": [
+      "01_analysis/reference/ref_1.jpg",
+      "01_analysis/reference/ref_2.jpeg",
+      "01_analysis/reference/ref_3.jpg"
+     ]
+    }
+   ]
+  },
+  {
+   "sku": "H0398T",
+   "round": 100,
+   "projectKey": "H0398T",
+   "shots": [
+    {
+     "shotId": "LEN1700",
+     "promptText": "Exact same product as the reference images, same shape, colors and details, held by top handle by a young slim Khmer woman, fair warm skin, chic outfit, alone, in a navy blazer over a white tee. Real-life setting, natural uncluttered background in a sunlit home entryway with a wooden console table and a small potted green plant. Soft warm morning sunlight from a tall window casts gentle shadows on the cream wall behind her. The small rectangular bag is about half as wide as her waist and sits at hip height with the gold twist lock facing the camera. The embossed crocodile texture of the pink leather, the stitched belt strap and the metal lock stay sharp and clearly visible. Her pose is relaxed and natural, one hand on the handle, a calm friendly look toward the light, shoulders turned slightly. A slim wooden bench with a folded linen throw stands to the left and a round mirror with a thin black frame hangs on the right wall. The floor is warm light wood, the air feels fresh and the colors are true to life, with no filter and no extra accessories on her wrists or fingers. Camera at chest height, eighty five millimeter lens feel, shallow depth of field, the background softly blurred but still readable as a real home. There is no readable text, no sign and no logo anywhere in the scene, and nobody else appears in the frame. The overall mood is clean, modern and inviting, like a real photo taken by a friend on a bright morning. Real-life setting, natural uncluttered background in a sunlit home entryway with a wooden console table and a small potted green plant. Soft warm morning sunlight from a tall window casts gentle shadows on the cream wall behind her. The small.",
+     "referenceImages": [
+      "01_analysis/reference/ref_1.jpg",
+      "01_analysis/reference/ref_2.jpeg",
+      "01_analysis/reference/ref_3.jpg"
+     ]
+    }
+   ]
+  }
+ ]
+}

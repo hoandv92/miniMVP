@@ -204,4 +204,35 @@ describe("copySkuReferences", () => {
     expect(((await failureOf(copySkuReferences(root, "A0123", ["clip.mp4", "主图/2.webp"]))) as FilesError).code).toBe(FilesErrorCode.ExtensionNotAllowed);
     expect(existsSync(join(root, "sku", "A0123", "01_analysis", "reference", "ref_1.jpg"))).toBe(true);
   });
+
+  it("copies the scale anchor as anchor.<ext> beside the references and answers its path (ANC-2)", async () => {
+    const copied = await copySkuReferences(root, "A0123", ["Chi tiết/ảnh 1.jpg", "主图/2.webp"], { anchorFile: "主图/2.webp" });
+    expect(copied.files).toEqual(["01_analysis/reference/ref_1.jpg", "01_analysis/reference/ref_2.webp"]);
+    expect(copied.anchor_file).toBe("01_analysis/reference/anchor.webp");
+    const refDir = join(root, "sku", "A0123", "01_analysis", "reference");
+    expect(readdirSync(refDir).sort()).toEqual(["anchor.webp", "ref_1.jpg", "ref_2.webp"]);
+  });
+
+  it("answers anchor_file null and writes no anchor file when none is given or it is empty", async () => {
+    for (const options of [{}, { anchorFile: "" }, { anchorFile: null }]) {
+      const copied = await copySkuReferences(root, "A0123", ["Chi tiết/ảnh 1.jpg", "主图/2.webp"], options);
+      expect(copied.anchor_file).toBeNull();
+      expect(readdirSync(join(root, "sku", "A0123", "01_analysis", "reference")).sort()).toEqual(["ref_1.jpg", "ref_2.webp"]);
+    }
+  });
+
+  it("a stale anchor of an earlier run does not survive a run without one", async () => {
+    await copySkuReferences(root, "A0123", ["Chi tiết/ảnh 1.jpg", "主图/2.webp"], { anchorFile: "主图/2.webp" });
+    await copySkuReferences(root, "A0123", ["Chi tiết/ảnh 1.jpg", "主图/2.webp"]);
+    expect(readdirSync(join(root, "sku", "A0123", "01_analysis", "reference")).sort()).toEqual(["ref_1.jpg", "ref_2.webp"]);
+  });
+
+  it("refuses a missing or non-image anchor and keeps the existing references", async () => {
+    await copySkuReferences(root, "A0123", ["Chi tiết/ảnh 1.jpg", "主图/2.webp"]);
+    const missing = (await failureOf(copySkuReferences(root, "A0123", ["Chi tiết/ảnh 1.jpg", "主图/2.webp"], { anchorFile: "missing.jpg" }))) as FilesError;
+    expect(missing.code).toBe(FilesErrorCode.SkuFileNotFound);
+    const video = (await failureOf(copySkuReferences(root, "A0123", ["Chi tiết/ảnh 1.jpg", "主图/2.webp"], { anchorFile: "clip.mp4" }))) as FilesError;
+    expect(video.code).toBe(FilesErrorCode.ExtensionNotAllowed);
+    expect(readdirSync(join(root, "sku", "A0123", "01_analysis", "reference")).sort()).toEqual(["ref_1.jpg", "ref_2.webp"]);
+  });
 });

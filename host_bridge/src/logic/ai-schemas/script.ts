@@ -1,4 +1,5 @@
 import { MAX_SHOT_LINE_CHARS, shotLine } from "../../flow/agent/prompt.js";
+import { isPersonShotPrompt, SCALE_ANCHOR_SENTENCE } from "../scale-anchor.js";
 import { type AiIssue, expectedNumbers, isPlainObject, isText, issue, moneyIssues, numbersMatch } from "./common.js";
 
 export interface ScriptContext {
@@ -10,13 +11,15 @@ export interface ScriptContext {
   images_per_set?: number;
   /** Flow execution mode; `"agent"` (default) forbids digits/brackets and checks the wrapped JSON shot line length. */
   flow_mode?: "agent" | "direct";
+  /** True when the SKU has a scale anchor: a shot with a person gets `SCALE_ANCHOR_SENTENCE` appended, so its wrapped line must fit with it (ANC-4). */
+  scale_anchor?: boolean;
 }
 
 export const ALLOWED_ASPECT_RATIOS = ["3:4", "4:3", "1:1", "9:16", "16:9"] as const;
 const DEFAULT_FLOW_MODE = "agent";
 const AGENT_FORBIDDEN_CHARS = /[\d[\]]/;
 
-function validateShot(shot: unknown, index: number, flowMode: "agent" | "direct", issues: AiIssue[]): void {
+function validateShot(shot: unknown, index: number, flowMode: "agent" | "direct", scaleAnchor: boolean, issues: AiIssue[]): void {
   const basePath = `shots[${index}]`;
   if (!isPlainObject(shot)) {
     issues.push(issue("SHOT_INVALID", basePath, `${basePath} phải là một đối tượng JSON.`));
@@ -45,7 +48,8 @@ function validateShot(shot: unknown, index: number, flowMode: "agent" | "direct"
       issues.push(issue("PROMPT_AGENT_FORBIDDEN_CHARS", `${basePath}.prompt_en`, "prompt_en ở chế độ Agent không được chứa chữ số hoặc dấu ngoặc vuông [ ]."));
     }
     const shotId = Number.isInteger(shot.shot_no) ? `S${shot.shot_no}` : `S${index + 1}`;
-    const wrapped = shotLine(0, { shotId, promptText: promptEn });
+    const withAnchor = scaleAnchor && isPersonShotPrompt(promptEn);
+    const wrapped = shotLine(0, { shotId, promptText: withAnchor ? `${promptEn.trimEnd()} ${SCALE_ANCHOR_SENTENCE}` : promptEn });
     if (wrapped.length > MAX_SHOT_LINE_CHARS) {
       issues.push(issue("PROMPT_TOO_LONG", `${basePath}.prompt_en`, `Dòng cảnh Agent sau khi bọc dài ${wrapped.length} ký tự, vượt tối đa ${MAX_SHOT_LINE_CHARS} ký tự.`));
     }
@@ -81,7 +85,7 @@ export function validateScript(payload: unknown, context: ScriptContext = {}): A
       issues.push(issue("SHOTS_MISMATCH", "shots", `Danh sách shot_no không khớp hoặc bị trùng với các cảnh cần tạo (${expected.join(", ")}).`));
     }
     payload.shots.forEach((shot, index) => {
-      validateShot(shot, index, flowMode, issues);
+      validateShot(shot, index, flowMode, context.scale_anchor === true, issues);
     });
   }
 

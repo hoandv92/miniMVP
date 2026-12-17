@@ -56,6 +56,13 @@ export const driverErrors = {
       `Không bấm được ${controlVi} trên Flow sau ${seconds(timeoutMs)} giây.`,
       `${CHECK_CHROME}; nếu Flow đổi giao diện, cập nhật selector tương ứng trong host_bridge/src/flow/driver/selectors.ts.`,
     ),
+  /** `stateVi` says what the Flow home looked like (URL, selected tab, overlay) so the next failure explains itself. */
+  newProjectMissing: (timeoutMs: number, stateVi: string) =>
+    new FlowDriverError(
+      FlowDriverErrorCode.UiControlMissing,
+      `Không bấm được nút "New project" trên Flow sau ${seconds(timeoutMs)} giây. Trang lúc đó: ${stateVi}.`,
+      `${CHECK_CHROME}; nếu Flow đổi giao diện trang chủ, cập nhật selector newProjectButton, projectsTab trong host_bridge/src/flow/driver/selectors.ts.`,
+    ),
   referenceUnreadable: (path: string) =>
     new FlowDriverError(
       FlowDriverErrorCode.ReferenceUnreadable,

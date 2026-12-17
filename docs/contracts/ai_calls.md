@@ -32,6 +32,8 @@ Quy tắc chung:
   "material": "string", "shape": "string",
   "fragile_details": ["chi tiết dễ bị AI vẽ sai: logo, nút, khóa, chữ in"],
   "reference_images": ["<tên file trong 00_source>", "... 2–3 ảnh rõ nhất, thấy trọn sản phẩm, ít chữ"],
+  "scale_anchor_image": "<tên file trong 00_source có người hoặc bàn tay dùng sản phẩm, hoặc chuỗi rỗng>",
+  "size_sensitive": false,
   "analysis_images": ["... 2–6 ảnh AI dùng để hiểu sản phẩm, gồm mọi ảnh của reference_images"],
   "image_facts": ["Nặng 560 g", "Pin lithium 18650", "... thông số kỹ thuật đọc được trên ảnh, tối đa 20 câu, mỗi câu ≤ 120 ký tự"],
   "image_fact_sources": ["<tên file>", "... cùng độ dài và thứ tự với image_facts"]
@@ -39,6 +41,8 @@ Quy tắc chung:
 ```
 - Amend 2026-12-12 (`INT-2`): `selling_points` là kho tính năng của bước viết (TXT-5), 3–12 câu (trước đây 3–5); Bắp Đại Ca có thể sửa trên Telegram.
 - Amend 2026-12-11 (`INT-2`, `INT-5`): `analysis_images`, `image_facts` và `image_fact_sources` không bắt buộc (SKU phân tích trước đây không có). `image_facts` chỉ ghi thông số kỹ thuật đúng con số trên ảnh; lỗi `IMAGE_FACT_FORBIDDEN` khi có giá, `%`, link, số điện thoại, bảo hành, đổi trả, giao hàng, khuyến mãi, cam kết; `IMAGE_FACT_APPROXIMATE` khi có "khoảng", "tương đương", "xấp xỉ"; `IMAGE_FACT_INVALID` khi sai dạng hoặc `image_fact_sources` lệch độ dài hay trỏ file không có trong `00_source`; `ANALYSIS_IMAGES_INVALID` khi không có 2–6 ảnh khác nhau thật hoặc thiếu một ảnh tham chiếu. Tên ảnh nguồn không bị coi là tiền hay số.
+- Amend 2026-12-17 (`ANC-1`): `scale_anchor_image` không bắt buộc (SKU phân tích trước đây không có; thiếu hoặc `""` nghĩa là không có ảnh người dùng sản phẩm). Khi có, phải là một file ảnh (`.jpg`, `.jpeg`, `.png`, `.webp`) có thật trong `00_source`, lỗi `SCALE_ANCHOR_INVALID`; không phải trường người sửa được (`EDIT_FIELD_UNKNOWN`) và không bị đọc như tiền.
+- Amend 2026-12-17 (`FMS-1`): `size_sensitive` (boolean) không bắt buộc (SKU cũ không có, coi như `false`). `true` cho hàng mà cỡ thật so với cơ thể là điểm bán và dễ bị vẽ sai (túi cỡ nhỏ và vừa, đồng hồ, trang sức, phụ kiện điện thoại nhỏ, tai nghe, đồ dùng một tay); `false` cho hàng lớn hoặc cỡ không quan trọng; không chắc thì `false`. Không phải boolean: lỗi `SIZE_SENSITIVE_INVALID`. Người sửa được bằng dòng `size_sensitive: yes|no` (cũng nhận `có`, `không`, `true`, `false`, không phân biệt hoa thường); giá trị khác: `SIZE_SENSITIVE_INVALID` tiếng Việt, không ghi brief. Spec `FMS`: cờ chọn model Flow cho SKU.
 - Kiểm: `reference_images` phải là file có thật trong `00_source`; `age_min` < `age_max`, trong khoảng 13–65; không có giá hoặc ký hiệu tiền tệ ở bất kỳ trường nào.
 
 ## 2. `image_script` → schema `script` (IMG-2)
@@ -54,11 +58,17 @@ Quy tắc chung:
 }
 ```
 - Kiểm: đủ `images_per_set` cảnh (hoặc đúng các số cần làm lại); `prompt_en` ≤ 480 ký tự, một dòng, không có ký tự `@`; `scene_id` thuộc danh sách ứng viên.
+- Amend 2026-12-17 (`ANC-4`, `ANC-5`): prompt có thêm hai biến `image_facts_text` (các câu `image_facts` đã xác nhận nối bằng `; `, hoặc `không có`) và `prompt_max_chars` (360, hoặc ít hơn khi SKU có ảnh mỏ neo: phần còn lại của dòng Agent 480 ký tự sau câu cố định `SCALE_ANCHOR_SENTENCE` mà mã thêm vào cảnh có người). Quy tắc mới: mỗi `prompt_en` có người nói bằng chữ (không chữ số) sản phẩm to cỡ nào cạnh cơ thể, suy từ `image_facts_text`; không có thông số thì không viết gì về cỡ. Kiểm: `validate-ai` schema `script` nhận `scale_anchor: true` và khi đó dòng Agent của cảnh có người (cụm `young slim Khmer woman|man`) cộng câu cố định phải ≤ 480 ký tự (`PROMPT_TOO_LONG`); luật không chữ số giữ nguyên.
+- Amend 2026-12-17 (nền nghèo chi tiết, Bắp Đại Ca báo sau lần chạy H0351T): câu cố định của mỏ neo rút còn khoảng 100 ký tự nên `prompt_max_chars` của SKU có mỏ neo lên khoảng 300 (trước 262); câu bắt buộc trong mọi `prompt_en` là `real-life setting, natural uncluttered background` (trước `…simple background`); luật 5 của `image_script.md` đòi hai đến ba chi tiết đời thật và cấm chữ đọc được trong nền.
+- Amend 2026-12-17 (đa dạng bối cảnh và trang phục, Bắp Đại Ca): `scene_id` là chủ đề của bộ; luật 7 của `image_script.md` đặt các ảnh ở ít nhất ba góc khác nhau, luật 8 bắt mỗi ảnh có người mặc bộ khác kiểu, khác màu, hiện đại, không be/lanh mặc định. Chỉ đổi chữ của prompt, không đổi schema hay kiểm của `validate-ai`.
+- Amend 2026-12-17 (không lộ mặt, một màu một ảnh, không phụ kiện lạ, Bắp Đại Ca): luật 9 và 10 của `image_script.md` bắt mọi `prompt_en` có người chứa nguyên văn `cropped from the neck down, face out of frame`, mỗi ảnh đúng một sản phẩm một màu, không chép phụ kiện từ ảnh tham chiếu; `score_images.md` thêm ba lý do trượt (`lộ mặt người mẫu`, `nhiều màu sản phẩm trong một ảnh`, `thừa phụ kiện`). Phần bọc dòng Agent tính 56 ký tự (trước 80, đo thực khoảng 48) nên `prompt_max_chars` của SKU có mỏ neo lên 318; kiểm cứng vẫn là dòng bọc ≤ 480. Chỉ đổi chữ prompt và một hằng, không đổi schema.
+- Amend 2026-12-18 (bộ chấm sai màu): `/logic/round-context` trả thêm `context.product_colors_text` (các màu của `brief.colors` nối bằng `, `, hoặc `not listed`); workflow `image_round` điền vào biến `product_colors` của `score_images.md`, nên bộ chấm coi mọi màu trong danh sách là đúng. Luật 8 của `image_script.md` chọn màu áo từ một bảng 12 màu, cấm be, kem, lanh, khaki.
 
 ## 3. `score_images` → schema `scores` (IMG-2)
 - Prompt: `sop/prompts/score_images.md`. Đầu vào: ảnh vừa sinh, ảnh tham chiếu, `fragile_details`.
 - Ra: `{"images": [{"image_no": 1, "pass": true, "issues": ["sai màu nắp", "có chữ"], "confidence": 0.0}]}`.
 - Chỉ là gợi ý cho người duyệt. Không tự loại ảnh.
+- Amend 2026-12-17 (`ANC-6`, `ANC-7`): đầu vào có thêm `image_facts_text` (như mục 2) và, nếu SKU có ảnh mỏ neo, **ảnh mỏ neo gắn nhãn `Scale reference`** đặt sau các ảnh tham chiếu thường và trước ảnh vừa sinh (chỉ để so cỡ). Với ảnh có người, bộ chấm được trả `pass: false` kèm lý do `sản phẩm to hơn thật so với người mẫu` (hoặc `nhỏ hơn thật`) **chỉ khi lệch rõ** (khoảng một phần ba trở lên); lệch nhẹ, không chắc, ảnh không người thì không xét cỡ. Số đo của AI nhiễu (đo thử 2026-12-17: dao động ±0,15–0,25 giữa các lượt), nên lý do này là gợi ý cho người duyệt như mọi lý do khác, không phải cổng chặn. Ngân sách byte của lượt chấm tính cả ảnh mỏ neo (`reference_bytes`).
 - Chấm theo lượt (amend 2026-12-12, `NOUP-10`): `image_round` đọc dung lượng ảnh tham chiếu và ảnh vòng (`/files/image-sizes`), xin cách chia lượt ở `/logic/score-batches` (tối đa 3 ảnh một lượt, dưới ngân sách byte cùng ảnh tham chiếu), rồi chạy sub-workflow `image_score_batch` một lần cho mỗi lượt. Mỗi lượt gửi đủ ảnh tham chiếu và chỉ ảnh của lượt đó; `image_no` là vị trí trong bộ (lượt `[4,5,6]` gửi `image_no = 4, 5, 6`, không đánh lại từ 1). Mỗi lượt kiểm `scores` với `expected_shots` = số ảnh của lượt; sai thì thử lại một lần riêng lượt đó (lượt đã đạt không chạy lại). Kết quả các lượt gộp lại, xếp theo `image_no`, kiểm lần nữa trên cả bộ (`images_per_set`) rồi ghi một `scores.json` như cũ.
 
 ## 4. `write_drafts` → schema `drafts` (TXT-1)

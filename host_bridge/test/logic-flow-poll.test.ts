@@ -39,6 +39,29 @@ describe("decideFlowPoll", () => {
     expect(result).toEqual({ ok: true, done: true, status: "completed", poll_count: 1, generated_by_shot: { "2": "02_images/round_2/image_S2.jpg", "4": "02_images/round_2/image_S4.png" } });
   });
 
+  it("completed: the model each image was made with, when the manifest says so (FMS-7)", () => {
+    const result = decideFlowPoll({
+      ...base,
+      job: {
+        status: "completed",
+        manifest: manifest([
+          { shotId: "S2", status: "completed", files: ["02_images/round_2/image_S2.png"], model: "Nano Banana 2.1", modelReason: "fallback_quota" },
+          { shotId: "S4", status: "completed", files: ["02_images/round_2/image_S4.png"], model: "Nano Banana 3", modelReason: "preferred" },
+        ]),
+      },
+    });
+    expect(result).toMatchObject({
+      ok: true,
+      done: true,
+      models_by_shot: { "2": { model: "Nano Banana 2.1", reason: "fallback_quota" }, "4": { model: "Nano Banana 3", reason: "preferred" } },
+    });
+  });
+
+  it("completed without model fields (an older runner): no models_by_shot at all", () => {
+    const result = decideFlowPoll({ ...base, job: { status: "completed", manifest: manifest([{ shotId: "S2", status: "completed", files: ["a.png"] }, { shotId: "S4", status: "completed", files: ["b.png"] }]) } });
+    expect(result).not.toHaveProperty("models_by_shot");
+  });
+
   it("completed with a failed or missing shot: one error listing every failed shot with its code", () => {
     const result = decideFlowPoll({
       ...base,

@@ -1,16 +1,19 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-pause`, `/bap-ship` and `kit.py commit`.
 
-- **Updated At:** `2026-12-17` (`/bap-ship`)
-- **Active Branch:** `main`
-- **Current Phase:** `IDLE`: nhánh `feat/sku-verdict-tasks` (kết quả SKU, hàng đợi chỉ task running, huỷ task) đã merge vào `main` và push.
-- **Active Spec File:** (không)
-- **Active Plan File:** (không)
-- **Task Progress:** `0/0`
-- **Last Commit:** `chore(release): merge feat/sku-verdict-tasks` (`c40c9e3`, đã push)
+- **Updated At:** `2026-12-18` (`/bap-start`, chuẩn bị `/bap-ship`)
+- **Active Branch:** `fix/image-scale-ratio`
+- **Current Phase:** `READY_TO_SHIP` (tạm gộp): nhánh `fix/image-scale-ratio` gồm FMS Task 1–9, ANC Task 1–8 và đợt chỉnh chất lượng ảnh 17–18/12. Bắp Đại Ca chốt tạm gộp khi còn việc mở: xem `docs/ideas/2026-12-18-image-quality-open-issues.md`. Chưa merge, chưa push.
+- **Active Spec File:** `docs/specs/2026-12-17-flow-model-selection.md` (dở: `docs/specs/2026-12-17-image-scale-anchor.md`)
+- **Active Plan File:** `docs/plans/2026-12-17-flow-model-selection-plan.md` (dở: `docs/plans/2026-12-17-image-scale-anchor-plan.md`, 8/10)
+- **Task Progress:** `9/11` FMS (Task 10 đã triển khai, chờ chạy thật; Task 11 chưa làm); ANC `8/10` (Task 9–10 đóng ở FMS Task 11)
+- **Last Commit:** `a1cbf36 docs(ideas): open issues after the image quality round` (nhánh chưa push, chưa merge)
 
 ## Next Action
-- **Tiếp theo:** `/bap-pause` hoặc `/bap-spec` cho việc mới. Sáu tiêu chí KQT chưa tick xem Open items.
+- **Lệnh tiếp theo:** Bắp Đại Ca gõ `/bap-ship` (kiểm đủ, hỏi duyệt rồi merge `fix/image-scale-ratio` vào `main` và push). Lưu ý: FMS-9(a), FMS-9(c), FMS Task 10–11 và ANC-9, ANC-10 chưa có bằng chứng; bước kiểm của `/bap-ship` có thể dừng ở đó và cần Bắp Đại Ca quyết định.
+- **Việc mở sau khi gộp** (chi tiết, mức ưu tiên và hướng xử lý ở `docs/ideas/2026-12-18-image-quality-open-issues.md`): (A1) trang phục dồn màu be, mã tự gắn áo từ bảng 12 màu; (A2) trang sức lạ ở cổ tay, mã gắn `bare wrists, no jewelry`; (A3) cỡ sản phẩm không đồng nhất khi không có mỏ neo, ý tưởng lấy khung từ video (`docs/ideas/2026-12-18-video-scale-anchor.md`); (B) AI tách một màu thành hai, mâu thuẫn chữ màu trong prompt, nền giống nhau; thử độ dài prompt 480 chưa chạy (`docs/runbook/flow-trial.md`); quy trình `/intake` và `cancelled` (`docs/ideas/2026-12-17-intake-cancel-semantics.md`); `H0351T` còn `blocked`, `H0397W` chưa được xem.
+- **Lệnh tiếp theo:** `/intake H0351T` (Bắp Đại Ca gõ lại; `D:\camflow\inbox\H0351T` đã có 64 file, 25 MB, không có video, chép từ H0351; `product_info.txt` còn mục cũ koko/giá 13: không đưa H0351T tới đăng bài hay quảng cáo), rồi làm FMS-9(b) bên dưới.
+- **Thử FMS-9:** (a) lúc Nano Banana 3 còn hết hạn mức (đặt lại khoảng sáng 18/12), `/images` một SKU không nhạy cảm cỡ: ảnh ra bằng 2.1 không chờ 150 giây, tin duyệt có dòng 🔁, `D:\camflow\flow\quota.json` có `nano banana 3`; (b) nhập SKU túi hoặc đồng hồ mới: bảng xác nhận có `size_sensitive: yes`, `/images` dùng 2.1 ngay (dòng ℹ️); (c) sau giờ đặt lại, SKU thường dùng lại Nano Banana 3. Gửi kết quả; đạt thì `python .hooks/kit.py commit 10` rồi Task 11. Sao lưu ba workflow: `D:\camflow\backup\*_before_fms_2026-12-17.json`. Rollback nhanh: đặt `settings.flow_model_small` bằng `settings.flow_model` (một model, không chuyển dự phòng).
 - **Thử thật KQT (2026-12-17, Bắp Đại Ca chốt "tạm pass", dừng thử):** thấy đạt trên Telegram: KQT-2, 3, 4 (phần mở đầu bằng kết quả), 5, 7. Đạt một phần: KQT-6, 8, 9 (huỷ bài 07 được và biến khỏi Bảng việc; chưa bấm Quay lại, nút cũ "Đã xử lý", ô giờ `released`). Chưa thử: KQT-1 với SKU `cancelled`, KQT-11, dòng "Luồng chính" (luật 2.2). KQT-10 chỉ có unit test (`logic-task-cancel.test.ts:176-204`), `meta_dry_run = true` nên không dựng tay được. `check --full` đạt.
 - **Demo:** https://claude.ai/artifact/N1cnU4VjphEKKpeZPB5Mar (bấm thử, chưa kiểm trên trình duyệt thật, dữ liệu minh hoạ).
 - **Chưa kiểm tay trên Telegram:** nút Sửa với `selling_points` dùng `\|`; `/retry write NN` giữ `post_source`; Khmer mẫu `/SKU` khi `selling_points` có số đếm.
@@ -47,4 +50,4 @@
 - Gate: quick = `python .hooks/kit.py check`; full adds `validate-workflows.mjs` and validator tests. Kit commands use the `bap-` prefix.
 - `D:\camflow` is runtime data, outside the repo; never commit it.
 - 2026-12-04: Agent không mở Settings (FLW-3); ảnh kiểm tỉ lệ `settings.image_aspect_ratio` = `1:1` (FLW-9), ảnh cũ 3:4 giữ nguyên; cột `key` settings không có khoảng trắng thừa.
-<!-- PreCompact Checkpoint: 2026-12-16 10:43:45 | Branch: feat/telegram-menu | Commit: b0578cc -->
+<!-- PreCompact Checkpoint: 2026-12-17 18:52:59 | Branch: fix/image-scale-ratio | Commit: 1a53d06 -->

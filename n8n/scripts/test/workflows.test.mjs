@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { normalizeWorkflow, toPushBody, validateWorkflowText, workflowFileName } from "../lib/workflows.mjs";
 
@@ -993,6 +994,7 @@ describe("Flow job takes the image aspect ratio from settings (IMG-2, FLW-9, P6 
       "Build round context": { sku: "GF393", round: 1, set: 1, reference_files: ["01_analysis/reference/a.jpg"], flow_send_interval_ms: 6000, flow_project_switch_rest_ms: 60000, flow_restart_browser_on_project_switch: true, flow_mode: "agent", flow_agent_batch_size: 3 },
       "Prepare script write": { script: { shots: [{ shot_no: 1, prompt_en: "p1", aspect_ratio: "16:9" }, { shot_no: 2, prompt_en: "p2" }] } },
       "Load settings": settingsRows(settings),
+      "Pick Flow model": { statusCode: 200, body: { ok: true, model: "Nano Banana 3" } },
     };
     const $ = (name) => ({ first: () => ({ json: refs[name] }), all: () => (Array.isArray(refs[name]) ? refs[name] : [{ json: refs[name] }]) });
     return new Function("$", "$input", node.parameters.jsCode)($, [{}])[0].json;
@@ -1268,6 +1270,74 @@ describe("sku_intake reads Gemini answers through host_bridge (LOGIC-1)", () => 
     );
   });
 
+  it("the analysis asks for a scale anchor photo among the attached files or an empty text (ANC-1)", async () => {
+    const wf = await load();
+    const node = wf.nodes.find((n) => n.name === "Build Gemini request");
+    const images = [1, 2].map((i) => ({ path: "p" + i + ".jpg", mime_type: "image/jpeg", data_base64: "AAA" }));
+    const verify = { sku: "GM300", chat_id: "1", vision_model: "m", product_info: {}, source_files: [], categories: ["bag"], prompt_template: "x", product_info_text: "" };
+    const out = new Function("$", "$input", node.parameters.jsCode)(() => ({ first: () => ({ json: verify }) }), { first: () => ({ json: { statusCode: 200, body: { images } } }) });
+    const schema = out[0].json.gemini_body.generationConfig.responseSchema;
+    assert.ok(schema.required.includes("scale_anchor_image"));
+    // Gemini refuses an empty string inside an enum ("enum[N]: cannot be empty", H0399, 2026-12-17): the field is plain text, the file name is checked by validate-ai.
+    assert.equal(schema.properties.scale_anchor_image.type, "STRING");
+    assert.equal(schema.properties.scale_anchor_image.enum, undefined);
+    for (const [name, property] of Object.entries(schema.properties)) {
+      for (const value of property.enum ?? property.items?.enum ?? []) assert.notEqual(value, "", name + " enum has an empty value");
+    }
+  });
+
+  it("the confirmation table shows the scale anchor photo, or that there is none (ANC-1)", async () => {
+    const wf = await load();
+    const node = wf.nodes.find((n) => n.name === "Format proposal");
+    const run = (b) => new Function("$", "$input", node.parameters.jsCode)(() => ({}), { first: () => ({ json: { sku: "H0399", chat_id: "1", brief: b } }) })[0].json.approval_request.text;
+    assert.match(run({ name: { value: "Túi", source: "ai" }, scale_anchor_image: { value: "主图/2.jpg", source: "ai" } }), /\nscale_anchor_image: 主图\/2\.jpg\n/);
+    assert.match(run({ name: { value: "Túi", source: "ai" }, scale_anchor_image: { value: "", source: "ai" } }), /\nscale_anchor_image: \(không có ảnh người dùng sản phẩm\)\n/);
+    assert.doesNotMatch(run({ name: { value: "Túi", source: "ai" } }), /scale_anchor_image/);
+  });
+
+  it("the analysis asks for the size_sensitive flag as a required boolean (FMS-1)", async () => {
+    const wf = await load();
+    const node = wf.nodes.find((n) => n.name === "Build Gemini request");
+    const images = [1, 2].map((i) => ({ path: "p" + i + ".jpg", mime_type: "image/jpeg", data_base64: "AAA" }));
+    const verify = { sku: "GM300", chat_id: "1", vision_model: "m", product_info: {}, source_files: [], categories: ["bag"], prompt_template: "x", product_info_text: "" };
+    const out = new Function("$", "$input", node.parameters.jsCode)(() => ({ first: () => ({ json: verify }) }), { first: () => ({ json: { statusCode: 200, body: { images } } }) });
+    const schema = out[0].json.gemini_body.generationConfig.responseSchema;
+    assert.ok(schema.required.includes("size_sensitive"));
+    assert.deepEqual(schema.properties.size_sensitive, { type: "BOOLEAN" });
+  });
+
+  it("the confirmation table shows size_sensitive as yes or no, marks an operator choice, and explains what it does (FMS-1)", async () => {
+    const wf = await load();
+    const node = wf.nodes.find((n) => n.name === "Format proposal");
+    const run = (b) => new Function("$", "$input", node.parameters.jsCode)(() => ({}), { first: () => ({ json: { sku: "H0399", chat_id: "1", brief: b } }) })[0].json.approval_request.text;
+    const base = { name: { value: "Túi", source: "ai" } };
+    assert.match(run({ ...base, size_sensitive: { value: true, source: "ai" } }), /\nsize_sensitive: yes\n/);
+    assert.match(run({ ...base, size_sensitive: { value: false, source: "ai" } }), /\nsize_sensitive: no\n/);
+    assert.match(run({ ...base, size_sensitive: { value: false, source: "user" } }), /\nsize_sensitive: no \[chốt\]\n/);
+    assert.match(run({ ...base, size_sensitive: { value: true, source: "ai" } }), /size_sensitive: yes[^\n]*model/);
+    assert.doesNotMatch(run(base), /size_sensitive/);
+  });
+
+  it("Copy references sends the scale anchor, Finalize brief data stores where it was copied (ANC-2)", async () => {
+    const wf = await load();
+    const copy = wf.nodes.find((n) => n.name === "Copy references");
+    const ctxWith = (anchor) => ({ ctx: { sku: "GM300", brief: { reference_images: { value: ["a.jpg", "b.jpg"] }, ...(anchor === undefined ? {} : { scale_anchor_image: { value: anchor, source: "ai" } }) } } });
+    const body = (anchor) => JSON.parse(new Function("$json", "return (" + copy.parameters.jsonBody.replace(/^=\{\{/, "").replace(/\}\}$/, "") + ")")(ctxWith(anchor).ctx ? ctxWith(anchor) : {}));
+    assert.deepEqual(body("主图/2.jpg"), { sku: "GM300", source_files: ["a.jpg", "b.jpg"], anchor_file: "主图/2.jpg" });
+    assert.equal(body("").anchor_file, null);
+    assert.equal(body(undefined).anchor_file, null);
+
+    const finalize = wf.nodes.find((n) => n.name === "Finalize brief data");
+    const run = (copied) => new Function("$", "$input", finalize.parameters.jsCode)(
+      () => ({ first: () => ({ json: { ctx: { sku: "GM300", chat_id: "1", brief: { name: { value: "Túi" }, category: { value: "bag" } } } } }) }),
+      { first: () => ({ json: { statusCode: 200, body: copied } }) },
+    )[0].json.brief_content;
+    const withAnchor = run({ files: ["01_analysis/reference/ref_1.jpg"], anchor_file: "01_analysis/reference/anchor.jpg" });
+    assert.deepEqual(withAnchor.scale_anchor_file, { value: "01_analysis/reference/anchor.jpg", source: "ai" });
+    assert.deepEqual(withAnchor.reference_files.value, ["01_analysis/reference/ref_1.jpg"]);
+    assert.equal("scale_anchor_file" in run({ files: ["01_analysis/reference/ref_1.jpg"], anchor_file: null }), false);
+  });
+
   it("the retry prompt is built by /logic/build-retry-prompt", async () => {
     const wf = await load();
     const node = wf.nodes.find((n) => n.name === "Build retry Gemini request");
@@ -1380,6 +1450,9 @@ describe("image_round scores a round in batches of at most 3 images (NOUP-10)", 
     sku_pattern: "p",
     vision_model: "vision-m",
     reference_files: refs,
+    score_reference_files: refs,
+    scale_anchor_file: null,
+    image_facts_text: "không có",
     score_prompt: "Score. Fragile: {{fragile_details}}. Rules: {{image_rules}}",
     fragile_details_text: "khóa kéo",
     image_rules: "no text",
@@ -4317,7 +4390,7 @@ describe("image set NN >= 02 on demand: /images SKU [idea] (IMG-3, TSK-1, Task 7
     const job = (set) =>
       runAll(
         nodeOf(wf, "Build Flow job"),
-        { "Build round context": { sku: "GF393", round: 1, set, reference_files: ["01_analysis/reference/a.jpg"] }, "Prepare script write": { script: { shots: [{ shot_no: 1, prompt_en: "p" }] } }, "Load settings": [{ key: "image_aspect_ratio", value: "1:1" }] },
+        { "Build round context": { sku: "GF393", round: 1, set, reference_files: ["01_analysis/reference/a.jpg"] }, "Prepare script write": { script: { shots: [{ shot_no: 1, prompt_en: "p" }] } }, "Load settings": [{ key: "image_aspect_ratio", value: "1:1" }], "Pick Flow model": { statusCode: 200, body: { ok: true, model: "Nano Banana 3" } }, },
         [{}],
       )[0].json;
     assert.equal(job(2).flow_job_body.set, 2);
@@ -8979,3 +9052,223 @@ describe("a task cancelled while its images or post are being made asks for no r
     }
   });
 });
+
+describe("image_round carries the scale anchor from the brief to Flow and the scorer (ANC-3, ANC-4, ANC-5, ANC-7, ANC-8)", () => {
+  async function load(name) {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    return JSON.parse(readFileSync(fileURLToPath(new URL(`../../workflows/${name}.json`, import.meta.url)), "utf8"));
+  }
+  const nodeOf = (wf, name) => {
+    const found = wf.nodes.find((n) => n.name === name);
+    assert.ok(found, `node ${name} exists`);
+    return found;
+  };
+  const targets = (wf, name) => (wf.connections[name]?.main ?? []).map((out) => out.map((t) => t.node));
+  const ANCHOR = "01_analysis/reference/anchor.jpg";
+
+  it("Resolve round context sends settings.scale_anchor and Build round context returns the anchor, the prompt limit and the facts line", async () => {
+    const wf = await load("image_round");
+    assert.match(nodeOf(wf, "Resolve round context").parameters.jsonBody, /scale_anchor: cfg\.scale_anchor/);
+    const cfg = { sku: "A0123", round: 1, keep: [], images_per_set: 6, sku_pattern: "p", sku_row: {} };
+    const rc = { category: "bag", reference_files: ["r1.jpg", "r2.jpg"], scale_anchor_file: ANCHOR, prompt_max_chars: 263, image_facts_text: "Chiều dài 20cm", sanitized_brief: {}, fragile_details_text: "không có", recent_scene_ids: [], pick_scenes_body: {} };
+    const run = (context) => new Function("$", "$input", nodeOf(wf, "Build round context").parameters.jsCode)(
+      (name) => (name === "Validate input and config" ? { first: () => ({ json: cfg }) } : name === "Read brief" ? { first: () => ({ json: { statusCode: 200, body: { content: { x: 1 } } } }) } : { all: () => [] }),
+      { first: () => ({ json: { statusCode: 200, body: { ok: true, context, carry: {} } } }) },
+    )[0].json;
+    const withAnchor = run(rc);
+    assert.equal(withAnchor.scale_anchor_file, ANCHOR);
+    assert.equal(withAnchor.prompt_max_chars, 263);
+    assert.equal(withAnchor.image_facts_text, "Chiều dài 20cm");
+    assert.deepEqual(withAnchor.score_reference_files, ["r1.jpg", "r2.jpg", ANCHOR]);
+    const without = run({ ...rc, scale_anchor_file: null, prompt_max_chars: 360 });
+    assert.equal(without.scale_anchor_file, null);
+    assert.deepEqual(without.score_reference_files, ["r1.jpg", "r2.jpg"]);
+  });
+
+  it("the script prompt gets image_facts_text and prompt_max_chars, and the script is validated with scale_anchor", async () => {
+    const wf = await load("image_round");
+    const code = nodeOf(wf, "Build script Gemini request").parameters.jsCode;
+    assert.match(code, /'\{\{image_facts_text\}\}': ctx\.image_facts_text/);
+    assert.match(code, /'\{\{prompt_max_chars\}\}': String\(ctx\.prompt_max_chars\)/);
+    for (const name of ["Validate script (try 1)", "Validate script (try 2)"]) {
+      assert.match(nodeOf(wf, name).parameters.jsonBody, /scale_anchor: \$\('Build round context'\)\.first\(\)\.json\.scale_anchor_file !== null/, name);
+    }
+  });
+
+  it("Build Flow job → Anchor shots (/logic/anchor-shots) → Apply anchor shots → Enqueue Flow job", async () => {
+    const wf = await load("image_round");
+    assert.deepEqual(targets(wf, "Build Flow job"), [["Anchor shots"]]);
+    assert.deepEqual(targets(wf, "Anchor shots"), [["Apply anchor shots"]]);
+    assert.deepEqual(targets(wf, "Apply anchor shots"), [["Enqueue Flow job"]]);
+    const call = nodeOf(wf, "Anchor shots");
+    assert.match(call.parameters.url, /:8790\/logic\/anchor-shots$/);
+    assert.match(call.parameters.jsonBody, /scale_anchor_file: \$\('Build round context'\)\.first\(\)\.json\.scale_anchor_file/);
+    assert.match(call.parameters.jsonBody, /shots: \$json\.flow_job_body\.shots/);
+    assert.equal(call.credentials.httpHeaderAuth.name, "host_bridge_secret");
+  });
+
+  it("Apply anchor shots swaps the shots in the job body and stops with the host_bridge message when a line is too long", async () => {
+    const wf = await load("image_round");
+    const run = (response) => new Function("$", "$input", nodeOf(wf, "Apply anchor shots").parameters.jsCode)(
+      (name) => ({ first: () => ({ json: name === "Build Flow job" ? { sku: "A0123", round: 1, flow_job_id: "j", flow_job_body: { jobId: "j", shots: [{ shotId: "S1" }] } } : {} }) }),
+      { first: () => ({ json: response }) },
+    )[0].json;
+    const out = run({ statusCode: 200, body: { ok: true, shots: [{ shotId: "S1", referenceImages: ["a", ANCHOR] }] } });
+    assert.deepEqual(out.flow_job_body.shots, [{ shotId: "S1", referenceImages: ["a", ANCHOR] }]);
+    assert.equal(out.flow_job_body.jobId, "j");
+    assert.equal(out.flow_job_id, "j");
+    assert.throws(() => run({ statusCode: 200, body: { ok: false, error: { message_vi: "Cảnh S2 quá dài.", action_vi: "Chạy lại." } } }), /\[sku=A0123\] Cảnh S2 quá dài\. Chạy lại\./);
+    assert.throws(() => run({ statusCode: 500, body: {} }), /anchor-shots/);
+  });
+
+  it("the scorer reads the anchor with the references and tells image_score_batch which reference is the scale reference", async () => {
+    const wf = await load("image_round");
+    const sub = await load("image_score_batch");
+    assert.match(nodeOf(wf, "Match round files").parameters.jsonBody, /reference_files: \$\('Build round context'\)\.first\(\)\.json\.score_reference_files/);
+    assert.match(nodeOf(wf, "Build score batches body").parameters.jsCode, /ctx\.score_reference_files\.length/);
+    const split = nodeOf(wf, "Split score batches").parameters.jsCode;
+    assert.match(split, /'\{\{image_facts_text\}\}': ctx\.image_facts_text/);
+    assert.match(split, /\.\.\.ctx\.score_reference_files, \.\.\.imageNos/);
+    assert.match(split, /scale_anchor: ctx\.scale_anchor_file !== null/);
+    const build = nodeOf(sub, "Build score Gemini request").parameters.jsCode;
+    const batch = (anchor) => ({ sku: "A0123", round: 1, vision_model: "m", expected_shots: [1], prompt_base: "P", reference_count: 3, scale_anchor: anchor, read_images_body: { paths: ["r1", "r2", "anchor", "g1"] } });
+    const images = ["r1", "r2", "anchor", "g1"].map((p) => ({ sku_path: p, mime_type: "image/jpeg", data_base64: "AAA" }));
+    const texts = (anchor) => new Function("$", "$input", build)(() => ({ first: () => ({ json: batch(anchor) }) }), { first: () => ({ json: { statusCode: 200, body: { images } } }) })[0].json.image_parts.filter((p) => p.text).map((p) => p.text);
+    const withAnchor = texts(true);
+    assert.match(withAnchor[0], /^Reference product image 1 \(r1\)/);
+    assert.match(withAnchor[2], /^Scale reference \(a person with the real product, anchor\)/);
+    assert.match(withAnchor[3], /^Generated image to score/);
+    assert.ok(texts(false).every((t) => !/Scale reference/.test(t)));
+  });
+});
+
+describe("image rounds pick the Flow model per SKU and tell the review which model made each image (FMS-2, FMS-7)", () => {
+  async function load(name) {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    return JSON.parse(readFileSync(fileURLToPath(new URL(`../../workflows/${name}.json`, import.meta.url)), "utf8"));
+  }
+  const nodeOf = (wf, name) => {
+    const found = wf.nodes.find((n) => n.name === name);
+    assert.ok(found, `node ${name} exists`);
+    return found;
+  };
+  const targets = (wf, name) => (wf.connections[name]?.main ?? []).map((out) => out.map((t) => t.node));
+  const settingsRows = (settings) => Object.entries(settings).map(([key, value]) => ({ json: { key, value } }));
+  /** Evaluates an n8n expression body (`={{ ... }}`) with the given `$` and `$json`. */
+  const evalExpression = (text, $, $json) => new Function("$", "$json", `return (${text.replace(/^=\{\{/, "").replace(/\}\}$/, "")})`)($, $json);
+
+  it("Verify script written → Pick Flow model (/logic/pick-flow-model, retried) → Build Flow job", async () => {
+    const wf = await load("image_round");
+    assert.deepEqual(targets(wf, "Verify script written"), [["Pick Flow model"]]);
+    assert.deepEqual(targets(wf, "Pick Flow model"), [["Build Flow job"]]);
+    const pick = nodeOf(wf, "Pick Flow model");
+    assert.match(pick.parameters.url, /:8790\/logic\/pick-flow-model$/);
+    assert.equal(pick.retryOnFail, true);
+    assert.equal(pick.credentials.httpHeaderAuth.name, "host_bridge_secret");
+    const body = JSON.parse(
+      evalExpression(
+        pick.parameters.jsonBody,
+        (name) => ({ all: () => (name === "Load settings" ? settingsRows({ flow_model: "Nano Banana 3", flow_model_small: "Nano Banana 2.1" }) : []), first: () => ({ json: name === "Read brief" ? { body: { content: { size_sensitive: { value: true, source: "ai" } } } } : {} }) }),
+        {},
+      ),
+    );
+    assert.deepEqual(body, { settings: { flow_model: "Nano Banana 3", flow_model_small: "Nano Banana 2.1" }, brief: { size_sensitive: { value: true, source: "ai" } } });
+  });
+
+  it("Build Flow job takes the model and the fallback from the picker's answer, and none when the answer has no fallback", async () => {
+    const wf = await load("image_round");
+    const node = nodeOf(wf, "Build Flow job");
+    const run = (response, ctxExtra = {}) => {
+      const refs = {
+        "Build round context": { sku: "H0399", round: 1, set: 1, reference_files: ["r.jpg"], flow_model: "Nano Banana 3", flow_send_interval_ms: 6000, flow_project_switch_rest_ms: 60000, flow_restart_browser_on_project_switch: true, flow_mode: "agent", flow_agent_batch_size: 3, ...ctxExtra },
+        "Prepare script write": { script: { shots: [{ shot_no: 1, prompt_en: "p1" }] } },
+        "Load settings": settingsRows({ image_aspect_ratio: "1:1" }),
+        "Pick Flow model": response,
+      };
+      const $ = (name) => ({ first: () => ({ json: refs[name] }), all: () => (Array.isArray(refs[name]) ? refs[name] : [{ json: refs[name] }]) });
+      return new Function("$", "$input", node.parameters.jsCode)($, [{}])[0].json.flow_job_body.defaults;
+    };
+    const both = run({ statusCode: 200, body: { ok: true, model: "Nano Banana 2.1", fallback_model: "Nano Banana 3" } });
+    assert.equal(both.model, "Nano Banana 2.1");
+    assert.equal(both.fallbackModel, "Nano Banana 3");
+    const single = run({ statusCode: 200, body: { ok: true, model: "Nano Banana 3" } });
+    assert.equal(single.model, "Nano Banana 3");
+    assert.equal("fallbackModel" in single, false);
+    assert.throws(() => run({ statusCode: 200, body: { ok: false, error: { code: "FLOW_MODEL_MISSING", message_vi: "Thiếu settings.flow_model.", action_vi: "Điền." } } }), /\[sku=H0399\] Thiếu settings\.flow_model\. Điền\./);
+    assert.throws(() => run({ statusCode: 500, body: {} }), /pick-flow-model/);
+    // Direct Canvas jobs never needed a model: a missing one stays missing instead of stopping the job.
+    const direct = run({ statusCode: 200, body: { ok: false, error: { code: "FLOW_MODEL_MISSING", message_vi: "x", action_vi: "y" } } }, { flow_mode: "direct", flow_model: "" });
+    assert.equal("model" in direct, false);
+  });
+
+  it("Build round output hands the review the model of each image of this round, the main model, the SKU's start model and the flag", async () => {
+    const wf = await load("image_round");
+    const node = nodeOf(wf, "Build round output");
+    const refs = {
+      "Build round context": { sku: "H0399", round: 1, shots_to_make: [1, 2], flow_model: "Nano Banana 3" },
+      "Prepare script write": { scene_id: "s", scene_description_vi: "d", script: { story_vi: "c" } },
+      "Collect round images": { ordered_round_files: ["a", "b"], watermarks: [] },
+      "Prepare write scores": { scores: { images: [] } },
+      "Pick Flow model": { statusCode: 200, body: { ok: true, model: "Nano Banana 2.1", fallback_model: "Nano Banana 3" } },
+      "Read brief": { body: { content: { size_sensitive: { value: true, source: "user" } } } },
+      "Save flow done": { models_by_shot: { 1: { model: "Nano Banana 2.1", reason: "preferred" } } },
+    };
+    const $ = (name) => ({ first: () => ({ json: refs[name] }) });
+    const out = new Function("$", "$input", node.parameters.jsCode)($, { first: () => ({ json: { statusCode: 200 } }) })[0].json;
+    assert.deepEqual(out.model_info, { main_model: "Nano Banana 3", preferred_model: "Nano Banana 2.1", size_sensitive: true, models_by_shot: { 1: { model: "Nano Banana 2.1", reason: "preferred" } } });
+    // An older SKU without the flag and a poll without models still work.
+    refs["Read brief"] = { body: { content: {} } };
+    refs["Save flow done"] = {};
+    const old = new Function("$", "$input", node.parameters.jsCode)($, { first: () => ({ json: { statusCode: 200 } }) })[0].json;
+    assert.deepEqual(old.model_info, { main_model: "Nano Banana 3", preferred_model: "Nano Banana 2.1", size_sensitive: false, models_by_shot: {} });
+  });
+
+  it("the review note request (image_generation) carries the models and the flag from the round result", async () => {
+    const wf = await load("image_generation");
+    const note = nodeOf(wf, "Round note");
+    const loop = {
+      round: 1,
+      max_image_rounds: 10,
+      round_result: { watermarks: [], model_info: { main_model: "Nano Banana 3", preferred_model: "Nano Banana 2.1", size_sensitive: true, models_by_shot: { 2: { model: "Nano Banana 2.1", reason: "preferred" } } } },
+    };
+    const body = JSON.parse(
+      evalExpression(note.parameters.jsonBody, () => ({ first: () => ({ json: loop }) }), { statusCode: 200, body: { images: [{ index: 1, width: 1024, height: 1024 }, { index: 2, width: 1024, height: 1024 }] } }),
+    );
+    assert.equal(body.main_model, "Nano Banana 3");
+    assert.equal(body.preferred_model, "Nano Banana 2.1");
+    assert.equal(body.size_sensitive, true);
+    assert.deepEqual(body.images, [{ index: 1, width: 1024, height: 1024 }, { index: 2, width: 1024, height: 1024, model: "Nano Banana 2.1", model_reason: "preferred" }]);
+    // A round result of an older run (no model_info) sends what it sent before.
+    loop.round_result = { watermarks: [] };
+    const old = JSON.parse(evalExpression(note.parameters.jsonBody, () => ({ first: () => ({ json: loop }) }), { statusCode: 200, body: { images: [{ index: 1, width: 2048, height: 2048 }] } }));
+    assert.deepEqual(old.images, [{ index: 1, width: 2048, height: 2048 }]);
+    assert.equal("main_model" in old, false);
+  });
+});
+
+describe("n8n expression engine pitfalls (FMS-9 live run)", () => {
+  it("no workflow expression uses ?.[call(...)]: n8n evaluates it to undefined (\"JSON Body is not valid JSON\")", () => {
+    const dir = new URL("../../workflows/", import.meta.url);
+    const bad = [];
+    for (const file of readdirSync(dir).filter((name) => name.endsWith(".json"))) {
+      const text = readFileSync(new URL(file, dir), "utf8");
+      if (/\?\.\[[^\]"']*\(/.test(text)) bad.push(file);
+    }
+    assert.deepEqual(bad, []);
+  });
+});
+
+describe("scorer colour variants", () => {
+  it("image_round fills {{product_colors}} of score_images.md from the round context", () => {
+    const wf = JSON.parse(readFileSync(new URL("../../workflows/image_round.json", import.meta.url), "utf8"));
+    const code = wf.nodes.find((n) => n.name === "Split score batches").parameters.jsCode;
+    assert.match(code, /'\{\{product_colors\}\}': ctx\.product_colors_text/);
+    const build = wf.nodes.find((n) => n.name === "Build round context").parameters.jsCode;
+    assert.match(build, /product_colors_text: rc\.product_colors_text/);
+    const prompt = readFileSync(new URL("../../../sop/prompts/score_images.md", import.meta.url), "utf8");
+    assert.match(prompt, /\{\{product_colors\}\}/);
+  });
+});
+

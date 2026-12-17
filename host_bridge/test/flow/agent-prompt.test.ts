@@ -160,3 +160,21 @@ describe("the trial script uses the production builder", () => {
     expect(buildTrialPrompt(shots, text)).toBe(buildAgentBatchPrompt(shots, text));
   });
 });
+
+describe("length experiment override (trial only)", () => {
+  const long = [{ shotId: "AG01", promptText: "x".repeat(700) }];
+
+  it("production defaults still refuse a line over the cap", () => {
+    expect(() => buildAgentBatchPrompt(long, OPTIONS)).toThrow(AgentPromptError);
+  });
+
+  it("maxLineChars and maxBatchChars raise the caps for one call only", () => {
+    expect(buildAgentBatchPrompt(long, { ...OPTIONS, maxLineChars: 900, maxBatchChars: 3200 })).toContain("x".repeat(700));
+    expect(() => buildAgentBatchPrompt(long, OPTIONS)).toThrow(AgentPromptError);
+  });
+
+  it("still refuses a line over the raised cap", () => {
+    expect(() => buildAgentBatchPrompt(long, { ...OPTIONS, maxLineChars: 600, maxBatchChars: 3200 })).toThrow(AgentPromptError);
+  });
+});
+

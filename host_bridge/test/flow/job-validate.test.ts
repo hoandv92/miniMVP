@@ -158,6 +158,13 @@ function agentJob(overrides: Partial<FlowJobInput["defaults"]> = {}, shots?: Flo
 const jobCodes = (input: FlowJobInput) => run(input).jobIssues.map((issue) => issue.code);
 
 describe("validateJob: flow_mode", () => {
+  it("accepts a fallback model, a non-empty text, and refuses anything else (FMS-2)", () => {
+    expect(jobCodes(agentJob({ fallbackModel: "Nano Banana 3" }))).toEqual([]);
+    for (const bad of ["", "   ", 3, null]) {
+      expect(jobCodes(agentJob({ fallbackModel: bad as never }))).toContain("FALLBACK_MODEL_INVALID");
+    }
+  });
+
   it("defaults to agent mode, batch size 3 and the JSON prompt style", () => {
     expect(DEFAULT_FLOW_MODE).toBe(FlowMode.AGENT);
     expect(DEFAULT_AGENT_BATCH_SIZE).toBe(3);

@@ -17,7 +17,7 @@
  */
 import { type PlannedShot, planAgentBatches } from "./agent/batches.js";
 import { agentBatchSizeOf, FlowMode, flowModeOf, type FlowJobInput, type JobIssue, promptStyleOf, validateJob } from "./job/validate.js";
-import { AgentBatchRunner } from "./runner-agent.js";
+import { AgentBatchRunner, type QuotaChooser } from "./runner-agent.js";
 import { type PreparedJob, ShotRunner } from "./runner-shot.js";
 import { FlowJobStore, isSafeJobId, ProjectMap, projectsFilePath } from "./runner-store.js";
 import {
@@ -74,6 +74,8 @@ export interface JobRunnerOptions {
   /** URL of the Flow tab, for the login-page signal and the Project actually in use. */
   pageUrl?: () => Promise<string | null>;
   store?: FlowJobStore;
+  /** Models out of quota (FMS-4): picks the model each Agent batch starts on. Absent: the job's own model. */
+  quota?: QuotaChooser;
   projects?: ProjectMap;
   clock?: Partial<RunnerClock>;
   cleanupFs?: Partial<CleanupFs>;
@@ -219,7 +221,7 @@ export class JobRunner {
       },
     };
     this.shots = new ShotRunner({ ...step, createCollector: options.createCollector });
-    this.batches = new AgentBatchRunner({ ...step, createAgentCollector: options.createAgentCollector, store: this.store });
+    this.batches = new AgentBatchRunner({ ...step, createAgentCollector: options.createAgentCollector, store: this.store, ...(options.quota === undefined ? {} : { quota: options.quota }) });
   }
 
   on<E extends RunnerEventName>(event: E, listener: (payload: RunnerEventMap[E]) => void): () => void {

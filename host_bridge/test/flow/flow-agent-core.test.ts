@@ -6,6 +6,7 @@ import {
   containsUnusualActivity,
   countPattern,
   isTurnComplete,
+  trialPromptOptions,
   MappedBy,
   MAX_AGENT_BATCH_CHARS,
   MAX_SHOT_LINE_CHARS,
@@ -262,3 +263,24 @@ describe("spec, references and text checks", () => {
     expect(isTurnComplete({ streamCompleted: 0, streamPending: 0, completionCount: 1, completionBaseline: 1 })).toBe(false);
   });
 });
+
+describe("length experiment limits (trial only)", () => {
+  const batch = { sku: "A0123", round: 1, shots: [{ shotId: "S1", promptText: "the product on a table", referenceImages: ["ref_1.jpg"] }] };
+
+  it("accepts limits at or above the production caps and hands them to the prompt builder", () => {
+    const spec = parseAgentTrialSpec({ limits: { maxLineChars: 1500, maxBatchChars: 3000 }, batches: [batch] });
+    expect(trialPromptOptions(spec)).toMatchObject({ maxLineChars: 1500, maxBatchChars: 3000 });
+  });
+
+  it("has no override when the spec sets no limits", () => {
+    const options = trialPromptOptions(parseAgentTrialSpec({ batches: [batch] }));
+    expect(options).not.toHaveProperty("maxLineChars");
+    expect(options).not.toHaveProperty("maxBatchChars");
+  });
+
+  it("rejects limits below the production caps or beyond the experiment ceiling", () => {
+    expect(() => parseAgentTrialSpec({ limits: { maxLineChars: 300, maxBatchChars: 3000 }, batches: [batch] })).toThrow(AgentTrialError);
+    expect(() => parseAgentTrialSpec({ limits: { maxLineChars: 5000, maxBatchChars: 3000 }, batches: [batch] })).toThrow(AgentTrialError);
+  });
+});
+

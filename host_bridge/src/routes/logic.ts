@@ -16,6 +16,8 @@ import { validateAi } from "../logic/ai-schemas/index.js";
 import { mergeBrief } from "../logic/brief.js";
 import { routeCommand } from "../logic/commands.js";
 import { nextRound, resolveImageSettings, restoreRound, roundNote } from "../logic/image-rounds.js";
+import { pickFlowModels } from "../logic/flow-models.js";
+import { anchorShots } from "../logic/scale-anchor.js";
 import { buildRetryPrompt, parseAiReply } from "../logic/ai-reply.js";
 import { decideFlowPoll } from "../logic/flow-poll.js";
 import { checkIntakeInput, checkRoundInput } from "../logic/inputs.js";
@@ -76,6 +78,10 @@ export const ROUTE_LOGIC_ROUND_NOTE = "/logic/round-note";
 export const ROUTE_LOGIC_SCORE_BATCHES = "/logic/score-batches";
 export const ROUTE_LOGIC_RESTORE_ROUND = "/logic/restore-round";
 export const ROUTE_LOGIC_ROUND_CONTEXT = "/logic/round-context";
+/** ANC-3: adds the scale anchor photo and sentence to the shots with a person of a Flow job. */
+export const ROUTE_LOGIC_ANCHOR_SHOTS = "/logic/anchor-shots";
+/** FMS-2: the Flow model a SKU's job starts on and its fallback. */
+export const ROUTE_LOGIC_PICK_FLOW_MODEL = "/logic/pick-flow-model";
 export const ROUTE_LOGIC_CHECK_INTAKE_INPUT = "/logic/check-intake-input";
 export const ROUTE_LOGIC_FLOW_POLL_DECISION = "/logic/flow-poll-decision";
 export const ROUTE_LOGIC_PARSE_AI_REPLY = "/logic/parse-ai-reply";
@@ -190,6 +196,7 @@ const aiContext = {
   expected_shots: z.array(z.number().int().min(1).max(MAX_IMAGE_COUNT)).max(MAX_IMAGE_COUNT).optional(),
   images_per_set: z.number().int().min(1).max(MAX_IMAGE_COUNT).optional(),
   flow_mode: z.enum(FLOW_MODES).optional(),
+  scale_anchor: z.boolean().optional(),
   allowed_types: z.array(z.enum(POST_TYPES as [string, ...string[]])).max(POST_TYPES.length).optional(),
   has_promo: z.boolean().optional(),
   allowed_numbers: z.array(z.string().max(MAX_TEXT_LENGTH)).max(MAX_ALLOWED_NUMBER_ENTRIES).optional(),
@@ -308,6 +315,7 @@ const imageSettingsBody = z.strictObject({
   max_image_rounds: z.unknown().optional(),
   quick_reply_images: z.unknown().optional(),
   start_round: z.unknown().optional(),
+  scale_anchor: z.unknown().optional(),
 });
 const feedbackLine = z.strictObject({ image_no: z.number().int().min(1).max(MAX_IMAGE_COUNT), note: z.string().max(MAX_TEXT_LENGTH) });
 const MAX_ROUNDS = 20;
@@ -319,13 +327,22 @@ const nextRoundBody = z.strictObject({
   redo: z.array(z.number().int().min(1).max(MAX_IMAGE_COUNT)).max(MAX_IMAGE_COUNT).optional(),
   items: z.array(feedbackLine).max(MAX_FILE_LIST).optional(),
 });
-const roundImageSize = z.strictObject({ index: z.number().int().min(1).max(MAX_IMAGE_COUNT), width: z.number().int().min(0), height: z.number().int().min(0) });
+const roundImageSize = z.strictObject({
+  index: z.number().int().min(1).max(MAX_IMAGE_COUNT),
+  width: z.number().int().min(0),
+  height: z.number().int().min(0),
+  model: z.string().max(80).optional(),
+  model_reason: z.string().max(40).optional(),
+});
 const roundImageWatermark = z.strictObject({ index: z.number().int().min(1).max(MAX_IMAGE_COUNT), outcome: z.string().max(40), reason: z.string().max(40).optional() });
 const roundNoteBody = z.strictObject({
   round: z.number().int().min(1).max(MAX_ROUNDS + 1),
   max_image_rounds: z.number().int().min(1).max(MAX_ROUNDS),
   images: z.array(roundImageSize).max(MAX_IMAGE_COUNT).optional(),
   watermarks: z.array(roundImageWatermark).max(MAX_IMAGE_COUNT).optional(),
+  main_model: z.string().max(80).optional(),
+  preferred_model: z.string().max(80).optional(),
+  size_sensitive: z.boolean().optional(),
 });
 const scoreBatchesBody = z.strictObject({
   reference_bytes: z.number().int().min(0).max(1_000_000_000),
@@ -349,8 +366,14 @@ const roundContextBody = z.strictObject({
   brief: rowObject,
   skus: z.array(rowObject).max(MAX_ROWS),
   scenes: z.array(rowObject).max(MAX_ROWS),
+  /** `settings.scale_anchor` as resolved by /logic/image-settings (ANC-8); missing means on. */
+  scale_anchor: z.enum(["on", "off"]).optional(),
   /** Returned untouched, so a workflow can carry a value across the call. */
   carry: z.record(z.string(), z.unknown()).optional(),
+});
+const anchorShotsBody = z.strictObject({
+  shots: z.array(z.looseObject({ shotId: z.string().min(1).max(32), promptText: z.string().max(MAX_TEXT_LENGTH), referenceImages: z.array(z.string().min(1).max(MAX_NAME_LENGTH)).max(MAX_FILE_LIST) })).min(1).max(MAX_IMAGE_COUNT),
+  scale_anchor_file: z.string().max(MAX_NAME_LENGTH).nullable(),
 });
 const matchRoundFilesBody = z.strictObject({
   sku: z.string().max(MAX_SKU_LENGTH),
@@ -371,6 +394,7 @@ const checkIntakeInputBody = z.strictObject({
   fanpages_json_text: z.string().max(MAX_SOP_TEXT),
   scenes_csv_text: z.string().max(MAX_SOP_TEXT),
 });
+const pickFlowModelBody = z.strictObject({ settings: settingsRecord, brief: rowObject });
 const checkRoundInputBody = z.strictObject({
   sku: z.unknown(),
   round: z.unknown(),
@@ -1369,6 +1393,22 @@ export async function handleLogicRoute(
     }
     const { carry, ...input } = body.data;
     sendJson(res, HttpStatus.Ok, { ...buildRoundContext(input), carry: carry ?? {} });
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_ANCHOR_SHOTS) {
+    const body = anchorShotsBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, anchorShots(body.data.shots, body.data.scale_anchor_file));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_PICK_FLOW_MODEL) {
+    const body = pickFlowModelBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, pickFlowModels(body.data));
     return true;
   }
   if (ctx.path === ROUTE_LOGIC_MATCH_ROUND_FILES) {

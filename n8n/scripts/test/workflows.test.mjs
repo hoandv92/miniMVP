@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { normalizeWorkflow, toPushBody, validateWorkflowText, workflowFileName } from "../lib/workflows.mjs";
 
@@ -9244,5 +9245,17 @@ describe("image rounds pick the Flow model per SKU and tell the review which mod
     const old = JSON.parse(evalExpression(note.parameters.jsonBody, () => ({ first: () => ({ json: loop }) }), { statusCode: 200, body: { images: [{ index: 1, width: 2048, height: 2048 }] } }));
     assert.deepEqual(old.images, [{ index: 1, width: 2048, height: 2048 }]);
     assert.equal("main_model" in old, false);
+  });
+});
+
+describe("n8n expression engine pitfalls (FMS-9 live run)", () => {
+  it("no workflow expression uses ?.[call(...)]: n8n evaluates it to undefined (\"JSON Body is not valid JSON\")", () => {
+    const dir = new URL("../../workflows/", import.meta.url);
+    const bad = [];
+    for (const file of readdirSync(dir).filter((name) => name.endsWith(".json"))) {
+      const text = readFileSync(new URL(file, dir), "utf8");
+      if (/\?\.\[[^\]"']*\(/.test(text)) bad.push(file);
+    }
+    assert.deepEqual(bad, []);
   });
 });

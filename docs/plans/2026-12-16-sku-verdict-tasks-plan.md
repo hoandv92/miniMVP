@@ -123,7 +123,7 @@
 - **How to see:** Telegram → 📦 Sản phẩm → một SKU → thẻ mở đầu bằng `Kết quả: 🧪 Đang test`, có nút Win / Fail.
 - **Planned commit:** `chore(n8n): ship sku verdict and task cancel`
 
-### [ ] Task 11: Cổng kiểm cuối
+### [x] Task 11: Cổng kiểm cuối
 - **Criteria:** `KQT-12`
 - **Tier:** light
 - **Check:** Verify

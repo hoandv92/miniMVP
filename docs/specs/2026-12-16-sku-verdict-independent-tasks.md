@@ -74,18 +74,18 @@
 - **External services:** không thêm. Telegram và n8n dùng fake sẵn có trong test.
 
 ## 4. Acceptance criteria
-- [ ] `KQT-1` SKU chưa bấm gì hiện `Kết quả: 🧪 Đang test`, kể cả SKU đã huỷ.
-- [ ] `KQT-2` Bấm Win hoặc gõ `/win A0123` → thẻ hiện `🏆 Win`; `skus.status`, task, ô giờ, camp không đổi. `/testing A0123` đưa về Đang test.
-- [ ] `KQT-3` Bấm Fail hoặc `/fail A0123` không lý do → bot hỏi lý do; chưa trả lời thì không ghi gì; trả lời → `❌ Fail: <lý do>`. `/fail A0123 <lý do>` ghi ngay.
-- [ ] `KQT-4` `/status` và thẻ SKU mở đầu bằng kết quả; dòng "Luồng chính" chỉ hiện theo luật 2.2.
-- [ ] `KQT-5` Danh sách SKU trong menu có `🏆` / `❌` đúng mã.
-- [ ] `KQT-6` Khi một bài đang chờ duyệt, "Viết bài" mới của cùng SKU chạy ngay; hai tin duyệt cùng mở, duyệt tin nào trước cũng được. Áp dụng tương tự cho ảnh.
-- [ ] `KQT-7` Khi một task đang `running`, task mới cùng loại xếp hàng; nó tự chạy ngay lúc task trước sang chờ duyệt.
-- [ ] `KQT-8` Bảng việc → 🗑 Huỷ việc → chọn task → Huỷ hẳn: task thành đã huỷ, biến khỏi Bảng việc; Quay lại không đổi gì. `/cancel` làm giống vậy.
-- [ ] `KQT-9` Huỷ task đang chờ duyệt: tin duyệt cũ bấm nhận "Đã xử lý". Huỷ task đăng hay quảng cáo đang chờ giờ: ô giờ thành `released`, không đăng, không tạo camp.
-- [ ] `KQT-10` Task `post`/`ads` đang đăng thật không huỷ được và được báo lý do.
-- [ ] `KQT-11` Task ảnh hoặc bài bị huỷ giữa lúc đang làm: không có tin duyệt mới, task vẫn là đã huỷ.
-- [ ] `KQT-12` `check --full` xanh; `telegram.md`, `data_tables.md`, `host_bridge_api.md` cập nhật cùng commit với code; gợi ý lệnh khi gõ `/` có `win`, `fail`, `testing`, `cancel`.
+- [ ] `KQT-1` SKU chưa bấm gì hiện `Kết quả: 🧪 Đang test`, kể cả SKU đã huỷ. _(Chưa tick: H0377 đạt; chưa thử SKU `cancelled`.)_
+- [x] `KQT-2` Bấm Win hoặc gõ `/win A0123` → thẻ hiện `🏆 Win`; `skus.status`, task, ô giờ, camp không đổi. `/testing A0123` đưa về Đang test.
+- [x] `KQT-3` Bấm Fail hoặc `/fail A0123` không lý do → bot hỏi lý do; chưa trả lời thì không ghi gì; trả lời → `❌ Fail: <lý do>`. `/fail A0123 <lý do>` ghi ngay.
+- [x] `KQT-4` `/status` và thẻ SKU mở đầu bằng kết quả; dòng "Luồng chính" chỉ hiện theo luật 2.2. _(Thử tay 2026-12-17: phần mở đầu bằng kết quả đạt; dòng "Luồng chính" chưa thấy trên SKU nào có luồng chính chạy.)_
+- [x] `KQT-5` Danh sách SKU trong menu có `🏆` / `❌` đúng mã.
+- [ ] `KQT-6` Khi một bài đang chờ duyệt, "Viết bài" mới của cùng SKU chạy ngay; hai tin duyệt cùng mở, duyệt tin nào trước cũng được. Áp dụng tương tự cho ảnh. _(Chưa tick: thử tay 2026-12-17 thấy bài 05, 06, 07 cùng có tin duyệt nhưng cả hai lần bấm Viết bài đều rơi vào lúc bài trước đang chạy, nên mới thử được hàng đợi; chưa thử bấm khi chỉ có bài chờ duyệt.)_
+- [x] `KQT-7` Khi một task đang `running`, task mới cùng loại xếp hàng; nó tự chạy ngay lúc task trước sang chờ duyệt.
+- [ ] `KQT-8` Bảng việc → 🗑 Huỷ việc → chọn task → Huỷ hẳn: task thành đã huỷ, biến khỏi Bảng việc; Quay lại không đổi gì. `/cancel` làm giống vậy. _(Chưa tick: huỷ bài 07 được và biến khỏi Bảng việc; chưa bấm Quay lại.)_
+- [ ] `KQT-9` Huỷ task đang chờ duyệt: tin duyệt cũ bấm nhận "Đã xử lý". Huỷ task đăng hay quảng cáo đang chờ giờ: ô giờ thành `released`, không đăng, không tạo camp. _(Chưa tick: chưa bấm nút cũ của bài 07 và chưa kiểm ô giờ `released`.)_
+- [ ] `KQT-10` Task `post`/`ads` đang đăng thật không huỷ được và được báo lý do. _(Chưa tick: có unit test `logic-task-cancel.test.ts:176-204`; `meta_dry_run = true` nên chưa dựng tay.)_
+- [ ] `KQT-11` Task ảnh hoặc bài bị huỷ giữa lúc đang làm: không có tin duyệt mới, task vẫn là đã huỷ. _(Chưa tick: chưa thử.)_
+- [x] `KQT-12` `check --full` xanh; `telegram.md`, `data_tables.md`, `host_bridge_api.md` cập nhật cùng commit với code; gợi ý lệnh khi gõ `/` có `win`, `fail`, `testing`, `cancel`.
 
 ## 5. Edge cases
 - `H0316-images-01` (`waiting`, không còn lượt duyệt) và `H0807-post-01` (`running`, không còn ô chờ): huỷ được bằng `/cancel`; dùng làm lần thử thật.

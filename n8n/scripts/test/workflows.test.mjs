@@ -9265,6 +9265,8 @@ describe("scorer colour variants", () => {
     const wf = JSON.parse(readFileSync(new URL("../../workflows/image_round.json", import.meta.url), "utf8"));
     const code = wf.nodes.find((n) => n.name === "Split score batches").parameters.jsCode;
     assert.match(code, /'\{\{product_colors\}\}': ctx\.product_colors_text/);
+    const build = wf.nodes.find((n) => n.name === "Build round context").parameters.jsCode;
+    assert.match(build, /product_colors_text: rc\.product_colors_text/);
     const prompt = readFileSync(new URL("../../../sop/prompts/score_images.md", import.meta.url), "utf8");
     assert.match(prompt, /\{\{product_colors\}\}/);
   });

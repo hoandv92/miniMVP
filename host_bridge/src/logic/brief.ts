@@ -24,7 +24,7 @@ export interface MergeBriefResult {
   errors: AiIssue[];
 }
 
-type FieldKind = "text" | "list" | "points" | "facts" | "gender" | "age";
+type FieldKind = "text" | "list" | "points" | "facts" | "gender" | "age" | "flag";
 
 /** Brief fields a person may set, and how their text is read. `reference_images` is the AI's choice from real files only. */
 const EDITABLE_FIELDS: Record<string, FieldKind> = {
@@ -40,6 +40,7 @@ const EDITABLE_FIELDS: Record<string, FieldKind> = {
   shape: "text",
   fragile_details: "points",
   image_facts: "facts",
+  size_sensitive: "flag",
 };
 const AI_ONLY_FIELDS = ["reference_images", "analysis_images", "image_fact_sources", SCALE_ANCHOR_FIELD] as const;
 const IMAGE_FACTS_KEY = "image_facts";
@@ -69,7 +70,11 @@ function issue(code: string, path: string, message_vi: string, action_vi: string
   return { code, path, message_vi, action_vi };
 }
 
-type Coerced = { ok: true; value: string | number | string[] } | { ok: false; error: AiIssue };
+/** Words people type for a yes/no field (spec FMS-1), compared in lower case. */
+const YES_WORDS = new Set(["yes", "y", "có", "co", "true", "1"]);
+const NO_WORDS = new Set(["no", "n", "không", "khong", "false", "0"]);
+
+type Coerced = { ok: true; value: string | number | boolean | string[] } | { ok: false; error: AiIssue };
 
 function coerce(key: string, kind: FieldKind, raw: unknown): Coerced {
   const text = Array.isArray(raw) ? raw.join(", ") : String(raw).trim();
@@ -83,6 +88,12 @@ function coerce(key: string, kind: FieldKind, raw: unknown): Coerced {
   if (kind === "gender") {
     const gender = GENDER_WORDS[text.toLowerCase()];
     return gender ? { ok: true, value: gender } : { ok: false, error: issue("GENDER_INVALID", key, `gender "${text}" không hiểu được.`, "Ghi gender: all, nam hoặc nữ.") };
+  }
+  if (kind === "flag") {
+    const word = text.toLowerCase();
+    if (YES_WORDS.has(word)) return { ok: true, value: true };
+    if (NO_WORDS.has(word)) return { ok: true, value: false };
+    return { ok: false, error: issue("SIZE_SENSITIVE_INVALID", key, `${key} "${text}" không hiểu được (cần có hoặc không).`, `Ghi ${key}: yes hoặc ${key}: no.`) };
   }
   if (kind === "age") {
     if (!INTEGER_PATTERN.test(text) || Number(text) < AGE_FLOOR || Number(text) > AGE_CEILING) {

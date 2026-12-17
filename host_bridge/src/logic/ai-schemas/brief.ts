@@ -23,6 +23,8 @@ export const IMAGE_FACTS_MAX = 20;
 export const IMAGE_FACT_MAX_LENGTH = 120;
 /** Brief field naming the supplier photo (a person or hand using the product) that Flow copies the size-to-body scale from (spec ANC). */
 export const SCALE_ANCHOR_FIELD = "scale_anchor_image";
+/** Brief field: the product's real size next to a body is what sells it and is easy to draw wrong, so Flow uses the small-product model (spec FMS). */
+export const SIZE_SENSITIVE_FIELD = "size_sensitive";
 const ANCHOR_IMAGE_EXTENSION = /\.(?:jpe?g|png|webp)$/iu;
 
 /**
@@ -102,12 +104,19 @@ export function validateBrief(payload: unknown, context: BriefContext = {}): AiI
   issues.push(...imageFactIssues(brief, context));
   issues.push(...analysisImageIssues(brief, context));
   issues.push(...scaleAnchorIssues(brief, context));
+  issues.push(...sizeSensitiveIssues(brief));
 
   // reference_images, image_fact_sources and analysis_images are real file names, checked against 00_source above and never shown in a post;
   // a name such as "描述图_04.jpeg_dd0c2f20_2K.png" would read as money ("2K"), so only the text fields are checked (H0414, 2026-12-04).
   const { reference_images: _files, image_fact_sources: _factFiles, analysis_images: _analysisFiles, [SCALE_ANCHOR_FIELD]: _anchorFile, ...textFields } = brief;
   moneyIssues(textFields, "", issues);
   return issues;
+}
+
+/** `size_sensitive` (FMS-1): optional; missing (an older brief) means no. When present it is a boolean. */
+function sizeSensitiveIssues(brief: Record<string, unknown>): AiIssue[] {
+  if (!(SIZE_SENSITIVE_FIELD in brief) || typeof brief[SIZE_SENSITIVE_FIELD] === "boolean") return [];
+  return [issue("SIZE_SENSITIVE_INVALID", SIZE_SENSITIVE_FIELD, `${SIZE_SENSITIVE_FIELD} phải là true hoặc false.`, "Ghi size_sensitive: yes hoặc size_sensitive: no.")];
 }
 
 /**

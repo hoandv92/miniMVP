@@ -13,7 +13,7 @@
 ## Tasks
 Mỗi task một commit. `Tier`: `light` (Haiku), `standard` (Sonnet), `deep` (Opus). `Check`: `TDD` hoặc `Verify`.
 
-### [ ] Task 1: Cờ `size_sensitive` trong brief
+### [x] Task 1: Cờ `size_sensitive` trong brief
 - **Criteria:** `FMS-1`
 - **Tier:** standard
 - **Check:** TDD

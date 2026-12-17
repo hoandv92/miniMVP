@@ -33,6 +33,7 @@ Quy tắc chung:
   "fragile_details": ["chi tiết dễ bị AI vẽ sai: logo, nút, khóa, chữ in"],
   "reference_images": ["<tên file trong 00_source>", "... 2–3 ảnh rõ nhất, thấy trọn sản phẩm, ít chữ"],
   "scale_anchor_image": "<tên file trong 00_source có người hoặc bàn tay dùng sản phẩm, hoặc chuỗi rỗng>",
+  "size_sensitive": false,
   "analysis_images": ["... 2–6 ảnh AI dùng để hiểu sản phẩm, gồm mọi ảnh của reference_images"],
   "image_facts": ["Nặng 560 g", "Pin lithium 18650", "... thông số kỹ thuật đọc được trên ảnh, tối đa 20 câu, mỗi câu ≤ 120 ký tự"],
   "image_fact_sources": ["<tên file>", "... cùng độ dài và thứ tự với image_facts"]
@@ -41,6 +42,7 @@ Quy tắc chung:
 - Amend 2026-12-12 (`INT-2`): `selling_points` là kho tính năng của bước viết (TXT-5), 3–12 câu (trước đây 3–5); Bắp Đại Ca có thể sửa trên Telegram.
 - Amend 2026-12-11 (`INT-2`, `INT-5`): `analysis_images`, `image_facts` và `image_fact_sources` không bắt buộc (SKU phân tích trước đây không có). `image_facts` chỉ ghi thông số kỹ thuật đúng con số trên ảnh; lỗi `IMAGE_FACT_FORBIDDEN` khi có giá, `%`, link, số điện thoại, bảo hành, đổi trả, giao hàng, khuyến mãi, cam kết; `IMAGE_FACT_APPROXIMATE` khi có "khoảng", "tương đương", "xấp xỉ"; `IMAGE_FACT_INVALID` khi sai dạng hoặc `image_fact_sources` lệch độ dài hay trỏ file không có trong `00_source`; `ANALYSIS_IMAGES_INVALID` khi không có 2–6 ảnh khác nhau thật hoặc thiếu một ảnh tham chiếu. Tên ảnh nguồn không bị coi là tiền hay số.
 - Amend 2026-12-17 (`ANC-1`): `scale_anchor_image` không bắt buộc (SKU phân tích trước đây không có; thiếu hoặc `""` nghĩa là không có ảnh người dùng sản phẩm). Khi có, phải là một file ảnh (`.jpg`, `.jpeg`, `.png`, `.webp`) có thật trong `00_source`, lỗi `SCALE_ANCHOR_INVALID`; không phải trường người sửa được (`EDIT_FIELD_UNKNOWN`) và không bị đọc như tiền.
+- Amend 2026-12-17 (`FMS-1`): `size_sensitive` (boolean) không bắt buộc (SKU cũ không có, coi như `false`). `true` cho hàng mà cỡ thật so với cơ thể là điểm bán và dễ bị vẽ sai (túi cỡ nhỏ và vừa, đồng hồ, trang sức, phụ kiện điện thoại nhỏ, tai nghe, đồ dùng một tay); `false` cho hàng lớn hoặc cỡ không quan trọng; không chắc thì `false`. Không phải boolean: lỗi `SIZE_SENSITIVE_INVALID`. Người sửa được bằng dòng `size_sensitive: yes|no` (cũng nhận `có`, `không`, `true`, `false`, không phân biệt hoa thường); giá trị khác: `SIZE_SENSITIVE_INVALID` tiếng Việt, không ghi brief. Spec `FMS`: cờ chọn model Flow cho SKU.
 - Kiểm: `reference_images` phải là file có thật trong `00_source`; `age_min` < `age_max`, trong khoảng 13–65; không có giá hoặc ký hiệu tiền tệ ở bất kỳ trường nào.
 
 ## 2. `image_script` → schema `script` (IMG-2)

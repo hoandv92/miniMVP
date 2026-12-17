@@ -325,3 +325,48 @@ describe("scale_anchor_image (ANC-1)", () => {
     expect(codes(edited.errors)).toContain("EDIT_FIELD_UNKNOWN");
   });
 });
+
+describe("size_sensitive (FMS-1)", () => {
+  const merge = (aiExtra: Record<string, unknown>, userEdits: Record<string, string> = {}) =>
+    mergeBrief({ ai_suggestion: { ...goodBrief(), ...aiExtra }, user_edits: userEdits, product_info: {}, ...CTX } as never);
+  const item = (result: ReturnType<typeof mergeBrief>) => (result.brief as Record<string, unknown>).size_sensitive;
+
+  it("is optional: a brief without it stays valid and carries no item", () => {
+    expect(validateBrief(goodBrief(), CTX)).toEqual([]);
+    expect(item(merge({}))).toBeUndefined();
+  });
+
+  it("accepts a boolean from the AI and keeps it as an AI item", () => {
+    for (const value of [true, false]) {
+      expect(validateBrief({ ...goodBrief(), size_sensitive: value }, CTX)).toEqual([]);
+      expect(item(merge({ size_sensitive: value }))).toEqual({ value, source: "ai" });
+    }
+  });
+
+  it("rejects an AI value that is not a boolean, naming the field", () => {
+    for (const value of ["yes", 1, null, []]) {
+      const issues = validateBrief({ ...goodBrief(), size_sensitive: value }, CTX);
+      expect(codes(issues)).toContain("SIZE_SENSITIVE_INVALID");
+      expect(issues.find((i) => i.code === "SIZE_SENSITIVE_INVALID")?.path).toBe("size_sensitive");
+    }
+  });
+
+  it("an operator edit overrides the AI: yes/có/true → true, no/không/false → false, any case, source user", () => {
+    for (const [word, value] of [["yes", true], ["Có", true], ["TRUE", true], ["no", false], ["không", false], [" False ", false]] as const) {
+      const result = merge({ size_sensitive: !value }, { size_sensitive: word });
+      expect(result.errors).toEqual([]);
+      expect(item(result)).toEqual({ value, source: "user" });
+    }
+  });
+
+  it("an edit that is not a yes/no word is an error in Vietnamese and writes no brief", () => {
+    const result = merge({ size_sensitive: true }, { size_sensitive: "maybe" });
+    expect(codes(result.errors)).toContain("SIZE_SENSITIVE_INVALID");
+    expect(result.errors.find((i) => i.code === "SIZE_SENSITIVE_INVALID")?.message_vi).toMatch(/size_sensitive/);
+    expect(result.brief).toEqual({});
+  });
+
+  it("an edit of an SKU whose AI brief lacked the flag still sets it", () => {
+    expect(item(merge({}, { size_sensitive: "yes" }))).toEqual({ value: true, source: "user" });
+  });
+});

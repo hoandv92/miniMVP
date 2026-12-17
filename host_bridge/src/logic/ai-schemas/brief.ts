@@ -21,6 +21,9 @@ export const ANALYSIS_IMAGES_MIN = 2;
 export const ANALYSIS_IMAGES_MAX = 6;
 export const IMAGE_FACTS_MAX = 20;
 export const IMAGE_FACT_MAX_LENGTH = 120;
+/** Brief field naming the supplier photo (a person or hand using the product) that Flow copies the size-to-body scale from (spec ANC). */
+export const SCALE_ANCHOR_FIELD = "scale_anchor_image";
+const ANCHOR_IMAGE_EXTENSION = /\.(?:jpe?g|png|webp)$/iu;
 
 /**
  * Wording an image fact must not carry (INT-5): promises, promotions, delivery, links and phone numbers. Money is caught by `moneyIssues`.
@@ -98,12 +101,30 @@ export function validateBrief(payload: unknown, context: BriefContext = {}): AiI
 
   issues.push(...imageFactIssues(brief, context));
   issues.push(...analysisImageIssues(brief, context));
+  issues.push(...scaleAnchorIssues(brief, context));
 
   // reference_images, image_fact_sources and analysis_images are real file names, checked against 00_source above and never shown in a post;
   // a name such as "描述图_04.jpeg_dd0c2f20_2K.png" would read as money ("2K"), so only the text fields are checked (H0414, 2026-12-04).
-  const { reference_images: _files, image_fact_sources: _factFiles, analysis_images: _analysisFiles, ...textFields } = brief;
+  const { reference_images: _files, image_fact_sources: _factFiles, analysis_images: _analysisFiles, [SCALE_ANCHOR_FIELD]: _anchorFile, ...textFields } = brief;
   moneyIssues(textFields, "", issues);
   return issues;
+}
+
+/**
+ * `scale_anchor_image` (ANC-1): optional. Missing (an older brief) or "" means the product has no photo with a person; otherwise one
+ * image file of `00_source`. It is a real file name, never shown in a post, so it is not read as money.
+ */
+function scaleAnchorIssues(brief: Record<string, unknown>, context: BriefContext): AiIssue[] {
+  if (!(SCALE_ANCHOR_FIELD in brief)) return [];
+  const anchor = brief[SCALE_ANCHOR_FIELD];
+  const invalid = (detail: string): AiIssue[] => [
+    issue("SCALE_ANCHOR_INVALID", SCALE_ANCHOR_FIELD, `${SCALE_ANCHOR_FIELD} ${detail}`, "Để trống nếu không có ảnh có người dùng sản phẩm, hoặc chọn một ảnh có trong danh sách file nguồn đã gửi cho AI."),
+  ];
+  if (typeof anchor !== "string") return invalid("phải là chữ (có thể rỗng).");
+  if (anchor === "") return [];
+  if (!ANCHOR_IMAGE_EXTENSION.test(anchor)) return invalid(`"${anchor}" không phải file ảnh .jpg, .jpeg, .png hoặc .webp.`);
+  if (context.source_files && !context.source_files.includes(anchor)) return invalid(`"${anchor}" không có trong 00_source.`);
+  return [];
 }
 
 /** `image_facts` (INT-5): optional list of short technical-spec sentences read from the photos; `image_fact_sources` names the photo of each one. */

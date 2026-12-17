@@ -1,4 +1,4 @@
-import { type AiIssue, AGE_CEILING, AGE_FLOOR, GENDERS, validateBrief } from "./ai-schemas/brief.js";
+import { type AiIssue, AGE_CEILING, AGE_FLOOR, GENDERS, SCALE_ANCHOR_FIELD, validateBrief } from "./ai-schemas/brief.js";
 
 export type BriefSource = "user" | "ai";
 export interface BriefItem {
@@ -41,7 +41,7 @@ const EDITABLE_FIELDS: Record<string, FieldKind> = {
   fragile_details: "points",
   image_facts: "facts",
 };
-const AI_ONLY_FIELDS = ["reference_images", "analysis_images", "image_fact_sources"] as const;
+const AI_ONLY_FIELDS = ["reference_images", "analysis_images", "image_fact_sources", SCALE_ANCHOR_FIELD] as const;
 const IMAGE_FACTS_KEY = "image_facts";
 const IMAGE_FACT_SOURCES_KEY = "image_fact_sources";
 const BRIEF_FIELDS = [...Object.keys(EDITABLE_FIELDS), ...AI_ONLY_FIELDS];

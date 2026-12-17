@@ -12,7 +12,7 @@
 ## Tasks
 Mỗi task một commit. `Tier`: `light` (Haiku), `standard` (Sonnet), `deep` (Opus). `Check`: `TDD` hoặc `Verify`.
 
-### [ ] Task 1: Brief có trường ảnh mỏ neo và prompt phân tích chọn nó
+### [x] Task 1: Brief có trường ảnh mỏ neo và prompt phân tích chọn nó
 - **Criteria:** `ANC-1`
 - **Tier:** standard
 - **Check:** TDD

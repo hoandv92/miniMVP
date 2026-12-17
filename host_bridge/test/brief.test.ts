@@ -289,3 +289,39 @@ describe("mergeBrief", () => {
     expect(info.brief.image_facts).toEqual({ value: ["Nặng 600 g"], source: "user" });
   });
 });
+
+describe("scale_anchor_image (ANC-1)", () => {
+  it("is optional: an older brief without it stays valid", () => {
+    expect(validateBrief(goodBrief(), CTX)).toEqual([]);
+  });
+
+  it("accepts an empty value and a real source file", () => {
+    for (const value of ["", "Chi tiết/ảnh 2.png", "主图/1.webp"]) {
+      const brief = { ...goodBrief(), scale_anchor_image: value };
+      expect(validateBrief(brief, CTX)).toEqual([]);
+    }
+  });
+
+  it("rejects a file that is not in 00_source, a non-text value and a video", () => {
+    for (const value of ["khong-co.jpg", 42, "clip.mp4"]) {
+      const issues = validateBrief({ ...goodBrief(), scale_anchor_image: value }, CTX);
+      expect(codes(issues)).toContain("SCALE_ANCHOR_INVALID");
+      expect(issues.find((issue) => issue.code === "SCALE_ANCHOR_INVALID")?.path).toBe("scale_anchor_image");
+    }
+  });
+
+  it("does not read the file name as money (a '_2K' name is a file, not a price)", () => {
+    const brief = { ...goodBrief(), scale_anchor_image: "Chính 1.jpg" };
+    expect(codes(validateBrief(brief, { ...CTX, source_files: [...SOURCE_FILES, "ảnh_2K.jpg"] }))).not.toContain("MONEY_IN_TEXT");
+    const named = { ...goodBrief(), scale_anchor_image: "ảnh_2K.jpg" };
+    expect(validateBrief(named, { ...CTX, source_files: [...SOURCE_FILES, "ảnh_2K.jpg"] })).toEqual([]);
+  });
+
+  it("is an AI-only field: mergeBrief keeps the AI's choice as an item and never lets an edit set it", () => {
+    const base = { ai_suggestion: { ...goodBrief(), scale_anchor_image: "主图/1.webp" }, user_edits: {}, product_info: {} };
+    const merged = mergeBrief(base as never);
+    expect((merged.brief as Record<string, unknown>).scale_anchor_image).toEqual({ value: "主图/1.webp", source: "ai" });
+    const edited = mergeBrief({ ...base, user_edits: { scale_anchor_image: "khac.jpg" } } as never);
+    expect(codes(edited.errors)).toContain("EDIT_FIELD_UNKNOWN");
+  });
+});

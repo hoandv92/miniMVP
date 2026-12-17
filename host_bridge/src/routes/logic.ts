@@ -17,6 +17,7 @@ import { mergeBrief } from "../logic/brief.js";
 import { routeCommand } from "../logic/commands.js";
 import { nextRound, resolveImageSettings, restoreRound, roundNote } from "../logic/image-rounds.js";
 import { pickFlowModels } from "../logic/flow-models.js";
+import { dressShots } from "../logic/outfit.js";
 import { anchorShots } from "../logic/scale-anchor.js";
 import { buildRetryPrompt, parseAiReply } from "../logic/ai-reply.js";
 import { decideFlowPoll } from "../logic/flow-poll.js";
@@ -374,6 +375,8 @@ const roundContextBody = z.strictObject({
 const anchorShotsBody = z.strictObject({
   shots: z.array(z.looseObject({ shotId: z.string().min(1).max(32), promptText: z.string().max(MAX_TEXT_LENGTH), referenceImages: z.array(z.string().min(1).max(MAX_NAME_LENGTH)).max(MAX_FILE_LIST) })).min(1).max(MAX_IMAGE_COUNT),
   scale_anchor_file: z.string().max(MAX_NAME_LENGTH).nullable(),
+  /** Brief `colors`: the outfit of a person shot contrasts with them (ANC-11). Missing or empty means unknown. */
+  product_colors: z.array(z.string().max(MAX_NAME_LENGTH)).max(MAX_FILE_LIST).optional(),
 });
 const matchRoundFilesBody = z.strictObject({
   sku: z.string().max(MAX_SKU_LENGTH),
@@ -1400,7 +1403,8 @@ export async function handleLogicRoute(
     if (!body.success) {
       throw bodyShapeError(body.error);
     }
-    sendJson(res, HttpStatus.Ok, anchorShots(body.data.shots, body.data.scale_anchor_file));
+    const anchored = anchorShots(body.data.shots, body.data.scale_anchor_file);
+    sendJson(res, HttpStatus.Ok, anchored.ok ? dressShots(anchored.shots, body.data.product_colors ?? []) : anchored);
     return true;
   }
   if (ctx.path === ROUTE_LOGIC_PICK_FLOW_MODEL) {

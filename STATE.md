@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-pause`, `/bap-ship` and `kit.py commit`.
 
-- **Updated At:** `2026-12-18 00:40` (`/bap-pause`)
+- **Updated At:** `2026-12-18 00:42` (`/bap-pause`)
 - **Active Branch:** `main`
 - **Current Phase:** `IDLE`: `fix/image-scale-ratio` đã merge vào `main` (`e133f78`), đã push. Spec FMS và ANC còn FMS-9(a, c), ANC-9, ANC-10 chưa có bằng chứng.
 - **Active Spec File:** `docs/specs/2026-12-17-flow-model-selection.md` (và `docs/specs/2026-12-17-image-scale-anchor.md`, chưa đóng)
 - **Active Plan File:** `docs/plans/2026-12-17-flow-model-selection-plan.md` (Task 10–11 chưa làm); `docs/plans/2026-12-17-image-scale-anchor-plan.md` (Task 9–10 chưa làm)
-- **Task Progress:** FMS `9/11`; ANC `8/10`
-- **Last Commit:** `9be7e1a chore(state): idle on main after shipping fix/image-scale-ratio` (đã push `origin/main`)
+- **Task Progress:** `10/11`
+- **Last Commit:** `docs(spec): tick the model selection and scale anchor criteria after the live runs (Task 11)` (đã push `origin/main`)
 
 ## Next Action
 - **Lệnh tiếp theo:** `/bap-start`, rồi chọn một việc mở trong `docs/ideas/2026-12-18-image-quality-open-issues.md` (mức A trước: mã tự gắn áo từ bảng 12 màu và `bare wrists, no jewelry` cho cảnh có người; cỡ không đồng nhất qua `/bap-amend` ANC với ý tưởng khung video).

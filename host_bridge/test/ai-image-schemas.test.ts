@@ -51,7 +51,7 @@ describe("validateScript with a scale anchor (ANC-4)", () => {
   const CTX = { ...SCRIPT_CTX, expected_shots: [1] };
 
   it("a person prompt that fits alone but not with the anchor sentence is refused only when the anchor is on", () => {
-    const prompt = filler(360);
+    const prompt = filler(promptMaxChars(false));
     expect(validateScript(one(prompt), CTX)).toEqual([]);
     expect(codes(validateScript(one(prompt), { ...CTX, scale_anchor: true }))).toContain("PROMPT_TOO_LONG");
     expect(validateScript(one(prompt), { ...CTX, scale_anchor: false })).toEqual([]);
@@ -61,6 +61,10 @@ describe("validateScript with a scale anchor (ANC-4)", () => {
     expect(validateScript(one(filler(promptMaxChars(true))), { ...CTX, scale_anchor: true })).toEqual([]);
     const object = "Matte black bag on a wooden table, soft morning window light. Real-life setting, natural uncluttered background. ".repeat(3).slice(0, 330).trimEnd();
     expect(validateScript(one(object), { ...CTX, scale_anchor: true })).toEqual([]);
+  });
+
+  it("a person prompt of the old 360 characters is now too long without an anchor: the outfit sentence needs room (ANC-12)", () => {
+    expect(codes(validateScript(one(filler(360)), CTX))).toContain("PROMPT_TOO_LONG");
   });
 
   it("the digit rule is untouched with the anchor on", () => {

@@ -21,9 +21,16 @@ export const SCALE_ANCHOR_SENTENCE = "Keep her size to the product as in the las
 export const ScaleAnchorMode = { On: "on", Off: "off" } as const;
 export type ScaleAnchorModeValue = (typeof ScaleAnchorMode)[keyof typeof ScaleAnchorMode];
 
-/** Characters the script writer may use for `prompt_en`: all 360, or what is left once the anchor sentence is appended. */
+/**
+ * Room kept for the outfit sentence the code appends to every person shot (`outfit.ts`, ANC-11/12). An upper bound: a test checks
+ * every real sentence against it. Lives here so the script validator and `promptMaxChars` need no import of `outfit.ts`.
+ */
+export const OUTFIT_SENTENCE_MAX_CHARS = 76;
+
+/** Characters the script writer may use for `prompt_en`: what is left of the Agent line once the outfit sentence (and the anchor sentence, with an anchor) are appended. */
 export function promptMaxChars(anchorOn: boolean): number {
-  return anchorOn ? MAX_SHOT_LINE_CHARS - AGENT_WRAPPER_ALLOWANCE - SENTENCE_GAP - SCALE_ANCHOR_SENTENCE.length : PROMPT_EN_MAX_CHARS;
+  const anchorRoom = anchorOn ? SENTENCE_GAP + SCALE_ANCHOR_SENTENCE.length : 0;
+  return MAX_SHOT_LINE_CHARS - AGENT_WRAPPER_ALLOWANCE - SENTENCE_GAP - OUTFIT_SENTENCE_MAX_CHARS - anchorRoom;
 }
 
 /**

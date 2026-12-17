@@ -1268,6 +1268,46 @@ describe("sku_intake reads Gemini answers through host_bridge (LOGIC-1)", () => 
     );
   });
 
+  it("the analysis asks for a scale anchor photo among the attached files or an empty text (ANC-1)", async () => {
+    const wf = await load();
+    const node = wf.nodes.find((n) => n.name === "Build Gemini request");
+    const images = [1, 2].map((i) => ({ path: "p" + i + ".jpg", mime_type: "image/jpeg", data_base64: "AAA" }));
+    const verify = { sku: "GM300", chat_id: "1", vision_model: "m", product_info: {}, source_files: [], categories: ["bag"], prompt_template: "x", product_info_text: "" };
+    const out = new Function("$", "$input", node.parameters.jsCode)(() => ({ first: () => ({ json: verify }) }), { first: () => ({ json: { statusCode: 200, body: { images } } }) });
+    const schema = out[0].json.gemini_body.generationConfig.responseSchema;
+    assert.ok(schema.required.includes("scale_anchor_image"));
+    assert.deepEqual(schema.properties.scale_anchor_image.enum, ["p1.jpg", "p2.jpg", ""]);
+  });
+
+  it("the confirmation table shows the scale anchor photo, or that there is none (ANC-1)", async () => {
+    const wf = await load();
+    const node = wf.nodes.find((n) => n.name === "Format proposal");
+    const run = (b) => new Function("$", "$input", node.parameters.jsCode)(() => ({}), { first: () => ({ json: { sku: "H0399", chat_id: "1", brief: b } }) })[0].json.approval_request.text;
+    assert.match(run({ name: { value: "Túi", source: "ai" }, scale_anchor_image: { value: "主图/2.jpg", source: "ai" } }), /\nscale_anchor_image: 主图\/2\.jpg\n/);
+    assert.match(run({ name: { value: "Túi", source: "ai" }, scale_anchor_image: { value: "", source: "ai" } }), /\nscale_anchor_image: \(không có ảnh người dùng sản phẩm\)\n/);
+    assert.doesNotMatch(run({ name: { value: "Túi", source: "ai" } }), /scale_anchor_image/);
+  });
+
+  it("Copy references sends the scale anchor, Finalize brief data stores where it was copied (ANC-2)", async () => {
+    const wf = await load();
+    const copy = wf.nodes.find((n) => n.name === "Copy references");
+    const ctxWith = (anchor) => ({ ctx: { sku: "GM300", brief: { reference_images: { value: ["a.jpg", "b.jpg"] }, ...(anchor === undefined ? {} : { scale_anchor_image: { value: anchor, source: "ai" } }) } } });
+    const body = (anchor) => JSON.parse(new Function("$json", "return (" + copy.parameters.jsonBody.replace(/^=\{\{/, "").replace(/\}\}$/, "") + ")")(ctxWith(anchor).ctx ? ctxWith(anchor) : {}));
+    assert.deepEqual(body("主图/2.jpg"), { sku: "GM300", source_files: ["a.jpg", "b.jpg"], anchor_file: "主图/2.jpg" });
+    assert.equal(body("").anchor_file, null);
+    assert.equal(body(undefined).anchor_file, null);
+
+    const finalize = wf.nodes.find((n) => n.name === "Finalize brief data");
+    const run = (copied) => new Function("$", "$input", finalize.parameters.jsCode)(
+      () => ({ first: () => ({ json: { ctx: { sku: "GM300", chat_id: "1", brief: { name: { value: "Túi" }, category: { value: "bag" } } } } }) }),
+      { first: () => ({ json: { statusCode: 200, body: copied } }) },
+    )[0].json.brief_content;
+    const withAnchor = run({ files: ["01_analysis/reference/ref_1.jpg"], anchor_file: "01_analysis/reference/anchor.jpg" });
+    assert.deepEqual(withAnchor.scale_anchor_file, { value: "01_analysis/reference/anchor.jpg", source: "ai" });
+    assert.deepEqual(withAnchor.reference_files.value, ["01_analysis/reference/ref_1.jpg"]);
+    assert.equal("scale_anchor_file" in run({ files: ["01_analysis/reference/ref_1.jpg"], anchor_file: null }), false);
+  });
+
   it("the retry prompt is built by /logic/build-retry-prompt", async () => {
     const wf = await load();
     const node = wf.nodes.find((n) => n.name === "Build retry Gemini request");

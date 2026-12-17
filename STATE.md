@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-pause`, `/bap-ship` and `kit.py commit`.
 
-- **Updated At:** `2026-12-17 11:43` (`/bap-plan`)
+- **Updated At:** `2026-12-17 11:45` (`/bap-plan`)
 - **Active Branch:** `fix/image-scale-ratio`
 - **Current Phase:** `READY_TO_BUILD`: spec `ANC` (ảnh mỏ neo tỉ lệ), plan 10 task. Nhánh chứa luôn commit sửa Flow `2801a6b` (chọn tab Projects; chưa merge vào `main`).
 - **Active Spec File:** `docs/specs/2026-12-17-image-scale-anchor.md`
 - **Active Plan File:** `docs/plans/2026-12-17-image-scale-anchor-plan.md`
-- **Task Progress:** `2/10`
-- **Last Commit:** `feat(files): copy the scale anchor photo with the reference photos (Task 2)` (`c40c9e3`, đã push)
+- **Task Progress:** `3/10`
+- **Last Commit:** `feat(n8n): intake stores the scale anchor photo in the brief (Task 3)` (`c40c9e3`, đã push)
 
 ## Next Action
 - **Tiếp theo:** `/bap-code all` (hoặc `/bap-code` từng task). Task 6, 7 sửa chữ SOP: Bắp Đại Ca duyệt chữ trước khi commit. Dữ liệu thử cần dọn khi xong: `H0398\02_images\round_90`, `H0351\02_images\round_91`, `H0397\02_images\round_91` (ngoài repo, chưa xoá). Lỗi tạo project Flow (9:27) chưa biết nguyên nhân chắc chắn; bản sửa `2801a6b` đã chạy được và nay báo rõ trạng thái trang khi lỗi.

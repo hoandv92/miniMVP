@@ -34,7 +34,7 @@ Mỗi task một commit. `Tier`: `light` (Haiku), `standard` (Sonnet), `deep` (O
 - **How to see:** không nhìn thấy được tới Task 3.
 - **Planned commit:** `feat(files): copy the scale anchor photo with the reference photos`
 
-### [ ] Task 3: Nhập SKU ghi ảnh mỏ neo vào brief
+### [x] Task 3: Nhập SKU ghi ảnh mỏ neo vào brief
 - **Criteria:** `ANC-2`
 - **Tier:** standard
 - **Check:** Verify

@@ -88,7 +88,19 @@ export const FLOW_SELECTORS = {
   promptChipImage: "img",
   chipSpinner: ".chip-container mat-progress-spinner",
   clearPrompt: 'button.clear-button[aria-label="Clear prompt"]',
-  newProjectButton: anyOf("button.new-project-button:visible", 'button:has-text("New project"):visible'),
+  /**
+   * Flow home, 2026-12-17: the button lives in the Projects tab (`button.projects-grid-new-project-button`, text "add New
+   * project") and is hidden while the Quick Flows tab is selected. The older class and the text twin stay as fallbacks.
+   */
+  newProjectButton: anyOf(
+    "button.projects-grid-new-project-button:visible",
+    "button.new-project-button:visible",
+    'button:has-text("New project"):visible',
+  ),
+  /** Flow home tabs (Quick Flows, Projects); Flow remembers the chosen one in localStorage `flow-home-selected-tab`. */
+  projectsTab: '[role="tab"]:has-text("Projects"):visible',
+  projectsTabSelected: '[role="tab"][aria-selected="true"]:has-text("Projects"):visible',
+  quickFlowsTabSelected: '[role="tab"][aria-selected="true"]:has-text("Quick Flows"):visible',
   cookieButton: "#glue-cookie-notification-bar-1 button",
   overlayPane: ".cdk-overlay-pane:visible",
   drawerCloseButton: anyOf(

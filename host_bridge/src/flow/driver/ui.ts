@@ -32,6 +32,8 @@ export const PASTE_SETTLE_MS = 850;
 export const PROJECT_SETTLE_MS = 2_500;
 /** Own: base pause between two UI actions, jittered ±25% (spec 10.1 gives no base value). */
 export const ACTION_PAUSE_MS = 400;
+/** Own: polls (one `UPLOAD_POLL_MS` beat each, about 4 s) the Flow home gets to show its Projects / Quick Flows tabs after loading. */
+export const HOME_TABS_POLLS = 10;
 /** Own: how long one click on a known control may take before it counts as missing. */
 export const UI_CONTROL_TIMEOUT_MS = 10_000;
 /** Close / Back / Done clicks per clearing pass, and Escape presses per overlay pass (spec 7.3, 10.5). */

@@ -1,13 +1,23 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-pause`, `/bap-ship` and `kit.py commit`.
 
-- **Updated At:** `2026-12-18` (`/bap-ship`)
+- **Updated At:** `2026-12-18 00:40` (`/bap-pause`)
 - **Active Branch:** `main`
-- **Current Phase:** `IDLE`: `fix/image-scale-ratio` đã merge vào `main` (`e133f78`) và push, bằng quyết định tạm gộp của Bắp Đại Ca. Việc mở: `docs/ideas/2026-12-18-image-quality-open-issues.md`. Spec FMS và ANC chưa tick FMS-9(a, c), ANC-9, ANC-10.
-- **Active Spec File:** `docs/specs/2026-12-17-flow-model-selection.md` (dở: `docs/specs/2026-12-17-image-scale-anchor.md`)
-- **Active Plan File:** `docs/plans/2026-12-17-flow-model-selection-plan.md` (dở: `docs/plans/2026-12-17-image-scale-anchor-plan.md`, 8/10)
-- **Task Progress:** `9/11` FMS (Task 10 đã triển khai, chờ chạy thật; Task 11 chưa làm); ANC `8/10` (Task 9–10 đóng ở FMS Task 11)
-- **Last Commit:** `e133f78 chore(release): merge fix/image-scale-ratio` (đã push)
+- **Current Phase:** `IDLE`: `fix/image-scale-ratio` đã merge vào `main` (`e133f78`), đã push. Spec FMS và ANC còn FMS-9(a, c), ANC-9, ANC-10 chưa có bằng chứng.
+- **Active Spec File:** `docs/specs/2026-12-17-flow-model-selection.md` (và `docs/specs/2026-12-17-image-scale-anchor.md`, chưa đóng)
+- **Active Plan File:** `docs/plans/2026-12-17-flow-model-selection-plan.md` (Task 10–11 chưa làm); `docs/plans/2026-12-17-image-scale-anchor-plan.md` (Task 9–10 chưa làm)
+- **Task Progress:** FMS `9/11`; ANC `8/10`
+- **Last Commit:** `9be7e1a chore(state): idle on main after shipping fix/image-scale-ratio` (đã push `origin/main`)
+
+## Next Action
+- **Lệnh tiếp theo:** `/bap-start`, rồi chọn một việc mở trong `docs/ideas/2026-12-18-image-quality-open-issues.md` (mức A trước: mã tự gắn áo từ bảng 12 màu và `bare wrists, no jewelry` cho cảnh có người; cỡ không đồng nhất qua `/bap-amend` ANC với ý tưởng khung video).
+- **Thử chưa làm:** FMS-9 (a) và (c) (Nano Banana 3 hết hạn mức, rồi dùng lại sau giờ đặt lại); thử độ dài prompt (`host_bridge/scripts/flow-length-trial.json`, `docs/runbook/flow-trial.md`); xem bộ H0397W (đồng hồ).
+- **Dữ liệu dở:** H0351T còn `blocked` ở vòng 1 (ảnh đã sinh). Các SKU thử `H0397T`, `H0398T`, `H0397U`, `H0398U` đều `cancelled`; đừng dùng Huỷ hẳn để bỏ bộ ảnh.
+
+## Locked Decisions
+- Chỉ Bắp Đại Ca đổi `meta_dry_run` và `pancake_dry_run`, và chỉ Bắp Đại Ca gõ `/bap-ship`, `/resume_flow`, `/bap-unlock`.
+- 2026-12-17: Huỷ hẳn ở tin duyệt ảnh vẫn làm SKU `cancelled` (luật TSK-2); ý tưởng đổi là `docs/ideas/2026-12-17-intake-cancel-semantics.md`, chưa duyệt.
+- 2026-12-18: merge `fix/image-scale-ratio` tạm gộp khi còn việc mở (Bắp Đại Ca quyết).
 
 ## Next Action
 - **Lệnh tiếp theo:** `/bap-pause`, hoặc xử lý việc mở mức A (`/bap-amend` ANC cho mỏ neo từ video; mã gắn áo và cổ tay trống cho cảnh có người).

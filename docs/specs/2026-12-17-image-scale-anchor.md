@@ -1,7 +1,7 @@
 # Feature Spec: Ảnh mỏ neo tỉ lệ cho bộ ảnh có người mẫu
 - **Spec ID:** `ANC`
 - **Date:** 2026-12-17
-- **Status:** `APPROVED` (Bắp Đại Ca chốt hai câu hỏi thiết kế 2026-12-17: bộ chấm ảnh có đổi, SKU cũ không đổi)
+- **Status:** `AMENDED (2026-12-18)` (Bắp Đại Ca chốt hai câu hỏi thiết kế 2026-12-17: bộ chấm ảnh có đổi, SKU cũ không đổi)
 
 ## 1. Goal & scope (YAGNI)
 - **Problem:** Bộ ảnh có người mẫu hay vẽ sản phẩm **to hơn thật** (túi H0398, H0351, đồng hồ H0397; Bắp Đại Ca báo "tỉ lệ không khớp với mẫu"). Nguyên nhân đã thấy trong mã và dữ liệu (chẩn đoán 2026-12-17):
@@ -32,6 +32,7 @@
 - **Câu cố định (mã thêm, tiếng Anh, không chữ số, đặt ở `host_bridge/src/logic/`):** giữ cỡ sản phẩm so với cơ thể như ảnh tham chiếu cuối; màu và chi tiết sản phẩm lấy từ các ảnh tham chiếu đầu; **không** sao chép mặt, quần áo, tư thế, bố cục hay nền của ảnh cuối. Dòng lệnh cuối cùng của một cảnh vẫn ≤ 480 ký tự (`AGENT_PROMPT_TOO_LONG` hiện tại); giới hạn `prompt_en` do AI viết (hiện 360) giảm tương ứng cho SKU có mỏ neo, giá trị chốt ở plan.
 - **Chữ về cỡ trong kịch bản:** với cảnh có người, một cụm nêu cỡ sản phẩm so với một bộ phận cơ thể (ví dụ nửa bề vai, vừa bàn tay, nằm ngang hông), suy từ `image_facts` đã xác nhận (nguồn `user`); không chữ số; không có `image_facts` thì bỏ qua. Luật cấm chữ số trong `prompt_en` giữ nguyên.
 - **Bộ chấm ảnh:** nhận `image_facts` (hoặc "không có") và ảnh mỏ neo gắn nhãn riêng trong nhóm ảnh tham chiếu. Chỉ cho `pass: false` với lý do "sản phẩm to hơn thật so với người mẫu" (hoặc "nhỏ hơn thật") khi **lệch rõ** (khoảng hơn một phần ba); lệch nhẹ không loại, vì phép đo của AI nhiễu. Ảnh không người không bị xét.
+- **Trang phục và cổ tay (amend 2026-12-18, Bắp Đại Ca: màu trung tính, không sặc sỡ, nhẹ nhàng, làm nổi sản phẩm):** mã, không phải AI, chọn áo cho mọi cảnh có người và thêm vào cuối `prompt_en` một câu cố định tiếng Anh, không chữ số, dạng `plain <màu> top, soft neutral bottoms, bare wrists, no jewelry`. Bảng màu áo (thay bảng 12 màu của luật 8 `image_script.md`): trắng, xám nhạt, xanh denim nhạt (nhóm sáng); xám than, xanh navy, đen (nhóm tối); không be, kem, lanh, khaki. Chọn theo tương phản: sản phẩm sáng thì áo nhóm tối, sản phẩm tối thì áo nhóm sáng, không rõ thì xen kẽ; mỗi màu dùng một lần trong bộ khi còn màu chưa dùng. Màu sản phẩm lấy từ `colors` của brief, đi vào route cùng danh sách cảnh. Mã bỏ cụm áo AI viết (SOP bảo AI không nêu màu áo). Áp dụng cả khi không có mỏ neo, không phụ thuộc `settings.scale_anchor`.
 - **SKU cũ:** brief không có `scale_anchor_image` thì mọi bước trên về mỏ neo bị bỏ qua, hành vi như cũ.
 - **Secrets / infrastructure mới:** không có.
 - **Tham số chỉnh được:** `settings.scale_anchor` (`on|off`, mặc định `on`; hàng thêm trực tiếp vào bảng `settings` của n8n và dòng mẫu trong `n8n/data_tables/settings.rows.json`, như `watermark_removal`). Mức lệch "rõ" nằm trong chữ của `sop/prompts/score_images.md`, sửa không cần triển khai lại mã.
@@ -59,6 +60,8 @@ Mỗi tiêu chí có mã. `/bap-ship` từ chối merge khi còn tiêu chí chư
 - [ ] `ANC-8` **Công tắc:** `settings.scale_anchor = off` → không gắn mỏ neo, không câu cố định, bộ chấm không nhận mỏ neo (như trước). Giá trị không hợp lệ rơi về `on` kèm cảnh báo log, không làm hỏng job. Test cả ba giá trị.
 - [ ] `ANC-9` **Hợp đồng và cổng:** `ai_calls.md`, `host_bridge_api.md`, `data_tables.md` cập nhật cùng commit với mã; workflow `sku_intake`, `image_round` (và nơi chấm) đẩy lên n8n sau khi Bắp Đại Ca đồng ý, `pull` lại vào repo; `python .hooks/kit.py check --full` xanh.
 - [ ] `ANC-10` **Chạy thật:** một SKU **nhập mới** (có ảnh nhà cung cấp có người) chạy `/images`: thấy `anchor.<ext>` trong `01_analysis/reference/`, các cảnh có người trong `job.json` của Flow mang ảnh đó ở vị trí cuối, ảnh sinh ra **không** sao chép mặt, quần áo, bố cục hay nền của mỏ neo, và Bắp Đại Ca xem ít nhất một bộ túi hoặc đồng hồ rồi xác nhận tỉ lệ sát thực tế hơn trước.
+- [ ] `ANC-11` **Trang phục:** (amend 2026-12-18) cảnh có người nhận áo từ bảng trung tính của mục 2, tương phản với màu sản phẩm, mỗi màu một lần trong bộ khi còn màu; bộ 6 ảnh không có cảnh nào mặc be, kem, lanh, khaki; test đơn vị phủ sản phẩm sáng, tối, không rõ màu và hơn 6 cảnh có người.
+- [ ] `ANC-12` **Cổ tay:** (amend 2026-12-18) mọi cảnh có người có `bare wrists, no jewelry` trong `prompt_en`; dòng Agent sau khi thêm không vượt `MAX_SHOT_LINE_CHARS`, quá thì từ chối như `ANCHOR_PROMPT_TOO_LONG`, không cắt; chạy thật một bộ không còn vòng, nhẫn, đồng hồ lạ ở cổ tay (người duyệt là chốt cuối).
 
 ## 5. Edge cases
 - Không có ảnh người trong `00_source` (như H0398): `scale_anchor_image` rỗng; cỡ vẫn đi qua chữ (mục 4) nếu có `image_facts`.
@@ -71,3 +74,5 @@ Mỗi tiêu chí có mã. `/bap-ship` từ chối merge khi còn tiêu chí chư
 
 ## 6. Change log
 - 2026-12-17: tạo spec. Bắp Đại Ca chốt: dùng ảnh nhà cung cấp có người làm mỏ neo **ngay từ lần sinh đầu**, không sửa ảnh đã sinh; bộ chấm ảnh có đổi (hỏi 1 = B); SKU cũ không thêm mỏ neo (hỏi 2 = A). Thử A/B model 2026-12-17: Nano Banana 2.1 cho túi nhỏ hơn 10–25% so với Nano Banana 3 (mắt, 2 cảnh), không đủ để quyết đổi model; giữ nguyên Nano Banana 3.
+
+- 2026-12-18: amend. Bắp Đại Ca chọn màu áo trung tính, không sặc sỡ, nhẹ nhàng, làm nổi sản phẩm (tương phản màu sản phẩm); mã gắn áo và `bare wrists, no jewelry` thay cho AI (nguyên nhân: vòng 3 của H0398 trang phục 5/6 ảnh dồn màu be, trang sức lạ ở cổ tay). Thêm `ANC-11`, `ANC-12`; Task 11–13.

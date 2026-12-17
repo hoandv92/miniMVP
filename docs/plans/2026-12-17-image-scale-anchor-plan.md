@@ -122,7 +122,41 @@ Mỗi task một commit. `Tier`: `light` (Haiku), `standard` (Sonnet), `deep` (O
 - **How to see:** mở spec, mục 4.
 - **Planned commit:** `docs(spec): tick the scale anchor criteria after the live run`
 
+### [ ] Task 11: Hàm gắn áo và cổ tay trống (amend 2026-12-18)
+- **Criteria:** `ANC-11`, `ANC-12`
+- **Tier:** standard
+- **Check:** TDD
+- **Files:** `host_bridge/src/logic/outfit.ts` (mới), `host_bridge/src/routes/logic.ts`, `host_bridge/test/logic-outfit.test.ts` (mới), `host_bridge/test/logic-routes.test.ts`
+- **Config / constants:** bảng màu áo và câu cố định là hằng có tên; từ màu sáng/tối là bảng hằng
+- **Red / verification step:** test: sản phẩm sáng cho áo nhóm tối, sản phẩm tối cho áo nhóm sáng, không rõ màu thì xen kẽ, hơn 6 cảnh có người dùng lại màu, cảnh không người không đổi, không be/kem/lanh/khaki, dòng quá dài bị từ chối; route `/logic/anchor-shots` nhận thêm `product_colors` (tuỳ chọn) và gọi hàm mới sau `anchorShots`.
+- **Green implementation:** `dressShots` thuần, nối vào route; `promptMaxChars` trừ chỗ cho câu mới.
+- **How to see:** không có thay đổi nhìn thấy được (hàm thuần).
+- **Planned commit:** `feat(logic): assign neutral outfit colours and bare wrists to person shots`
+
+### [ ] Task 12: SOP, workflow và hợp đồng cho áo và cổ tay (amend 2026-12-18)
+- **Criteria:** `ANC-11`, `ANC-12`, `ANC-9`
+- **Tier:** standard
+- **Check:** Verify
+- **Files:** `sop/prompts/image_script.md`, `sop/image_rules.md`, `n8n/workflows/image_round.json`, `docs/contracts/host_bridge_api.md`
+- **Config / constants:** —
+- **Red / verification step:** node `Anchor shots` gửi `product_colors` từ `Build round context`; luật 8 của `image_script.md` đổi thành "không nêu màu áo, mã gắn", bảng 12 màu trong `image_rules.md` đổi sang bảng trung tính; có test chặn lệch hợp đồng nếu đã có mẫu tương tự.
+- **Green implementation:** sửa chữ SOP (cần Bắp Đại Ca duyệt chữ trước khi commit), sửa workflow trong repo (chưa đẩy lên n8n), cập nhật hợp đồng cùng commit.
+- **How to see:** đọc `sop/prompts/image_script.md` luật 8.
+- **Planned commit:** `feat(sop): neutral outfit palette assigned by code, workflow sends product colours`
+
+### [ ] Task 13: Chạy thật bộ ảnh với áo trung tính (amend 2026-12-18)
+- **Criteria:** `ANC-11`, `ANC-12`
+- **Tier:** light
+- **Check:** Verify
+- **Files:** `STATE.md`
+- **Config / constants:** —
+- **Red / verification step:** gộp vào lượt đẩy của Task 9 (sao lưu, `push.mjs`), rồi `/images` một SKU có người mẫu.
+- **Green implementation:** ghi kết quả; nếu còn be hoặc trang sức lạ thì ghi vào Open items.
+- **How to see:** Telegram → tin duyệt ảnh: áo trung tính tương phản với sản phẩm, cổ tay trống.
+- **Planned commit:** `docs(state): record the outfit run`
+
 ## Ghi chú
+- Amend 2026-12-18: Task 11, 12 làm **trước** Task 9; Task 9 đẩy cả hai lên n8n cùng lượt; `ANC-11`, `ANC-12` phủ ở T11, T12, T13.
 - Phủ tiêu chí: `ANC-1` T1; `ANC-2` T2, T3; `ANC-3` T5, T8; `ANC-4` T5, T6, T8; `ANC-5` T4, T6, T8; `ANC-6` T7; `ANC-7` T4, T7, T8; `ANC-8` T4, T8; `ANC-9` T9, T10; `ANC-10` T9.
 - Sửa chữ SOP (Task 6, 7) cần Bắp Đại Ca duyệt chữ trước khi commit, theo luật đầu `sop/image_rules.md`.
 - Task 3, 8 đổi workflow đang chạy: chỉ đẩy lên n8n ở Task 9 sau khi Bắp Đại Ca đồng ý (sao lưu, `push.mjs`), rồi `pull` về repo.

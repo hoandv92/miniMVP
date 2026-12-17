@@ -947,7 +947,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst ctx = $('Build round context').first().json;\nconst prep = $('Prepare script write').first().json;\nconst script = prep.script;\nconst sortedShots = [...(script.shots ?? [])].sort((a, b) => Number(a.shot_no) - Number(b.shot_no));\nconst jobId = ctx.sku + (ctx.set > 1 ? '-s' + String(ctx.set).padStart(2, '0') : '') + '-r' + ctx.round + '-' + Date.now();\n\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst ratio = String(settings.image_aspect_ratio ?? '').trim();\nif (ratio === '') {\n  throw new Error('[sku=' + ctx.sku + '] ' + TASK_TAG + 'Thiếu settings.image_aspect_ratio (ví dụ 1:1) trong bảng settings của n8n. Chưa có gì được gửi sang Flow.');\n}\n\nconst defaults = {\n  aspectRatio: ratio,\n  imagesPerShot: 1,\n  ...(ctx.flow_model ? { model: ctx.flow_model } : {}),\n  sendIntervalMs: ctx.flow_send_interval_ms,\n  projectSwitchRestMs: ctx.flow_project_switch_rest_ms,\n  restartBrowserOnProjectSwitch: ctx.flow_restart_browser_on_project_switch,\n  flowMode: ctx.flow_mode,\n  agentBatchSize: ctx.flow_agent_batch_size,\n  promptStyle: 'json',\n};\n\nconst flowJobBody = {\n  jobId,\n  sku: ctx.sku,\n  round: ctx.round,\n  ...(ctx.set > 1 ? { set: ctx.set } : {}),\n  projectKey: ctx.sku,\n  defaults,\n  shots: sortedShots.map((s) => ({\n    shotId: 'S' + s.shot_no,\n    promptText: String(s.prompt_en),\n    referenceImages: ctx.reference_files,\n    aspectRatio: ratio,\n    imagesPerShot: 1,\n  })),\n};\n\nreturn [{ json: { sku: ctx.sku, round: ctx.round, flow_job_id: jobId, flow_job_body: flowJobBody } }];"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst ctx = $('Build round context').first().json;\nconst prep = $('Prepare script write').first().json;\nconst script = prep.script;\nconst sortedShots = [...(script.shots ?? [])].sort((a, b) => Number(a.shot_no) - Number(b.shot_no));\nconst jobId = ctx.sku + (ctx.set > 1 ? '-s' + String(ctx.set).padStart(2, '0') : '') + '-r' + ctx.round + '-' + Date.now();\n\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst ratio = String(settings.image_aspect_ratio ?? '').trim();\nif (ratio === '') {\n  throw new Error('[sku=' + ctx.sku + '] ' + TASK_TAG + 'Thiếu settings.image_aspect_ratio (ví dụ 1:1) trong bảng settings của n8n. Chưa có gì được gửi sang Flow.');\n}\n\n// FMS-2: host_bridge picks the model of this SKU (small-product model for a size-sensitive SKU) and the one to fall back to when it is out of quota.\nconst picked = $('Pick Flow model').first().json ?? {};\nif (picked.error || picked.statusCode !== 200 || typeof picked.body?.ok !== 'boolean') {\n  throw new Error('[sku=' + ctx.sku + '] ' + TASK_TAG + 'Lỗi gọi /logic/pick-flow-model: ' + (picked.error?.message || ('HTTP ' + (picked.statusCode ?? 'ERR'))));\n}\nconst modelOk = picked.body.ok === true;\nif (!modelOk && ctx.flow_mode !== 'direct') {\n  throw new Error('[sku=' + ctx.sku + '] ' + TASK_TAG + picked.body.error.message_vi + ' ' + picked.body.error.action_vi);\n}\n\nconst defaults = {\n  aspectRatio: ratio,\n  imagesPerShot: 1,\n  ...(modelOk ? { model: picked.body.model } : {}),\n  ...(modelOk && picked.body.fallback_model ? { fallbackModel: picked.body.fallback_model } : {}),\n  sendIntervalMs: ctx.flow_send_interval_ms,\n  projectSwitchRestMs: ctx.flow_project_switch_rest_ms,\n  restartBrowserOnProjectSwitch: ctx.flow_restart_browser_on_project_switch,\n  flowMode: ctx.flow_mode,\n  agentBatchSize: ctx.flow_agent_batch_size,\n  promptStyle: 'json',\n};\n\nconst flowJobBody = {\n  jobId,\n  sku: ctx.sku,\n  round: ctx.round,\n  ...(ctx.set > 1 ? { set: ctx.set } : {}),\n  projectKey: ctx.sku,\n  defaults,\n  shots: sortedShots.map((s) => ({\n    shotId: 'S' + s.shot_no,\n    promptText: String(s.prompt_en),\n    referenceImages: ctx.reference_files,\n    aspectRatio: ratio,\n    imagesPerShot: 1,\n  })),\n};\n\nreturn [{ json: { sku: ctx.sku, round: ctx.round, flow_job_id: jobId, flow_job_body: flowJobBody } }];"
       }
     },
     {
@@ -1363,7 +1363,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst ctx = $('Build round context').first().json;\nconst scriptPrep = $('Prepare script write').first().json;\nconst collected = $('Collect round images').first().json;\nconst scoresPrep = $('Prepare write scores').first().json;\nconst writeRes = $input.first().json ?? {};\nconst tag = '[sku=' + ctx.sku + '] ' + TASK_TAG + '';\nif (writeRes.error || writeRes.statusCode !== 200) {\n  const errMsg = writeRes.body?.error?.message_vi || writeRes.error?.message || ('HTTP ' + (writeRes.statusCode ?? 'ERR'));\n  throw new Error(tag + 'Không ghi được scores.json vòng ' + ctx.round + ': ' + errMsg);\n}\nreturn [{\n  json: {\n    sku: ctx.sku,\n    round: ctx.round,\n    scene_id: scriptPrep.scene_id,\n    scene_description_vi: scriptPrep.scene_description_vi,\n    story_vi: scriptPrep.script.story_vi,\n    shots_made: ctx.shots_to_make,\n    round_files: collected.ordered_round_files,\n    // WMK-7: watermark outcome of each image of round_files, by its number in the set.\n    watermarks: collected.watermarks,\n    scores: scoresPrep.scores,\n  },\n}];"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst ctx = $('Build round context').first().json;\nconst scriptPrep = $('Prepare script write').first().json;\nconst collected = $('Collect round images').first().json;\nconst scoresPrep = $('Prepare write scores').first().json;\nconst writeRes = $input.first().json ?? {};\nconst tag = '[sku=' + ctx.sku + '] ' + TASK_TAG + '';\nif (writeRes.error || writeRes.statusCode !== 200) {\n  const errMsg = writeRes.body?.error?.message_vi || writeRes.error?.message || ('HTTP ' + (writeRes.statusCode ?? 'ERR'));\n  throw new Error(tag + 'Không ghi được scores.json vòng ' + ctx.round + ': ' + errMsg);\n}\nreturn [{\n  json: {\n    sku: ctx.sku,\n    round: ctx.round,\n    scene_id: scriptPrep.scene_id,\n    scene_description_vi: scriptPrep.scene_description_vi,\n    story_vi: scriptPrep.script.story_vi,\n    shots_made: ctx.shots_to_make,\n    round_files: collected.ordered_round_files,\n    // WMK-7: watermark outcome of each image of round_files, by its number in the set.\n    watermarks: collected.watermarks,\n    scores: scoresPrep.scores,\n    // FMS-7: which Flow model made each image of this round, for the review message.\n    model_info: {\n      main_model: ctx.flow_model ?? '',\n      preferred_model: (() => { try { return $('Pick Flow model').first().json?.body?.model ?? ''; } catch (e) { return ''; } })(),\n      size_sensitive: (() => { try { return $('Read brief').first().json?.body?.content?.size_sensitive?.value === true; } catch (e) { return false; } })(),\n      models_by_shot: (() => { try { return $('Save flow done').first().json?.models_by_shot ?? {}; } catch (e) { return {}; } })(),\n    },\n  },\n}];"
       }
     },
     {
@@ -1916,6 +1916,44 @@
         "mode": "runOnceForAllItems",
         "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst base = $('Build Flow job').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + base.sku + '] ' + TASK_TAG + '';\n// ANC-3, ANC-4: which shots carry the scale anchor, and the fixed sentence, is decided by host_bridge (POST /logic/anchor-shots).\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n  throw new Error(tag + 'Lỗi gọi /logic/anchor-shots: ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nif (res.body.ok !== true) {\n  throw new Error(tag + res.body.error.message_vi + ' ' + res.body.error.action_vi);\n}\nreturn [{ json: { ...base, flow_job_body: { ...base.flow_job_body, shots: res.body.shots } } }];"
       }
+    },
+    {
+      "id": "59fed40a-a51d-4392-a512-7e58900bc606",
+      "name": "Pick Flow model",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        7040,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500,
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/pick-flow-model",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ settings: Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value])), brief: $('Read brief').first().json?.body?.content ?? {} }) }}"
+      }
     }
   ],
   "connections": {
@@ -2278,7 +2316,7 @@
       "main": [
         [
           {
-            "node": "Build Flow job",
+            "node": "Pick Flow model",
             "type": "main",
             "index": 0
           }
@@ -2747,6 +2785,17 @@
         [
           {
             "node": "Enqueue Flow job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Flow model": {
+      "main": [
+        [
+          {
+            "node": "Build Flow job",
             "type": "main",
             "index": 0
           }

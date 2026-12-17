@@ -37,7 +37,7 @@ export interface FlowPollError {
 
 export type FlowPollResult =
   | { ok: true; done: false; status: string; poll_count: number }
-  | { ok: true; done: true; status: string; poll_count: number; generated_by_shot: Record<string, string> }
+  | { ok: true; done: true; status: string; poll_count: number; generated_by_shot: Record<string, string>; models_by_shot?: Record<string, { model: string; reason: string }> }
   | { ok: false; error: FlowPollError };
 
 const fail = (code: string, message_vi: string, action_vi: string): { ok: false; error: FlowPollError } => ({ ok: false, error: { code, message_vi, action_vi } });
@@ -48,6 +48,9 @@ interface ManifestShot {
   shotId?: unknown;
   status?: unknown;
   files?: unknown;
+  /** Flow model and why (FMS-4); absent for an older runner. */
+  model?: unknown;
+  modelReason?: unknown;
   error?: { code?: unknown; message_vi?: unknown } | null;
 }
 
@@ -82,6 +85,7 @@ export function decideFlowPoll(input: FlowPollInput): FlowPollResult {
     }
     const failed: string[] = [];
     const generated_by_shot: Record<string, string> = {};
+    const models_by_shot: Record<string, { model: string; reason: string }> = {};
     for (const shotNo of input.shots_to_make) {
       const shotId = `${SHOT_PREFIX}${shotNo}`;
       const entry = (shots as ManifestShot[]).find((shot) => shot.shotId === shotId);
@@ -91,6 +95,9 @@ export function decideFlowPoll(input: FlowPollInput): FlowPollResult {
         failed.push(`${shotId}: ${code}${reason}`);
       } else {
         generated_by_shot[String(shotNo)] = String(entry.files[0]).replace(/\\/g, "/");
+        if (typeof entry.model === "string" && entry.model !== "") {
+          models_by_shot[String(shotNo)] = { model: entry.model, reason: typeof entry.modelReason === "string" ? entry.modelReason : "" };
+        }
       }
     }
     if (failed.length > 0) {
@@ -100,7 +107,7 @@ export function decideFlowPoll(input: FlowPollInput): FlowPollResult {
         `Kiểm ảnh trong ${imageRoundDir(input.set ?? FIRST_VERSION, input.round)}/ hoặc chạy lại bằng /retry ${input.sku}.`,
       );
     }
-    return { ok: true, done: true, status, poll_count: input.poll_count, generated_by_shot };
+    return { ok: true, done: true, status, poll_count: input.poll_count, generated_by_shot, ...(Object.keys(models_by_shot).length === 0 ? {} : { models_by_shot }) };
   }
 
   return fail("FLOW_STATUS_UNKNOWN", `Trạng thái job Flow không xác định: ${status || "(trống)"}.`, `Kiểm nhật ký host_bridge rồi /retry ${input.sku}.`);

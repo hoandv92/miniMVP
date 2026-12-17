@@ -101,7 +101,7 @@ Mỗi task một commit. `Tier`: `light` (Haiku), `standard` (Sonnet), `deep` (O
 - **How to see:** không nhìn thấy được tới Task 10.
 - **Planned commit:** `feat(logic): the review note names the Flow model behind each image`
 
-### [ ] Task 9: Nối chọn model vào `image_round`
+### [x] Task 9: Nối chọn model vào `image_round`
 - **Criteria:** `FMS-2`, `FMS-7`
 - **Tier:** standard
 - **Check:** Verify

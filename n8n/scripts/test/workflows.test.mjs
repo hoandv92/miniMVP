@@ -993,6 +993,7 @@ describe("Flow job takes the image aspect ratio from settings (IMG-2, FLW-9, P6 
       "Build round context": { sku: "GF393", round: 1, set: 1, reference_files: ["01_analysis/reference/a.jpg"], flow_send_interval_ms: 6000, flow_project_switch_rest_ms: 60000, flow_restart_browser_on_project_switch: true, flow_mode: "agent", flow_agent_batch_size: 3 },
       "Prepare script write": { script: { shots: [{ shot_no: 1, prompt_en: "p1", aspect_ratio: "16:9" }, { shot_no: 2, prompt_en: "p2" }] } },
       "Load settings": settingsRows(settings),
+      "Pick Flow model": { statusCode: 200, body: { ok: true, model: "Nano Banana 3" } },
     };
     const $ = (name) => ({ first: () => ({ json: refs[name] }), all: () => (Array.isArray(refs[name]) ? refs[name] : [{ json: refs[name] }]) });
     return new Function("$", "$input", node.parameters.jsCode)($, [{}])[0].json;
@@ -4388,7 +4389,7 @@ describe("image set NN >= 02 on demand: /images SKU [idea] (IMG-3, TSK-1, Task 7
     const job = (set) =>
       runAll(
         nodeOf(wf, "Build Flow job"),
-        { "Build round context": { sku: "GF393", round: 1, set, reference_files: ["01_analysis/reference/a.jpg"] }, "Prepare script write": { script: { shots: [{ shot_no: 1, prompt_en: "p" }] } }, "Load settings": [{ key: "image_aspect_ratio", value: "1:1" }] },
+        { "Build round context": { sku: "GF393", round: 1, set, reference_files: ["01_analysis/reference/a.jpg"] }, "Prepare script write": { script: { shots: [{ shot_no: 1, prompt_en: "p" }] } }, "Load settings": [{ key: "image_aspect_ratio", value: "1:1" }], "Pick Flow model": { statusCode: 200, body: { ok: true, model: "Nano Banana 3" } }, },
         [{}],
       )[0].json;
     assert.equal(job(2).flow_job_body.set, 2);
@@ -9138,5 +9139,110 @@ describe("image_round carries the scale anchor from the brief to Flow and the sc
     assert.match(withAnchor[2], /^Scale reference \(a person with the real product, anchor\)/);
     assert.match(withAnchor[3], /^Generated image to score/);
     assert.ok(texts(false).every((t) => !/Scale reference/.test(t)));
+  });
+});
+
+describe("image rounds pick the Flow model per SKU and tell the review which model made each image (FMS-2, FMS-7)", () => {
+  async function load(name) {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    return JSON.parse(readFileSync(fileURLToPath(new URL(`../../workflows/${name}.json`, import.meta.url)), "utf8"));
+  }
+  const nodeOf = (wf, name) => {
+    const found = wf.nodes.find((n) => n.name === name);
+    assert.ok(found, `node ${name} exists`);
+    return found;
+  };
+  const targets = (wf, name) => (wf.connections[name]?.main ?? []).map((out) => out.map((t) => t.node));
+  const settingsRows = (settings) => Object.entries(settings).map(([key, value]) => ({ json: { key, value } }));
+  /** Evaluates an n8n expression body (`={{ ... }}`) with the given `$` and `$json`. */
+  const evalExpression = (text, $, $json) => new Function("$", "$json", `return (${text.replace(/^=\{\{/, "").replace(/\}\}$/, "")})`)($, $json);
+
+  it("Verify script written → Pick Flow model (/logic/pick-flow-model, retried) → Build Flow job", async () => {
+    const wf = await load("image_round");
+    assert.deepEqual(targets(wf, "Verify script written"), [["Pick Flow model"]]);
+    assert.deepEqual(targets(wf, "Pick Flow model"), [["Build Flow job"]]);
+    const pick = nodeOf(wf, "Pick Flow model");
+    assert.match(pick.parameters.url, /:8790\/logic\/pick-flow-model$/);
+    assert.equal(pick.retryOnFail, true);
+    assert.equal(pick.credentials.httpHeaderAuth.name, "host_bridge_secret");
+    const body = JSON.parse(
+      evalExpression(
+        pick.parameters.jsonBody,
+        (name) => ({ all: () => (name === "Load settings" ? settingsRows({ flow_model: "Nano Banana 3", flow_model_small: "Nano Banana 2.1" }) : []), first: () => ({ json: name === "Read brief" ? { body: { content: { size_sensitive: { value: true, source: "ai" } } } } : {} }) }),
+        {},
+      ),
+    );
+    assert.deepEqual(body, { settings: { flow_model: "Nano Banana 3", flow_model_small: "Nano Banana 2.1" }, brief: { size_sensitive: { value: true, source: "ai" } } });
+  });
+
+  it("Build Flow job takes the model and the fallback from the picker's answer, and none when the answer has no fallback", async () => {
+    const wf = await load("image_round");
+    const node = nodeOf(wf, "Build Flow job");
+    const run = (response, ctxExtra = {}) => {
+      const refs = {
+        "Build round context": { sku: "H0399", round: 1, set: 1, reference_files: ["r.jpg"], flow_model: "Nano Banana 3", flow_send_interval_ms: 6000, flow_project_switch_rest_ms: 60000, flow_restart_browser_on_project_switch: true, flow_mode: "agent", flow_agent_batch_size: 3, ...ctxExtra },
+        "Prepare script write": { script: { shots: [{ shot_no: 1, prompt_en: "p1" }] } },
+        "Load settings": settingsRows({ image_aspect_ratio: "1:1" }),
+        "Pick Flow model": response,
+      };
+      const $ = (name) => ({ first: () => ({ json: refs[name] }), all: () => (Array.isArray(refs[name]) ? refs[name] : [{ json: refs[name] }]) });
+      return new Function("$", "$input", node.parameters.jsCode)($, [{}])[0].json.flow_job_body.defaults;
+    };
+    const both = run({ statusCode: 200, body: { ok: true, model: "Nano Banana 2.1", fallback_model: "Nano Banana 3" } });
+    assert.equal(both.model, "Nano Banana 2.1");
+    assert.equal(both.fallbackModel, "Nano Banana 3");
+    const single = run({ statusCode: 200, body: { ok: true, model: "Nano Banana 3" } });
+    assert.equal(single.model, "Nano Banana 3");
+    assert.equal("fallbackModel" in single, false);
+    assert.throws(() => run({ statusCode: 200, body: { ok: false, error: { code: "FLOW_MODEL_MISSING", message_vi: "Thiếu settings.flow_model.", action_vi: "Điền." } } }), /\[sku=H0399\] Thiếu settings\.flow_model\. Điền\./);
+    assert.throws(() => run({ statusCode: 500, body: {} }), /pick-flow-model/);
+    // Direct Canvas jobs never needed a model: a missing one stays missing instead of stopping the job.
+    const direct = run({ statusCode: 200, body: { ok: false, error: { code: "FLOW_MODEL_MISSING", message_vi: "x", action_vi: "y" } } }, { flow_mode: "direct", flow_model: "" });
+    assert.equal("model" in direct, false);
+  });
+
+  it("Build round output hands the review the model of each image of this round, the main model, the SKU's start model and the flag", async () => {
+    const wf = await load("image_round");
+    const node = nodeOf(wf, "Build round output");
+    const refs = {
+      "Build round context": { sku: "H0399", round: 1, shots_to_make: [1, 2], flow_model: "Nano Banana 3" },
+      "Prepare script write": { scene_id: "s", scene_description_vi: "d", script: { story_vi: "c" } },
+      "Collect round images": { ordered_round_files: ["a", "b"], watermarks: [] },
+      "Prepare write scores": { scores: { images: [] } },
+      "Pick Flow model": { statusCode: 200, body: { ok: true, model: "Nano Banana 2.1", fallback_model: "Nano Banana 3" } },
+      "Read brief": { body: { content: { size_sensitive: { value: true, source: "user" } } } },
+      "Save flow done": { models_by_shot: { 1: { model: "Nano Banana 2.1", reason: "preferred" } } },
+    };
+    const $ = (name) => ({ first: () => ({ json: refs[name] }) });
+    const out = new Function("$", "$input", node.parameters.jsCode)($, { first: () => ({ json: { statusCode: 200 } }) })[0].json;
+    assert.deepEqual(out.model_info, { main_model: "Nano Banana 3", preferred_model: "Nano Banana 2.1", size_sensitive: true, models_by_shot: { 1: { model: "Nano Banana 2.1", reason: "preferred" } } });
+    // An older SKU without the flag and a poll without models still work.
+    refs["Read brief"] = { body: { content: {} } };
+    refs["Save flow done"] = {};
+    const old = new Function("$", "$input", node.parameters.jsCode)($, { first: () => ({ json: { statusCode: 200 } }) })[0].json;
+    assert.deepEqual(old.model_info, { main_model: "Nano Banana 3", preferred_model: "Nano Banana 2.1", size_sensitive: false, models_by_shot: {} });
+  });
+
+  it("the review note request (image_generation) carries the models and the flag from the round result", async () => {
+    const wf = await load("image_generation");
+    const note = nodeOf(wf, "Round note");
+    const loop = {
+      round: 1,
+      max_image_rounds: 10,
+      round_result: { watermarks: [], model_info: { main_model: "Nano Banana 3", preferred_model: "Nano Banana 2.1", size_sensitive: true, models_by_shot: { 2: { model: "Nano Banana 2.1", reason: "preferred" } } } },
+    };
+    const body = JSON.parse(
+      evalExpression(note.parameters.jsonBody, () => ({ first: () => ({ json: loop }) }), { statusCode: 200, body: { images: [{ index: 1, width: 1024, height: 1024 }, { index: 2, width: 1024, height: 1024 }] } }),
+    );
+    assert.equal(body.main_model, "Nano Banana 3");
+    assert.equal(body.preferred_model, "Nano Banana 2.1");
+    assert.equal(body.size_sensitive, true);
+    assert.deepEqual(body.images, [{ index: 1, width: 1024, height: 1024 }, { index: 2, width: 1024, height: 1024, model: "Nano Banana 2.1", model_reason: "preferred" }]);
+    // A round result of an older run (no model_info) sends what it sent before.
+    loop.round_result = { watermarks: [] };
+    const old = JSON.parse(evalExpression(note.parameters.jsonBody, () => ({ first: () => ({ json: loop }) }), { statusCode: 200, body: { images: [{ index: 1, width: 2048, height: 2048 }] } }));
+    assert.deepEqual(old.images, [{ index: 1, width: 2048, height: 2048 }]);
+    assert.equal("main_model" in old, false);
   });
 });

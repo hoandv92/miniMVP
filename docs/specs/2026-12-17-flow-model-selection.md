@@ -1,7 +1,7 @@
 # Feature Spec: Chọn model Flow theo sản phẩm và tự chuyển khi hết hạn mức
 - **Spec ID:** `FMS`
 - **Date:** 2026-12-17
-- **Status:** `APPROVED` (Bắp Đại Ca chốt 2026-12-17: chọn model theo SKU, AI đề xuất cờ "nhạy cảm cỡ" khi nhập SKU và Bắp Đại Ca sửa được; Nano Banana 3 hết hạn mức thì chuyển sang 2.1)
+- **Status:** `AMENDED (2026-12-18)` (Bắp Đại Ca chốt 2026-12-17: chọn model theo SKU, AI đề xuất cờ "nhạy cảm cỡ" khi nhập SKU và Bắp Đại Ca sửa được; Nano Banana 3 hết hạn mức thì chuyển sang 2.1)
 
 ## 1. Goal & scope (YAGNI)
 - **Problem:**
@@ -49,7 +49,7 @@
 - [ ] `FMS-6` **Cả hai hết:** dừng với `FLOW_MODEL_QUOTA_EXHAUSTED`, `message_vi` nêu giờ đặt lại sớm nhất, `action_vi` nói gõ `/retry` sau giờ đó; không ảnh nào bị đánh dấu thất bại oan. Test.
 - [ ] `FMS-7` **Tin duyệt:** khi ảnh dùng model khác model gốc (hoặc khác lựa chọn theo SKU), tin duyệt có một dòng tiếng Việt nêu model đã dùng và lý do (hết hạn mức hoặc SKU nhạy cảm cỡ); cảnh báo "chỉ 1024, cần 2048" không bật cho ảnh do 2.1 tạo có chủ ý nhưng vẫn bật cho ảnh Nano Banana 3 nhỏ bất thường. Test `roundNote`.
 - [ ] `FMS-8` **Cấu hình và hợp đồng:** dòng `settings.flow_model_small` có trong n8n và `settings.rows.json`; `host_bridge_api.md`, `data_tables.md`, `ai_calls.md` (và `telegram.md` nếu đổi tin) cập nhật cùng commit với mã; `python .hooks/kit.py check --full` xanh.
-- [ ] `FMS-9` **Chạy thật:** (a) trong lúc Nano Banana 3 còn hết hạn mức, `/images` một SKU không nhạy cảm cỡ ra ảnh bằng 2.1 mà không chờ 150 giây, tin duyệt nói lý do; (b) `/images` một SKU nhạy cảm cỡ dùng 2.1 ngay từ đầu; (c) sau giờ đặt lại, job sau của SKU không nhạy cảm dùng lại Nano Banana 3. Bắp Đại Ca xem ảnh và tin duyệt.
+- [x] `FMS-9` **Chạy thật:** (amend 2026-12-18) ~~(a)~~ và ~~(c)~~ (bỏ 2026-12-18: Bắp Đại Ca chốt dùng Nano Banana 2.1 cho mọi SKU nên không còn chuyển dự phòng để thử); (b) `/images` một SKU nhạy cảm cỡ dùng 2.1 ngay từ đầu: đã thấy đạt với H0351T, H0397, H0398 (lượt thử 2026-12-17, chi tiết trong `docs/ideas/2026-12-18-image-quality-open-issues.md` mục 2.4).
 
 ## 5. Edge cases
 - Chuyển model giữa lúc lô có 3 cảnh, một cảnh đã xong: chỉ gửi lại 2 cảnh còn thiếu bằng model dự phòng.
@@ -62,3 +62,5 @@
 
 ## 6. Change log
 - 2026-12-17: tạo spec sau thử A/B model và sự cố hết hạn mức Nano Banana 3 lúc 15:00 (Flow báo 0 ảnh còn lại, đặt lại sau khoảng 19 giờ). Bắp Đại Ca chọn AI đề xuất cờ nhạy cảm cỡ khi nhập SKU và cho sửa (không dùng danh sách từ khoá cố định).
+
+- 2026-12-18: amend. Bắp Đại Ca chốt dùng Nano Banana 2.1 cho mọi SKU (`settings.flow_model` = `flow_model_small` = `Nano Banana 2.1`). Cơ chế chọn model theo SKU và dự phòng hạn mức (`FMS-1`..`FMS-7`) giữ nguyên trong mã, không còn kích hoạt khi hai giá trị bằng nhau; muốn dùng lại Nano Banana 3 chỉ cần đặt lại `flow_model`. `FMS-9` (a) và (c) bỏ.

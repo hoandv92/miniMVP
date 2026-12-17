@@ -3,11 +3,11 @@
 
 - **Updated At:** `2026-12-18 01:53` (`/bap-pause`)
 - **Active Branch:** `feat/anc-outfit`
-- **Current Phase:** `IDLE`: `fix/image-scale-ratio` đã merge vào `main` (`e133f78`), đã push. Spec FMS và ANC còn FMS-9(a, c), ANC-9, ANC-10 chưa có bằng chứng.
+- **Current Phase:** `IDLE`: `fix/image-scale-ratio` đã merge vào `main` (`e133f78`), đã push. Đang làm trên `feat/anc-outfit` (chưa gộp). FMS-9 đã đóng (amend 2026-12-18: một model 2.1); ANC-9, ANC-10, ANC-11, ANC-12 chờ kết quả `/images` thật.
 - **Active Spec File:** `docs/specs/2026-12-17-flow-model-selection.md` (và `docs/specs/2026-12-17-image-scale-anchor.md`, chưa đóng)
-- **Active Plan File:** `docs/plans/2026-12-17-flow-model-selection-plan.md` (Task 10–11 chưa làm); `docs/plans/2026-12-17-image-scale-anchor-plan.md` (Task 13, 9, 10 chưa làm, theo thứ tự này)
+- **Active Plan File:** `docs/plans/2026-12-17-flow-model-selection-plan.md` (Task 11 chưa làm: cổng `check --full` và đóng ANC); `docs/plans/2026-12-17-image-scale-anchor-plan.md` (Task 13, 9, 10 chưa làm, theo thứ tự này)
 - **Task Progress:** `10/11`
-- **Last Commit:** `chore(n8n): ship the Flow model selection and record the live run (Task 10)` (chưa push; `kit.py commit N` chỉ đọc plan FMS, nên ANC đóng tay; commit này mang nhầm thông điệp FMS Task 11, đã sửa bằng commit kế tiếp)
+- **Last Commit:** `33c3863 chore(n8n): ship the Flow model selection and record the live run (FMS Task 10)` (chưa push)
 
 ## Next Action
 - **Model Flow (2026-12-18, Bắp Đại Ca chốt):** miniMVP dùng Nano Banana 2.1 cho mọi SKU: bảng `settings` trên n8n đặt `flow_model` = `Nano Banana 2.1` (trước là Nano Banana 3), `flow_model_small` đã là 2.1; không còn chuyển dự phòng. Đổi lại Nano Banana 3: đặt `flow_model` về `Nano Banana 3` (hàng id 21). Nâng 2K đã bỏ từ spec `2026-12-11-drop-2k-upscale` (không còn mã nâng 2K). Seed `n8n/data_tables/settings.rows.json` giữ `flow_model` rỗng, không đổi. FMS-9 (a) (c) hết ý nghĩa nếu giữ một model: hỏi lại Bắp Đại Ca có đóng FMS bằng cách này không.

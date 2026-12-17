@@ -21,6 +21,33 @@ const baseInput = () => ({
   scenes: [{ scene_id: "s1", categories: '["bag","all"]', uses: "2", wins: null, active: true }, { scene_id: "s2", categories: "all" }] as Record<string, unknown>[],
 });
 
+describe("buildRoundContext scale anchor (ANC-3, ANC-5, ANC-7, ANC-8)", () => {
+  const withAnchor = () => ({ ...baseInput(), brief: { ...baseInput().brief, scale_anchor_file: { value: "01_analysis/reference/anchor.jpg", source: "ai" } } });
+
+  it("an older brief has no anchor and keeps the 360-character prompt", () => {
+    const result = buildRoundContext(baseInput());
+    expect(result).toMatchObject({ ok: true, context: { scale_anchor_file: null, prompt_max_chars: 360, image_facts_text: "không có" } });
+  });
+
+  it("a brief with an anchor and the switch on carries the anchor and the shorter prompt limit", () => {
+    for (const input of [withAnchor(), { ...withAnchor(), scale_anchor: "on" as const }]) {
+      expect(buildRoundContext(input)).toMatchObject({ ok: true, context: { scale_anchor_file: "01_analysis/reference/anchor.jpg" } });
+      const context = (buildRoundContext(input) as { context: { prompt_max_chars: number } }).context;
+      expect(context.prompt_max_chars).toBeLessThan(360);
+    }
+  });
+
+  it("the switch off drops the anchor and restores the old limit", () => {
+    expect(buildRoundContext({ ...withAnchor(), scale_anchor: "off" as const })).toMatchObject({ ok: true, context: { scale_anchor_file: null, prompt_max_chars: 360 } });
+  });
+
+  it("image_facts_text lists the confirmed facts and ignores unconfirmed ones", () => {
+    const facts = { value: ["Chiều dài 20cm", "Chiều cao 12.5cm"], source: "user" };
+    expect(buildRoundContext({ ...baseInput(), brief: { ...baseInput().brief, image_facts: facts } })).toMatchObject({ ok: true, context: { image_facts_text: "Chiều dài 20cm; Chiều cao 12.5cm" } });
+    expect(buildRoundContext({ ...baseInput(), brief: { ...baseInput().brief, image_facts: { ...facts, source: "ai" } } })).toMatchObject({ ok: true, context: { image_facts_text: "không có" } });
+  });
+});
+
 describe("buildRoundContext", () => {
   it("never passes money fields to the AI: only the allowed brief keys survive", () => {
     const result = buildRoundContext(baseInput());

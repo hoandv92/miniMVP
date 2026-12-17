@@ -3,6 +3,7 @@
  * how scene rows are normalised for the picker, and how the round's files are put in image order for scoring.
  * Moved out of the image_round Code nodes; pure.
  */
+import { promptMaxChars, ScaleAnchorMode, type ScaleAnchorModeValue } from "./scale-anchor.js";
 import { DEFAULT_PICK_COUNT } from "./scenes.js";
 
 /**
@@ -15,6 +16,7 @@ export const CONFIRMED_ONLY_BRIEF_KEYS: readonly string[] = ["image_facts"];
 /** Source of a brief item the operator confirmed or wrote. */
 export const USER_SOURCE = "user";
 const NO_FRAGILE_DETAILS_VI = "không có";
+const NO_IMAGE_FACTS_VI = "không có";
 const FIRST_IMAGE_NO = 1;
 /** Byte budget of the images sent to the scorer in one call (reference photos plus the round's images, inline base64). */
 export const SCORING_MAX_IMAGE_BYTES = 18_000_000;
@@ -41,10 +43,18 @@ export interface RoundContextInput {
   skus: readonly Row[];
   /** Every `scenes` row. */
   scenes: readonly Row[];
+  /** `settings.scale_anchor` as resolved by `resolveImageSettings` (ANC-8); missing means on. */
+  scale_anchor?: ScaleAnchorModeValue;
 }
 
 export interface RoundContext {
   reference_files: string[];
+  /** Scale anchor photo of the SKU (ANC-3), null for an older brief or when the switch is off. */
+  scale_anchor_file: string | null;
+  /** Characters the script writer may use for `prompt_en` (ANC-4): 360, or less when the anchor sentence follows. */
+  prompt_max_chars: number;
+  /** Confirmed `image_facts` as one line for the scorer and the script writer (ANC-5, ANC-7), or "không có". */
+  image_facts_text: string;
   sanitized_brief: Row;
   category: string;
   fragile_details_text: string;
@@ -158,6 +168,10 @@ export function buildRoundContext(input: RoundContextInput): RoundContextResult 
   }
 
   const sanitized_brief = briefForAi(input.brief);
+  const rawAnchor = itemValue(input.brief.scale_anchor_file);
+  const scale_anchor_file = input.scale_anchor !== ScaleAnchorMode.Off && typeof rawAnchor === "string" && rawAnchor.trim() !== "" ? rawAnchor.replace(/\\/g, "/") : null;
+  const facts = Array.isArray(sanitized_brief.image_facts) ? sanitized_brief.image_facts.map(String).filter((fact) => fact.trim() !== "") : [];
+  const image_facts_text = facts.length > 0 ? facts.join("; ") : NO_IMAGE_FACTS_VI;
 
   const category = String(sanitized_brief.category ?? input.sku_row.category ?? "").trim();
   if (category === "") {
@@ -178,6 +192,9 @@ export function buildRoundContext(input: RoundContextInput): RoundContextResult 
     ok: true,
     context: {
       reference_files,
+      scale_anchor_file,
+      prompt_max_chars: promptMaxChars(scale_anchor_file !== null),
+      image_facts_text,
       sanitized_brief,
       category,
       fragile_details_text,

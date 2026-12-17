@@ -2,6 +2,7 @@
  * Image round rules (LOGIC-1, decision 0008): settings limits, the next round after feedback or a full redo, and the state
  * restored on /retry. Moved out of the image_generation Code nodes; pure.
  */
+import { ScaleAnchorMode, type ScaleAnchorModeValue } from "./scale-anchor.js";
 
 export const DEFAULT_IMAGES_PER_SET = 6;
 /** Safety cap only (IMG-4, amend 2026-12-02): rounds end when Bắp Đại Ca approves; the cap guards against endless mis-clicks. */
@@ -23,6 +24,8 @@ export interface ImageSettings {
   max_image_rounds: number;
   quick_reply_images: number;
   start_round: number;
+  /** `settings.scale_anchor` (ANC-8). */
+  scale_anchor: ScaleAnchorModeValue;
 }
 
 export interface SettingsInput {
@@ -30,9 +33,10 @@ export interface SettingsInput {
   max_image_rounds?: unknown;
   quick_reply_images?: unknown;
   start_round?: unknown;
+  scale_anchor?: unknown;
 }
 
-export type SettingsResult = { ok: true; settings: ImageSettings } | { ok: false; error: { code: string; message_vi: string; action_vi: string } };
+export type SettingsResult = { ok: true; settings: ImageSettings; warnings_vi?: string[] } | { ok: false; error: { code: string; message_vi: string; action_vi: string } };
 
 class SettingError extends Error {
   constructor(readonly label: string, readonly raw: unknown) {
@@ -51,6 +55,18 @@ function boundedInteger(raw: unknown, fallback: number, label: string): number {
   return value;
 }
 
+/** `settings.scale_anchor`: on or off in any case; missing or empty is on; any other value is on with a warning (a typo never stops a job). */
+function resolveScaleAnchor(raw: unknown): { mode: ScaleAnchorModeValue; warning_vi?: string } {
+  if (raw === undefined || raw === null || (typeof raw === "string" && raw.trim() === "")) {
+    return { mode: ScaleAnchorMode.On };
+  }
+  const text = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+  if (text === ScaleAnchorMode.On || text === ScaleAnchorMode.Off) {
+    return { mode: text };
+  }
+  return { mode: ScaleAnchorMode.On, warning_vi: `settings.scale_anchor có giá trị lạ (${JSON.stringify(raw)}): dùng "on". Đặt "on" hoặc "off" trong bảng settings của n8n.` };
+}
+
 /** Reads `settings.images_per_set`, `max_image_rounds`, `quick_reply_images` (1–20 each) and the round to start at. */
 export function resolveImageSettings(input: SettingsInput): SettingsResult {
   try {
@@ -59,7 +75,8 @@ export function resolveImageSettings(input: SettingsInput): SettingsResult {
     const quick_reply_images = boundedInteger(input.quick_reply_images, DEFAULT_QUICK_REPLY_IMAGES, "quick_reply_images");
     const rawStart = Number(input.start_round ?? FIRST_ROUND);
     const start_round = Number.isFinite(rawStart) && rawStart >= FIRST_ROUND ? Math.min(Math.floor(rawStart), max_image_rounds) : FIRST_ROUND;
-    return { ok: true, settings: { images_per_set, max_image_rounds, quick_reply_images, start_round } };
+    const anchor = resolveScaleAnchor(input.scale_anchor);
+    return { ok: true, settings: { images_per_set, max_image_rounds, quick_reply_images, start_round, scale_anchor: anchor.mode }, ...(anchor.warning_vi ? { warnings_vi: [anchor.warning_vi] } : {}) };
   } catch (error) {
     if (error instanceof SettingError) {
       return {

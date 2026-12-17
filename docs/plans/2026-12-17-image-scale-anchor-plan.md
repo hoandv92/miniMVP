@@ -45,7 +45,7 @@ Mỗi task một commit. `Tier`: `light` (Haiku), `standard` (Sonnet), `deep` (O
 - **How to see:** không nhìn thấy được tới Task 9.
 - **Planned commit:** `feat(n8n): intake stores the scale anchor photo in the brief`
 
-### [ ] Task 4: Công tắc và ngữ cảnh vòng ảnh cho mỏ neo
+### [x] Task 4: Công tắc và ngữ cảnh vòng ảnh cho mỏ neo
 - **Criteria:** `ANC-5`, `ANC-7`, `ANC-8`
 - **Tier:** standard
 - **Check:** TDD

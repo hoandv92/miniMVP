@@ -3,14 +3,27 @@ import { DEFAULT_MAX_IMAGE_ROUNDS, EXPECTED_IMAGE_LONG_SIDE_PX, FULL_REDO_FEEDBA
 
 describe("resolveImageSettings", () => {
   it("fills the defaults when the settings are empty", () => {
-    expect(resolveImageSettings({})).toEqual({ ok: true, settings: { images_per_set: 6, max_image_rounds: 10, quick_reply_images: 6, start_round: 1 } });
+    expect(resolveImageSettings({})).toEqual({ ok: true, settings: { images_per_set: 6, max_image_rounds: 10, quick_reply_images: 6, start_round: 1, scale_anchor: "on" } });
+  });
+
+  it("reads settings.scale_anchor: on and off in any case, anything else is on with a warning (ANC-8)", () => {
+    for (const [raw, mode] of [["on", "on"], [" OFF ", "off"], ["Off", "off"], [undefined, "on"], ["", "on"]] as const) {
+      const result = resolveImageSettings({ scale_anchor: raw });
+      expect(result).toMatchObject({ ok: true, settings: { scale_anchor: mode } });
+      expect(result).not.toHaveProperty("warnings_vi");
+    }
+    for (const raw of ["maybe", "0", 1, true]) {
+      const result = resolveImageSettings({ scale_anchor: raw });
+      expect(result).toMatchObject({ ok: true, settings: { scale_anchor: "on" } });
+      expect((result as { warnings_vi: string[] }).warnings_vi[0]).toMatch(/scale_anchor/);
+    }
     expect(resolveImageSettings({ images_per_set: "", max_image_rounds: null })).toMatchObject({ ok: true, settings: { images_per_set: 6, max_image_rounds: 10 } });
   });
 
   it("reads numbers and numeric strings from the settings table", () => {
     expect(resolveImageSettings({ images_per_set: "4", max_image_rounds: 2, quick_reply_images: "3", start_round: 2 })).toEqual({
       ok: true,
-      settings: { images_per_set: 4, max_image_rounds: 2, quick_reply_images: 3, start_round: 2 },
+      settings: { images_per_set: 4, max_image_rounds: 2, quick_reply_images: 3, start_round: 2, scale_anchor: "on" },
     });
   });
 

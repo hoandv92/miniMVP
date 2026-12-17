@@ -103,7 +103,7 @@ describe("logic routes", () => {
 
   it("image-settings, next-round and restore-round answer with the round rules", async () => {
     const settings = await post("/logic/image-settings", { max_image_rounds: "2", start_round: 5 });
-    expect(await settings.json()).toEqual({ ok: true, settings: { images_per_set: 6, max_image_rounds: 2, quick_reply_images: 6, start_round: 2 } });
+    expect(await settings.json()).toEqual({ ok: true, settings: { images_per_set: 6, max_image_rounds: 2, quick_reply_images: 6, start_round: 2, scale_anchor: "on" } });
     const bad = await post("/logic/image-settings", { images_per_set: 99 });
     expect(((await bad.json()) as { ok: boolean }).ok).toBe(false);
     const next = await post("/logic/next-round", { round: 1, max_image_rounds: 3, images_per_set: 6, redo: [2], items: [{ image_no: 2, note: "mờ" }] });

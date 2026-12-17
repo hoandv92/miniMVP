@@ -308,6 +308,7 @@ const imageSettingsBody = z.strictObject({
   max_image_rounds: z.unknown().optional(),
   quick_reply_images: z.unknown().optional(),
   start_round: z.unknown().optional(),
+  scale_anchor: z.unknown().optional(),
 });
 const feedbackLine = z.strictObject({ image_no: z.number().int().min(1).max(MAX_IMAGE_COUNT), note: z.string().max(MAX_TEXT_LENGTH) });
 const MAX_ROUNDS = 20;
@@ -349,6 +350,8 @@ const roundContextBody = z.strictObject({
   brief: rowObject,
   skus: z.array(rowObject).max(MAX_ROWS),
   scenes: z.array(rowObject).max(MAX_ROWS),
+  /** `settings.scale_anchor` as resolved by /logic/image-settings (ANC-8); missing means on. */
+  scale_anchor: z.enum(["on", "off"]).optional(),
   /** Returned untouched, so a workflow can carry a value across the call. */
   carry: z.record(z.string(), z.unknown()).optional(),
 });

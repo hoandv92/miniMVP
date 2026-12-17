@@ -193,6 +193,16 @@ describe("POST /flow/jobs", () => {
     expect(runner.runs[0]?.defaults).toMatchObject({ flowMode: "agent", agentBatchSize: 3, promptStyle: "json" });
   });
 
+  it("accepts defaults.fallbackModel and hands it to the runner unchanged (FMS-2)", async () => {
+    await startWithQueue();
+    const body = jobBody("A0123-r1-fallback");
+    body.defaults = { ...body.defaults, model: "Nano Banana 3", fallbackModel: "Nano Banana 2.1" };
+    const response = await post("/flow/jobs", body);
+    expect(response.status).toBe(202);
+    await waitUntil(() => expect(runner.runs).toHaveLength(1));
+    expect(runner.runs[0]?.defaults).toMatchObject({ fallbackModel: "Nano Banana 2.1" });
+  });
+
   it("answers 422 FIELD_INVALID when defaults.flowMode is not a string (the runner checks the value)", async () => {
     await startWithQueue();
     const body = jobBody("A0123-r1-badmode");

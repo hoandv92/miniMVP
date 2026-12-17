@@ -68,6 +68,8 @@ const jobSchema = z.strictObject({
     aspectRatio: z.string().optional(),
     imagesPerShot: z.number().optional(),
     model: z.string().optional(),
+    /** FMS-2: model to start on when `model` is out of quota; the runner checks it (FALLBACK_MODEL_INVALID). */
+    fallbackModel: z.string().optional(),
     /** n8n reads it from `settings.flow_send_interval_ms`. */
     sendIntervalMs: z.number().optional(),
     /** n8n reads it from `settings.flow_project_switch_rest_ms`; the runner checks the range. */

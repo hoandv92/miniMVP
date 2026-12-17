@@ -16,6 +16,7 @@ import { validateAi } from "../logic/ai-schemas/index.js";
 import { mergeBrief } from "../logic/brief.js";
 import { routeCommand } from "../logic/commands.js";
 import { nextRound, resolveImageSettings, restoreRound, roundNote } from "../logic/image-rounds.js";
+import { pickFlowModels } from "../logic/flow-models.js";
 import { anchorShots } from "../logic/scale-anchor.js";
 import { buildRetryPrompt, parseAiReply } from "../logic/ai-reply.js";
 import { decideFlowPoll } from "../logic/flow-poll.js";
@@ -79,6 +80,8 @@ export const ROUTE_LOGIC_RESTORE_ROUND = "/logic/restore-round";
 export const ROUTE_LOGIC_ROUND_CONTEXT = "/logic/round-context";
 /** ANC-3: adds the scale anchor photo and sentence to the shots with a person of a Flow job. */
 export const ROUTE_LOGIC_ANCHOR_SHOTS = "/logic/anchor-shots";
+/** FMS-2: the Flow model a SKU's job starts on and its fallback. */
+export const ROUTE_LOGIC_PICK_FLOW_MODEL = "/logic/pick-flow-model";
 export const ROUTE_LOGIC_CHECK_INTAKE_INPUT = "/logic/check-intake-input";
 export const ROUTE_LOGIC_FLOW_POLL_DECISION = "/logic/flow-poll-decision";
 export const ROUTE_LOGIC_PARSE_AI_REPLY = "/logic/parse-ai-reply";
@@ -382,6 +385,7 @@ const checkIntakeInputBody = z.strictObject({
   fanpages_json_text: z.string().max(MAX_SOP_TEXT),
   scenes_csv_text: z.string().max(MAX_SOP_TEXT),
 });
+const pickFlowModelBody = z.strictObject({ settings: settingsRecord, brief: rowObject });
 const checkRoundInputBody = z.strictObject({
   sku: z.unknown(),
   round: z.unknown(),
@@ -1388,6 +1392,14 @@ export async function handleLogicRoute(
       throw bodyShapeError(body.error);
     }
     sendJson(res, HttpStatus.Ok, anchorShots(body.data.shots, body.data.scale_anchor_file));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_PICK_FLOW_MODEL) {
+    const body = pickFlowModelBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, pickFlowModels(body.data));
     return true;
   }
   if (ctx.path === ROUTE_LOGIC_MATCH_ROUND_FILES) {

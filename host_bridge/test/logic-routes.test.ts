@@ -101,6 +101,15 @@ describe("logic routes", () => {
     expect((await post("/logic/route-callback", body, { "content-type": "application/json" })).status).toBe(401);
   });
 
+  it("pick-flow-model answers the model and its fallback and rejects unknown fields (FMS-2)", async () => {
+    const body = { settings: { flow_model: "Nano Banana 3", flow_model_small: "Nano Banana 2.1" }, brief: { size_sensitive: { value: true, source: "ai" } } };
+    const ok = await post("/logic/pick-flow-model", body);
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ ok: true, model: "Nano Banana 2.1", fallback_model: "Nano Banana 3" });
+    expect((await post("/logic/pick-flow-model", { ...body, extra: 1 })).status).toBe(400);
+    expect(await (await post("/logic/pick-flow-model", { settings: {}, brief: {} })).json()).toMatchObject({ ok: false, error: { code: "FLOW_MODEL_MISSING" } });
+  });
+
   it("anchor-shots adds the anchor to the shots with a person and rejects unknown fields (ANC-3)", async () => {
     const shots = [
       { shotId: "S1", promptText: "Exact same product, the bag on a table.", referenceImages: ["a.jpg", "b.jpg", "c.jpg"], imagesPerShot: 1 },

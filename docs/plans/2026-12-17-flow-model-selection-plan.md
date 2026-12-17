@@ -35,7 +35,7 @@ Mỗi task một commit. `Tier`: `light` (Haiku), `standard` (Sonnet), `deep` (O
 - **How to see:** không nhìn thấy được tới Task 10.
 - **Planned commit:** `feat(n8n): intake asks for and shows the size_sensitive flag`
 
-### [ ] Task 3: Chọn model theo SKU
+### [x] Task 3: Chọn model theo SKU
 - **Criteria:** `FMS-2`, `FMS-8`
 - **Tier:** standard
 - **Check:** TDD

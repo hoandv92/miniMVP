@@ -1276,7 +1276,12 @@ describe("sku_intake reads Gemini answers through host_bridge (LOGIC-1)", () => 
     const out = new Function("$", "$input", node.parameters.jsCode)(() => ({ first: () => ({ json: verify }) }), { first: () => ({ json: { statusCode: 200, body: { images } } }) });
     const schema = out[0].json.gemini_body.generationConfig.responseSchema;
     assert.ok(schema.required.includes("scale_anchor_image"));
-    assert.deepEqual(schema.properties.scale_anchor_image.enum, ["p1.jpg", "p2.jpg", ""]);
+    // Gemini refuses an empty string inside an enum ("enum[N]: cannot be empty", H0399, 2026-12-17): the field is plain text, the file name is checked by validate-ai.
+    assert.equal(schema.properties.scale_anchor_image.type, "STRING");
+    assert.equal(schema.properties.scale_anchor_image.enum, undefined);
+    for (const [name, property] of Object.entries(schema.properties)) {
+      for (const value of property.enum ?? property.items?.enum ?? []) assert.notEqual(value, "", name + " enum has an empty value");
+    }
   });
 
   it("the confirmation table shows the scale anchor photo, or that there is none (ANC-1)", async () => {

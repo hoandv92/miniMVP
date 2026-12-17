@@ -82,6 +82,8 @@ export const AgentCollectStatus = {
   CHAT_FAILED: "chat_failed",
   /** The Agent chat showed the unusual-activity sentence: the guard trips the breaker. */
   UNUSUAL_ACTIVITY: "unusual_activity",
+  /** The model is out of quota (Flow's notice appeared after Send): the runner switches model, not a breaker trip. */
+  QUOTA_EXHAUSTED: "quota_exhausted",
 } as const;
 export type AgentCollectStatusValue = (typeof AgentCollectStatus)[keyof typeof AgentCollectStatus];
 
@@ -91,6 +93,8 @@ export const AgentCollectErrorCode = {
   /** No usable image at all for this shot within 150 s. */
   IMAGES_TIMEOUT: "FLOW_AGENT_IMAGES_TIMEOUT",
   CHAT_FAILURE: "FLOW_AGENT_CHAT_ERROR",
+  /** Flow says the model has no images left for this 24-hour window (spec FMS-5). */
+  QUOTA_EXHAUSTED: "FLOW_MODEL_QUOTA_EXHAUSTED",
   WRITE_FAILED: "FLOW_IMAGE_WRITE_FAILED",
 } as const;
 
@@ -133,6 +137,8 @@ export interface AgentCollectResult {
   /** "See all" clicks that the driver reported as done during this wait. */
   seeAllClicks: number;
   chatSignal: AgentChatSignalValue | null;
+  /** Set when the wait stopped because Flow reported the model out of quota (hours to reset, null when Flow gave none). */
+  quota: { resets_in_hours: number | null } | null;
 }
 
 export interface AgentBatchCollectorOptions {
@@ -151,6 +157,8 @@ export interface AgentBatchCollectorOptions {
   seeAll?: () => Promise<boolean>;
   /** New Agent chat failure since the pre-Send baseline (`AgentPageWatch.checkChat`). */
   checkChat?: () => Promise<AgentChatSignalValue | null>;
+  /** New "out of quota" notice since the pre-Send baseline (`AgentPageWatch.checkQuota`); null or absent: none. */
+  checkQuota?: () => Promise<{ exhausted: true; resets_in_hours: number | null } | null>;
   /** The job's aspect ratio, e.g. "1:1"; an image in another ratio is refused (FLW-9). Omitted: not checked. */
   aspectRatio?: string;
   clock?: Partial<CollectorClock>;
@@ -184,6 +192,7 @@ const StopReason = {
   TIMEOUT: "timeout",
   ABORTED: "aborted",
   CHAT: "chat",
+  QUOTA: "quota",
 } as const;
 type StopReasonValue = (typeof StopReason)[keyof typeof StopReason];
 
@@ -371,6 +380,7 @@ export class AgentBatchCollector {
     const deadline = startedAt + this.timeoutMs;
     let reason: StopReasonValue = StopReason.TIMEOUT;
     let chatSignal: AgentChatSignalValue | null = null;
+    let quota: { resets_in_hours: number | null } | null = null;
     for (;;) {
       if (signal?.aborted === true) {
         reason = StopReason.ABORTED;
@@ -383,6 +393,11 @@ export class AgentBatchCollector {
       chatSignal = await this.readChat();
       if (chatSignal !== null) {
         reason = StopReason.CHAT;
+        break;
+      }
+      quota = await this.readQuota();
+      if (quota !== null) {
+        reason = StopReason.QUOTA;
         break;
       }
       const remaining = deadline - this.clock.now();
@@ -421,6 +436,7 @@ export class AgentBatchCollector {
       durationMs: this.clock.now() - startedAt,
       seeAllClicks: this.seeAllClicks,
       chatSignal,
+      quota,
     };
   }
 
@@ -469,6 +485,13 @@ export class AgentBatchCollector {
     if (reason === StopReason.ABORTED || chatSignal === AgentChatSignal.UNUSUAL_ACTIVITY) {
       return null; // the guard decides (breaker ⇒ pending)
     }
+    if (reason === StopReason.QUOTA) {
+      return {
+        code: AgentCollectErrorCode.QUOTA_EXHAUSTED,
+        message_vi: `Flow báo model đang dùng hết hạn mức 24 giờ nên cảnh ${shotId} chưa có ảnh.`,
+        action_vi: "Runner tự chuyển sang model dự phòng nếu job có; nếu không, gõ /retry sau giờ Flow đặt lại hạn mức.",
+      };
+    }
     if (reason === StopReason.CHAT) {
       return agentChatShotError(shotId);
     }
@@ -499,7 +522,18 @@ export class AgentBatchCollector {
     if (reason === StopReason.ABORTED) return AgentCollectStatus.ABORTED;
     if (chatSignal === AgentChatSignal.UNUSUAL_ACTIVITY) return AgentCollectStatus.UNUSUAL_ACTIVITY;
     if (chatSignal === AgentChatSignal.GENERIC_FAILURE) return AgentCollectStatus.CHAT_FAILED;
+    if (reason === StopReason.QUOTA) return AgentCollectStatus.QUOTA_EXHAUSTED;
     return shots.some((shot) => shot.image !== null) ? AgentCollectStatus.PARTIAL : AgentCollectStatus.NONE;
+  }
+
+  private async readQuota(): Promise<{ resets_in_hours: number | null } | null> {
+    if (this.options.checkQuota === undefined) return null;
+    try {
+      const notice = await this.options.checkQuota();
+      return notice === null || notice === undefined ? null : { resets_in_hours: notice.resets_in_hours };
+    } catch {
+      return null;
+    }
   }
 
   private async readChat(): Promise<AgentChatSignalValue | null> {

@@ -189,11 +189,12 @@ export function agentCollectorFactory(wiring: AgentCollectorWiring): AgentCollec
       },
       seeAll: () => wiring.driver.clickSeeAll(),
       checkChat: () => watch.checkChat(),
+      ...(spec.model === undefined ? {} : { checkQuota: () => watch.checkQuota(spec.model ?? "") }),
     });
     return {
       accept: (records) => collector.accept(records),
       wait: (options) => collector.wait(options),
-      onReadyToSend: () => watch.captureBaseline(),
+      onReadyToSend: () => watch.captureBaseline(spec.model),
     };
   };
 }

@@ -175,6 +175,11 @@ class FakeDriver implements RunnerDriver {
   chat: AgentChatSignalValue | null = null;
   banner = false;
   pageUrl: string | null = null;
+  /** FMS-5: while a batch runs on `model`, Flow says that model is out of quota (answer null: it has quota). */
+  quotaFor: ((model: string) => { resets_in_hours: number | null } | null) | null = null;
+  /** Shots whose image still arrives before the quota notice does. */
+  partialBeforeQuota: string[] = [];
+  quotaNotice: { exhausted: true; resets_in_hours: number | null } | null = null;
 
   constructor(private readonly log: Log) {}
 
@@ -187,6 +192,7 @@ class FakeDriver implements RunnerDriver {
     const behaviour = this.behaviours.get(shotIds[0] ?? "") ?? {};
     this.generationSubmitted = false;
     this.chat = null;
+    this.quotaNotice = null;
     const projectUrl = batch.projectUrl ?? this.createProject();
     this.pageUrl = projectUrl;
     await batch.onProjectOpened?.(projectUrl);
@@ -201,7 +207,11 @@ class FakeDriver implements RunnerDriver {
     this.observer.markSubmitted();
     this.log.push(`driver:send:${key}`);
     this.chat = behaviour.chat ?? null;
-    if (behaviour.afterSend) {
+    const quota = this.quotaFor?.(batch.settings.model) ?? null;
+    if (quota !== null) {
+      this.quotaNotice = { exhausted: true, resets_in_hours: quota.resets_in_hours };
+      this.observer.emitRecords(shotIds.filter((shotId) => this.partialBeforeQuota.includes(shotId)).map((shotId) => tagged(shotId)));
+    } else if (behaviour.afterSend) {
       behaviour.afterSend(this.observer, shotIds);
     } else {
       this.observer.emitRecords(shotIds.map((shotId) => tagged(shotId)));
@@ -308,6 +318,8 @@ function makeRunner(overrides: Partial<JobRunnerOptions> = {}): JobRunner {
         exclusions: () => observer.exclusions(),
         download,
         checkChat: async () => driver.chat,
+        // Production passes the model only when the runner has a quota store (runtime.ts).
+        ...(spec.model === undefined ? {} : { checkQuota: async () => driver.quotaNotice }),
         timeoutMs: collectorTimeoutMs,
         clock,
       });
@@ -435,6 +447,79 @@ describe("Agent mode happy path", () => {
       "driver:send:S1+S2",
       "agent-collector:wait:S1+S2",
     ]);
+  });
+
+  async function quotaStore(): Promise<QuotaStore> {
+    const store = new QuotaStore(join(root, "flow", "quota.json"), { now: () => FIXED_NOW });
+    await store.load();
+    return store;
+  }
+
+  it("Flow says the model is out mid-batch: records it, resends the batch on the fallback model and completes, no breaker (FMS-5)", async () => {
+    const quota = await quotaStore();
+    driver.quotaFor = (model) => (model === MODEL ? { resets_in_hours: 19 } : null);
+    const outcome = await makeRunner({ quota }).run(job(ids(3), {}, { fallbackModel: FALLBACK_MODEL }));
+    expect(driver.batches.map((batch) => [batch.settings.model, batch.shots.map((shot) => shot.shotId).join("+")])).toEqual([
+      [MODEL, "S1+S2+S3"],
+      [FALLBACK_MODEL, "S1+S2+S3"],
+    ]);
+    const manifest = readManifest();
+    for (const shotId of ["S1", "S2", "S3"]) {
+      expect(shotOf(manifest, shotId)).toMatchObject({ status: ShotStatus.COMPLETED, model: FALLBACK_MODEL, modelReason: "fallback_quota" });
+    }
+    expect(quota.isExhausted(MODEL)).toBe(true);
+    expect(JSON.parse(readFileSync(join(root, "flow", "quota.json"), "utf8")).models[MODEL.toLowerCase()]).toBeDefined();
+    expect(breaker.isOpen()).toBe(false);
+    expect(outcome.status).toBe(JobStatus.COMPLETED);
+  });
+
+  it("only the shots without an image are sent again; the ones that got their image keep it (FMS-5)", async () => {
+    const quota = await quotaStore();
+    driver.quotaFor = (model) => (model === MODEL ? { resets_in_hours: 19 } : null);
+    driver.partialBeforeQuota = ["S1"];
+    await makeRunner({ quota }).run(job(ids(3), {}, { fallbackModel: FALLBACK_MODEL }));
+    expect(driver.batches.map((batch) => [batch.settings.model, batch.shots.map((shot) => shot.shotId).join("+")])).toEqual([
+      [MODEL, "S1+S2+S3"],
+      [FALLBACK_MODEL, "S2+S3"],
+    ]);
+    const manifest = readManifest();
+    expect(shotOf(manifest, "S1")).toMatchObject({ status: ShotStatus.COMPLETED, model: MODEL, modelReason: "preferred" });
+    expect(shotOf(manifest, "S2")).toMatchObject({ status: ShotStatus.COMPLETED, model: FALLBACK_MODEL });
+    expect(shotOf(manifest, "S3")).toMatchObject({ status: ShotStatus.COMPLETED, model: FALLBACK_MODEL });
+  });
+
+  it("both models out: stops with FLOW_MODEL_QUOTA_EXHAUSTED naming the earliest reset, resends only once, no breaker (FMS-6)", async () => {
+    const quota = await quotaStore();
+    driver.quotaFor = (model) => ({ resets_in_hours: model === MODEL ? 19 : 3 });
+    const outcome = await makeRunner({ quota }).run(job(ids(3), {}, { fallbackModel: FALLBACK_MODEL }));
+    expect(driver.batches).toHaveLength(2);
+    const manifest = readManifest();
+    for (const shotId of ["S1", "S2", "S3"]) {
+      const shot = shotOf(manifest, shotId);
+      expect(shot.status).toBe(ShotStatus.ERROR);
+      expect(shot.error?.code).toBe("FLOW_MODEL_QUOTA_EXHAUSTED");
+      expect(shot.error?.message_vi).toMatch(/hết hạn mức/);
+      expect(shot.error?.message_vi).toMatch(/đặt lại/);
+      expect(shot.error?.action_vi).toMatch(/\/retry/);
+    }
+    expect(breaker.isOpen()).toBe(false);
+    expect(outcome.status).toBe(JobStatus.COMPLETED);
+  });
+
+  it("a job without a fallback model that runs out of quota fails its shots with the same code and sends nothing again (FMS-6)", async () => {
+    const quota = await quotaStore();
+    driver.quotaFor = () => ({ resets_in_hours: 5 });
+    await makeRunner({ quota }).run(job(ids(3)));
+    expect(driver.batches).toHaveLength(1);
+    expect(shotOf(readManifest(), "S1").error?.code).toBe("FLOW_MODEL_QUOTA_EXHAUSTED");
+  });
+
+  it("without a quota store a quota notice is not looked for: the old timeout behaviour stays", async () => {
+    driver.quotaFor = () => ({ resets_in_hours: 5 });
+    collectorTimeoutMs = SHORT_COLLECT_TIMEOUT_MS;
+    await makeRunner().run(job(ids(3)));
+    expect(driver.batches).toHaveLength(1);
+    expect(shotOf(readManifest(), "S1").error?.code).not.toBe("FLOW_MODEL_QUOTA_EXHAUSTED");
   });
 
   it("starts on the fallback model while the job's model is out of quota, and records the model of every shot (FMS-4)", async () => {

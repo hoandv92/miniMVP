@@ -8,7 +8,7 @@ import {
   classifyAgentChatText,
 } from "../../src/flow/agent/chat.js";
 import { AgentPageWatch } from "../../src/flow/driver/agent-watch.js";
-import { countTextOccurrences, listImageSources, PAGE_SCRIPTS } from "../../src/flow/driver/page-scripts.js";
+import { countTextOccurrences, listImageSources, PAGE_SCRIPTS, readBodyText } from "../../src/flow/driver/page-scripts.js";
 import { FLOW_SELECTORS, FLOW_TEXT } from "../../src/flow/driver/selectors.js";
 
 /*
@@ -136,6 +136,9 @@ class FakeWatchPage {
       const text = this.bodyText.toLowerCase();
       return needles.map((needle) => text.split(needle.toLowerCase()).length - 1) as R;
     }
+    if (script === (readBodyText as unknown)) {
+      return this.bodyText as R;
+    }
     if (script === (listImageSources as unknown)) {
       expect(arg).toBe(FLOW_SELECTORS.anyImage);
       return [...this.images] as R;
@@ -147,6 +150,40 @@ class FakeWatchPage {
 function watchOn(page: FakeWatchPage): AgentPageWatch {
   return new AgentPageWatch(async () => page);
 }
+
+const QUOTA_NOTICE = "You requested 3 images, but you have 0 Nano Banana 3 images left for this 24-hour window (resets in about 19 hours).";
+
+describe("AgentPageWatch quota notice (FMS-5)", () => {
+  it("reports a notice of the batch's model that appeared after the baseline, with the hours to reset", async () => {
+    const page = new FakeWatchPage();
+    const watch = watchOn(page);
+    await watch.captureBaseline("Nano Banana 3");
+    expect(await watch.checkQuota("Nano Banana 3")).toBeNull();
+    page.bodyText = `spark ${QUOTA_NOTICE} Switch to Nano Banana 2.1`;
+    expect(await watch.checkQuota("Nano Banana 3")).toEqual({ exhausted: true, resets_in_hours: 19 });
+  });
+
+  it("ignores a notice that was already on the page before Send (an old message of this Project) and notices of another model", async () => {
+    const page = new FakeWatchPage();
+    page.bodyText = QUOTA_NOTICE;
+    const watch = watchOn(page);
+    await watch.captureBaseline("Nano Banana 3");
+    expect(await watch.checkQuota("Nano Banana 3")).toBeNull();
+    page.bodyText = `${QUOTA_NOTICE} ${QUOTA_NOTICE}`;
+    expect(await watch.checkQuota("Nano Banana 3")).toEqual({ exhausted: true, resets_in_hours: 19 });
+    expect(await watch.checkQuota("Nano Banana 2.1")).toBeNull();
+  });
+
+  it("never signals before a baseline, and a failing page read is no signal", async () => {
+    const page = new FakeWatchPage();
+    page.bodyText = QUOTA_NOTICE;
+    const watch = watchOn(page);
+    expect(await watch.checkQuota("Nano Banana 3")).toBeNull();
+    await watch.captureBaseline("Nano Banana 3");
+    page.failEvaluate = true;
+    await expect(watch.checkQuota("Nano Banana 3")).resolves.toBeNull();
+  });
+});
 
 describe("AgentPageWatch", () => {
   it("captures the image keys on the page before Send (asb token and /image/ uuid), skipping unknown URLs", async () => {

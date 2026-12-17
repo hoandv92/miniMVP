@@ -79,7 +79,7 @@ Mỗi task một commit. `Tier`: `light` (Haiku), `standard` (Sonnet), `deep` (O
 - **How to see:** không nhìn thấy được tới Task 10.
 - **Planned commit:** `feat(flow): a job carries a fallback model and starts on one with quota`
 
-### [ ] Task 7: Hết hạn mức giữa chừng thì gửi lại cảnh còn thiếu bằng model dự phòng
+### [x] Task 7: Hết hạn mức giữa chừng thì gửi lại cảnh còn thiếu bằng model dự phòng
 - **Criteria:** `FMS-5`, `FMS-6`
 - **Tier:** deep
 - **Check:** TDD

@@ -1,9 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { parseQuotaNotice } from "../../src/flow/guard/quota-notice.js";
+import { countQuotaNotices, parseQuotaNotice } from "../../src/flow/guard/quota-notice.js";
 
 /** The sentence Flow showed on 2026-12-17 when Nano Banana 3 ran out (page text, whitespace as the browser gives it). */
 const REAL =
   "spark You requested 3 images, but you have 0 Nano Banana 3 images left for this 24-hour window (resets in about 19 hours). You can wait for the reset, upgrade to raise your limit, or switch to another model below. right_panel_open Use side panel Switch to Nano Banana 2.1";
+
+describe("countQuotaNotices (FMS-5: only a notice that appeared after the pre-Send baseline counts)", () => {
+  it("counts every notice of the named model", () => {
+    expect(countQuotaNotices(REAL, "Nano Banana 3")).toBe(1);
+    expect(countQuotaNotices(`${REAL} ... ${REAL}`, "Nano Banana 3")).toBe(2);
+    expect(countQuotaNotices(REAL, "Nano Banana 2.1")).toBe(0);
+    expect(countQuotaNotices("", "Nano Banana 3")).toBe(0);
+    expect(countQuotaNotices(REAL, "")).toBe(0);
+  });
+});
 
 describe("parseQuotaNotice (FMS-3)", () => {
   it("reads the real sentence: the model is out and resets in 19 hours", () => {

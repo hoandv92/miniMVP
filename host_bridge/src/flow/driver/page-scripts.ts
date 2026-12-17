@@ -200,6 +200,13 @@ export const bodyTextContains = (text: string): boolean => {
   return page.document.body ? page.document.body.innerText.includes(text) : false;
 };
 
+/** The page's visible text, for reading Flow's quota notice (spec FMS-5); read-only. */
+export const readBodyText = (): string => {
+  const page = globalThis as unknown as PageGlobals;
+  // biome-ignore lint/performance/useDomNodeTextContent: visible text only; textContent would also hold hidden copies of a notice.
+  return page.document.body ? page.document.body.innerText : "";
+};
+
 export interface BatchPasteArgs {
   selector: string;
   text: string;
@@ -328,4 +335,5 @@ export const PAGE_SCRIPTS = {
   readComposer,
   countTextOccurrences,
   listImageSources,
+  readBodyText,
 } as const;

@@ -22,9 +22,27 @@ import type { FlowJobStore } from "./runner-store.js";
 import { type AgentBatchLogEntry, type AgentCollectorFactory, FlowShotError } from "./runner-types.js";
 import { type ManifestStore, type ShotError, ShotStatus } from "./store/manifest.js";
 
-/** What the runner needs of the quota store (FMS): which model to start a batch on. */
+/** What the runner needs of the quota store (FMS): which model to start a batch on, and to record one that ran out. */
 export interface QuotaChooser {
-  chooseModel(preferred: string, fallback: string | undefined): { model: string; reason: string };
+  chooseModel(preferred: string, fallback: string | undefined): { model: string; reason: string; earliest_until?: string };
+  markExhausted(model: string, resetsInHours: number | null): Promise<Date>;
+}
+
+/** Vietnam and Cambodia share UTC+7: the reset time in the message is the operator's local time. */
+const OPERATOR_TIME_ZONE = "Asia/Ho_Chi_Minh";
+const QUOTA_REASON_ALL_EXHAUSTED = "all_exhausted";
+
+function quotaExhaustedError(models: readonly string[], earliestUntil: string | undefined): ShotError {
+  const names = models.filter((name) => name !== "").join(" và ");
+  const when =
+    earliestUntil === undefined
+      ? ""
+      : ` Sớm nhất đặt lại lúc ${new Date(earliestUntil).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", timeZone: OPERATOR_TIME_ZONE })}.`;
+  return {
+    code: "FLOW_MODEL_QUOTA_EXHAUSTED",
+    message_vi: `Flow báo ${names} đã hết hạn mức 24 giờ.${when}`,
+    action_vi: "Gõ /retry sau giờ đó, hoặc đổi settings.flow_model / settings.flow_model_small sang model còn hạn mức. Việc này không tính vào cầu dao Flow.",
+  };
 }
 
 export interface AgentBatchRunnerDeps extends RunnerStepDeps {
@@ -45,7 +63,13 @@ const missingImageError = (shotId: string): FlowShotError =>
   );
 
 export class AgentBatchRunner extends RunnerStep<AgentBatchRunnerDeps> {
-  async run(prepared: PreparedJob, manifest: ManifestStore, batch: readonly PlannedShot[], batchIndex: number): Promise<ShotOutcome> {
+  async run(
+    prepared: PreparedJob,
+    manifest: ManifestStore,
+    batch: readonly PlannedShot[],
+    batchIndex: number,
+    options: { quotaRetried?: boolean } = {},
+  ): Promise<ShotOutcome> {
     const { job, outputDir } = prepared;
     const { driver, observer, guard, events, clock } = this.deps;
     const first = batch[0];
@@ -79,7 +103,12 @@ export class AgentBatchRunner extends RunnerStep<AgentBatchRunnerDeps> {
 
     const shots: AgentShot[] = batch.map((shot) => ({ shotId: shot.shotId, promptText: shot.promptText }));
     observer.beginScene({ agentMode: true });
-    const collector = this.deps.createAgentCollector({ shots, outputDir, aspectRatio: first.aspectRatio });
+    const collector = this.deps.createAgentCollector({
+      shots,
+      outputDir,
+      aspectRatio: first.aspectRatio,
+      ...(this.deps.quota === undefined ? {} : { model }),
+    });
     const abort = new AbortController();
     let observed: GuardDecision | null = null;
     let judging: Promise<void> = Promise.resolve();
@@ -137,6 +166,19 @@ export class AgentBatchRunner extends RunnerStep<AgentBatchRunnerDeps> {
     const durationMs = clock.now() - startedAt;
     await this.log({ jobId: job.jobId, batchIndex, shotIds, result, decision, durationMs });
 
+    // FMS-5/6: Flow said the model is out of quota. Record it; resend what is missing ONCE on the other model when one has quota.
+    let quotaError: ShotError | null = null;
+    let resend = false;
+    if (result?.status === AgentCollectStatus.QUOTA_EXHAUSTED && decision === null && this.deps.quota !== undefined) {
+      await this.deps.quota.markExhausted(model, result.quota?.resets_in_hours ?? null);
+      const next = this.deps.quota.chooseModel(preferredModel, job.defaults.fallbackModel);
+      resend = options.quotaRetried !== true && next.reason !== QUOTA_REASON_ALL_EXHAUSTED && next.model !== model;
+      if (!resend) {
+        quotaError = quotaExhaustedError([preferredModel, job.defaults.fallbackModel ?? ""], next.earliest_until);
+      }
+    }
+
+    const toResend: PlannedShot[] = [];
     const byShot = new Map((result?.shots ?? []).map((entry) => [entry.shotId, entry]));
     for (const shotId of shotIds) {
       const entry = byShot.get(shotId);
@@ -152,9 +194,20 @@ export class AgentBatchRunner extends RunnerStep<AgentBatchRunnerDeps> {
         await manifest.updateShot(shotId, { status: ShotStatus.PENDING });
         continue;
       }
-      const error = decision !== null ? shotErrorOf(decision) : await this.shotError(shotId, entry, contextNow);
+      if (resend) {
+        const planned = batch.find((shot) => shot.shotId === shotId);
+        if (planned !== undefined) {
+          await manifest.updateShot(shotId, { status: ShotStatus.PENDING });
+          toResend.push(planned);
+          continue;
+        }
+      }
+      const error = quotaError ?? (decision !== null ? shotErrorOf(decision) : await this.shotError(shotId, entry, contextNow));
       await manifest.updateShot(shotId, { status: ShotStatus.ERROR, error, durationMs });
       events.emit("shot_failed", { jobId: job.jobId, shotId, ...error });
+    }
+    if (!tripped && toResend.length > 0) {
+      return this.run(prepared, manifest, toResend, batchIndex, { quotaRetried: true });
     }
     return tripped ? { kind: "paused", reason: reasonOf(decision) } : { kind: "done" };
   }

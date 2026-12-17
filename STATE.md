@@ -1,16 +1,16 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-pause`, `/bap-ship` and `kit.py commit`.
 
-- **Updated At:** `2026-12-17 12:04` (`/bap-plan`)
+- **Updated At:** `2026-12-17` (`/bap-code`)
 - **Active Branch:** `fix/image-scale-ratio`
-- **Current Phase:** `READY_TO_BUILD`: spec `ANC` (ảnh mỏ neo tỉ lệ), plan 10 task. Nhánh chứa luôn commit sửa Flow `2801a6b` (chọn tab Projects; chưa merge vào `main`).
+- **Current Phase:** `ANC_LIVE_TEST`: spec `ANC` Task 1–8 đã commit; ba workflow (`sku_intake`, `image_round`, `image_score_batch`) đã đẩy lên n8n, dòng `settings.scale_anchor = on` đã thêm, host_bridge đã khởi động lại (12:08). Chờ Bắp Đại Ca nhập một SKU mới có ảnh nhà cung cấp có người mẫu và chạy `/images` (Task 9). Nhánh chứa luôn commit sửa Flow `2801a6b` (chưa merge vào `main`).
 - **Active Spec File:** `docs/specs/2026-12-17-image-scale-anchor.md`
 - **Active Plan File:** `docs/plans/2026-12-17-image-scale-anchor-plan.md`
-- **Task Progress:** `8/10`
+- **Task Progress:** `8/10` (Task 9 đã triển khai, chờ chạy thật; Task 10 chưa làm)
 - **Last Commit:** `feat(n8n): send the scale anchor to Flow and to the image scorer (Task 8)` (`c40c9e3`, đã push)
 
 ## Next Action
-- **Tiếp theo:** `/bap-code all` (hoặc `/bap-code` từng task). Task 6, 7 sửa chữ SOP: Bắp Đại Ca duyệt chữ trước khi commit. Dữ liệu thử cần dọn khi xong: `H0398\02_images\round_90`, `H0351\02_images\round_91`, `H0397\02_images\round_91` (ngoài repo, chưa xoá). Lỗi tạo project Flow (9:27) chưa biết nguyên nhân chắc chắn; bản sửa `2801a6b` đã chạy được và nay báo rõ trạng thái trang khi lỗi.
+- **Tiếp theo:** Bắp Đại Ca nhập SKU mới (có ảnh nhà cung cấp có người mẫu), gõ `/images <SKU>`, xem ảnh. Kiểm: `D:\camflow\sku\<SKU>\01_analysis\reference\anchor.*`, `scale_anchor_file` trong `brief.json`, `D:\camflow\flow\jobs\<jobId>\job.json` (cảnh có người mang ảnh mỏ neo ở cuối, câu `Match the product's size...` ở cuối prompt). Gửi kết quả; đạt thì `python .hooks/kit.py commit 9` rồi Task 10. Sao lưu ba workflow trước khi đẩy: `D:\camflow\backup\*_before_anc_2026-12-17.json`. Rollback nhanh: đặt `settings.scale_anchor = off`.
 - **Thử thật KQT (2026-12-17, Bắp Đại Ca chốt "tạm pass", dừng thử):** thấy đạt trên Telegram: KQT-2, 3, 4 (phần mở đầu bằng kết quả), 5, 7. Đạt một phần: KQT-6, 8, 9 (huỷ bài 07 được và biến khỏi Bảng việc; chưa bấm Quay lại, nút cũ "Đã xử lý", ô giờ `released`). Chưa thử: KQT-1 với SKU `cancelled`, KQT-11, dòng "Luồng chính" (luật 2.2). KQT-10 chỉ có unit test (`logic-task-cancel.test.ts:176-204`), `meta_dry_run = true` nên không dựng tay được. `check --full` đạt.
 - **Demo:** https://claude.ai/artifact/N1cnU4VjphEKKpeZPB5Mar (bấm thử, chưa kiểm trên trình duyệt thật, dữ liệu minh hoạ).
 - **Chưa kiểm tay trên Telegram:** nút Sửa với `selling_points` dùng `\|`; `/retry write NN` giữ `post_source`; Khmer mẫu `/SKU` khi `selling_points` có số đếm.

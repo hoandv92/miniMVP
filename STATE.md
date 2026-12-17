@@ -7,7 +7,7 @@
 - **Active Spec File:** `docs/specs/2026-12-16-sku-verdict-independent-tasks.md`
 - **Active Plan File:** `docs/plans/2026-12-16-sku-verdict-tasks-plan.md`
 - **Task Progress:** `11/11` (Task 10 thử tay một phần, Task 11 tick 6/12 tiêu chí)
-- **Last Commit:** `docs(spec): tick sku verdict criteria after the live check (Task 11)` (`a7871bf`, chưa push)
+- **Last Commit:** `docs(spec): tick sku verdict criteria after the live check (Task 11)` (`65adc2e`, chưa push)
 
 ## Next Action
 - **Tiếp theo:** `/bap-review` (tuỳ chọn), rồi `/bap-ship` (merge `feat/sku-verdict-tasks` vào `main`, cần Bắp Đại Ca đồng ý).

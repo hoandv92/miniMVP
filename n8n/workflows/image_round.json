@@ -377,7 +377,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\n// Filters commercial/money fields out of brief.json and builds inputs for prepare-round and pick-scenes.\nconst cfg = $('Validate input and config').first().json;\nconst tag = '[sku=' + cfg.sku + '] ' + TASK_TAG + '';\nconst briefRes = $('Read brief').first().json ?? {};\nif (briefRes.error || briefRes.statusCode !== 200 || !briefRes.body?.content) {\n  const errObj = briefRes.body?.error;\n  if (errObj?.message_vi) {\n    throw new Error(tag + JSON.stringify({ code: errObj.code, message_vi: String(errObj.message_vi).replace(/\"/g, \"'\"), action_vi: String(errObj.action_vi || '').replace(/\"/g, \"'\") }));\n  }\n  throw new Error(tag + 'Không đọc được 01_analysis/brief.json: ' + (briefRes.error?.message || ('HTTP ' + (briefRes.statusCode ?? 'ERR'))));\n}\n\n// Brief filter, reference files, recent scenes and the scene list for the picker are decided by host_bridge (POST /logic/round-context).\nconst resolved = $input.first().json ?? {};\nif (resolved.error || resolved.statusCode !== 200 || !resolved.body) {\n  throw new Error(tag + 'Lỗi gọi /logic/round-context: ' + (resolved.error?.message || ('HTTP ' + (resolved.statusCode ?? 'ERR'))));\n}\nif (resolved.body.ok !== true) {\n  throw new Error(tag + resolved.body.error.message_vi + ' ' + resolved.body.error.action_vi);\n}\nconst rc = resolved.body.context;\nconst rawScenes = $('Load scenes').all().map((i) => i.json).filter((r) => r.scene_id);\nconst prevScript = resolved.body.carry?.prev_script ?? null;\n\nreturn [{\n  json: {\n    ...cfg,\n    category: rc.category,\n    reference_files: rc.reference_files,\n    sanitized_brief: rc.sanitized_brief,\n    fragile_details_text: rc.fragile_details_text,\n    recent_scene_ids: rc.recent_scene_ids,\n    raw_scenes: rawScenes,\n    prev_script: prevScript,\n    prepare_round_body: {\n      sku: cfg.sku,\n      round: cfg.round,\n      keep: cfg.keep,\n      images_per_set: cfg.images_per_set,\n      sku_pattern: cfg.sku_pattern,\n      ...(cfg.set > 1 ? { set: cfg.set } : {}),\n    },\n    pick_scenes_body: rc.pick_scenes_body,\n  },\n}];\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\n// Filters commercial/money fields out of brief.json and builds inputs for prepare-round and pick-scenes.\nconst cfg = $('Validate input and config').first().json;\nconst tag = '[sku=' + cfg.sku + '] ' + TASK_TAG + '';\nconst briefRes = $('Read brief').first().json ?? {};\nif (briefRes.error || briefRes.statusCode !== 200 || !briefRes.body?.content) {\n  const errObj = briefRes.body?.error;\n  if (errObj?.message_vi) {\n    throw new Error(tag + JSON.stringify({ code: errObj.code, message_vi: String(errObj.message_vi).replace(/\"/g, \"'\"), action_vi: String(errObj.action_vi || '').replace(/\"/g, \"'\") }));\n  }\n  throw new Error(tag + 'Không đọc được 01_analysis/brief.json: ' + (briefRes.error?.message || ('HTTP ' + (briefRes.statusCode ?? 'ERR'))));\n}\n\n// Brief filter, reference files, recent scenes and the scene list for the picker are decided by host_bridge (POST /logic/round-context).\nconst resolved = $input.first().json ?? {};\nif (resolved.error || resolved.statusCode !== 200 || !resolved.body) {\n  throw new Error(tag + 'Lỗi gọi /logic/round-context: ' + (resolved.error?.message || ('HTTP ' + (resolved.statusCode ?? 'ERR'))));\n}\nif (resolved.body.ok !== true) {\n  throw new Error(tag + resolved.body.error.message_vi + ' ' + resolved.body.error.action_vi);\n}\nconst rc = resolved.body.context;\nconst rawScenes = $('Load scenes').all().map((i) => i.json).filter((r) => r.scene_id);\nconst prevScript = resolved.body.carry?.prev_script ?? null;\n\nreturn [{\n  json: {\n    ...cfg,\n    category: rc.category,\n    reference_files: rc.reference_files,\n    scale_anchor_file: rc.scale_anchor_file ?? null,\n    score_reference_files: [...rc.reference_files, ...(rc.scale_anchor_file ? [rc.scale_anchor_file] : [])],\n    prompt_max_chars: rc.prompt_max_chars ?? 360,\n    image_facts_text: rc.image_facts_text ?? 'không có',\n    sanitized_brief: rc.sanitized_brief,\n    fragile_details_text: rc.fragile_details_text,\n    recent_scene_ids: rc.recent_scene_ids,\n    raw_scenes: rawScenes,\n    prev_script: prevScript,\n    prepare_round_body: {\n      sku: cfg.sku,\n      round: cfg.round,\n      keep: cfg.keep,\n      images_per_set: cfg.images_per_set,\n      sku_pattern: cfg.sku_pattern,\n      ...(cfg.set > 1 ? { set: cfg.set } : {}),\n    },\n    pick_scenes_body: rc.pick_scenes_body,\n  },\n}];\n"
       }
     },
     {
@@ -480,7 +480,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst ctx = $('Build round context').first().json;\nconst pickRes = $input.first().json ?? {};\nconst tag = '[sku=' + ctx.sku + '] ' + TASK_TAG + '';\nif (pickRes.error || pickRes.statusCode !== 200 || !Array.isArray(pickRes.body?.scene_ids) || pickRes.body.scene_ids.length === 0) {\n  const errObj = pickRes.body?.error;\n  const msg = errObj?.message_vi || resError(pickRes) || ('Không chọn được bối cảnh ứng viên cho ngành \"' + ctx.category + '\".');\n  throw new Error(tag + msg);\n}\nfunction resError(r) {\n  return r.error?.message || (r.statusCode && r.statusCode !== 200 ? 'HTTP ' + r.statusCode : '');\n}\n\nlet candidateIds = pickRes.body.scene_ids.map(String);\nconst sceneMap = new Map(ctx.raw_scenes.map((r) => [String(r.scene_id), r]));\n\nlet feedbackText = ctx.feedback_text;\nif (ctx.round >= 2 && ctx.keep.length > 0 && ctx.prev_script?.scene_id) {\n  const prevSceneId = String(ctx.prev_script.scene_id);\n  if (!candidateIds.includes(prevSceneId)) {\n    candidateIds = [prevSceneId, ...candidateIds];\n  }\n  const prevShotsMap = new Map((Array.isArray(ctx.prev_script.shots) ? ctx.prev_script.shots : []).map((s) => [Number(s.shot_no), s]));\n  const prevShotNotes = ctx.shots_to_make\n    .map((n) => prevShotsMap.get(n))\n    .filter(Boolean)\n    .map((s) => 'shot ' + s.shot_no + ': ' + s.purpose_vi)\n    .join('; ');\n  const parts = [\n    'Partial redo (keeping shots ' + ctx.keep.join(', ') + ' from previous round).',\n    'MUST keep scene_id=\"' + prevSceneId + '\" and consistent story: \"' + String(ctx.prev_script.story_vi ?? '') + '\".',\n  ];\n  if (prevShotNotes) parts.push('Previous shot roles: ' + prevShotNotes + '.');\n  parts.push('Reviewer feedback to fix: ' + (feedbackText || 'Improve accuracy vs reference photos.'));\n  feedbackText = parts.join(' ');\n} else if (!feedbackText) {\n  feedbackText = ctx.round >= 2\n    ? 'Full redo of the set: pick a fresh scene distinct from recent scenes and keep product details exact.'\n    : 'None (first round).';\n}\n\n// IMG-3: the reviewer's idea for a new set (hint from /logic/plan-image-set) leads the request; set 01 has none.\nconst ideaHint = String(pickRes.body?.hint ?? '').trim();\nif (ideaHint) {\n  feedbackText = feedbackText === 'None (first round).' ? ideaHint : ideaHint + ' ' + feedbackText;\n}\n\nconst candidateScenes = candidateIds.map((id) => {\n  const row = sceneMap.get(id);\n  return {\n    scene_id: id,\n    description_vi: row?.description_vi ?? '',\n    description_en: row?.description_en ?? '',\n  };\n});\n\nconst recentScenes = ctx.recent_scene_ids.map((id) => {\n  const row = sceneMap.get(id);\n  return row ? { scene_id: id, description_vi: row.description_vi ?? '' } : { scene_id: id };\n});\n\nconst fill = (tpl, map) => Object.entries(map).reduce((acc, [k, v]) => acc.split(k).join(v), tpl);\nconst prompt = fill(ctx.script_prompt, {\n  '{{brief_json}}': JSON.stringify(ctx.sanitized_brief),\n  '{{image_rules}}': ctx.image_rules,\n  '{{candidate_scenes}}': JSON.stringify(candidateScenes),\n  '{{recent_scenes}}': recentScenes.length > 0 ? JSON.stringify(recentScenes) : '[]',\n  '{{feedback}}': feedbackText,\n  '{{shots_to_make}}': JSON.stringify(ctx.shots_to_make),\n});\n\nconst responseSchema = {\n  type: 'OBJECT',\n  required: ['scene_id', 'story_vi', 'shots'],\n  properties: {\n    scene_id: { type: 'STRING', enum: candidateIds },\n    story_vi: { type: 'STRING' },\n    shots: {\n      type: 'ARRAY',\n      items: {\n        type: 'OBJECT',\n        required: ['shot_no', 'purpose_vi', 'prompt_en'],\n        properties: {\n          shot_no: { type: 'INTEGER' },\n          purpose_vi: { type: 'STRING' },\n          prompt_en: { type: 'STRING' },\n        },\n      },\n    },\n  },\n};\n\nconst geminiBody = {\n  contents: [{ role: 'user', parts: [{ text: prompt }] }],\n  generationConfig: { responseMimeType: 'application/json', responseSchema },\n};\n\nreturn [{\n  json: {\n    sku: ctx.sku,\n    text_model: ctx.text_model,\n    flow_mode: ctx.flow_mode,\n    images_per_set: ctx.images_per_set,\n    shots_to_make: ctx.shots_to_make,\n    candidate_scene_ids: candidateIds,\n    prompt_base: prompt,\n    response_schema: responseSchema,\n    gemini_body: geminiBody,\n    started_ms: Date.now(),\n  },\n}];"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst ctx = $('Build round context').first().json;\nconst pickRes = $input.first().json ?? {};\nconst tag = '[sku=' + ctx.sku + '] ' + TASK_TAG + '';\nif (pickRes.error || pickRes.statusCode !== 200 || !Array.isArray(pickRes.body?.scene_ids) || pickRes.body.scene_ids.length === 0) {\n  const errObj = pickRes.body?.error;\n  const msg = errObj?.message_vi || resError(pickRes) || ('Không chọn được bối cảnh ứng viên cho ngành \"' + ctx.category + '\".');\n  throw new Error(tag + msg);\n}\nfunction resError(r) {\n  return r.error?.message || (r.statusCode && r.statusCode !== 200 ? 'HTTP ' + r.statusCode : '');\n}\n\nlet candidateIds = pickRes.body.scene_ids.map(String);\nconst sceneMap = new Map(ctx.raw_scenes.map((r) => [String(r.scene_id), r]));\n\nlet feedbackText = ctx.feedback_text;\nif (ctx.round >= 2 && ctx.keep.length > 0 && ctx.prev_script?.scene_id) {\n  const prevSceneId = String(ctx.prev_script.scene_id);\n  if (!candidateIds.includes(prevSceneId)) {\n    candidateIds = [prevSceneId, ...candidateIds];\n  }\n  const prevShotsMap = new Map((Array.isArray(ctx.prev_script.shots) ? ctx.prev_script.shots : []).map((s) => [Number(s.shot_no), s]));\n  const prevShotNotes = ctx.shots_to_make\n    .map((n) => prevShotsMap.get(n))\n    .filter(Boolean)\n    .map((s) => 'shot ' + s.shot_no + ': ' + s.purpose_vi)\n    .join('; ');\n  const parts = [\n    'Partial redo (keeping shots ' + ctx.keep.join(', ') + ' from previous round).',\n    'MUST keep scene_id=\"' + prevSceneId + '\" and consistent story: \"' + String(ctx.prev_script.story_vi ?? '') + '\".',\n  ];\n  if (prevShotNotes) parts.push('Previous shot roles: ' + prevShotNotes + '.');\n  parts.push('Reviewer feedback to fix: ' + (feedbackText || 'Improve accuracy vs reference photos.'));\n  feedbackText = parts.join(' ');\n} else if (!feedbackText) {\n  feedbackText = ctx.round >= 2\n    ? 'Full redo of the set: pick a fresh scene distinct from recent scenes and keep product details exact.'\n    : 'None (first round).';\n}\n\n// IMG-3: the reviewer's idea for a new set (hint from /logic/plan-image-set) leads the request; set 01 has none.\nconst ideaHint = String(pickRes.body?.hint ?? '').trim();\nif (ideaHint) {\n  feedbackText = feedbackText === 'None (first round).' ? ideaHint : ideaHint + ' ' + feedbackText;\n}\n\nconst candidateScenes = candidateIds.map((id) => {\n  const row = sceneMap.get(id);\n  return {\n    scene_id: id,\n    description_vi: row?.description_vi ?? '',\n    description_en: row?.description_en ?? '',\n  };\n});\n\nconst recentScenes = ctx.recent_scene_ids.map((id) => {\n  const row = sceneMap.get(id);\n  return row ? { scene_id: id, description_vi: row.description_vi ?? '' } : { scene_id: id };\n});\n\nconst fill = (tpl, map) => Object.entries(map).reduce((acc, [k, v]) => acc.split(k).join(v), tpl);\nconst prompt = fill(ctx.script_prompt, {\n  '{{brief_json}}': JSON.stringify(ctx.sanitized_brief),\n  '{{image_facts_text}}': ctx.image_facts_text,\n  '{{prompt_max_chars}}': String(ctx.prompt_max_chars),\n  '{{image_rules}}': ctx.image_rules,\n  '{{candidate_scenes}}': JSON.stringify(candidateScenes),\n  '{{recent_scenes}}': recentScenes.length > 0 ? JSON.stringify(recentScenes) : '[]',\n  '{{feedback}}': feedbackText,\n  '{{shots_to_make}}': JSON.stringify(ctx.shots_to_make),\n});\n\nconst responseSchema = {\n  type: 'OBJECT',\n  required: ['scene_id', 'story_vi', 'shots'],\n  properties: {\n    scene_id: { type: 'STRING', enum: candidateIds },\n    story_vi: { type: 'STRING' },\n    shots: {\n      type: 'ARRAY',\n      items: {\n        type: 'OBJECT',\n        required: ['shot_no', 'purpose_vi', 'prompt_en'],\n        properties: {\n          shot_no: { type: 'INTEGER' },\n          purpose_vi: { type: 'STRING' },\n          prompt_en: { type: 'STRING' },\n        },\n      },\n    },\n  },\n};\n\nconst geminiBody = {\n  contents: [{ role: 'user', parts: [{ text: prompt }] }],\n  generationConfig: { responseMimeType: 'application/json', responseSchema },\n};\n\nreturn [{\n  json: {\n    sku: ctx.sku,\n    text_model: ctx.text_model,\n    flow_mode: ctx.flow_mode,\n    images_per_set: ctx.images_per_set,\n    shots_to_make: ctx.shots_to_make,\n    candidate_scene_ids: candidateIds,\n    prompt_base: prompt,\n    response_schema: responseSchema,\n    gemini_body: geminiBody,\n    started_ms: Date.now(),\n  },\n}];"
       }
     },
     {
@@ -558,7 +558,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ schema: 'script', payload: $json.ai_payload, candidate_scene_ids: $json.candidate_scene_ids, expected_shots: $json.shots_to_make, images_per_set: $json.images_per_set, flow_mode: $json.flow_mode }) }}"
+        "jsonBody": "={{ JSON.stringify({ schema: 'script', payload: $json.ai_payload, candidate_scene_ids: $json.candidate_scene_ids, expected_shots: $json.shots_to_make, images_per_set: $json.images_per_set, flow_mode: $json.flow_mode, scale_anchor: $('Build round context').first().json.scale_anchor_file !== null }) }}"
       },
       "credentials": {
         "httpHeaderAuth": {
@@ -722,7 +722,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ schema: 'script', payload: $json.ai_payload, candidate_scene_ids: $json.candidate_scene_ids, expected_shots: $json.shots_to_make, images_per_set: $json.images_per_set, flow_mode: $json.flow_mode }) }}"
+        "jsonBody": "={{ JSON.stringify({ schema: 'script', payload: $json.ai_payload, candidate_scene_ids: $json.candidate_scene_ids, expected_shots: $json.shots_to_make, images_per_set: $json.images_per_set, flow_mode: $json.flow_mode, scale_anchor: $('Build round context').first().json.scale_anchor_file !== null }) }}"
       },
       "credentials": {
         "httpHeaderAuth": {
@@ -1158,7 +1158,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst ctx = $('Build round context').first().json;\nconst collected = $('Collect round images').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + ctx.sku + '] ' + TASK_TAG + '';\nif (res.error || res.statusCode !== 200 || !Array.isArray(res.body?.images)) {\n  const errObj = res.body?.error;\n  const reason = errObj?.message_vi ? errObj.message_vi + ' ' + (errObj.action_vi || '') : (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR')));\n  throw new Error(tag + 'Không đọc được dung lượng ảnh vòng ' + ctx.round + ' để chia lượt chấm điểm (/files/image-sizes): ' + reason);\n}\nconst images = res.body.images;\nif (images.length !== collected.all_image_paths.length) {\n  throw new Error(tag + 'Số ảnh /files/image-sizes trả về (' + images.length + ') không khớp số ảnh đã gửi (' + collected.all_image_paths.length + ').');\n}\n// Splitting the round into batches is decided by host_bridge (POST /logic/score-batches); this only reshapes the sizes.\nconst refCount = ctx.reference_files.length;\nconst refSizes = images.slice(0, refCount);\nconst unreadableRef = refSizes.find((img) => !Number.isInteger(img.bytes));\nif (unreadableRef) {\n  throw new Error(tag + 'Không đọc được dung lượng ảnh tham chiếu ' + unreadableRef.file + ' để chia lượt chấm điểm. Kiểm thư mục 01_analysis/reference rồi gõ /retry.');\n}\nreturn [{\n  json: {\n    score_batches_body: {\n      reference_bytes: refSizes.reduce((sum, img) => sum + img.bytes, 0),\n      images: images.slice(refCount).map((img, idx) => ({ index: idx + 1, bytes: Number.isInteger(img.bytes) ? img.bytes : null })),\n    },\n  },\n}];\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst ctx = $('Build round context').first().json;\nconst collected = $('Collect round images').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + ctx.sku + '] ' + TASK_TAG + '';\nif (res.error || res.statusCode !== 200 || !Array.isArray(res.body?.images)) {\n  const errObj = res.body?.error;\n  const reason = errObj?.message_vi ? errObj.message_vi + ' ' + (errObj.action_vi || '') : (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR')));\n  throw new Error(tag + 'Không đọc được dung lượng ảnh vòng ' + ctx.round + ' để chia lượt chấm điểm (/files/image-sizes): ' + reason);\n}\nconst images = res.body.images;\nif (images.length !== collected.all_image_paths.length) {\n  throw new Error(tag + 'Số ảnh /files/image-sizes trả về (' + images.length + ') không khớp số ảnh đã gửi (' + collected.all_image_paths.length + ').');\n}\n// Splitting the round into batches is decided by host_bridge (POST /logic/score-batches); this only reshapes the sizes.\nconst refCount = ctx.score_reference_files.length;\nconst refSizes = images.slice(0, refCount);\nconst unreadableRef = refSizes.find((img) => !Number.isInteger(img.bytes));\nif (unreadableRef) {\n  throw new Error(tag + 'Không đọc được dung lượng ảnh tham chiếu ' + unreadableRef.file + ' để chia lượt chấm điểm. Kiểm thư mục 01_analysis/reference rồi gõ /retry.');\n}\nreturn [{\n  json: {\n    score_batches_body: {\n      reference_bytes: refSizes.reduce((sum, img) => sum + img.bytes, 0),\n      images: images.slice(refCount).map((img, idx) => ({ index: idx + 1, bytes: Number.isInteger(img.bytes) ? img.bytes : null })),\n    },\n  },\n}];\n"
       }
     },
     {
@@ -1211,7 +1211,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst ctx = $('Build round context').first().json;\nconst collected = $('Collect round images').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + ctx.sku + '] ' + TASK_TAG + '';\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n  throw new Error(tag + 'Lỗi gọi /logic/score-batches: ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nif (res.body.ok !== true) {\n  throw new Error(tag + res.body.error.message_vi + ' ' + res.body.error.action_vi);\n}\nconst taskId = (() => { try { return $('When called').first().json?.task_id ?? null; } catch (e) { return null; } })();\nconst fill = (tpl, map) => Object.entries(map).reduce((acc, [k, v]) => acc.split(k).join(v), tpl);\nconst prompt = fill(ctx.score_prompt, {\n  '{{fragile_details}}': ctx.fragile_details_text,\n  '{{image_rules}}': ctx.image_rules,\n});\n// One item per batch for image_score_batch: image_no stays the place in the set (1..images_per_set), never restarted per batch.\nreturn res.body.batches.map((imageNos) => ({\n  json: {\n    sku: ctx.sku,\n    task_id: taskId,\n    round: ctx.round,\n    vision_model: ctx.vision_model,\n    expected_shots: imageNos,\n    prompt_base: prompt,\n    reference_count: ctx.reference_files.length,\n    read_images_body: {\n      sku: ctx.sku,\n      paths: [...ctx.reference_files, ...imageNos.map((no) => collected.ordered_round_files[no - 1])],\n      max_total_bytes: collected.max_total_bytes,\n      sku_pattern: ctx.sku_pattern,\n    },\n  },\n}));\n"
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst ctx = $('Build round context').first().json;\nconst collected = $('Collect round images').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + ctx.sku + '] ' + TASK_TAG + '';\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n  throw new Error(tag + 'Lỗi gọi /logic/score-batches: ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nif (res.body.ok !== true) {\n  throw new Error(tag + res.body.error.message_vi + ' ' + res.body.error.action_vi);\n}\nconst taskId = (() => { try { return $('When called').first().json?.task_id ?? null; } catch (e) { return null; } })();\nconst fill = (tpl, map) => Object.entries(map).reduce((acc, [k, v]) => acc.split(k).join(v), tpl);\nconst prompt = fill(ctx.score_prompt, {\n  '{{fragile_details}}': ctx.fragile_details_text,\n  '{{image_facts_text}}': ctx.image_facts_text,\n  '{{image_rules}}': ctx.image_rules,\n});\n// One item per batch for image_score_batch: image_no stays the place in the set (1..images_per_set), never restarted per batch.\nreturn res.body.batches.map((imageNos) => ({\n  json: {\n    sku: ctx.sku,\n    task_id: taskId,\n    round: ctx.round,\n    vision_model: ctx.vision_model,\n    expected_shots: imageNos,\n    prompt_base: prompt,\n    reference_count: ctx.score_reference_files.length,\n    scale_anchor: ctx.scale_anchor_file !== null,\n    read_images_body: {\n      sku: ctx.sku,\n      paths: [...ctx.score_reference_files, ...imageNos.map((no) => collected.ordered_round_files[no - 1])],\n      max_total_bytes: collected.max_total_bytes,\n      sku_pattern: ctx.sku_pattern,\n    },\n  },\n}));\n"
       }
     },
     {
@@ -1471,7 +1471,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify((() => { const cfg = $('Validate input and config').first().json; const briefRes = $('Read brief').first().json ?? {}; return { sku: cfg.sku, round: cfg.round, keep: cfg.keep, recent_scene_window: cfg.recent_scene_window, explore_ratio: cfg.explore_ratio, sku_row: cfg.sku_row, brief: briefRes.body?.content ?? {}, skus: $('Load skus').all().map((i) => i.json).filter((r) => r.sku), scenes: $('Load scenes').all().map((i) => i.json).filter((r) => r.scene_id), carry: { prev_script: $json.prev_script ?? null } }; })()) }}"
+        "jsonBody": "={{ JSON.stringify((() => { const cfg = $('Validate input and config').first().json; const briefRes = $('Read brief').first().json ?? {}; return { sku: cfg.sku, round: cfg.round, keep: cfg.keep, recent_scene_window: cfg.recent_scene_window, explore_ratio: cfg.explore_ratio, scale_anchor: cfg.scale_anchor, sku_row: cfg.sku_row, brief: briefRes.body?.content ?? {}, skus: $('Load skus').all().map((i) => i.json).filter((r) => r.sku), scenes: $('Load scenes').all().map((i) => i.json).filter((r) => r.scene_id), carry: { prev_script: $json.prev_script ?? null } }; })()) }}"
       },
       "credentials": {
         "httpHeaderAuth": {
@@ -1509,7 +1509,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ sku: $('Build round context').first().json.sku, round: $('Build round context').first().json.round, images_per_set: $('Build round context').first().json.images_per_set, reference_files: $('Build round context').first().json.reference_files, generated_by_shot: $('Save flow done').first().json.generated_by_shot ?? {}, kept_files: $('Verify prepare round').first().json.kept_files ?? [] }) }}"
+        "jsonBody": "={{ JSON.stringify({ sku: $('Build round context').first().json.sku, round: $('Build round context').first().json.round, images_per_set: $('Build round context').first().json.images_per_set, reference_files: $('Build round context').first().json.score_reference_files, generated_by_shot: $('Save flow done').first().json.generated_by_shot ?? {}, kept_files: $('Verify prepare round').first().json.kept_files ?? [] }) }}"
       },
       "credentials": {
         "httpHeaderAuth": {
@@ -1862,6 +1862,59 @@
           "combinator": "and"
         },
         "options": {}
+      }
+    },
+    {
+      "id": "1d0aad6b-6c7b-402f-9b57-b10802af9520",
+      "name": "Anchor shots",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        7480,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/anchor-shots",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ shots: $json.flow_job_body.shots, scale_anchor_file: $('Build round context').first().json.scale_anchor_file ?? null }) }}"
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "35929d7f-ce8c-4fa6-8094-c2ef637f63f7",
+      "name": "Apply anchor shots",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7700,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\nconst base = $('Build Flow job').first().json;\nconst res = $input.first().json ?? {};\nconst tag = '[sku=' + base.sku + '] ' + TASK_TAG + '';\n// ANC-3, ANC-4: which shots carry the scale anchor, and the fixed sentence, is decided by host_bridge (POST /logic/anchor-shots).\nif (res.error || res.statusCode !== 200 || typeof res.body?.ok !== 'boolean') {\n  throw new Error(tag + 'Lỗi gọi /logic/anchor-shots: ' + (res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))));\n}\nif (res.body.ok !== true) {\n  throw new Error(tag + res.body.error.message_vi + ' ' + res.body.error.action_vi);\n}\nreturn [{ json: { ...base, flow_job_body: { ...base.flow_job_body, shots: res.body.shots } } }];"
       }
     }
   ],
@@ -2287,7 +2340,7 @@
       "main": [
         [
           {
-            "node": "Enqueue Flow job",
+            "node": "Anchor shots",
             "type": "main",
             "index": 0
           }
@@ -2672,6 +2725,28 @@
         [
           {
             "node": "Match round files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anchor shots": {
+      "main": [
+        [
+          {
+            "node": "Apply anchor shots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply anchor shots": {
+      "main": [
+        [
+          {
+            "node": "Enqueue Flow job",
             "type": "main",
             "index": 0
           }

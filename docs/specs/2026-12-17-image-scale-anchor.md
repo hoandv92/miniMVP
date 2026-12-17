@@ -15,7 +15,7 @@
   2. Nhập SKU mới chép ảnh mỏ neo vào `01_analysis/reference/` và ghi vào brief.
   3. Khi dựng job Flow, các cảnh **có người** nhận ảnh mỏ neo làm ảnh tham chiếu cuối, kèm một câu cố định do mã thêm: giữ tỉ lệ sản phẩm với cơ thể, không sao chép mặt, quần áo, tư thế, bố cục, nền.
   4. Prompt kịch bản ảnh dùng `image_facts` để mô tả cỡ sản phẩm so với cơ thể **bằng chữ, không chữ số** cho cảnh có người (áp dụng cho mọi SKU có `image_facts` đã xác nhận).
-  5. Bộ chấm ảnh nhận `image_facts` và ảnh mỏ neo (nếu có), và được phép trả lỗi "sản phẩm to hơn thật" khi sai rõ; ảnh lỗi đi vào vòng làm lại có sẵn.
+  5. Bộ chấm ảnh nhận `image_facts` và ảnh mỏ neo (nếu có), và được phép trả lý do "sản phẩm to hơn thật" khi sai rõ; lý do hiện trong tin duyệt như mọi lý do khác (bộ chấm chỉ là gợi ý cho người duyệt, không tự loại ảnh, đúng `ai_calls.md` mục 3).
   6. Sửa luật SOP: bỏ "sản phẩm chiếm phần lớn khung" cho cảnh có người.
   7. Công tắc `settings.scale_anchor` (`on` mặc định) để tắt nhanh không cần triển khai lại.
 - **Out of scope:**
@@ -55,7 +55,7 @@ Mỗi tiêu chí có mã. `/bap-ship` từ chối merge khi còn tiêu chí chư
 - [ ] `ANC-4` **Câu cố định:** mọi cảnh có mỏ neo có câu cố định ở cuối `prompt_en`, không chữ số, dòng cuối ≤ 480 ký tự; cảnh không có mỏ neo không đổi một chữ. Test cho độ dài ở biên.
 - [ ] `ANC-5` **Chữ về cỡ:** với brief có `image_facts` xác nhận, kịch bản của cảnh có người chứa một cụm cỡ-so-với-cơ thể và vẫn qua `validate-ai` (không chữ số); brief không có `image_facts` thì không bắt buộc. Prompt `image_script.md` có quy tắc; test bằng AI giả.
 - [ ] `ANC-6` **Luật SOP:** `image_rules.md` không còn yêu cầu sản phẩm chiếm phần lớn khung cho cảnh có người (vẫn giữ cho ảnh không người); `score_images.md` khớp luật đó.
-- [ ] `ANC-7` **Bộ chấm:** lời gọi chấm có `image_facts` và ảnh mỏ neo (khi có), ảnh mỏ neo được gắn nhãn khác ảnh tham chiếu thường; AI giả trả "sản phẩm to hơn thật" thì ảnh đó có `pass: false` và vào danh sách làm lại với đúng lý do; ảnh không người, SKU không mỏ neo và không `image_facts` thì chấm như cũ. Lý do hiện trong tin duyệt.
+- [ ] `ANC-7` **Bộ chấm:** lời gọi chấm có `image_facts` và ảnh mỏ neo (khi có), ảnh mỏ neo được gắn nhãn khác ảnh tham chiếu thường; AI giả trả "sản phẩm to hơn thật" thì ảnh đó có `pass: false` với đúng lý do (không tự loại ảnh, người duyệt vẫn quyết); ảnh không người, SKU không mỏ neo và không `image_facts` thì chấm như cũ. Lý do hiện trong tin duyệt.
 - [ ] `ANC-8` **Công tắc:** `settings.scale_anchor = off` → không gắn mỏ neo, không câu cố định, bộ chấm không nhận mỏ neo (như trước). Giá trị không hợp lệ rơi về `on` kèm cảnh báo log, không làm hỏng job. Test cả ba giá trị.
 - [ ] `ANC-9` **Hợp đồng và cổng:** `ai_calls.md`, `host_bridge_api.md`, `data_tables.md` cập nhật cùng commit với mã; workflow `sku_intake`, `image_round` (và nơi chấm) đẩy lên n8n sau khi Bắp Đại Ca đồng ý, `pull` lại vào repo; `python .hooks/kit.py check --full` xanh.
 - [ ] `ANC-10` **Chạy thật:** một SKU **nhập mới** (có ảnh nhà cung cấp có người) chạy `/images`: thấy `anchor.<ext>` trong `01_analysis/reference/`, các cảnh có người trong `job.json` của Flow mang ảnh đó ở vị trí cuối, ảnh sinh ra **không** sao chép mặt, quần áo, bố cục hay nền của mỏ neo, và Bắp Đại Ca xem ít nhất một bộ túi hoặc đồng hồ rồi xác nhận tỉ lệ sát thực tế hơn trước.

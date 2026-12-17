@@ -89,7 +89,7 @@ Mỗi task một commit. `Tier`: `light` (Haiku), `standard` (Sonnet), `deep` (O
 - **How to see:** mở hai file SOP, thấy luật mới.
 - **Planned commit:** `docs(sop): image rules and scoring check product size against the body`
 
-### [ ] Task 8: Nối mỏ neo vào workflow sinh ảnh và chấm ảnh
+### [x] Task 8: Nối mỏ neo vào workflow sinh ảnh và chấm ảnh
 - **Criteria:** `ANC-3`, `ANC-4`, `ANC-5`, `ANC-7`, `ANC-8`
 - **Tier:** standard
 - **Check:** Verify

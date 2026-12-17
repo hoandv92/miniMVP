@@ -3,6 +3,8 @@
  * redo lists, and the category list of the scenes CSV. Moved out of the sku_intake and image_round Code nodes; pure.
  * Messages keep the `[sku=...]` tag the error handler reads, except where a SKU row must not be blocked.
  */
+import { resolveScaleAnchor } from "./image-rounds.js";
+import type { ScaleAnchorModeValue } from "./scale-anchor.js";
 
 export const DEFAULT_SKU_PATTERN_SOURCE = "^[A-Z][A-Z0-9]{2,15}$";
 const MAX_ROUND = 20;
@@ -168,6 +170,8 @@ export interface RoundConfig {
   flow_agent_batch_size: number;
   explore_ratio: number;
   recent_scene_window: number;
+  /** `settings.scale_anchor` resolved (ANC-8): `"off"` only when the row says off. */
+  scale_anchor: ScaleAnchorModeValue;
 }
 
 /** Checks for one image round: SKU, round number, models, Flow settings, and which images this round makes or keeps. */
@@ -246,6 +250,7 @@ export function checkRoundInput(input: RoundInput): { ok: true; config: RoundCon
       flow_agent_batch_size: numberOr(settings.flow_agent_batch_size, DEFAULTS.flow_agent_batch_size),
       explore_ratio: numberOr(settings.explore_ratio, DEFAULTS.explore_ratio),
       recent_scene_window: Math.max(1, Math.floor(numberOr(settings.recent_scene_window, DEFAULTS.recent_scene_window))),
+      scale_anchor: resolveScaleAnchor(settings.scale_anchor).mode,
     },
   };
 }

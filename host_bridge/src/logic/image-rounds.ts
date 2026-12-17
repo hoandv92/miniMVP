@@ -56,7 +56,7 @@ function boundedInteger(raw: unknown, fallback: number, label: string): number {
 }
 
 /** `settings.scale_anchor`: on or off in any case; missing or empty is on; any other value is on with a warning (a typo never stops a job). */
-function resolveScaleAnchor(raw: unknown): { mode: ScaleAnchorModeValue; warning_vi?: string } {
+export function resolveScaleAnchor(raw: unknown): { mode: ScaleAnchorModeValue; warning_vi?: string } {
   if (raw === undefined || raw === null || (typeof raw === "string" && raw.trim() === "")) {
     return { mode: ScaleAnchorMode.On };
   }

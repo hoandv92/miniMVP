@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-pause`, `/bap-ship` and `kit.py commit`.
 
-- **Updated At:** `2026-12-17 16:12` (`/bap-plan`)
+- **Updated At:** `2026-12-17 16:13` (`/bap-plan`)
 - **Active Branch:** `fix/image-scale-ratio`
 - **Current Phase:** `READY_TO_BUILD`: spec `FMS` (chọn model Flow theo SKU, tự chuyển khi hết hạn mức), plan 11 task. Plan `ANC` dừng ở 8/10; Task 9, 10 của `ANC` đóng tay trong Task 11 của `FMS`. Nhánh `fix/image-scale-ratio` chưa merge.
 - **Active Spec File:** `docs/specs/2026-12-17-flow-model-selection.md` (dở: `docs/specs/2026-12-17-image-scale-anchor.md`)
 - **Active Plan File:** `docs/plans/2026-12-17-flow-model-selection-plan.md` (dở: `docs/plans/2026-12-17-image-scale-anchor-plan.md`, 8/10)
-- **Task Progress:** `3/11`
-- **Last Commit:** `feat(logic): pick the Flow model and its fallback per SKU (Task 3)` (`c40c9e3`, đã push)
+- **Task Progress:** `4/11`
+- **Last Commit:** `feat(flow): recognise Flow's model quota notice (Task 4)` (`c40c9e3`, đã push)
 
 ## Next Action
 - **Tiếp theo:** `/bap-code all` (hoặc `/bap-code` từng task). Task 1 sửa chữ SOP `analyze_product.md`: Bắp Đại Ca duyệt chữ trước khi commit. Việc dở của `ANC`: chốt Task 9 (đã chạy thật: đồng hồ H0397T đạt, túi H0398T không mỏ neo thì sai tỉ lệ, 2.1 tốt hơn Nano Banana 3 cho túi nhỏ), ghi giới hạn, Task 10. Bỏ hoặc siết quy tắc "cỡ bằng chữ" trong `sop/prompts/image_script.md` (AI viết sai số: nửa vòng eo, hai bàn tay). Hạn mức Nano Banana 3 hết lúc 15:00 ngày 17, đặt lại sau khoảng 19 giờ. `settings.gemini_model_vision` đang tạm `gemini-3.5-flash-lite` (đặt lại `gemini-3.5-flash` khi `flash` hết chậm). Dữ liệu thử cần dọn (ngoài repo): `H0398\02_images\round_90`, `H0351\02_images\round_91`, `H0397\02_images\round_91`, SKU thử `H0397T`, `H0398T` (nhiều `round_9x`). Cửa sổ Chrome Flow tự bật lên chiếm màn hình (`bringToFront`) chưa xử lý.

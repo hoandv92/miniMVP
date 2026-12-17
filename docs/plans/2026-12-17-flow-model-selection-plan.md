@@ -46,7 +46,7 @@ Mỗi task một commit. `Tier`: `light` (Haiku), `standard` (Sonnet), `deep` (O
 - **How to see:** không nhìn thấy được tới Task 10.
 - **Planned commit:** `feat(logic): pick the Flow model and its fallback per SKU`
 
-### [ ] Task 4: Đọc câu hết hạn mức của Flow
+### [x] Task 4: Đọc câu hết hạn mức của Flow
 - **Criteria:** `FMS-3`
 - **Tier:** standard
 - **Check:** TDD

@@ -57,7 +57,7 @@ Mỗi task một commit. `Tier`: `light` (Haiku), `standard` (Sonnet), `deep` (O
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(flow): recognise Flow's model quota notice`
 
-### [ ] Task 5: Kho trạng thái hạn mức `quota.json`
+### [x] Task 5: Kho trạng thái hạn mức `quota.json`
 - **Criteria:** `FMS-4`
 - **Tier:** standard
 - **Check:** TDD

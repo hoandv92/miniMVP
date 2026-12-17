@@ -1,16 +1,16 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-pause`, `/bap-ship` and `kit.py commit`.
 
-- **Updated At:** `2026-12-17 08:51` (`/bap-pause`)
-- **Active Branch:** `feat/sku-verdict-tasks`
-- **Current Phase:** `READY_TO_SHIP`: `KQT` Task 1–9 đã commit, 4 workflow đã đẩy lên n8n, host_bridge đã nạp. Chờ Bắp Đại Ca thử trên Telegram (xem Next Action).
-- **Active Spec File:** `docs/specs/2026-12-16-sku-verdict-independent-tasks.md`
-- **Active Plan File:** `docs/plans/2026-12-16-sku-verdict-tasks-plan.md`
-- **Task Progress:** `11/11` (Task 10 thử tay một phần, Task 11 tick 6/12 tiêu chí)
-- **Last Commit:** `docs(spec): tick sku verdict criteria after the live check (Task 11)` (`65adc2e`, chưa push)
+- **Updated At:** `2026-12-17` (`/bap-ship`)
+- **Active Branch:** `main`
+- **Current Phase:** `IDLE`: nhánh `feat/sku-verdict-tasks` (kết quả SKU, hàng đợi chỉ task running, huỷ task) đã merge vào `main` và push.
+- **Active Spec File:** (không)
+- **Active Plan File:** (không)
+- **Task Progress:** `0/0`
+- **Last Commit:** `chore(release): merge feat/sku-verdict-tasks` (`c40c9e3`, đã push)
 
 ## Next Action
-- **Tiếp theo:** `/bap-review` (tuỳ chọn), rồi `/bap-ship` (merge `feat/sku-verdict-tasks` vào `main`, cần Bắp Đại Ca đồng ý).
+- **Tiếp theo:** `/bap-pause` hoặc `/bap-spec` cho việc mới. Sáu tiêu chí KQT chưa tick xem Open items.
 - **Thử thật KQT (2026-12-17, Bắp Đại Ca chốt "tạm pass", dừng thử):** thấy đạt trên Telegram: KQT-2, 3, 4 (phần mở đầu bằng kết quả), 5, 7. Đạt một phần: KQT-6, 8, 9 (huỷ bài 07 được và biến khỏi Bảng việc; chưa bấm Quay lại, nút cũ "Đã xử lý", ô giờ `released`). Chưa thử: KQT-1 với SKU `cancelled`, KQT-11, dòng "Luồng chính" (luật 2.2). KQT-10 chỉ có unit test (`logic-task-cancel.test.ts:176-204`), `meta_dry_run = true` nên không dựng tay được. `check --full` đạt.
 - **Demo:** https://claude.ai/artifact/N1cnU4VjphEKKpeZPB5Mar (bấm thử, chưa kiểm trên trình duyệt thật, dữ liệu minh hoạ).
 - **Chưa kiểm tay trên Telegram:** nút Sửa với `selling_points` dùng `\|`; `/retry write NN` giữ `post_source`; Khmer mẫu `/SKU` khi `selling_points` có số đếm.

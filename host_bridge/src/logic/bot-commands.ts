@@ -1,7 +1,7 @@
 /**
  * Bot command suggestions (MNU-11, docs/contracts/telegram.md "Gợi ý lệnh"): what Telegram lists when Bắp Đại Ca types `/`.
  * Only commands that really run: `/menu` (menu route) and every command `routeCommand` handles. Commands that only answer
- * "not supported yet" (today, win, fail, relaunch, addpage, pause, resume) stay out. Pure data, checked by tests against
+ * "not supported yet" (today, relaunch, addpage, pause, resume) stay out. Pure data, checked by tests against
  * `routeCommand` and the Bot API limits.
  */
 
@@ -34,4 +34,8 @@ export const BOT_COMMANDS: readonly BotCommand[] = [
   { command: "retry", description: "Chạy lại việc đang kẹt: /retry SKU [images|write|post|ads] [NN]" },
   { command: "resume_flow", description: "Mở lại module Flow sau khi cầu dao ngắt: /resume_flow" },
   { command: "login_flow", description: "Mở Chrome để đăng nhập Google Flow: /login_flow" },
+  { command: "win", description: "Đánh dấu SKU thắng: /win SKU" },
+  { command: "fail", description: "Đánh dấu SKU fail: /fail SKU <lý do>" },
+  { command: "testing", description: "Đưa SKU về đang test: /testing SKU" },
+  { command: "cancel", description: "Huỷ một task chưa xong (hỏi lại trước): /cancel SKU <images|write|post|ads> NN" },
 ];

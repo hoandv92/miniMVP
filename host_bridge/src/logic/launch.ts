@@ -205,7 +205,8 @@ export type LaunchTargetResult =
     }
   | LaunchFailure;
 
-function lockHeld(value: unknown, executionId: string, nowMs: number): boolean {
+/** True while `launch_lock` (`<execution_id>|<ISO lease end>`) is held by another run than `executionId` and not expired. */
+export function lockHeld(value: unknown, executionId: string, nowMs: number): boolean {
   const [owner = "", until = ""] = text(value).split(LOCK_SEPARATOR);
   const untilMs = Date.parse(until);
   return owner !== "" && owner !== executionId && !Number.isNaN(untilMs) && untilMs > nowMs;

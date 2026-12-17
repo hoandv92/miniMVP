@@ -33,7 +33,11 @@ describe("startPostRun", () => {
     expect(startPostRun({ ...startBase, fanpage: "golden_home" })).toMatchObject({ ok: false, error: { code: "POST_FANPAGE_NOT_OF_SKU" } });
   });
 
-  it("queues behind a post run of the SKU that is queued, running or waiting", () => {
+  it("a post run waiting for its choices does not hold the post lane (KQT-6)", () => {
+    expect(checkPostRun({ ...checkBase, task_rows: [task("post", 3, "waiting")] })).toMatchObject({ ok: true, queued: false });
+  });
+
+  it("queues behind a post run of the SKU that is queued or running", () => {
     const out = startPostRun({ ...startBase, task_rows: [task("post", 1, "running")] });
     expect(out).toMatchObject({ ok: true, post_run: 2, queued: true, ahead: ["GF393-post-01"] });
   });

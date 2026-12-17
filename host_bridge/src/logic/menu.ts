@@ -39,6 +39,14 @@ export enum MenuAction {
   IDEA = "idea",
   NO_IDEA = "noidea",
   TYPE_SKU = "typesku",
+  /** Huỷ hẳn of a task cancel (KQT): args type, SKU, NN; rebuilds `/cancel SKU type NN confirm`. */
+  CANCEL_YES = "cxly",
+  /** Quay lại of a task cancel (KQT): only removes the buttons. */
+  CANCEL_NO = "cxln",
+  /** The 🗑 Huỷ việc list of the board (KQT): arg page. */
+  CANCELS = "cancels",
+  /** One task picked in that list: args type, SKU, NN; rebuilds `/cancel SKU type NN`, which asks. */
+  CANCEL_PICK = "cxl",
 }
 
 export const MENU_CALLBACK_PREFIX = "m:";
@@ -49,6 +57,14 @@ const CALLBACK_SEPARATOR = ":";
 /** Fixed marks of the ForceReply questions; a reply is read from the first line of the replied message. */
 export const IDEA_PROMPT_IMAGES = "🖼 Ý tưởng ảnh mới";
 export const IDEA_PROMPT_WRITE = "✍️ Ý tưởng bài mới";
+/** ForceReply mark of the /fail reason question (KQT). */
+export const FAIL_REASON_PROMPT = "❌ Lý do fail";
+/** A menu message a command answers with (`messages` result of routeCommand). */
+export interface PromptMessage {
+  text: string;
+  force_reply?: Record<string, never>;
+  buttons?: { text: string; callback_data: string }[][];
+}
 export const SKU_PROMPT = "🔎 Gõ mã SKU";
 const PROMPT_SEPARATOR = " · ";
 
@@ -71,6 +87,7 @@ export type TextClass =
   | { kind: "menu_button"; button: MenuButton }
   | { kind: "idea_reply"; command: IdeaCommand; sku: string; idea: string }
   | { kind: "sku_reply"; section: MenuSection; sku: string }
+  | { kind: "fail_reason_reply"; sku: string; reason: string }
   | { kind: "other" };
 
 const OTHER: TextClass = { kind: "other" };
@@ -85,6 +102,9 @@ export function classifyText(text: string, repliedText?: string | null): TextCla
   const [mark = "", target = ""] = (repliedText.split("\n")[0] ?? "").split(PROMPT_SEPARATOR);
   if (mark === SKU_PROMPT) {
     return SECTIONS.has(target) ? { kind: "sku_reply", section: target as MenuSection, sku: answer.toUpperCase() } : OTHER;
+  }
+  if (mark === FAIL_REASON_PROMPT) {
+    return target === "" ? OTHER : { kind: "fail_reason_reply", sku: target.toUpperCase(), reason: answer.replace(/\s+/g, " ") };
   }
   const command = IDEA_PROMPTS[mark];
   if (!command || target === "") return OTHER;

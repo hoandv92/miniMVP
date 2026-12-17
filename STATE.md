@@ -1,21 +1,23 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-pause`, `/bap-ship` and `kit.py commit`.
 
-- **Updated At:** `2026-12-16` (`/bap-ship`)
-- **Active Branch:** `main`
-- **Current Phase:** `IDLE`. Đã đóng: `MNU` (menu + bảng việc Telegram, merge cc72a4b), `feat/writing-formula-v2` (merge 225dd8d), `SCH-2`, `ADS-2`.
-- **Active Spec File:** không
-- **Active Plan File:** không
-- **Task Progress:** `-`
-- **Last Commit:** `chore(release): merge fix/feedback-over-idea` (đã push)
+- **Updated At:** `2026-12-17 08:51` (`/bap-pause`)
+- **Active Branch:** `feat/sku-verdict-tasks`
+- **Current Phase:** `READY_TO_SHIP`: `KQT` Task 1–9 đã commit, 4 workflow đã đẩy lên n8n, host_bridge đã nạp. Chờ Bắp Đại Ca thử trên Telegram (xem Next Action).
+- **Active Spec File:** `docs/specs/2026-12-16-sku-verdict-independent-tasks.md`
+- **Active Plan File:** `docs/plans/2026-12-16-sku-verdict-tasks-plan.md`
+- **Task Progress:** `11/11` (Task 10 thử tay một phần, Task 11 tick 6/12 tiêu chí)
+- **Last Commit:** `docs(spec): tick sku verdict criteria after the live check (Task 11)` (`65adc2e`, chưa push)
 
 ## Next Action
-- **Tiếp theo:** `MNU` và 3 bản sửa (`/retry` không còn ô giờ, góp ý thay ý tưởng, khung Reply) đã ship, đang chạy trên n8n. **Góp ý bài `NN ≥ 02` chưa thử thật:** Huỷ `H0377 · bài 03`, chờ bài 04, bấm Viết lại, gõ một bối cảnh khác, 3 bài phải theo bối cảnh đó. Còn thử tay `MNU-4`, `MNU-5`, `MNU-7`, `MNU-8`, `MNU-9` (ghi chú trong `docs/specs/2026-12-16-telegram-menu.md`). Nên đổi tên credential `Telegram account` trong n8n thành `telegram_bot`. Việc kế theo lộ trình: `/bap-spec` cho Đang test / Win / Fail và task độc lập (bài mới chạy ngay, không chờ bài cũ).
+- **Tiếp theo:** `/bap-review` (tuỳ chọn), rồi `/bap-ship` (merge `feat/sku-verdict-tasks` vào `main`, cần Bắp Đại Ca đồng ý).
+- **Thử thật KQT (2026-12-17, Bắp Đại Ca chốt "tạm pass", dừng thử):** thấy đạt trên Telegram: KQT-2, 3, 4 (phần mở đầu bằng kết quả), 5, 7. Đạt một phần: KQT-6, 8, 9 (huỷ bài 07 được và biến khỏi Bảng việc; chưa bấm Quay lại, nút cũ "Đã xử lý", ô giờ `released`). Chưa thử: KQT-1 với SKU `cancelled`, KQT-11, dòng "Luồng chính" (luật 2.2). KQT-10 chỉ có unit test (`logic-task-cancel.test.ts:176-204`), `meta_dry_run = true` nên không dựng tay được. `check --full` đạt.
 - **Demo:** https://claude.ai/artifact/N1cnU4VjphEKKpeZPB5Mar (bấm thử, chưa kiểm trên trình duyệt thật, dữ liệu minh hoạ).
 - **Chưa kiểm tay trên Telegram:** nút Sửa với `selling_points` dùng `\|`; `/retry write NN` giữ `post_source`; Khmer mẫu `/SKU` khi `selling_points` có số đếm.
 - **Test 0:05 ngày mai (ADS-1):** để sau. Cách kiểm đã ghi ở Open items; giữ log ngày chạy thử.
 
 ## Open items
+- **KQT chưa tick (2026-12-17):** KQT-1 (chưa thử SKU `cancelled`), KQT-6 (chưa bấm Viết bài khi chỉ có bài chờ duyệt, không bài nào chạy), KQT-8 (chưa bấm Quay lại), KQT-9 (chưa bấm nút cũ của task đã huỷ, chưa kiểm ô giờ `released`), KQT-10 (chỉ unit test), KQT-11 (chưa thử). Dòng "Luồng chính" của KQT-4 chưa thấy. Hai tin `Chắc chắn huỷ` của H0377 bài 05 và 06 còn treo chưa trả lời; bài 05, 06 còn chờ duyệt.
 - **`/retry` bước đăng (sửa 2026-12-16, đã merge và đẩy lên n8n; chưa xác nhận tin trả lời trên Telegram):** không còn ô giờ nào đang chờ thì bot trả lý do (`retry_no_slot`), giữ nguyên trạng thái. Task `H0807-post-01` còn treo `running` từ lần `/retry` trước; đổi `meta_dry_run` sang `false` thì H0807 đăng thật ngay.
 - **`ADS-1` chờ test "Camp 0:05 ngày mai" thật (Bắp Đại Ca hoãn 2026-12-13, chưa lên lịch).** Cách kiểm sau: chọn "Camp 0:05 ngày mai" cho một bài (nên `meta_dry_run = true` để khỏi tốn tiền) rồi sau 0:05 giờ Campuchia đọc `D:\camflow\logs\host_bridge-<ngày>.jsonl` (các dòng `/logic/launch-target`, `/logic/camp-*`, `/logic/task-track` của SKU đó quanh 17:05 UTC) và file `D:\camflow\sku\<SKU>\04_launch\*_ads_*.json`; đối chiếu `slot_at` của ô camp (`schedule_slots`) với giờ chạy thật, các camp sau cách 3 phút, ô chuyển `used` hoặc `dry_run` (không kẹt `reserved`). Log ngày đó cần giữ lại tới lúc kiểm.
 - Camp `H0414 | HOMEHUB | Mess` còn nhóm `120250716633690173` và quảng cáo `120250716634470173` thừa (nhóm đã tắt, Bắp Đại Ca xoá tay). `/retry` qua ngày tạo nhóm quảng cáo trùng vì tên có ngày (runbook launch.md, Cổng thật P6).

@@ -1,5 +1,7 @@
 import { type ApprovalRow, INTAKE_INFO_STAGE, OPEN_APPROVAL_STATE, promptKeyboard } from "./approvals.js";
 import { STEP_POST_CHOICE } from "./post-run.js";
+import { planTaskCancel } from "./task-cancel.js";
+import { isVerdictCommand, planVerdict } from "./verdict.js";
 import { type ScheduleSlotRow, SlotKind, SlotState, slotKindOf, slotRunOf } from "./schedule.js";
 import {
   DEFAULT_FLOW_RUN,
@@ -22,7 +24,7 @@ import {
  */
 
 /** Slash commands the bot recognises (spec: Telegram lệnh); the rest are answered "unknown". */
-export const KNOWN_COMMANDS = ["intake", "video", "status", "today", "win", "fail", "relaunch", "addpage", "retry", "pause", "resume", "resume_flow", "login_flow"] as const;
+export const KNOWN_COMMANDS = ["intake", "video", "status", "today", "relaunch", "addpage", "retry", "pause", "resume", "resume_flow", "login_flow"] as const;
 /** Commands that already do something in P3 (the others reply "not supported yet"). */
 const SUPPORTED_REPLY_COMMANDS = ["ping", "status"] as const;
 
@@ -77,6 +79,10 @@ export interface RouteCommandInput {
   slot_rows?: readonly Record<string, unknown>[] | null;
   /** `settings.meta_dry_run` as written; only `false` is a real run. */
   meta_dry_run?: unknown;
+  /** `settings.launch_lock` as written: `/cancel` refuses a post or camp run launch_runner is posting now (KQT-10). */
+  launch_lock?: unknown;
+  /** ISO time of the request: `verdict_at` of /win and /fail, the due slots of /cancel (KQT). */
+  now?: string;
 }
 
 /** Fields the Code node merges into its item; `kind` picks the branch of the `Route kind` switch (retry_translation since P4 Task 11, retry_launch since P5). */
@@ -372,6 +378,25 @@ export function routeCommand(input: RouteCommandInput): RouteCommandResult {
       });
     }
     return { kind: "intake", sku };
+  }
+  if (isVerdictCommand(command)) {
+    const planned = planVerdict({ command, arg, pattern, sku_row: input.sku_row, now: input.now ?? "" });
+    return planned.kind === "refused" ? reply("verdict_bad", { arg, text_vi: planned.text_vi }) : planned;
+  }
+  if (command === "cancel") {
+    // `/cancel SKU type NN [confirm]` (KQT): ask first, then the Huỷ hẳn path of the task's open review or closing the task.
+    const planned = planTaskCancel({
+      arg,
+      pattern,
+      sku_row: input.sku_row,
+      task_rows: input.task_rows ?? [],
+      approval_rows: input.approval_rows ?? [],
+      slot_rows: input.slot_rows ?? [],
+      launch_lock: input.launch_lock,
+      meta_dry_run: input.meta_dry_run,
+      now: input.now ?? "",
+    });
+    return planned.kind === "refused" ? reply("cancel_refused", { arg, reason: planned.reason, text_vi: planned.text_vi }) : planned;
   }
   if (command === "resume_flow" || command === "login_flow") {
     return { kind: "flow_cmd", command, flow_url: FLOW_COMMAND_URLS[command] };

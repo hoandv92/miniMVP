@@ -5,6 +5,7 @@
 import type { InlineButton } from "../telegram/client.js";
 import { encodeMenuCallback, MenuAction, MenuSection } from "./menu.js";
 import { summarizeTasks, type TaskRow, TaskStatus, uniqueTaskRows } from "./tasks.js";
+import { Verdict, VERDICT_VI, verdictOf } from "./verdict.js";
 
 export enum SkuAction {
   IMAGES = "images",
@@ -13,6 +14,9 @@ export enum SkuAction {
   ADS = "ads",
   PROMPT = "prompt",
   VIDEO = "video",
+  WIN = "win",
+  FAIL = "fail",
+  TESTING = "testing",
 }
 
 const ACTION_LABEL_VI: Readonly<Record<SkuAction, string>> = {
@@ -22,6 +26,9 @@ const ACTION_LABEL_VI: Readonly<Record<SkuAction, string>> = {
   [SkuAction.ADS]: "Quảng cáo",
   [SkuAction.PROMPT]: "Prompt",
   [SkuAction.VIDEO]: "Tìm video",
+  [SkuAction.WIN]: `${VERDICT_VI.win.icon} ${VERDICT_VI.win.label}`,
+  [SkuAction.FAIL]: `${VERDICT_VI.failed.icon} ${VERDICT_VI.failed.label}`,
+  [SkuAction.TESTING]: `${VERDICT_VI[""].icon} ${VERDICT_VI[""].label}`,
 };
 
 const SECTION_TITLE_VI: Readonly<Record<MenuSection, string>> = {
@@ -45,6 +52,7 @@ const OPEN_STATUSES: readonly string[] = [TaskStatus.Queued, TaskStatus.Running,
 
 export interface SkuListRow {
   sku?: string;
+  verdict?: unknown;
   name?: unknown;
   status?: string | null;
   created_at?: unknown;
@@ -91,9 +99,14 @@ export function activeSkus(input: ActiveSkusInput): string[] {
   return [...found].sort((a, b) => b[1] - a[1]).slice(0, size).map(([sku]) => sku);
 }
 
-export function skuListMessage(section: MenuSection, skus: readonly string[]): MenuMessage {
+export function skuListMessage(section: MenuSection, skus: readonly string[], rows: readonly SkuListRow[] = []): MenuMessage {
+  const verdicts = new Map(rows.map((row) => [text(row.sku).toUpperCase(), verdictOf(row)]));
+  const label = (sku: string): string => {
+    const verdict = verdicts.get(sku) ?? Verdict.Testing;
+    return verdict === Verdict.Testing ? sku : `${sku} ${VERDICT_VI[verdict].icon}`;
+  };
   const buttons = rowsOf(
-    skus.map((sku) => ({ text: sku, callback_data: encodeMenuCallback(MenuAction.SKU, section, sku) })),
+    skus.map((sku) => ({ text: label(sku), callback_data: encodeMenuCallback(MenuAction.SKU, section, sku) })),
     SKUS_PER_ROW,
   );
   buttons.push([{ text: TYPE_SKU_LABEL, callback_data: encodeMenuCallback(MenuAction.TYPE_SKU, section) }]);

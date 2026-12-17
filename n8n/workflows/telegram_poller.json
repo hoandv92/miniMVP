@@ -116,7 +116,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Shapes the one Telegram update host_bridge forwarded (TGL-3: one update per execution) into one item.\n// Hard business rules live in host_bridge, not here: a button press goes to POST /logic/route-callback (TGL-6), a command\n// to POST /logic/route-command, and a menu update (MNU) was already sent to POST /logic/menu-route by Menu route.\nconst CALLBACK_PATTERN = /^a:([a-z0-9]{1,16}):([a-z0-9]{1,16})$/;\nconst COMMAND_PATTERN = /^\\/([a-zA-Z_]+)(?:@\\w+)?(?:\\s+([\\s\\S]*))?$/;\nconst MENU_CALLBACK_PREFIX = 'm:';\n// Commands the menu route answers (the keyboard): when it failed they would reach /logic/route-command as unknown commands.\nconst MENU_COMMANDS = ['menu', 'start'];\nconst STATE_AWAITING_TEXT = 'awaiting_text';\nconst STATE_ANSWERED = 'answered';\nconst N8N_LOCAL_ORIGIN = 'http://localhost:5678';\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst allowedChat = String(settings.telegram_chat_id ?? '').trim();\nconst skuPattern = new RegExp(String(settings.sku_pattern || '^[A-Z][A-Z0-9]{2,15}$'));\nconst skus = $('Load skus').all().map((i) => i.json).filter((row) => row.sku);\n// TSK-1: the SKU's tasks rows go to /logic/route-command (/retry per task, /status summary).\nconst tasks = $('Load tasks').all().map((i) => i.json).filter((row) => row.task_id);\n// The approvals rows by id. A second press of a button reaches n8n only after the webhook answered, i.e. after the\n// first press wrote its state (TGL-5), so it reads that state here.\nconst live = new Map($('Load approvals').all().map((i) => i.json).filter((row) => row.approval_id).map((row) => [row.approval_id, { ...row }]));\n// Only the origin is rewritten; path and signature query stay as n8n produced them.\nconst localResumeUrl = (url) => {\n  const parsed = /^https?:\\/\\/[^\\/?#]+(\\/webhook-waiting\\/[^\\s#]+)$/.exec(String(url));\n  return parsed ? N8N_LOCAL_ORIGIN + parsed[1] : null;\n};\n// TGL-3: host_bridge posts one update per execution to the Telegram update webhook (body = the update) and waits for\n// the answer before the next one. A body that is not an update object is answered as a noop.\nconst received = $('Telegram update').first().json.body;\nconst update = received && typeof received === 'object' && !Array.isArray(received) ? received : {};\nconst out = [];\nconst message = update.message;\nconst query = update.callback_query;\nconst chatId = String(message?.chat?.id ?? query?.message?.chat?.id ?? '');\nconst base = { update_id: update.update_id };\nif (allowedChat === '' || chatId !== allowedChat) {\n  console.warn('telegram_poller: update ' + update.update_id + ' from a chat that is not telegram_chat_id was ignored');\n  out.push({ json: { ...base, kind: 'noop' } });\n  return out;\n}\n// MNU: Menu route ran only for a text message or an m: button of telegram_chat_id (Menu request), and its answer comes\n// first: a menu button label or a reply to an idea question is never an awaiting_text answer (MNU-2, MNU-8).\n// pass = today's flow; command = the typed command it stands for; menu = messages to send (Route kind → Menu messages).\n// A failed call keeps today's flow (slash commands, approval answers) and tells a notice where nothing else would answer.\nconst menuRan = $('Menu route').isExecuted === true;\nconst menuRes = menuRan ? $('Menu route').first().json ?? {} : {};\nconst menuAnswer = menuRan && !menuRes.error && menuRes.statusCode === 200 && menuRes.body && typeof menuRes.body === 'object' ? menuRes.body : null;\nconst menuValid =\n  menuAnswer !== null &&\n  (menuAnswer.kind === 'pass' ||\n    (menuAnswer.kind === 'command' && typeof menuAnswer.text === 'string' && COMMAND_PATTERN.test(menuAnswer.text.trim())) ||\n    (menuAnswer.kind === 'menu' && Array.isArray(menuAnswer.messages) && menuAnswer.messages.length > 0 &&\n      menuAnswer.messages.every((m) => m && typeof m === 'object' && typeof m.text === 'string' && m.text.trim() !== '')));\nconst menuFailed = menuRan && !menuValid;\nconst menu = menuValid ? menuAnswer : { kind: 'pass' };\nif (menuFailed) {\n  console.warn('telegram_poller: /logic/menu-route failed for update ' + update.update_id + ' (HTTP ' + (menuRes.statusCode ?? 'ERR') + ')');\n}\nconst failedText = () =>\n  '⚠️ Menu chưa dùng được: ' + (menuRes.body?.error?.message_vi ?? ('host_bridge không trả lời đúng (HTTP ' + (menuRes.statusCode ?? 'ERR') + ')')) +\n  '\\nGõ lệnh trực tiếp (ví dụ /status A0123) hoặc thử lại sau ít phút.';\n// MNU-10: the pressed menu message is edited to this text with no keyboard (Menu pressed?) before anything runs.\nconst p = menu.pressed;\nconst pressed = p && typeof p === 'object' && Number.isInteger(p.message_id) && p.message_id > 0 && typeof p.text === 'string' && p.text.trim() !== ''\n  ? { pressed: { message_id: p.message_id, text: p.text } }\n  : {};\n// An answer to a menu question: the six buttons are sent again (Keyboard back?), which closes the reply box.\nconst back = menu.keyboard_back;\nconst keyboardBack = back && typeof back === 'object' && typeof back.text === 'string' && Array.isArray(back.reply_keyboard)\n  ? { keyboard_back: { chat_id: allowedChat, text: back.text, reply_keyboard: back.reply_keyboard } }\n  : {};\nconst menuItem = (messages, extra = {}) => ({ json: { ...base, kind: 'menu', chat_id: allowedChat, messages, ...extra } });\nif (menu.kind === 'menu') {\n  out.push(menuItem(menu.messages, pressed));\n  return out;\n}\nconst menuCommand = menu.kind === 'command' ? menu.text.trim() : null;\nif (query && menuCommand === null) {\n  if (String(query.data ?? '').startsWith(MENU_CALLBACK_PREFIX)) {\n    // An m: button is the menu's, never an approval's: it does not reach /logic/route-callback.\n    out.push(menuItem([{ text: menuFailed ? failedText() : '⚠️ Nút menu không dùng được. Gõ /menu để mở lại.' }]));\n    return out;\n  }\n  // TGL-6: what the press means (stale, resume, ask, Huỷ, Lấy prompt) is decided by POST /logic/route-callback.\n  // Only the pressed approval's row goes with it (none when the button data is not a:<approval_id>:<choice>).\n  const pressedApproval = live.get(CALLBACK_PATTERN.exec(String(query.data ?? ''))?.[1]);\n  out.push({ json: { ...base, kind: 'callback_raw', chat_id: allowedChat,\n    query: { id: query.id, data: query.data, message: { message_id: query.message?.message_id, text: query.message?.text, reply_markup: query.message?.reply_markup } },\n    approvals: pressedApproval ? [pressedApproval] : [], skus, sku_pattern: skuPattern.source } });\n  return out;\n}\n// A video (or a video sent as a file) goes to host_bridge POST /telegram/save-video, which checks the caption (VID-1).\nconst media = message?.video ?? (/^video\\//.test(String(message?.document?.mime_type ?? '')) ? message.document : null);\nif (media && menuCommand === null) {\n  out.push({ json: { ...base, kind: 'video', chat_id: allowedChat, caption: message.caption ?? '', file_id: media.file_id, file_name: media.file_name ?? null, mime_type: media.mime_type ?? null, file_size: media.file_size ?? null, sku_pattern: skuPattern.source } });\n  return out;\n}\n// A menu button or an idea reply runs as the command it stands for, on the same path as a typed one.\nconst text = menuCommand ?? (message?.text ?? '').trim();\nconst match = COMMAND_PATTERN.exec(text);\nif (!match) {\n  // The approval whose Góp ý / Sửa was pressed last (update id in the state); rows written before that rank by creation time.\n  const askedAt = (r) => Number(String(r.state).split(':')[2] ?? 0) || 0;\n  const awaiting = [...live.values()]\n    .filter((r) => String(r.state).startsWith(STATE_AWAITING_TEXT + ':'))\n    .sort((a, b) => askedAt(b) - askedAt(a) || String(b.created_at).localeCompare(String(a.created_at)))[0];\n  const resumeUrl = awaiting ? localResumeUrl(awaiting.resume_url) : null;\n  if (text !== '' && awaiting && resumeUrl !== null) {\n    const choiceOfAwaiting = String(awaiting.state).split(':')[1] ?? '';\n    awaiting.state = STATE_ANSWERED;\n    out.push({ json: { ...base, kind: 'text_answer', approval_id: awaiting.approval_id, choice: choiceOfAwaiting, resume_url: resumeUrl, text } });\n    return out;\n  }\n  if (menuFailed && text !== '') {\n    out.push(menuItem([{ text: failedText() }]));\n    return out;\n  }\n  out.push({ json: { ...base, kind: 'noop' } });\n  return out;\n}\nconst command = match[1].toLowerCase();\nconst arg = (match[2] ?? '').trim();\nif (menuFailed && MENU_COMMANDS.includes(command)) {\n  out.push(menuItem([{ text: failedText() }]));\n  return out;\n}\n// Command rules (intake, retry, flow commands, unknown) live in host_bridge: POST /logic/route-command.\n// The SKU is the first word (/retry A0123 images 02).\nconst skuArg = (arg.split(/\\s+/)[0] ?? '').toUpperCase();\nout.push({ json: { ...base, kind: 'command', chat_id: allowedChat, command, arg, sku_pattern: skuPattern.source, sku_row: skus.find((r) => r.sku === skuArg) ?? null, task_rows: tasks.filter((r) => String(r.sku ?? '').toUpperCase() === skuArg),\n  // TSK-2: /prompt repeats the buttons of the SKU's approval still waiting (host_bridge picks it and rebuilds its keyboard).\n  // INT-3 (P6 Task 18): /intake gets them too, so a SKU whose /intake dialog still waits is told so (host_bridge decides).\n  ...(command === 'prompt' || command === 'intake' ? { approval_rows: [...live.values()].filter((r) => String(r.sku ?? '').toUpperCase() === skuArg).map((r) => ({ approval_id: r.approval_id, sku: r.sku, stage: r.stage, state: r.state, created_at: r.created_at })) } : {}),\n  ...pressed, ...keyboardBack } });\nreturn out;"
+        "jsCode": "// Shapes the one Telegram update host_bridge forwarded (TGL-3: one update per execution) into one item.\n// Hard business rules live in host_bridge, not here: a button press goes to POST /logic/route-callback (TGL-6), a command\n// to POST /logic/route-command, and a menu update (MNU) was already sent to POST /logic/menu-route by Menu route.\nconst CALLBACK_PATTERN = /^a:([a-z0-9]{1,16}):([a-z0-9]{1,16})$/;\nconst COMMAND_PATTERN = /^\\/([a-zA-Z_]+)(?:@\\w+)?(?:\\s+([\\s\\S]*))?$/;\nconst MENU_CALLBACK_PREFIX = 'm:';\n// Commands the menu route answers (the keyboard): when it failed they would reach /logic/route-command as unknown commands.\nconst MENU_COMMANDS = ['menu', 'start'];\nconst STATE_AWAITING_TEXT = 'awaiting_text';\nconst STATE_ANSWERED = 'answered';\n// Closed approvals rows never matter to /cancel and only pile up (the route takes at most 500 rows); Menu request leaves them out too.\nconst CLOSED_APPROVAL_STATES = ['answered', 'expired', 'resume_failed'];\nconst N8N_LOCAL_ORIGIN = 'http://localhost:5678';\nconst settings = Object.fromEntries($('Load settings').all().map((i) => [i.json.key, i.json.value]));\nconst allowedChat = String(settings.telegram_chat_id ?? '').trim();\nconst skuPattern = new RegExp(String(settings.sku_pattern || '^[A-Z][A-Z0-9]{2,15}$'));\nconst skus = $('Load skus').all().map((i) => i.json).filter((row) => row.sku);\n// TSK-1: the SKU's tasks rows go to /logic/route-command (/retry per task, /status summary).\nconst tasks = $('Load tasks').all().map((i) => i.json).filter((row) => row.task_id);\n// The approvals rows by id. A second press of a button reaches n8n only after the webhook answered, i.e. after the\n// first press wrote its state (TGL-5), so it reads that state here.\nconst live = new Map($('Load approvals').all().map((i) => i.json).filter((row) => row.approval_id).map((row) => [row.approval_id, { ...row }]));\n// Only the origin is rewritten; path and signature query stay as n8n produced them.\nconst localResumeUrl = (url) => {\n  const parsed = /^https?:\\/\\/[^\\/?#]+(\\/webhook-waiting\\/[^\\s#]+)$/.exec(String(url));\n  return parsed ? N8N_LOCAL_ORIGIN + parsed[1] : null;\n};\n// TGL-3: host_bridge posts one update per execution to the Telegram update webhook (body = the update) and waits for\n// the answer before the next one. A body that is not an update object is answered as a noop.\nconst received = $('Telegram update').first().json.body;\nconst update = received && typeof received === 'object' && !Array.isArray(received) ? received : {};\nconst out = [];\nconst message = update.message;\nconst query = update.callback_query;\nconst chatId = String(message?.chat?.id ?? query?.message?.chat?.id ?? '');\nconst base = { update_id: update.update_id };\nif (allowedChat === '' || chatId !== allowedChat) {\n  console.warn('telegram_poller: update ' + update.update_id + ' from a chat that is not telegram_chat_id was ignored');\n  out.push({ json: { ...base, kind: 'noop' } });\n  return out;\n}\n// MNU: Menu route ran only for a text message or an m: button of telegram_chat_id (Menu request), and its answer comes\n// first: a menu button label or a reply to an idea question is never an awaiting_text answer (MNU-2, MNU-8).\n// pass = today's flow; command = the typed command it stands for; menu = messages to send (Route kind → Menu messages).\n// A failed call keeps today's flow (slash commands, approval answers) and tells a notice where nothing else would answer.\nconst menuRan = $('Menu route').isExecuted === true;\nconst menuRes = menuRan ? $('Menu route').first().json ?? {} : {};\nconst menuAnswer = menuRan && !menuRes.error && menuRes.statusCode === 200 && menuRes.body && typeof menuRes.body === 'object' ? menuRes.body : null;\nconst menuValid =\n  menuAnswer !== null &&\n  (menuAnswer.kind === 'pass' ||\n    (menuAnswer.kind === 'command' && typeof menuAnswer.text === 'string' && COMMAND_PATTERN.test(menuAnswer.text.trim())) ||\n    (menuAnswer.kind === 'menu' && Array.isArray(menuAnswer.messages) && menuAnswer.messages.length > 0 &&\n      menuAnswer.messages.every((m) => m && typeof m === 'object' && typeof m.text === 'string' && m.text.trim() !== '')));\nconst menuFailed = menuRan && !menuValid;\nconst menu = menuValid ? menuAnswer : { kind: 'pass' };\nif (menuFailed) {\n  console.warn('telegram_poller: /logic/menu-route failed for update ' + update.update_id + ' (HTTP ' + (menuRes.statusCode ?? 'ERR') + ')');\n}\nconst failedText = () =>\n  '⚠️ Menu chưa dùng được: ' + (menuRes.body?.error?.message_vi ?? ('host_bridge không trả lời đúng (HTTP ' + (menuRes.statusCode ?? 'ERR') + ')')) +\n  '\\nGõ lệnh trực tiếp (ví dụ /status A0123) hoặc thử lại sau ít phút.';\n// MNU-10: the pressed menu message is edited to this text with no keyboard (Menu pressed?) before anything runs.\nconst p = menu.pressed;\nconst pressed = p && typeof p === 'object' && Number.isInteger(p.message_id) && p.message_id > 0 && typeof p.text === 'string' && p.text.trim() !== ''\n  ? { pressed: { message_id: p.message_id, text: p.text } }\n  : {};\n// An answer to a menu question: the six buttons are sent again (Keyboard back?), which closes the reply box.\nconst back = menu.keyboard_back;\nconst keyboardBack = back && typeof back === 'object' && typeof back.text === 'string' && Array.isArray(back.reply_keyboard)\n  ? { keyboard_back: { chat_id: allowedChat, text: back.text, reply_keyboard: back.reply_keyboard } }\n  : {};\nconst menuItem = (messages, extra = {}) => ({ json: { ...base, kind: 'menu', chat_id: allowedChat, messages, ...extra } });\nif (menu.kind === 'menu') {\n  out.push(menuItem(menu.messages, pressed));\n  return out;\n}\nconst menuCommand = menu.kind === 'command' ? menu.text.trim() : null;\nif (query && menuCommand === null) {\n  if (String(query.data ?? '').startsWith(MENU_CALLBACK_PREFIX)) {\n    // An m: button is the menu's, never an approval's: it does not reach /logic/route-callback.\n    out.push(menuItem([{ text: menuFailed ? failedText() : '⚠️ Nút menu không dùng được. Gõ /menu để mở lại.' }]));\n    return out;\n  }\n  // TGL-6: what the press means (stale, resume, ask, Huỷ, Lấy prompt) is decided by POST /logic/route-callback.\n  // Only the pressed approval's row goes with it (none when the button data is not a:<approval_id>:<choice>).\n  const pressedApproval = live.get(CALLBACK_PATTERN.exec(String(query.data ?? ''))?.[1]);\n  out.push({ json: { ...base, kind: 'callback_raw', chat_id: allowedChat,\n    query: { id: query.id, data: query.data, message: { message_id: query.message?.message_id, text: query.message?.text, reply_markup: query.message?.reply_markup } },\n    approvals: pressedApproval ? [pressedApproval] : [], skus, sku_pattern: skuPattern.source } });\n  return out;\n}\n// A video (or a video sent as a file) goes to host_bridge POST /telegram/save-video, which checks the caption (VID-1).\nconst media = message?.video ?? (/^video\\//.test(String(message?.document?.mime_type ?? '')) ? message.document : null);\nif (media && menuCommand === null) {\n  out.push({ json: { ...base, kind: 'video', chat_id: allowedChat, caption: message.caption ?? '', file_id: media.file_id, file_name: media.file_name ?? null, mime_type: media.mime_type ?? null, file_size: media.file_size ?? null, sku_pattern: skuPattern.source } });\n  return out;\n}\n// A menu button or an idea reply runs as the command it stands for, on the same path as a typed one.\nconst text = menuCommand ?? (message?.text ?? '').trim();\nconst match = COMMAND_PATTERN.exec(text);\nif (!match) {\n  // The approval whose Góp ý / Sửa was pressed last (update id in the state); rows written before that rank by creation time.\n  const askedAt = (r) => Number(String(r.state).split(':')[2] ?? 0) || 0;\n  const awaiting = [...live.values()]\n    .filter((r) => String(r.state).startsWith(STATE_AWAITING_TEXT + ':'))\n    .sort((a, b) => askedAt(b) - askedAt(a) || String(b.created_at).localeCompare(String(a.created_at)))[0];\n  const resumeUrl = awaiting ? localResumeUrl(awaiting.resume_url) : null;\n  if (text !== '' && awaiting && resumeUrl !== null) {\n    const choiceOfAwaiting = String(awaiting.state).split(':')[1] ?? '';\n    awaiting.state = STATE_ANSWERED;\n    out.push({ json: { ...base, kind: 'text_answer', approval_id: awaiting.approval_id, choice: choiceOfAwaiting, resume_url: resumeUrl, text } });\n    return out;\n  }\n  if (menuFailed && text !== '') {\n    out.push(menuItem([{ text: failedText() }]));\n    return out;\n  }\n  out.push({ json: { ...base, kind: 'noop' } });\n  return out;\n}\nconst command = match[1].toLowerCase();\nconst arg = (match[2] ?? '').trim();\nif (menuFailed && MENU_COMMANDS.includes(command)) {\n  out.push(menuItem([{ text: failedText() }]));\n  return out;\n}\n// Command rules (intake, retry, flow commands, unknown) live in host_bridge: POST /logic/route-command.\n// The SKU is the first word (/retry A0123 images 02).\nconst skuArg = (arg.split(/\\s+/)[0] ?? '').toUpperCase();\nout.push({ json: { ...base, kind: 'command', chat_id: allowedChat, command, arg, sku_pattern: skuPattern.source, sku_row: skus.find((r) => r.sku === skuArg) ?? null, task_rows: tasks.filter((r) => String(r.sku ?? '').toUpperCase() === skuArg),\n  // TSK-2: /prompt repeats the buttons of the SKU's approval still waiting (host_bridge picks it and rebuilds its keyboard).\n  // INT-3 (P6 Task 18): /intake gets them too, so a SKU whose /intake dialog still waits is told so (host_bridge decides).\n  ...(command === 'prompt' || command === 'intake' ? { approval_rows: [...live.values()].filter((r) => String(r.sku ?? '').toUpperCase() === skuArg).map((r) => ({ approval_id: r.approval_id, sku: r.sku, stage: r.stage, state: r.state, created_at: r.created_at })) } : {}),\n  // KQT: /cancel closes the task's open review the way its Huỷ hẳn does (its message and resume_url) and post 01's open\n  // video / schedule questions; host_bridge (planTaskCancel) picks them.\n  ...(command === 'cancel' ? { approval_rows: [...live.values()].filter((r) => String(r.sku ?? '').toUpperCase() === skuArg && !CLOSED_APPROVAL_STATES.includes(r.state)).map((r) => ({ approval_id: r.approval_id, sku: r.sku, stage: r.stage, state: r.state, created_at: r.created_at, resume_url: r.resume_url, telegram_message_id: r.telegram_message_id })) } : {}),\n  ...pressed, ...keyboardBack } });\nreturn out;"
       }
     },
     {
@@ -538,6 +538,102 @@
               },
               "renamedOutput": true,
               "outputKey": "menu"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "58b9c511-3882-5b8d-8c1d-3d8f7e09ec8c",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "verdict",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "verdict"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "26857d9b-0c9d-538b-8a65-248807bbe4c6",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "messages",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "messages"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "3ebd9434-9544-5ac9-9b70-4f7cb5320e63",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "cancel_approval",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "cancel_approval"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "6839e10e-32f7-565f-8825-e63f5f91c3df",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "cancel_task",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renamedOutput": true,
+              "outputKey": "cancel_task"
             },
             {
               "conditions": {
@@ -1273,7 +1369,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ command: $json.command, arg: $json.arg, sku_pattern: $json.sku_pattern, ...($json.approval_rows ? { approval_rows: $json.approval_rows } : {}), sku_row: $json.sku_row, task_rows: $json.task_rows ?? [], ...($json.command === 'retry' ? { slot_rows: $('Load slots').all().map((i) => i.json).filter((r) => String(r.sku ?? '').toUpperCase() === String($json.arg ?? '').trim().split(/\\s+/)[0].toUpperCase()), meta_dry_run: $('Load settings').all().find((i) => i.json.key === 'meta_dry_run')?.json.value ?? '' } : {}) }) }}"
+        "jsonBody": "={{ JSON.stringify({ command: $json.command, arg: $json.arg, sku_pattern: $json.sku_pattern, ...($json.approval_rows ? { approval_rows: $json.approval_rows } : {}), sku_row: $json.sku_row, task_rows: $json.task_rows ?? [], ...(['retry', 'cancel'].includes($json.command) ? { slot_rows: $('Load slots').all().map((i) => i.json).filter((r) => String(r.sku ?? '').toUpperCase() === String($json.arg ?? '').trim().split(/\\s+/)[0].toUpperCase()), meta_dry_run: $('Load settings').all().find((i) => i.json.key === 'meta_dry_run')?.json.value ?? '' } : {}), ...($json.command === 'cancel' ? { launch_lock: $('Load settings').all().find((i) => i.json.key === 'launch_lock')?.json.value ?? '' } : {}) }) }}"
       },
       "credentials": {
         "httpHeaderAuth": {
@@ -2925,7 +3021,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ sku: $('Merge callback route').item.json.sku, stage: $('Merge callback route').item.json.stage, sku_row: $('Merge callback route').item.json.sku_row, sku_pattern: $('Merge callback route').item.json.sku_pattern }) }}",
+        "jsonBody": "={{ JSON.stringify({ sku: $json.sku, stage: $json.stage, sku_row: $json.sku_row, sku_pattern: $json.sku_pattern }) }}",
         "options": {
           "timeout": 5000,
           "response": {
@@ -2958,7 +3054,7 @@
     {
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "// TSK-2: shapes /logic/approval-cancel (the rules live in host_bridge). A refusal or an unreachable host_bridge cancels\n// nothing: the approvals row was not touched, so the review still waits and Huỷ can be pressed again.\nconst src = $('Merge callback route').item.json;\nconst res = $input.item.json ?? {};\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst base = { approval_id: src.approval_id, chat_id: src.chat_id, message_id: src.message_id };\nif (res.statusCode !== 200 || res.body?.ok !== true) {\n  const reason = res.body?.error?.message_vi ?? ('host_bridge không trả lời (HTTP ' + (res.statusCode ?? 'ERR') + ')');\n  return { json: { ok: false, ...base, edited_text: escape('⚠️ Không huỷ được: ' + reason + '\\nLượt duyệt vẫn chờ; bấm Huỷ trên tin duyệt để thử lại.') } };\n}\nconst b = res.body;\nreturn { json: { ok: true, approval_id: src.approval_id, sku: b.sku, changes: b.changes, sku_update: b.sku_update ?? null, chat_id: src.chat_id, message_id: src.message_id, resume_url: src.resume_url, edited_text: escape(b.notice_vi) } };\n"
+        "jsCode": "// TSK-2: shapes /logic/approval-cancel (the rules live in host_bridge). A refusal or an unreachable host_bridge cancels\n// nothing: the approvals row was not touched, so the review still waits and Huỷ can be pressed again.\n// KQT: Huỷ hẳn pressed on the confirm (Merge callback route) or typed as /cancel SKU type NN confirm (Cancel approval command).\nconst byCommand = $('Cancel approval command').isExecuted === true;\nconst src = byCommand ? $('Cancel approval command').item.json : $('Merge callback route').item.json;\n// The command path answers in the chat (Cancel reply (command)); the webhook was already answered and the review is not edited on a failure.\nconst command = byCommand ? { from_command: true, released: src.released ?? 0 } : {};\nconst res = $input.item.json ?? {};\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst base = { approval_id: src.approval_id, chat_id: src.chat_id, message_id: src.message_id };\nif (res.statusCode !== 200 || res.body?.ok !== true) {\n  const reason = res.body?.error?.message_vi ?? ('host_bridge không trả lời (HTTP ' + (res.statusCode ?? 'ERR') + ')');\n  return { json: { ok: false, ...base, ...command, edited_text: escape('⚠️ Không huỷ được: ' + reason + '\\nLượt duyệt vẫn chờ; bấm Huỷ trên tin duyệt để thử lại.') } };\n}\nconst b = res.body;\nreturn { json: { ok: true, approval_id: src.approval_id, sku: b.sku, changes: b.changes, sku_update: b.sku_update ?? null, chat_id: src.chat_id, message_id: src.message_id, resume_url: src.resume_url, edited_text: escape(b.notice_vi), ...command } };\n"
       },
       "id": "cd19ba72-d74d-53fa-bfdb-0dff93adfb97",
       "name": "Cancel outcome",
@@ -3206,7 +3302,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        4750,
+        4970,
         -500
       ],
       "credentials": {
@@ -3836,6 +3932,578 @@
         "mode": "runOnceForEachItem",
         "jsCode": "// The keyboard message was sent (or failed, which must not block): the update item goes on.\nreturn { json: $('Route updates').item.json };"
       }
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "3fue6piiRntYFHx5"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sku",
+              "condition": "eq",
+              "keyValue": "={{ $json.sku }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "verdict": "={{ $json.update.verdict }}",
+            "verdict_reason": "={{ $json.update.verdict_reason }}",
+            "verdict_at": "={{ $json.update.verdict_at }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "8d91f153-dff5-5019-9926-a117aa5f9c42",
+      "name": "Save verdict",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        3650,
+        3700
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// KQT-2, KQT-3: the reply to /win, /fail SKU <lý do>, /testing once the skus row is written. host_bridge (/logic/route-command,\n// planVerdict) decided the values and the text. alwaysOutputData turns an update that matched no row into one empty item:\n// that is told, never a silent success.\nconst plan = $('Merge command route').first().json;\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst rows = $input.all().map((i) => i.json ?? {});\nconst failed = rows.find((row) => row.error);\nconst saved = rows.some((row) => row.id !== undefined && row.id !== null);\nlet text;\nif (failed) {\n  text = '⚠️ Chưa ghi được kết quả của ' + plan.sku + ': lỗi ghi bảng skus (' + (failed.error?.message ?? failed.error) + '). Gõ lại lệnh sau ít phút.';\n} else if (!saved) {\n  text = '⚠️ Chưa ghi được kết quả của ' + plan.sku + ': bảng skus không có dòng nào của SKU này (cập nhật 0 dòng). Xem /status ' + plan.sku + '.';\n} else {\n  text = plan.text_vi;\n}\nreturn [{ json: { chat_id: plan.chat_id, text: escape(text) } }];\n"
+      },
+      "id": "a6ba2605-6aad-58d9-8297-211017f9375c",
+      "name": "Verdict outcome",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3870,
+        3700
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "51c72107-381c-5592-8b08-aee4060bca29",
+              "leftValue": "={{ Array.isArray($json.release_slot_ids) && $json.release_slot_ids.length > 0 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "51b4d95e-111e-5a67-a5a8-45da4e7e054b",
+      "name": "Release slots?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3650,
+        3950
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// KQT-9: one item per schedule_slots id host_bridge (planTaskCancel) chose: the reserved slots of exactly this run.\nreturn $input.first().json.release_slot_ids.map((slot_id) => ({ json: { slot_id } }));\n"
+      },
+      "id": "3fbe09ca-4725-59b4-a48d-706528236847",
+      "name": "Slots to release",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3870,
+        3870
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "TQBMGpleXYmO6VY6"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.slot_id }}"
+            },
+            {
+              "keyName": "state",
+              "condition": "eq",
+              "keyValue": "reserved"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "state": "released"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "0c06a67e-47e1-50c0-86ab-91c74c281abd",
+      "name": "Release slot",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        4090,
+        3870
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// KQT-9: every slot of the run must come back released before anything else is written. A slot that is no longer reserved\n// (launch_runner took it meanwhile) or a write error stops here: the task stays open, and /cancel again re-reads the slots and\n// finishes the rest (spec section 5). Released rows come back with their id; an update that matched none is one empty item.\nconst plan = $('Merge command route').first().json;\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst rows = $input.all().map((i) => i.json ?? {});\nconst released = new Set(rows.filter((row) => row.id !== undefined && row.id !== null).map((row) => String(row.id)));\nconst missing = (plan.release_slot_ids ?? []).filter((id) => !released.has(String(id)));\nif (missing.length === 0) {\n  return [{ json: { ...plan, slots_ok: true } }];\n}\nconst error = rows.find((row) => row.error)?.error;\nconst command = '/cancel ' + plan.sku + ' ' + plan.type + ' ' + String(plan.run_no).padStart(2, '0');\nconst text = '⚠️ Chưa huỷ: ' + missing.length + ' ô giờ của lượt này (id ' + missing.join(', ') + ') không nhả được' +\n  (error ? ' (lỗi ghi schedule_slots: ' + (error.message ?? error) + ')' : ' (ô không còn reserved, có thể launch_runner vừa chạy ô đó)') +\n  '. Task chưa đóng. Gõ lại ' + command + ' sau ít phút.';\nreturn [{ json: { chat_id: plan.chat_id, text: escape(text), slots_ok: false } }];\n"
+      },
+      "id": "a35bbec4-768e-5ab9-8f4c-dff998642217",
+      "name": "Slots released",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4310,
+        3870
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "78b8f9ae-4944-5e74-b841-f845c681539c",
+              "leftValue": "={{ $json.slots_ok === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "ce4f0d8e-30dc-51b9-b684-19a69ea0be68",
+      "name": "Slots released?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4530,
+        3870
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "6e5add02-765f-5243-9781-089a6a546028",
+              "leftValue": "={{ $json.kind === 'cancel_approval' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c1b79bbe-d8c0-551f-adf1-d111530a7d7a",
+      "name": "Cancel by review?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4750,
+        3950
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// KQT-9: /cancel SKU type NN confirm of a task whose review is still open is the Huỷ hẳn of that review, as if its confirm had\n// been pressed: the same fields the Huỷ hẳn branch reads from Merge callback route (Approval cancel plan, Cancel outcome).\n// message_id is the review message itself (its buttons give way to the notice); a null one only makes that edit fail.\nconst plan = $json;\nconst src = $('Route updates').first().json;\nreturn {\n  json: {\n    update_id: plan.update_id,\n    chat_id: plan.chat_id,\n    kind: 'callback',\n    action: 'cancel',\n    approval_id: plan.approval_id,\n    sku: plan.sku,\n    stage: plan.stage,\n    resume_url: plan.resume_url,\n    message_id: plan.message_id,\n    sku_row: src.sku_row ?? null,\n    sku_pattern: src.sku_pattern,\n    from_command: true,\n    released: (plan.release_slot_ids ?? []).length,\n  },\n};\n"
+      },
+      "id": "eb64d9c3-bad3-5b7d-981e-35ae8e3a095c",
+      "name": "Cancel approval command",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4970,
+        3830
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "e9c9e0e1-c76d-57c2-9ad4-3444650f2dda",
+              "leftValue": "={{ $json.from_command === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "08ef0cba-0ab8-5b5c-9669-1c6b10552bb5",
+      "name": "Cancel failed from command?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4750,
+        -500
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "3dc85ebc-a887-5fc1-b5d6-34ac4dca1235",
+              "leftValue": "={{ $('Cancel outcome').first().json.from_command === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "69caadac-fa7f-565f-925e-4434a5e5539f",
+      "name": "Cancel done from command?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        5410,
+        -660
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// KQT-9: /cancel … confirm of a task with an open review answers in the chat: the notice of the Huỷ hẳn (or why it failed;\n// the review then still waits). The webhook was answered before the command ran (Respond (received)).\nconst out = $('Cancel outcome').first().json;\nconst lines = [out.edited_text];\nif (out.ok === true && out.released > 0) {\n  lines.push('Nhả ' + out.released + ' ô giờ đã giữ của lượt này: không đăng, không tạo camp từ các ô đó.');\n}\nreturn [{ json: { chat_id: out.chat_id, text: lines.join('\\n') } }];\n"
+      },
+      "id": "60fd1036-368d-5366-9c6c-584a0972487c",
+      "name": "Cancel reply (command)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5630,
+        -580
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "8d0c7ef6-960e-53e2-9af5-bfefd8d815df",
+              "leftValue": "={{ Array.isArray($json.close_approval_ids) && $json.close_approval_ids.length > 0 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "de1e2a5b-80e2-54b0-8845-d091c1155ba3",
+      "name": "Close questions?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4970,
+        4100
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// KQT: post 01's open video / schedule questions (video_watch) close with the task, so a late press cannot schedule a\n// cancelled run (\"Đã xử lý\"). One item per approval_id; they are marked answered and never resumed.\nreturn $input.first().json.close_approval_ids.map((approval_id) => ({ json: { approval_id } }));\n"
+      },
+      "id": "3d9b11e9-1df1-5c80-a460-f2e3f1719fe5",
+      "name": "Questions to close",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5190,
+        4020
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "fgKZBRokJTUgb23H"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "approval_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.approval_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "state": "answered"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "2a58807a-995f-50ed-b00d-623e7ccf103a",
+      "name": "Close question",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        5410,
+        4020
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "53291738-e1a1-5daf-9657-625f71830ccd",
+              "leftValue": "={{ Boolean($('Merge command route').first().json.sku_update) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "3ae42c72-e54f-5ca8-bab2-1f4bf48c101d",
+      "name": "Main flow stops (cancel)?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        5630,
+        4100
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "3fue6piiRntYFHx5"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sku",
+              "condition": "eq",
+              "keyValue": "={{ $('Merge command route').first().json.sku }}"
+            },
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "={{ $('Merge command route').first().json.sku_update.expect_status }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "={{ $('Merge command route').first().json.sku_update.status }}",
+            "last_error": "={{ $('Merge command route').first().json.sku_update.last_error }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "bde2fc84-a2dd-5c7b-82aa-9693d2ae1773",
+      "name": "Stop main flow (cancel)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        5850,
+        4020
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// KQT-8: the task row change host_bridge (planTaskCancel) planned, for task_track. Written last: the run's slots are released,\n// its open questions closed and the main flow stopped before the task closes (and the next queued task of the lane starts).\nconst plan = $('Merge command route').first().json;\nreturn [{ json: { sku: plan.sku, changes: Array.isArray(plan.changes) ? plan.changes : [] } }];\n"
+      },
+      "id": "1f40d91e-9b24-598c-8593-0c17d876949f",
+      "name": "Cancel task change",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6070,
+        4100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "1f5c11cd-ef63-5f10-b364-cf84ecd1fb27",
+              "leftValue": "={{ Array.isArray($json.changes) && $json.changes.length > 0 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "054a7f09-dcb1-5637-bc9a-bb85cc3aa02b",
+      "name": "Task to close?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        6290,
+        4100
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "OAEi8DOOPCcdSugW"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "a8b51606-562e-546b-a2e6-102b4b1532f2",
+      "name": "Track cancel task",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        6510,
+        4020
+      ],
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// KQT-8: the reply to /cancel … confirm once the task is closed (host_bridge's text). A failed task_track leaves the task open\n// with its slots already released: /cancel again closes it (spec section 5).\nconst plan = $('Merge command route').first().json;\nconst escape = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst error = $input.all().map((i) => i.json ?? {}).find((row) => row.error)?.error;\nconst command = '/cancel ' + plan.sku + ' ' + plan.type + ' ' + String(plan.run_no).padStart(2, '0');\nconst text = error\n  ? '⚠️ Chưa đóng được task: task_track lỗi (' + (error.message ?? error) + '). Ô giờ, câu hỏi và luồng chính đã xử lý xong. Gõ lại ' + command + ' để đóng task.'\n  : plan.text_vi;\nreturn [{ json: { chat_id: plan.chat_id, text: escape(text) } }];\n"
+      },
+      "id": "d727ea15-2c05-57ed-a173-db2c0520800f",
+      "name": "Cancel task reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6730,
+        4100
+      ]
     }
   ],
   "connections": {
@@ -4000,6 +4668,34 @@
         [
           {
             "node": "Menu messages",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Save verdict",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Menu messages",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Release slots?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Release slots?",
             "type": "main",
             "index": 0
           }
@@ -4863,7 +5559,7 @@
         ],
         [
           {
-            "node": "Close cancel confirm (failed)",
+            "node": "Cancel failed from command?",
             "type": "main",
             "index": 0
           }
@@ -4907,7 +5603,7 @@
       "main": [
         [
           {
-            "node": "Respond (approval written)",
+            "node": "Cancel done from command?",
             "type": "main",
             "index": 0
           }
@@ -5204,6 +5900,293 @@
         [
           {
             "node": "Menu pressed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save verdict": {
+      "main": [
+        [
+          {
+            "node": "Verdict outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verdict outcome": {
+      "main": [
+        [
+          {
+            "node": "Send reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Release slots?": {
+      "main": [
+        [
+          {
+            "node": "Slots to release",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Cancel by review?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slots to release": {
+      "main": [
+        [
+          {
+            "node": "Release slot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Release slot": {
+      "main": [
+        [
+          {
+            "node": "Slots released",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slots released": {
+      "main": [
+        [
+          {
+            "node": "Slots released?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slots released?": {
+      "main": [
+        [
+          {
+            "node": "Cancel by review?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cancel by review?": {
+      "main": [
+        [
+          {
+            "node": "Cancel approval command",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Close questions?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cancel approval command": {
+      "main": [
+        [
+          {
+            "node": "Approval cancel plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cancel failed from command?": {
+      "main": [
+        [
+          {
+            "node": "Cancel reply (command)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Close cancel confirm (failed)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cancel done from command?": {
+      "main": [
+        [
+          {
+            "node": "Cancel reply (command)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond (approval written)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cancel reply (command)": {
+      "main": [
+        [
+          {
+            "node": "Send reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Close questions?": {
+      "main": [
+        [
+          {
+            "node": "Questions to close",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Main flow stops (cancel)?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Questions to close": {
+      "main": [
+        [
+          {
+            "node": "Close question",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Close question": {
+      "main": [
+        [
+          {
+            "node": "Main flow stops (cancel)?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Main flow stops (cancel)?": {
+      "main": [
+        [
+          {
+            "node": "Stop main flow (cancel)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Cancel task change",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stop main flow (cancel)": {
+      "main": [
+        [
+          {
+            "node": "Cancel task change",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cancel task change": {
+      "main": [
+        [
+          {
+            "node": "Task to close?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Task to close?": {
+      "main": [
+        [
+          {
+            "node": "Track cancel task",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Cancel task reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Track cancel task": {
+      "main": [
+        [
+          {
+            "node": "Cancel task reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cancel task reply": {
+      "main": [
+        [
+          {
+            "node": "Send reply",
             "type": "main",
             "index": 0
           }

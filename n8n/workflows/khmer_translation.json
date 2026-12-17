@@ -1289,6 +1289,91 @@
         "mode": "runOnceForAllItems",
         "jsCode": "// TSK-1 (Task 8): post NN >= 02 is task write NN; the skus row (status, content_round) is post 01's only.\nconst pr = $('Validate input and config').first().json.post_run;\nreturn [{ json: { sku: $('Validate input and config').first().json.sku, changes: [{ type: 'write', run_no: pr.post, status: 'done', step: 'translating' }] } }];\n"
       }
+    },
+    {
+      "id": "9ede3a91-bc2e-49d6-975f-7a10c99d3cec",
+      "name": "Load tasks (done)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "position": [
+        7920,
+        -400
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "hvJiJtuO6frMvqkg"
+        },
+        "returnAll": true,
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sku",
+              "condition": "eq",
+              "keyValue": "={{ $('Validate input and config').first().json.sku }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "4bd96889-dfd3-4019-89cb-aa2fa8ad7df5",
+      "name": "Task alive (done)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        8030,
+        -400
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8790/logic/task-alive",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sku: $('Validate input and config').first().json.sku, type: 'write', run_no: $('Validate input and config').first().json.post_run?.post ?? null, rows: $('Load tasks (done)').all().map((i) => i.json) }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "bTxQuMBtuUO8EsYr",
+          "name": "host_bridge_secret"
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "04f61498-edf2-4a7e-b979-36ade3eb2a46",
+      "name": "Task alive? (done)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        8140,
+        -400
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const TASK_TAG = (() => { try { const id = $('When called').first().json?.task_id; return id ? '[task=' + id + '] ' : ''; } catch (e) { return ''; } })();\n// KQT-11 (Task 9): checked after the approval, before the next status and the next workflow.\n// A task cancelled meanwhile (/cancel) stops here quietly: no review, no skus or task write, no error.\n// An unsure answer throws (tagged): error_handler blocks a live task with /retry, never a cancelled task or SKU.\nconst sku = $('Validate input and config').first().json.sku;\nconst res = $input.first().json ?? {};\nif (res.error || res.statusCode !== 200 || typeof res.body?.alive !== 'boolean') {\n  throw new Error('[sku=' + sku + '] ' + TASK_TAG + 'Lỗi gọi /logic/task-alive: ' + (res.body?.error?.message_vi || res.error?.message || ('HTTP ' + (res.statusCode ?? 'ERR'))) + '. Chưa rõ task còn chạy hay đã huỷ nên dừng ở đây.');\n}\nreturn res.body.alive ? $('Verify Khmer files written').all().map((i) => ({ json: i.json })) : [];\n"
+      }
     }
   ],
   "connections": {
@@ -1721,7 +1806,7 @@
       "main": [
         [
           {
-            "node": "Main post? (done)",
+            "node": "Load tasks (done)",
             "type": "main",
             "index": 0
           }
@@ -1805,6 +1890,39 @@
         [
           {
             "node": "Track task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load tasks (done)": {
+      "main": [
+        [
+          {
+            "node": "Task alive (done)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Task alive (done)": {
+      "main": [
+        [
+          {
+            "node": "Task alive? (done)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Task alive? (done)": {
+      "main": [
+        [
+          {
+            "node": "Main post? (done)",
             "type": "main",
             "index": 0
           }

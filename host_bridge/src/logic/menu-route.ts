@@ -5,7 +5,7 @@
  */
 import type { InlineButton } from "../telegram/client.js";
 import { type ApprovalRow } from "./approvals.js";
-import { buildBoard } from "./menu-board.js";
+import { buildBoard, buildCancelList } from "./menu-board.js";
 import {
   classifyText,
   decodeMenuCallback,
@@ -30,6 +30,7 @@ import {
   skuListMessage,
   skuMessage,
 } from "./menu-sku.js";
+import { CANCEL_CONFIRM_TOKEN } from "./task-cancel.js";
 import { TASK_TYPES, type TaskRow } from "./tasks.js";
 
 export const MENU_DEFAULTS = {
@@ -44,9 +45,11 @@ const INBOX_PER_ROW = 3;
 const MENU_OPENED_TEXT = "Menu đã mở. Chọn một mục ở dưới.";
 /** Sent after an answer to a ForceReply question: a new keyboard closes the reply box a client may keep open. */
 const IDEA_RECEIVED: MenuOutgoing = { text: "✅ Đã nhận ý tưởng.", reply_keyboard: MENU_KEYBOARD };
+const REASON_RECEIVED: MenuOutgoing = { text: "✅ Đã nhận lý do.", reply_keyboard: MENU_KEYBOARD };
 const SKU_RECEIVED: MenuOutgoing = { text: "✅ Đã nhận mã SKU.", reply_keyboard: MENU_KEYBOARD };
 const INBOX_TITLE = "📥 Nhập SKU";
 const INBOX_EMPTY_TEXT = "📥 Không có SKU chờ nhập.";
+const CANCEL_KEPT_TEXT = "Đã giữ nguyên.";
 const BAD_BUTTON_TEXT = "⚠️ Nút không hợp lệ. Mở lại từ menu.";
 const APPROVAL_GONE_TEXT = "⚠️ Lượt duyệt này không còn. Mở lại 📋 Bảng việc.";
 
@@ -130,7 +133,7 @@ function skuList(context: Context, section: MenuSection): MenuRouteResult {
     activeDays: setting(input.settings, "menu_active_days"),
     listSize: setting(input.settings, "menu_sku_list_size"),
   });
-  return menu(skuListMessage(section, skus));
+  return menu(skuListMessage(section, skus, input.skus));
 }
 
 function chosenSku(context: Context, section: MenuSection, sku: string): MenuRouteResult {
@@ -165,6 +168,18 @@ function buttonAction(context: Context, callback: MenuCallback): MenuRouteResult
       return board(context, Number(first) || 0);
     case MenuAction.OPEN:
       return openApproval(context, first);
+    case MenuAction.CANCELS:
+      return menu(buildCancelList({ tasks: context.input.tasks, page: Number(first) || 0, pageSize: setting(context.input.settings, "board_page_size") }));
+    case MenuAction.CANCEL_PICK:
+    case MenuAction.CANCEL_YES:
+      // args: type, SKU, NN. The command does the asking and the cancelling (task-cancel.ts).
+      if ((TASK_TYPES as readonly string[]).includes(first) && second && /^\d{1,2}$/.test(third)) {
+        const confirm = callback.action === MenuAction.CANCEL_YES ? ` ${CANCEL_CONFIRM_TOKEN}` : "";
+        return { kind: "command", text: `/cancel ${sku(second)} ${first} ${third}${confirm}` };
+      }
+      break;
+    case MenuAction.CANCEL_NO:
+      return menu({ text: CANCEL_KEPT_TEXT });
     case MenuAction.RETRY:
       if (first && (TASK_TYPES as readonly string[]).includes(second) && /^\d{1,2}$/.test(third)) {
         return { kind: "command", text: `/retry ${sku(first)} ${second} ${third}` };
@@ -225,6 +240,8 @@ async function onMessage(context: Context, message: Record<string, unknown>): Pr
       return PASS;
     case "idea_reply":
       return { kind: "command", text: `/${meaning.command} ${meaning.sku} ${meaning.idea}`, keyboard_back: IDEA_RECEIVED };
+    case "fail_reason_reply":
+      return { kind: "command", text: `/fail ${meaning.sku} ${meaning.reason}`, keyboard_back: REASON_RECEIVED };
     case "sku_reply": {
       const chosen = chosenSku(context, meaning.section, meaning.sku);
       return chosen.kind === "menu" ? { ...chosen, messages: [...chosen.messages, SKU_RECEIVED] } : chosen;

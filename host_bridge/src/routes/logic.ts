@@ -44,8 +44,9 @@ import { IntakeField, intakeInfoAnswer, intakeInfoFile, intakeInfoNext } from ".
 import { buildDraftsContext, checkContentInput, checkDrafts, nextContentRound } from "../logic/content-flow.js";
 import { buildKhmerResults, checkKhmerInput, khmerFanpageInputs } from "../logic/khmer-flow.js";
 import { planApprovalCancel } from "../logic/approvals.js";
+import { taskAlive } from "../logic/task-cancel.js";
 import { routeCallback } from "../logic/telegram-callback.js";
-import { nextQueuedTask, nextRunNo, startTask, summarizeTasks, trackTasks } from "../logic/tasks.js";
+import { RUN_MAX, RUN_MIN, TASK_TYPES, nextQueuedTask, nextRunNo, startTask, summarizeTasks, trackTasks } from "../logic/tasks.js";
 import { startPost } from "../logic/post-start.js";
 import { checkPostRun, postRunChoices, startPostRun } from "../logic/post-run.js";
 import { FIRST_VERSION, MAX_VERSION, versionPaths } from "../files/versions.js";
@@ -145,6 +146,8 @@ export const ROUTE_LOGIC_TASK_NEXT_QUEUED = "/logic/task-next-queued";
 export const ROUTE_LOGIC_TASK_SUMMARY = "/logic/task-summary";
 /** Rows the default flow writes for its run 01 tasks (TSK-1, Task 5). */
 export const ROUTE_LOGIC_TASK_TRACK = "/logic/task-track";
+/** KQT-11: image_generation, content_writing and khmer_translation ask whether their task was cancelled before each step. */
+export const ROUTE_LOGIC_TASK_ALIVE = "/logic/task-alive";
 /** "Huỷ hẳn" on a review: the task to close and, for run 01, the main flow to stop (TSK-2). */
 export const ROUTE_LOGIC_APPROVAL_CANCEL = "/logic/approval-cancel";
 /** What one pressed approval button means (TGL-6); host_bridge has already answered the callback. */
@@ -296,6 +299,8 @@ const routeCommandBody = z.strictObject({
   approval_rows: approvalRows.nullable().optional(),
   slot_rows: z.array(z.object({}).passthrough()).max(MAX_TASK_ROWS).nullable().optional(),
   meta_dry_run: z.unknown().optional(),
+  launch_lock: z.unknown().optional(),
+  now: z.string().max(MAX_TEXT_LENGTH).optional(),
 });
 
 const imageSettingsBody = z.strictObject({
@@ -1081,6 +1086,12 @@ const taskTrackBody = z.strictObject({
   sku_row: z.object({}).passthrough().nullable().optional(),
   changes: z.array(taskChange).max(MAX_TASK_CHANGES).nullable().optional(),
 });
+const taskAliveBody = z.strictObject({
+  sku: z.string().min(1).max(MAX_SKU_LENGTH),
+  type: z.enum(TASK_TYPES as [string, ...string[]]),
+  run_no: z.number().int().min(RUN_MIN).max(RUN_MAX).nullable().optional(),
+  rows: taskRows,
+});
 /** Raw `scenes` rows from n8n (counters may be empty); host_bridge normalises them. */
 const rawSceneRow = z.object({ scene_id: z.string().min(1).max(120) }).passthrough();
 const MAX_IMAGE_COUNT_SOURCE = 10_000;
@@ -1308,7 +1319,7 @@ export async function handleLogicRoute(
     if (!body.success) {
       throw bodyShapeError(body.error);
     }
-    sendJson(res, HttpStatus.Ok, { item: routeCommand(body.data) });
+    sendJson(res, HttpStatus.Ok, { item: routeCommand({ ...body.data, now: body.data.now ?? new Date().toISOString() }) });
     return true;
   }
   if (ctx.path === ROUTE_LOGIC_IMAGE_SETTINGS) {
@@ -1792,6 +1803,14 @@ export async function handleLogicRoute(
       throw bodyShapeError(body.error);
     }
     sendJson(res, HttpStatus.Ok, trackTasks(body.data));
+    return true;
+  }
+  if (ctx.path === ROUTE_LOGIC_TASK_ALIVE) {
+    const body = taskAliveBody.safeParse(await readJsonObject(req));
+    if (!body.success) {
+      throw bodyShapeError(body.error);
+    }
+    sendJson(res, HttpStatus.Ok, taskAlive(body.data));
     return true;
   }
   if (ctx.path === ROUTE_LOGIC_APPROVAL_CANCEL) {

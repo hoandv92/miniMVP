@@ -122,11 +122,11 @@ describe("routeCommand: other commands", () => {
       kind: "reply",
       command: "status",
       arg: "a0123",
-      text_vi: "A0123: 1 task (1 chờ Bắp Đại Ca)\n• Bộ ảnh 01: chờ Bắp Đại Ca (vòng 2)\nLuồng chính: images_review",
+      text_vi: "Kết quả: 🧪 Đang test\nA0123: 1 task (1 chờ Bắp Đại Ca)\n• Bộ ảnh 01: chờ Bắp Đại Ca (vòng 2)",
       supported: true,
       known: true,
     });
-    expect(routeCommand({ command: "status", arg: "A0123", sku_pattern: PATTERN, sku_row: row({ status: "launching" }) })).toMatchObject({ text_vi: "A0123: chưa có task nào.\nLuồng chính: launching" });
+    expect(routeCommand({ command: "status", arg: "A0123", sku_pattern: PATTERN, sku_row: row({ status: "launching" }) })).toMatchObject({ text_vi: "Kết quả: 🧪 Đang test\nA0123: chưa có task nào.\nLuồng chính: launching" });
     expect(routeCommand({ command: "status", arg: "A0123", sku_pattern: PATTERN, sku_row: null }).text_vi).toBeUndefined();
     expect(routeCommand({ command: "status", arg: "A0123 x", sku_pattern: PATTERN, sku_row: row() }).text_vi).toBeUndefined();
     expect(routeCommand({ command: "today", arg: "", sku_pattern: PATTERN })).toMatchObject({ supported: false, known: true });

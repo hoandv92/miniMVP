@@ -31,7 +31,7 @@ describe("buildBoard", () => {
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(result.text).not.toContain("H5");
     expect(result.text).not.toContain("H7");
-    expect(callbacks(result)).toEqual(["m:open:abc", "m:open:txt", "m:retry:H1:images:1"]);
+    expect(callbacks(result)).toEqual(["m:open:abc", "m:open:txt", "m:retry:H1:images:1", "m:cancels:0"]);
   });
 
   it("counts a duplicated task_id once, the newest row winning", () => {
@@ -53,7 +53,7 @@ describe("buildBoard", () => {
     expect(result.text).toContain("H1");
     expect(result.text).toContain("H2");
     expect(result.text).toContain("H9");
-    expect(callbacks(result)).toEqual(["m:open:q1", "m:open:q2"]);
+    expect(callbacks(result)).toEqual(["m:open:q1", "m:open:q2", "m:cancels:0"]);
   });
 
   it("does not repeat a waiting task whose SKU already has an open approval", () => {

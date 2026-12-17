@@ -68,13 +68,14 @@ describe("startImageSet (IMG-3, TSK-1: /images SKU [idea])", () => {
     expect(start({ task_rows: [task({}), task({ task_id: "GF393-images-02", run_no: 2, status: "done" })] })).toMatchObject({ ok: true, set: 3, queued: false });
   });
 
-  it("queues behind an image task of the SKU that is queued, running or waiting and says so", () => {
-    const stateVi: Record<string, string> = { queued: "đang xếp hàng", running: "đang chạy", waiting: "đang chờ duyệt" };
-    for (const status of ["queued", "running", "waiting"]) {
+  it("queues behind an image task of the SKU that is queued or running and says so (KQT-7)", () => {
+    const stateVi: Record<string, string> = { queued: "đang xếp hàng", running: "đang chạy" };
+    for (const status of ["queued", "running"]) {
       const result = start({ task_rows: [task({ status })] });
       expect(result).toMatchObject({ ok: true, set: 2, queued: true, change: { status: "queued", run_no: 2 }, message_vi: `Bộ ảnh 02 của GF393 xếp hàng sau: bộ ảnh 01 (${stateVi[status]}). Mỗi SKU chạy một bộ ảnh một lúc; bộ ảnh 02 tự chạy khi bộ ảnh trước xong.` });
     }
     expect(start({ task_rows: [task({ status: "blocked" })] })).toMatchObject({ ok: true, queued: false }); // a blocked task does not hold the lane
+    expect(start({ task_rows: [task({ status: "waiting" })] })).toMatchObject({ ok: true, queued: false, change: { status: "queued" } }); // KQT-6: a set waiting for review does not hold the lane
     expect(start({ task_rows: [task({ type: "post", task_id: "GF393-post-01", status: "running" })] })).toMatchObject({ ok: true, queued: false }); // other types run side by side
   });
 

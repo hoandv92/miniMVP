@@ -822,14 +822,23 @@ describe("telegram_poller takes one update from host_bridge through the internal
     // Every node after Callback action reads the merged item, never Route updates (the raw item has no callback fields).
     const callbackNodes = [...reach(wf, ["Callback action"])];
     const others = new Set(targets(wf, "Route kind").flatMap((out, i) => (i === keys.indexOf("callback") ? [] : [...reach(wf, out)])));
-    assert.deepEqual(callbackNodes.filter((name) => others.has(name)), [APPROVAL_RESPOND], "the callback branch shares only the webhook answer");
+    // KQT (Task 8): /cancel … confirm of a task with an open review enters the same Huỷ hẳn branch at Approval cancel plan
+    // (Cancel approval command gives it the fields of Merge callback route); its replies go to the chat (Send reply).
+    const HUY_HAN = ["Approval cancel plan", "Cancel outcome", "Cancel planned?", "Track cancelled task", "Main flow stops?", "Stop SKU main flow", "Close cancel confirm", "Resume cancelled approval", "Mark answered (cancel)", "Cancel done from command?", "Cancel failed from command?", "Close cancel confirm (failed)", "Cancel reply (command)", "Send reply"];
+    assert.deepEqual(
+      callbackNodes.filter((name) => others.has(name)).sort(),
+      [APPROVAL_RESPOND, ...HUY_HAN].sort(),
+      "the callback branch shares only the webhook answer and the Huỷ hẳn branch",
+    );
     for (const name of callbackNodes) {
       assert.doesNotMatch(JSON.stringify(nodeOf(wf, name).parameters), /\$\('Route updates'\)/, name);
     }
     const readers = callbackNodes.filter((name) => JSON.stringify(nodeOf(wf, name).parameters).includes("$('Merge callback route').item.json"));
-    for (const name of ["Remove keyboard (resume)", "Resume approval", "Mark answered (button)", "Remove keyboard (ask)", "Ask for text", "Mark awaiting text", "Ask cancel confirm", "Close cancel confirm (back)", "Approval cancel plan", "Cancel outcome"]) {
+    for (const name of ["Remove keyboard (resume)", "Resume approval", "Mark answered (button)", "Remove keyboard (ask)", "Ask for text", "Mark awaiting text", "Ask cancel confirm", "Close cancel confirm (back)", "Cancel outcome"]) {
       assert.ok(readers.includes(name), name);
     }
+    // Approval cancel plan reads its input item: the press (through Callback action) or the typed /cancel (Cancel approval command).
+    assert.equal(nodeOf(wf, "Approval cancel plan").parameters.jsonBody, "={{ JSON.stringify({ sku: $json.sku, stage: $json.stage, sku_row: $json.sku_row, sku_pattern: $json.sku_pattern }) }}");
     assert.equal(nodeOf(wf, "Mark awaiting text").parameters.columns.value.state, "={{ $('Merge callback route').item.json.new_state }}");
     assert.equal(nodeOf(wf, "Resume approval").parameters.url, "={{ $('Merge callback route').item.json.resume_url }}");
     // The text-answer branch is not a callback: it still reads Route updates.
@@ -876,7 +885,11 @@ describe("telegram_poller takes one update from host_bridge through the internal
     assert.deepEqual(targets(wf, "Approval update?"), [["Is command"], [EARLY_RESPOND]]);
     assert.deepEqual(targets(wf, EARLY_RESPOND), [["Is command"]]);
     for (const name of ["Mark answered (button)", "Mark awaiting text", "Mark answered (text)", "Mark answered (cancel)"]) {
-      assert.deepEqual(targets(wf, name), [[APPROVAL_RESPOND]], name);
+      // KQT (Task 8): a typed /cancel … confirm shares Mark answered (cancel); it was answered before the command ran, so only
+      // the press answers here and the command replies in the chat.
+      const answers = name === "Mark answered (cancel)" ? targets(wf, "Cancel done from command?")[1] : targets(wf, name)[0];
+      if (name === "Mark answered (cancel)") assert.deepEqual(targets(wf, name), [["Cancel done from command?"]]);
+      assert.deepEqual(answers, [APPROVAL_RESPOND], name);
       assert.equal(nodeOf(wf, name).alwaysOutputData, true, `${name}: an update that changes no row still answers the webhook`);
     }
     // Short callback branches that write no approvals row answer at their end.
@@ -900,7 +913,10 @@ describe("telegram_poller takes one update from host_bridge through the internal
       const approval = APPROVAL_KINDS.includes(kind);
       // A command comes back from /logic/route-command as any non-approval kind; callback and text_answer never do.
       for (const isCommand of approval ? [1] : [0, 1]) {
-        const fixed = { "Approval update?": approval ? 0 : 1, "Is command": isCommand, "Route kind": index };
+        // KQT (Task 8): the Huỷ hẳn branch is shared with /cancel … confirm; Cancel outcome marks from_command only when Cancel
+        // approval command ran (a command, already answered), so a press always takes the false output of these two checks.
+        const origin = approval ? 1 : 0;
+        const fixed = { "Approval update?": approval ? 0 : 1, "Is command": isCommand, "Route kind": index, "Cancel done from command?": origin, "Cancel failed from command?": origin };
         const runs = respondRuns(wf, "Telegram update", fixed);
         assert.ok(runs.length > 0, kind);
         assert.deepEqual([...new Set(runs)], [1], `${kind}: Respond executions per run ${JSON.stringify(runs)}`);
@@ -2191,7 +2207,9 @@ describe("content_writing workflow (P4 Task 10, TXT-1, TXT-2)", () => {
     assert.deepEqual(targets(wf, "Check user post"), [["Inspect user post check"]]);
     assert.deepEqual(targets(wf, "Inspect user post check"), [["User post ok?"]]);
     assert.deepEqual(targets(wf, "User post ok?"), [["Prepare chosen post"], ["Build user post blocked notice"]]);
-    assert.deepEqual(targets(wf, "Build user post blocked notice"), [["Send user post blocked notice"]]);
+    // KQT-11 (Task 9): the refusal and the same question are only for a live task (the re-ask gate).
+    assert.deepEqual(targets(wf, "Build user post blocked notice"), [["Load tasks (re-ask)"]]);
+    assert.deepEqual(targets(wf, "Task alive? (re-ask)"), [["Send user post blocked notice"]]);
     assert.deepEqual(targets(wf, "Send user post blocked notice"), [["Build approval prompt"]]);
     const inspect = nodeOf(wf, "Inspect user post check");
     assert.throws(() => run(inspect, { "Round loop state": st }, { statusCode: 400, body: { error: { message_vi: "Thân sai" } } }), /^Error: \[sku=GF393\] Lỗi gọi \/logic\/check-user-post: Thân sai/);
@@ -2226,7 +2244,17 @@ describe("content_writing workflow (P4 Task 10, TXT-1, TXT-2)", () => {
       seen.push(name);
       queue.push(...targets(wf, name).flat());
     }
-    assert.deepEqual(seen, ["Build user post check", "Check user post", "Inspect user post check", "User post ok?", "Build user post blocked notice", "Send user post blocked notice"]);
+    assert.deepEqual(seen, [
+      "Build user post check",
+      "Check user post",
+      "Inspect user post check",
+      "User post ok?",
+      "Build user post blocked notice",
+      "Load tasks (re-ask)",
+      "Task alive (re-ask)",
+      "Task alive? (re-ask)",
+      "Send user post blocked notice",
+    ]);
     for (const name of seen) {
       const n = nodeOf(wf, name);
       assert.doesNotMatch(`${name} ${n.parameters.url ?? ""}`, /gemini|Round loop state|Advance content round/i, name);
@@ -2687,7 +2715,9 @@ describe("khmer_translation workflow (P4 Task 11, KM-1)", () => {
     assert.doesNotMatch(same.notice_text, /model dự phòng/);
     assert.throws(() => run(node, refs, [ok({}), { statusCode: 500, body: { error: { message_vi: "đĩa đầy" } } }]), /\[sku=GF393\] Không ghi được 03_content\/checks\.json: đĩa đầy/);
     // Task 8 (TXT-3): the skus write is post 01's, behind the post gate (post NN ends its task instead).
-    assert.deepEqual(targets(wf, "Verify Khmer files written"), [["Main post? (done)"]]);
+    // KQT-11 (Task 9): the post gate is reached through the task-alive gate (a cancelled task writes nothing).
+    assert.deepEqual(targets(wf, "Verify Khmer files written"), [["Load tasks (done)"]]);
+    assert.deepEqual(targets(wf, "Task alive? (done)"), [["Main post? (done)"]]);
     assert.deepEqual(targets(wf, "Main post? (done)")[0], ["Mark SKU waiting_video"]);
     assert.deepEqual(nodeOf(wf, "Mark SKU waiting_video").parameters.columns.value, { status: "waiting_video", last_error: "" });
     assert.deepEqual(targets(wf, "Mark SKU waiting_video"), [["Send Khmer done notice", "Track task"]], "Track task: TSK-1 side branch (Task 5)");
@@ -4201,7 +4231,9 @@ describe("image set NN >= 02 on demand: /images SKU [idea] (IMG-3, TSK-1, Task 7
     );
     assert.deepEqual(targets(wf, "Verify approve round"), [["Approved done"]]);
     assert.deepEqual(targets(wf, "Prepare approved from check"), [["Approved done"]]);
-    assert.deepEqual(targets(wf, "Approved done"), [["Main set? (done)"]]);
+    // KQT-11 (Task 9): the set gate is reached through the task-alive gate (a cancelled task writes nothing).
+    assert.deepEqual(targets(wf, "Approved done"), [["Load tasks (done)"]]);
+    assert.deepEqual(targets(wf, "Task alive? (done)"), [["Main set? (done)"]]);
     assert.deepEqual(targets(wf, "If approved ready")[0], ["Prepare approved from check"]);
     const main = runAll(nodeOf(wf, "Approved done"), { "Validate input and settings": set1 }, [{ sku: "GF393", chat_id: "7", quick_reply_images: 6, approved_names: ["a.png", "b.png"], from_check_approved: false }])[0].json;
     assert.deepEqual(main, { outcome: "ok", sku: "GF393", chat_id: "7", notice_text: "✅ Bộ ảnh SKU GF393 đã duyệt (2 ảnh trong approved/, dùng 2 ảnh đầu cho mẫu /GF393). Trạng thái: content." });
@@ -4952,7 +4984,8 @@ describe("post again or post a new post on demand: /post SKU [fanpage] (LCH-2, T
         assert.equal(node.alwaysOutputData, true, `${name}/${node.name}`);
       }
     }
-    assert.deepEqual(continued.sort(), ["ads_request/Write ads task", "launch_runner/Track camp task", "meta_ads/Track blocked task", "meta_ads/Track done task", "post_request/Open run task", "post_request/Write run task"]);
+    // KQT (Task 8): /cancel replies after task_track closed the task (Track cancel task → Cancel task reply).
+    assert.deepEqual(continued.sort(), ["ads_request/Write ads task", "launch_runner/Track camp task", "meta_ads/Track blocked task", "meta_ads/Track done task", "post_request/Open run task", "post_request/Write run task", "telegram_poller/Track cancel task"]);
   });
 
   it("safe host_bridge calls retry a dropped connection; Flow, Telegram, Gemini and Meta calls do not (Task 12)", async () => {
@@ -5538,12 +5571,15 @@ describe("Huỷ on every review: ask once, then close the task (TSK-2, piece C)"
     const plan = nodeOf(wf, "Approval cancel plan").parameters;
     assert.match(plan.url, /\/logic\/approval-cancel$/);
     const src = { sku: "H0372", stage: "images", sku_row: { sku: "H0372", status: "images_review" }, sku_pattern: "^[A-Z]+$" };
-    const body = JSON.parse(new Function("$", `return (${plan.jsonBody.slice(3, -2)});`)(fake({ "Merge callback route": src })));
+    // The press reaches it through Callback action, which passes the Merge callback route item on unchanged.
+    const body = JSON.parse(new Function("$", "$json", `return (${plan.jsonBody.slice(3, -2)});`)(fake({}), { ...src, approval_id: "img1", chat_id: "7" }));
     assert.deepEqual(body, src);
     assert.deepEqual(targets(wf, "Approval cancel plan"), [["Cancel outcome"]]);
     assert.deepEqual(targets(wf, "Cancel outcome"), [["Cancel planned?"]]);
     // Side branches first (task, main flow), then the confirm message, the resume and the approvals row.
-    assert.deepEqual(targets(wf, "Cancel planned?"), [["Track cancelled task", "Main flow stops?", "Close cancel confirm"], ["Close cancel confirm (failed)"]]);
+    // KQT (Task 8): a failure of a typed /cancel … confirm is told in the chat; only a press edits its confirm question.
+    assert.deepEqual(targets(wf, "Cancel planned?"), [["Track cancelled task", "Main flow stops?", "Close cancel confirm"], ["Cancel failed from command?"]]);
+    assert.deepEqual(targets(wf, "Cancel failed from command?"), [["Cancel reply (command)"], ["Close cancel confirm (failed)"]]);
     const y = (name) => nodeOf(wf, name).position[1];
     assert.ok(y("Track cancelled task") < y("Main flow stops?") && y("Main flow stops?") < y("Close cancel confirm"));
     assert.deepEqual(nodeOf(wf, "Track cancelled task").parameters.workflowId.value, (await load("task_track")).id);
@@ -5554,7 +5590,8 @@ describe("Huỷ on every review: ask once, then close the task (TSK-2, piece C)"
     assert.deepEqual(targets(wf, "Close cancel confirm"), [["Resume cancelled approval"]]);
     assert.deepEqual(targets(wf, "Resume cancelled approval"), [["Mark answered (cancel)"]]);
     assert.match(nodeOf(wf, "Resume cancelled approval").parameters.jsonBody, /choice: 'cancel'/);
-    assert.deepEqual(targets(wf, "Mark answered (cancel)"), [["Respond (approval written)"]]);
+    assert.deepEqual(targets(wf, "Mark answered (cancel)"), [["Cancel done from command?"]]);
+    assert.deepEqual(targets(wf, "Cancel done from command?"), [["Cancel reply (command)"], ["Respond (approval written)"]]);
     assert.deepEqual(targets(wf, "Close cancel confirm (failed)"), [["Respond (approval written)"]]);
     for (const name of ["Ask cancel confirm", "Close cancel confirm (back)", "Approval cancel plan", "Track cancelled task", "Stop SKU main flow", "Close cancel confirm", "Resume cancelled approval", "Close cancel confirm (failed)"]) {
       assert.equal(nodeOf(wf, name).onError, "continueRegularOutput", name);
@@ -5566,7 +5603,8 @@ describe("Huỷ on every review: ask once, then close the task (TSK-2, piece C)"
     const node = nodeOf(wf, "Cancel outcome");
     assert.equal(node.parameters.mode, "runOnceForEachItem");
     const src = { approval_id: "img1", sku: "H0372", chat_id: "7", message_id: 48, resume_url: url(5) };
-    const run = (res) => new Function("$", "$input", node.parameters.jsCode)(fake({ "Merge callback route": src }), { item: { json: res } }).json;
+    // A press: Cancel approval command (the typed /cancel … confirm, KQT) did not run.
+    const run = (res) => new Function("$", "$input", node.parameters.jsCode)(fake({ "Merge callback route": src, "Cancel approval command": {} }), { item: { json: res } }).json;
     const plan = { ok: true, sku: "H0372", changes: [{ type: "images", run_no: 1, status: "cancelled", step: "images_review" }], sku_update: { expect_status: "images_review", status: "cancelled", last_error: "x" }, notice_vi: "🛑 Đã huỷ bộ ảnh 01 của H0372 <x>." };
     assert.deepEqual(run({ statusCode: 200, body: plan }), {
       ok: true,
@@ -8280,6 +8318,662 @@ describe("image_round cleans the Flow watermark right after the round's images a
       }
       for (const [from, conn] of Object.entries(wf.connections)) {
         assert.ok(names.has(from), `${name}: ${from}`);
+        for (const out of conn.main) for (const t of out ?? []) assert.ok(names.has(t.node), `${name}: ${from} → ${t.node}`);
+      }
+    }
+  });
+});
+
+describe("telegram_poller writes the sku verdict and cancels any unfinished task (KQT-2, 3, 8, 9, 10; Task 8)", () => {
+  async function load(name = "telegram_poller") {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    return JSON.parse(readFileSync(fileURLToPath(new URL(`../../workflows/${name}.json`, import.meta.url)), "utf8"));
+  }
+  const nodeOf = (wf, name) => {
+    const found = wf.nodes.find((n) => n.name === name);
+    assert.ok(found, `node ${name} exists`);
+    return found;
+  };
+  const targets = (wf, name) => (wf.connections[name]?.main ?? []).map((out) => (out ?? []).map((t) => t.node));
+  const keysOf = (wf) => nodeOf(wf, "Route kind").parameters.rules.values.map((r) => r.outputKey);
+  const outOf = (wf, kind) => targets(wf, "Route kind")[keysOf(wf).indexOf(kind)];
+  const expr = (value) => value.replace(/^=\{\{|\}\}$/g, "");
+  /** $('…') of the nodes a Code node or an expression reads; `{ isExecuted: false }` is a node that did not run. */
+  const refsOf = (refs) => (name) => {
+    if (!(name in refs)) throw new Error(`unexpected $('${name}')`);
+    if (refs[name]?.isExecuted === false) return refs[name];
+    const list = (Array.isArray(refs[name]) ? refs[name] : [refs[name]]).map((json) => ({ json }));
+    return { isExecuted: true, first: () => list[0], all: () => list, item: list[0] };
+  };
+  const runCode = (wf, name, refs, items) => {
+    const list = items.map((json) => ({ json }));
+    const input = { first: () => list[0], all: () => list, item: list[0] };
+    const out = new Function("$", "$input", "$json", nodeOf(wf, name).parameters.jsCode)(refsOf(refs), input, list[0]?.json);
+    return (Array.isArray(out) ? out : [out]).map((i) => i.json);
+  };
+  const condOf = (wf, name, refs = {}) => (json) => new Function("$json", "$", `return (${expr(nodeOf(wf, name).parameters.conditions.conditions[0].leftValue)});`)(json, refsOf(refs));
+  const value = (template, json, refs = {}) => new Function("$json", "$", `return (${expr(template)});`)(json, refsOf(refs));
+  const reach = (wf, starts) => {
+    const seen = new Set();
+    const queue = [...starts];
+    while (queue.length > 0) {
+      const name = queue.shift();
+      if (seen.has(name)) continue;
+      seen.add(name);
+      for (const out of targets(wf, name)) queue.push(...out);
+    }
+    return seen;
+  };
+  const PATTERN = "^[A-Z][A-Z0-9]{2,15}$";
+  const LOCAL = "http://localhost:5678/webhook-waiting/5?signature=s";
+  const SKUS_TABLE = "3fue6piiRntYFHx5";
+  const SLOTS_TABLE = "TQBMGpleXYmO6VY6";
+  const APPROVALS_TABLE = "fgKZBRokJTUgb23H";
+  // H0807-post-01 (running, two reserved slots, the video question still open, SKU at launching): closed here.
+  const TASK = {
+    update_id: 21,
+    chat_id: "7",
+    kind: "cancel_task",
+    sku: "H0807",
+    task_id: "H0807-post-01",
+    type: "post",
+    run_no: 1,
+    changes: [{ type: "post", run_no: 1, status: "cancelled", step: "launching", last_error: "Bắp Đại Ca huỷ bằng /cancel ở bước launching." }],
+    release_slot_ids: [31, 32],
+    close_approval_ids: ["vid00807"],
+    sku_update: { expect_status: "launching", status: "cancelled", last_error: "Bắp Đại Ca huỷ luồng chính ở bước launching bằng /cancel (KQT)." },
+    text_vi: "🛑 Đã huỷ lượt đăng 01 của H0807: task đóng hẳn <không làm bước sau>.",
+  };
+  // A task whose image review is still open: the Huỷ hẳn of that review.
+  const REVIEW = { update_id: 22, chat_id: "7", kind: "cancel_approval", sku: "H0316", approval_id: "img00316", stage: "images", resume_url: LOCAL, message_id: 88, type: "images", run_no: 1, release_slot_ids: [] };
+
+  it("Route kind sends verdict, messages, cancel_approval and cancel_task to their branches; retry_task stays last, the fallback ends", async () => {
+    const wf = await load();
+    const rules = nodeOf(wf, "Route kind").parameters.rules.values;
+    const keys = keysOf(wf);
+    for (const kind of ["verdict", "messages", "cancel_approval", "cancel_task"]) {
+      const rule = rules[keys.indexOf(kind)];
+      assert.ok(rule, kind);
+      assert.deepEqual([rule.conditions.conditions[0].leftValue, rule.conditions.conditions[0].rightValue], ["={{ $json.kind }}", kind]);
+    }
+    assert.equal(new Set(rules.map((r) => r.conditions.conditions[0].id)).size, rules.length, "condition ids stay unique");
+    assert.equal(keys.at(-1), "retry_task");
+    assert.deepEqual(outOf(wf, "verdict"), ["Save verdict"]);
+    assert.deepEqual(outOf(wf, "messages"), ["Menu messages"]);
+    assert.deepEqual(outOf(wf, "cancel_approval"), ["Release slots?"]);
+    assert.deepEqual(outOf(wf, "cancel_task"), ["Release slots?"]);
+    assert.deepEqual(outOf(wf, "retry_task"), ["Retried task change", "Route retry task"]);
+    assert.equal(targets(wf, "Route kind").length, keys.length + 1);
+    assert.deepEqual(targets(wf, "Route kind")[keys.length], [], "a noop answered the webhook before Route kind and ends there");
+  });
+
+  it("/cancel reaches /logic/route-command with the SKU's tasks, open approvals, slots (with id), launch_lock, meta_dry_run and skus row", async () => {
+    const wf = await load();
+    const approvals = [
+      { approval_id: "img00807", sku: "H0807", stage: "images", state: "answered", created_at: "2026-12-10T08:00:00Z", resume_url: "http://n8n:5678/webhook-waiting/1?signature=s", telegram_message_id: 70 },
+      { approval_id: "vid00807", sku: "H0807", stage: "video_choice", state: "waiting", created_at: "2026-12-11T08:00:00Z", resume_url: "http://n8n:5678/webhook-waiting/2?signature=s", telegram_message_id: 71 },
+      { approval_id: "pst00807", sku: "H0807", stage: "content", state: "awaiting_text:fb:30", created_at: "2026-12-11T09:00:00Z", resume_url: "http://n8n:5678/webhook-waiting/3?signature=s", telegram_message_id: 72 },
+      { approval_id: "img00316", sku: "H0316", stage: "images", state: "waiting", created_at: "2026-12-11T08:00:00Z", resume_url: "http://n8n:5678/webhook-waiting/4?signature=s", telegram_message_id: 73 },
+    ];
+    const skus = [{ sku: "H0807", status: "launching" }, { sku: "H0316", status: "blocked" }];
+    const tasks = [{ task_id: "H0807-post-01", sku: "H0807", type: "post", run_no: 1, status: "running" }, { task_id: "H0316-images-01", sku: "H0316", type: "images", run_no: 1, status: "waiting" }];
+    const route = (text) =>
+      new Function("$", "$input", nodeOf(wf, "Route updates").parameters.jsCode)(
+        (name) => {
+          if (name === "Telegram update") return forwardedUpdate({ update_id: 21, message: { chat: { id: 7 }, text } });
+          if (name === "Load settings") return { all: () => [{ json: { key: "telegram_chat_id", value: "7" } }, { json: { key: "sku_pattern", value: PATTERN } }] };
+          if (name === "Load approvals") return { all: () => approvals.map((json) => ({ json })) };
+          if (name === "Load skus") return { all: () => skus.map((json) => ({ json })) };
+          if (name === "Load tasks") return { all: () => tasks.map((json) => ({ json })) };
+          if (name === "Menu route") return { isExecuted: false };
+          return { all: () => [] };
+        },
+        noInput,
+      )[0].json;
+    const cancel = route("/cancel h0807 post 01 confirm");
+    assert.deepEqual([cancel.kind, cancel.command, cancel.arg], ["command", "cancel", "h0807 post 01 confirm"]);
+    assert.deepEqual(cancel.sku_row, skus[0]);
+    assert.deepEqual(cancel.task_rows, [tasks[0]]);
+    // Only rows that can still be open (planTaskCancel reads open ones), with what the Huỷ hẳn of a review needs.
+    assert.deepEqual(cancel.approval_rows, [approvals[1], approvals[2]]);
+    const settings = [{ key: "meta_dry_run", value: "false" }, { key: "launch_lock", value: "981|2026-12-17T10:05:00.000Z" }, { key: "telegram_chat_id", value: "7" }];
+    const slots = [
+      { id: 31, sku: "H0807", kind: "post", run_no: 1, state: "reserved", slot_at: "2026-12-17T03:00:00.000Z" },
+      { id: 32, sku: "h0807", kind: "post", run_no: 1, state: "reserved", slot_at: "2026-12-17T03:15:00.000Z" },
+      { id: 40, sku: "H0316", kind: "post", run_no: 1, state: "reserved", slot_at: "2026-12-17T03:30:00.000Z" },
+    ];
+    const template = nodeOf(wf, "Route command").parameters.jsonBody;
+    const body = (json) =>
+      JSON.parse(
+        new Function("$json", "$", `return (${expr(template)});`)(json, (name) => ({
+          all: () => (name === "Load slots" ? slots : name === "Load settings" ? settings : []).map((row) => ({ json: row })),
+        })),
+      );
+    const sent = body(cancel);
+    assert.deepEqual(sent, {
+      command: "cancel",
+      arg: "h0807 post 01 confirm",
+      sku_pattern: PATTERN,
+      approval_rows: cancel.approval_rows,
+      sku_row: skus[0],
+      task_rows: [tasks[0]],
+      slot_rows: [slots[0], slots[1]],
+      meta_dry_run: "false",
+      launch_lock: "981|2026-12-17T10:05:00.000Z",
+    });
+    assert.ok(!("now" in sent), "host_bridge fills now");
+    // No launch_lock without the setting: an empty one reads as free.
+    assert.equal(JSON.parse(new Function("$json", "$", `return (${expr(template)});`)(cancel, () => ({ all: () => [] }))).launch_lock, "");
+    // /retry keeps its body; the verdict commands send none of the cancel rows.
+    const retry = body(route("/retry h0807 post 01"));
+    assert.ok(!("launch_lock" in retry) && !("approval_rows" in retry) && "slot_rows" in retry);
+    for (const text of ["/win h0807", "/fail H0807 khách chê màu 2 lần", "/testing H0807"]) {
+      const item = route(text);
+      const verdict = body(item);
+      assert.deepEqual(verdict.sku_row, skus[0], text);
+      for (const key of ["slot_rows", "launch_lock", "approval_rows", "meta_dry_run"]) assert.ok(!(key in verdict), `${text}: ${key}`);
+    }
+    assert.equal(route("/fail H0807 khách chê màu 2 lần").arg, "H0807 khách chê màu 2 lần");
+  });
+
+  it("Build reply shows verdict_bad and cancel_refused through its generic text_vi line, escaped", async () => {
+    const wf = await load();
+    const reply = (route) =>
+      new Function("$", "$input", nodeOf(wf, "Build reply").parameters.jsCode)(
+        (name) => (name === "Merge command route" ? { item: { json: route } } : { all: () => [] }),
+        { item: { json: {} } },
+      ).json;
+    const refused = { update_id: 3, chat_id: "7", kind: "reply", command: "cancel_refused", arg: "H0807 post", reason: "bad_syntax", text_vi: "Dùng: /cancel H0807 <images|write|post|ads> <NN>", supported: true, known: true };
+    assert.deepEqual(reply(refused), { chat_id: "7", text: "Dùng: /cancel H0807 &lt;images|write|post|ads&gt; &lt;NN&gt;" });
+    const posting = { ...refused, reason: "posting", text_vi: "⏳ Lượt đăng 01 của H0807 đang đăng thật: chờ xong rồi huỷ." };
+    assert.equal(reply(posting).text, posting.text_vi);
+    const bad = { update_id: 4, chat_id: "7", kind: "reply", command: "verdict_bad", arg: "", text_vi: "Dùng: /fail A0123 <lý do>", supported: true, known: true };
+    assert.deepEqual(reply(bad), { chat_id: "7", text: "Dùng: /fail A0123 &lt;lý do&gt;" });
+    assert.equal(reply({ ...bad, text_vi: "Không có SKU H9999." }).text, "Không có SKU H9999.");
+  });
+
+  it("verdict: Save verdict writes verdict, verdict_reason and verdict_at on the skus row of the SKU, then the reply", async () => {
+    const wf = await load();
+    const save = nodeOf(wf, "Save verdict");
+    assert.equal(save.type, "n8n-nodes-base.dataTable");
+    assert.equal(save.parameters.operation, "update");
+    assert.equal(save.parameters.dataTableId.value, SKUS_TABLE);
+    assert.equal(save.parameters.dataTableId.value, nodeOf(wf, "Load skus").parameters.dataTableId.value);
+    assert.deepEqual(save.parameters.filters.conditions, [{ keyName: "sku", condition: "eq", keyValue: "={{ $json.sku }}" }]);
+    assert.deepEqual(Object.keys(save.parameters.columns.value).sort(), ["verdict", "verdict_at", "verdict_reason"], "never status, tasks, slots or camps");
+    const plan = { update_id: 5, chat_id: "7", kind: "verdict", sku: "H0807", update: { verdict: "", verdict_reason: "", verdict_at: null }, text_vi: "🧪 H0807: đưa về Đang test." };
+    const columns = Object.fromEntries(Object.entries(save.parameters.columns.value).map(([key, template]) => [key, value(template, plan)]));
+    assert.deepEqual(columns, plan.update, "/testing clears all three");
+    assert.equal(value(save.parameters.filters.conditions[0].keyValue, plan), "H0807");
+    assert.equal(save.alwaysOutputData, true, "an update that matched no row still reaches the reply");
+    assert.equal(save.onError, "continueRegularOutput", "a failed write is told, not lost");
+    assert.deepEqual(targets(wf, "Save verdict"), [["Verdict outcome"]]);
+    assert.deepEqual(targets(wf, "Verdict outcome"), [["Send reply"]]);
+
+    const failed = { ...plan, update: { verdict: "failed", verdict_reason: "khách <chê> màu", verdict_at: "2026-12-17T03:00:00.000Z" }, text_vi: "❌ H0807: đã ghi Fail. Lý do: khách <chê> màu" };
+    const outcome = (rows) => runCode(wf, "Verdict outcome", { "Merge command route": failed }, rows);
+    assert.deepEqual(outcome([{ id: 4, sku: "H0807", verdict: "failed" }]), [{ chat_id: "7", text: "❌ H0807: đã ghi Fail. Lý do: khách &lt;chê&gt; màu" }]);
+    const none = outcome([{}]);
+    assert.equal(none.length, 1);
+    assert.match(none[0].text, /^⚠️ Chưa ghi được kết quả của H0807: .*0 dòng/);
+    assert.doesNotMatch(none[0].text, /đã ghi Fail/);
+    const broken = outcome([{ error: "Data table not found" }]);
+    assert.match(broken[0].text, /^⚠️ Chưa ghi được kết quả của H0807: lỗi ghi bảng skus \(Data table not found\)/);
+  });
+
+  it("messages: /fail without a reason (ForceReply) and /cancel before Huỷ hẳn go out through Menu messages", async () => {
+    const wf = await load();
+    const ask = { text: "❌ Lý do fail · H0807", force_reply: {} };
+    const confirm = { text: "Chắc chắn huỷ lượt đăng 01 của H0807?", buttons: [[{ text: "Huỷ hẳn", callback_data: "m:cxly:post:H0807:01" }, { text: "Quay lại", callback_data: "m:cxln" }]] };
+    const out = runCode(wf, "Menu messages", {}, [{ update_id: 6, chat_id: "7", kind: "messages", messages: [ask, confirm] }]);
+    assert.deepEqual(out, [
+      { chat_id: "7", send_body: { chat_id: "7", text: ask.text, force_reply: {} }, not_found_text: null },
+      { chat_id: "7", send_body: { chat_id: "7", text: confirm.text, buttons: confirm.buttons }, not_found_text: null },
+    ]);
+  });
+
+  it("cancel: the reserved slots of the run are released first, by id and only while still reserved", async () => {
+    const wf = await load();
+    const releases = condOf(wf, "Release slots?");
+    assert.equal(releases(TASK), true);
+    for (const plan of [REVIEW, { ...TASK, release_slot_ids: undefined }]) assert.equal(releases(plan), false);
+    assert.deepEqual(targets(wf, "Release slots?"), [["Slots to release"], ["Cancel by review?"]]);
+    assert.deepEqual(runCode(wf, "Slots to release", {}, [TASK]), [{ slot_id: 31 }, { slot_id: 32 }]);
+    assert.deepEqual(targets(wf, "Slots to release"), [["Release slot"]]);
+    const release = nodeOf(wf, "Release slot");
+    assert.equal(release.type, "n8n-nodes-base.dataTable");
+    assert.equal(release.parameters.operation, "update");
+    assert.equal(release.parameters.dataTableId.value, SLOTS_TABLE);
+    assert.equal(release.parameters.dataTableId.value, nodeOf(wf, "Load slots").parameters.dataTableId.value);
+    assert.deepEqual(release.parameters.filters.conditions, [
+      { keyName: "id", condition: "eq", keyValue: "={{ $json.slot_id }}" },
+      { keyName: "state", condition: "eq", keyValue: "reserved" },
+    ]);
+    assert.equal(release.parameters.matchType, "allConditions");
+    assert.deepEqual(release.parameters.columns.value, { state: "released" });
+    assert.equal(release.alwaysOutputData, true);
+    assert.equal(release.onError, "continueRegularOutput");
+    assert.deepEqual(targets(wf, "Release slot"), [["Slots released"]]);
+    assert.deepEqual(targets(wf, "Slots released"), [["Slots released?"]]);
+    assert.deepEqual(targets(wf, "Slots released?"), [["Cancel by review?"], ["Send reply"]]);
+
+    const checked = (rows) => runCode(wf, "Slots released", { "Merge command route": TASK }, rows);
+    const ok = checked([{ id: 31, state: "released" }, { id: 32, state: "released" }]);
+    assert.deepEqual(ok, [{ ...TASK, slots_ok: true }]);
+    assert.equal(condOf(wf, "Slots released?")(ok[0]), true);
+    // A slot launch_runner took meanwhile (0 rows for it), or a write error: nothing else is written, /cancel again finishes.
+    for (const rows of [[{ id: 31, state: "released" }], [{}], [{ error: "Data table not found" }]]) {
+      const [stop] = checked(rows);
+      assert.equal(stop.slots_ok, false, JSON.stringify(rows));
+      assert.equal(condOf(wf, "Slots released?")(stop), false);
+      assert.equal(stop.chat_id, "7");
+      assert.match(stop.text, /^⚠️ Chưa huỷ: .*Task chưa đóng\. Gõ lại \/cancel H0807 post 01 sau ít phút\.$/);
+      assert.match(stop.text, rows.length === 1 && rows[0].id === 31 ? /id 32\)/ : /id 31, 32\)/);
+    }
+    assert.match(checked([{ error: "Data table not found" }])[0].text, /lỗi ghi schedule_slots: Data table not found/);
+  });
+
+  it("cancel: an open review goes the existing Huỷ hẳn branch with the fields it reads; any other task is closed here", async () => {
+    const wf = await load();
+    assert.deepEqual(targets(wf, "Cancel by review?"), [["Cancel approval command"], ["Close questions?"]]);
+    assert.equal(condOf(wf, "Cancel by review?")(REVIEW), true);
+    assert.equal(condOf(wf, "Cancel by review?")({ ...TASK, slots_ok: true }), false);
+    const command = nodeOf(wf, "Cancel approval command");
+    assert.equal(command.parameters.mode, "runOnceForEachItem");
+    const skuRow = { sku: "H0316", status: "images_review" };
+    const [src] = runCode(wf, "Cancel approval command", { "Route updates": { kind: "command", sku_row: skuRow, sku_pattern: PATTERN } }, [REVIEW]);
+    assert.deepEqual(src, {
+      update_id: 22,
+      chat_id: "7",
+      kind: "callback",
+      action: "cancel",
+      approval_id: "img00316",
+      sku: "H0316",
+      stage: "images",
+      resume_url: LOCAL,
+      message_id: 88,
+      sku_row: skuRow,
+      sku_pattern: PATTERN,
+      from_command: true,
+      released: 0,
+    });
+    assert.deepEqual(targets(wf, "Cancel approval command"), [["Approval cancel plan"]]);
+    // The same /logic/approval-cancel body as a press of Huỷ hẳn on that review.
+    assert.deepEqual(JSON.parse(value(nodeOf(wf, "Approval cancel plan").parameters.jsonBody, src)), { sku: "H0316", stage: "images", sku_row: skuRow, sku_pattern: PATTERN });
+
+    const outcome = (refs, res) => runCode(wf, "Cancel outcome", refs, [res])[0];
+    const plan = { ok: true, sku: "H0316", changes: [{ type: "images", run_no: 1, status: "cancelled", step: "images_review" }], sku_update: null, notice_vi: "🛑 Đã huỷ bộ ảnh 01 của H0316." };
+    const byCommand = outcome({ "Cancel approval command": src }, { statusCode: 200, body: plan });
+    assert.deepEqual(byCommand, {
+      ok: true,
+      approval_id: "img00316",
+      sku: "H0316",
+      changes: plan.changes,
+      sku_update: null,
+      chat_id: "7",
+      message_id: 88,
+      resume_url: LOCAL,
+      edited_text: "🛑 Đã huỷ bộ ảnh 01 của H0316.",
+      from_command: true,
+      released: 0,
+    });
+    const refused = outcome({ "Cancel approval command": src }, { statusCode: 502, body: null });
+    assert.deepEqual([refused.ok, refused.from_command], [false, true]);
+    // A press never carries from_command: its branch answers the webhook and edits its confirm question as before.
+    const pressed = outcome({ "Cancel approval command": { isExecuted: false }, "Merge callback route": { approval_id: "img1", sku: "H0372", chat_id: "7", message_id: 48, resume_url: LOCAL } }, { statusCode: 200, body: plan });
+    assert.ok(!("from_command" in pressed));
+    assert.equal(condOf(wf, "Cancel failed from command?")({ ...refused }), true);
+    assert.equal(condOf(wf, "Cancel failed from command?")({ ...pressed, ok: false }), false);
+    assert.equal(condOf(wf, "Cancel done from command?", { "Cancel outcome": byCommand })({}), true);
+    assert.equal(condOf(wf, "Cancel done from command?", { "Cancel outcome": pressed })({}), false);
+  });
+
+  it("cancel by review: the command path replies in the chat, never edits the review on a failure, and never answers the webhook twice", async () => {
+    const wf = await load();
+    assert.deepEqual(targets(wf, "Cancel failed from command?"), [["Cancel reply (command)"], ["Close cancel confirm (failed)"]]);
+    assert.deepEqual(targets(wf, "Cancel done from command?"), [["Cancel reply (command)"], ["Respond (approval written)"]]);
+    assert.deepEqual(targets(wf, "Cancel reply (command)"), [["Send reply"]]);
+    const reply = (out) => runCode(wf, "Cancel reply (command)", { "Cancel outcome": out }, [{}]);
+    const done = { ok: true, chat_id: "7", edited_text: "🛑 Đã huỷ lượt đăng 02 của H0807 &lt;x&gt;.", from_command: true, released: 2 };
+    assert.deepEqual(reply(done), [{ chat_id: "7", text: "🛑 Đã huỷ lượt đăng 02 của H0807 &lt;x&gt;.\nNhả 2 ô giờ đã giữ của lượt này: không đăng, không tạo camp từ các ô đó." }]);
+    assert.deepEqual(reply({ ...done, released: 0 }), [{ chat_id: "7", text: done.edited_text }]);
+    const failed = { ok: false, chat_id: "7", edited_text: "⚠️ Không huỷ được: host_bridge không trả lời (HTTP 502)\nLượt duyệt vẫn chờ.", from_command: true, released: 2 };
+    assert.deepEqual(reply(failed), [{ chat_id: "7", text: failed.edited_text }]);
+    // The command path can reach the webhook answer only through these two checks (the press side).
+    const commandSide = reach(wf, ["Cancel reply (command)"]);
+    assert.ok(!commandSide.has("Respond (approval written)") && !commandSide.has("Respond (received)"));
+  });
+
+  it("cancel_task: open questions, then the main flow, then the task through task_track; never an empty change list", async () => {
+    const wf = await load();
+    const questions = condOf(wf, "Close questions?");
+    assert.equal(questions(TASK), true);
+    assert.equal(questions({ ...TASK, close_approval_ids: [] }), false);
+    assert.deepEqual(targets(wf, "Close questions?"), [["Questions to close"], ["Main flow stops (cancel)?"]]);
+    assert.deepEqual(runCode(wf, "Questions to close", {}, [TASK]), [{ approval_id: "vid00807" }]);
+    assert.deepEqual(targets(wf, "Questions to close"), [["Close question"]]);
+    const close = nodeOf(wf, "Close question");
+    assert.equal(close.parameters.operation, "update");
+    assert.equal(close.parameters.dataTableId.value, APPROVALS_TABLE);
+    assert.equal(close.parameters.dataTableId.value, nodeOf(wf, "Mark answered (cancel)").parameters.dataTableId.value);
+    assert.deepEqual(close.parameters.filters.conditions, [{ keyName: "approval_id", condition: "eq", keyValue: "={{ $json.approval_id }}" }]);
+    assert.deepEqual(close.parameters.columns.value, { state: "answered" }, "closed, never resumed");
+    assert.equal(close.alwaysOutputData, true);
+    assert.deepEqual(targets(wf, "Close question"), [["Main flow stops (cancel)?"]]);
+
+    const stops = nodeOf(wf, "Main flow stops (cancel)?");
+    assert.equal(stops.executeOnce, true, "one SKU write, however many questions were closed");
+    assert.equal(condOf(wf, "Main flow stops (cancel)?", { "Merge command route": TASK })({ id: 9 }), true);
+    assert.equal(condOf(wf, "Main flow stops (cancel)?", { "Merge command route": { ...TASK, sku_update: null } })({ id: 9 }), false);
+    assert.deepEqual(targets(wf, "Main flow stops (cancel)?"), [["Stop main flow (cancel)"], ["Cancel task change"]]);
+    const stop = nodeOf(wf, "Stop main flow (cancel)");
+    assert.equal(stop.parameters.operation, "update");
+    assert.equal(stop.parameters.dataTableId.value, SKUS_TABLE);
+    const refs = { "Merge command route": TASK };
+    assert.deepEqual(stop.parameters.filters.conditions.map((c) => [c.keyName, c.condition, value(c.keyValue, {}, refs)]), [["sku", "eq", "H0807"], ["status", "eq", "launching"]]);
+    assert.deepEqual(Object.fromEntries(Object.entries(stop.parameters.columns.value).map(([k, v]) => [k, value(v, {}, refs)])), { status: "cancelled", last_error: TASK.sku_update.last_error });
+    assert.equal(stop.alwaysOutputData, true, "a SKU that moved on meanwhile still closes the task");
+    assert.equal(stop.executeOnce, true);
+    assert.deepEqual(targets(wf, "Stop main flow (cancel)"), [["Cancel task change"]]);
+
+    const change = nodeOf(wf, "Cancel task change");
+    assert.equal(change.parameters.mode ?? "runOnceForAllItems", "runOnceForAllItems");
+    assert.deepEqual(runCode(wf, "Cancel task change", refs, [{ id: 1 }, { id: 2 }]), [{ sku: "H0807", changes: TASK.changes }]);
+    assert.deepEqual(targets(wf, "Cancel task change"), [["Task to close?"]]);
+    // An empty list would make task_track derive the change from the item as if it were a skus row.
+    const closes = condOf(wf, "Task to close?");
+    assert.equal(closes({ sku: "H0807", changes: TASK.changes }), true);
+    for (const changes of [[], null, undefined]) assert.equal(closes({ sku: "H0807", changes }), false);
+    assert.deepEqual(runCode(wf, "Cancel task change", { "Merge command route": { ...TASK, changes: undefined } }, [{}]), [{ sku: "H0807", changes: [] }]);
+    assert.deepEqual(targets(wf, "Task to close?"), [["Track cancel task"], ["Cancel task reply"]]);
+    const track = nodeOf(wf, "Track cancel task");
+    assert.equal(track.type, "n8n-nodes-base.executeWorkflow");
+    assert.equal(track.parameters.workflowId.value, (await load("task_track")).id);
+    assert.equal(track.parameters.mode, "each");
+    assert.equal(track.parameters.options.waitForSubWorkflow, true);
+    assert.equal(track.onError, "continueRegularOutput");
+    assert.equal(track.alwaysOutputData, true, "the reply is sent whatever task_track returns");
+    assert.deepEqual(targets(wf, "Track cancel task"), [["Cancel task reply"]]);
+    assert.deepEqual(targets(wf, "Cancel task reply"), [["Send reply"]]);
+    const reply = (rows) => runCode(wf, "Cancel task reply", refs, rows);
+    assert.deepEqual(reply([{}]), [{ chat_id: "7", text: "🛑 Đã huỷ lượt đăng 01 của H0807: task đóng hẳn &lt;không làm bước sau&gt;." }]);
+    const [broken] = reply([{ error: "task_track: lỗi gọi /logic/task-track: HTTP 502" }]);
+    assert.match(broken.text, /^⚠️ Chưa đóng được task: task_track lỗi \(task_track: lỗi gọi \/logic\/task-track: HTTP 502\)\..* Gõ lại \/cancel H0807 post 01 để đóng task\.$/);
+  });
+
+  it("cancel_task writes in an order a rerun can finish: slots, questions and main flow before the task, never after it", async () => {
+    const wf = await load();
+    const writes = ["Release slot", "Close question", "Stop main flow (cancel)"];
+    const afterTask = reach(wf, targets(wf, "Track cancel task").flat());
+    for (const name of writes) {
+      assert.ok(reach(wf, [name]).has("Track cancel task"), `${name} comes before the task closes`);
+      assert.ok(!afterTask.has(name), `${name} never runs after the task closed`);
+    }
+    // Writes that fail stop the run before the task closes (no onError): /cancel again re-reads and finishes (spec section 5).
+    for (const name of ["Close question", "Stop main flow (cancel)"]) assert.equal(nodeOf(wf, name).onError, undefined, name);
+    // Nothing on the cancel_task side resumes a waiting execution or reaches the webhook answer.
+    const side = reach(wf, ["Close questions?"]);
+    for (const name of ["Resume cancelled approval", "Resume approval", "Respond (approval written)", "Respond (received)"]) assert.ok(!side.has(name), name);
+  });
+
+  it("the new nodes read only nodes that exist, and the workflow still validates", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const text = readFileSync(fileURLToPath(new URL("../../workflows/telegram_poller.json", import.meta.url)), "utf8");
+    assert.deepEqual(validateWorkflowText(text, "telegram_poller.json"), []);
+    const wf = JSON.parse(text);
+    assert.equal(new Set(wf.nodes.map((n) => n.id)).size, wf.nodes.length, "node ids stay unique");
+    const names = new Set(wf.nodes.map((n) => n.name));
+    for (const [from, conn] of Object.entries(wf.connections)) {
+      assert.ok(names.has(from), from);
+      for (const out of conn.main) for (const t of out ?? []) assert.ok(names.has(t.node), `${from} → ${t.node}`);
+    }
+  });
+});
+
+describe("a task cancelled while its images or post are being made asks for no review and writes no status (KQT-11, Task 9)", () => {
+  async function load(name) {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    return JSON.parse(readFileSync(fileURLToPath(new URL(`../../workflows/${name}.json`, import.meta.url)), "utf8"));
+  }
+  const nodeOf = (wf, name) => {
+    const found = wf.nodes.find((n) => n.name === name);
+    assert.ok(found, `node ${name} exists`);
+    return found;
+  };
+  const targets = (wf, name) => (wf.connections[name]?.main ?? []).map((out) => (out ?? []).map((t) => t.node));
+  const into = (wf, name) => Object.entries(wf.connections).filter(([, c]) => c.main.flat().some((t) => t?.node === name)).map(([from]) => from);
+  const expr = (value) => value.replace(/^=\{\{|\}\}$/g, "");
+  const refsOf = (refs) => (name) => {
+    if (!(name in refs)) throw new Error(`unexpected $('${name}')`);
+    const list = (Array.isArray(refs[name]) ? refs[name] : [refs[name]]).map((json) => ({ json, pairedItem: { item: 0 } }));
+    return { isExecuted: true, first: () => list[0], all: () => list, item: list[0] };
+  };
+  const runCode = (wf, name, refs, json) => {
+    const list = [{ json }];
+    const out = new Function("$", "$input", "$json", nodeOf(wf, name).parameters.jsCode)(refsOf(refs), { first: () => list[0], all: () => list, item: list[0] }, json);
+    return (Array.isArray(out) ? out : [out]).map((i) => i.json);
+  };
+  const value = (template, refs) => new Function("$json", "$", `return (${expr(template)});`)({}, refsOf(refs));
+  /** Nodes reachable from `starts`, never passing through `cut`. */
+  const reach = (wf, starts, cut = new Set()) => {
+    const seen = new Set();
+    const queue = [...starts];
+    while (queue.length > 0) {
+      const name = queue.shift();
+      if (seen.has(name) || cut.has(name)) continue;
+      seen.add(name);
+      for (const out of targets(wf, name)) queue.push(...out);
+    }
+    return seen;
+  };
+  const SKUS_TABLE = "3fue6piiRntYFHx5";
+  const TASKS_TABLE = "hvJiJtuO6frMvqkg";
+  const ROUTE = "http://host.docker.internal:8790/logic/task-alive";
+
+  const set1 = { sku: "H0316", set: 1, is_main_set: true, task_id: null };
+  const set2 = { sku: "H0316", set: 2, is_main_set: false, task_id: "H0316-images-02" };
+  const post1 = { sku: "H0807", round: 1 };
+  const post3 = { sku: "H0807", round: 1, post_run: { post: 3, approval_stage: "content_post_03" } };
+  /** Each gate: the node it follows, the Main set?/Main post? check it guards, the config node and the type. */
+  const WORKFLOWS = {
+    image_generation: {
+      config: "Validate input and settings",
+      type: "images",
+      main: set1,
+      extra: set2,
+      gates: {
+        round: ["Round loop state", "Main set? (round)"],
+        review: ["Verify image_round output", "Main set? (review)"],
+        done: ["Approved done", "Main set? (done)"],
+        "max rounds": ["Build manual fallback alert", "Main set? (max rounds)"],
+        // A feedback it could not read asks the same review again: the review is asked only for a live task.
+        "re-ask": ["Keep approval on fb syntax error", "Approval loop state"],
+      },
+    },
+    content_writing: {
+      config: "Validate input and config",
+      type: "write",
+      main: post1,
+      extra: post3,
+      gates: {
+        round: ["Round loop state", "Main post? (round)"],
+        review: ["Verify drafts written", "Main post? (review)"],
+        translating: ["Verify quick replies written", "Main post? (translating)"],
+        "max rounds": ["Build content fallback alert", "Main post? (max rounds)"],
+        // A pasted post it could not use (Sửa): the refusal and the same draft choice again, only for a live task.
+        "re-ask": ["Build user post blocked notice", "Send user post blocked notice"],
+      },
+    },
+    khmer_translation: {
+      config: "Validate input and config",
+      type: "write",
+      main: post1,
+      extra: post3,
+      gates: { done: ["Verify Khmer files written", "Main post? (done)"] },
+    },
+  };
+  const gateNames = (label) => [`Load tasks (${label})`, `Task alive (${label})`, `Task alive? (${label})`];
+
+  /** The review loop entry also follows the first review (album sent): only the step checks have a single way in. */
+  const SHARED_ENTRY = new Set(["Approval loop state"]);
+
+  it("every Main set? / Main post? check and every re-ask is reached only through its gate: fresh tasks read, /logic/task-alive, then the go-on check", async () => {
+    for (const [name, spec] of Object.entries(WORKFLOWS)) {
+      const wf = await load(name);
+      for (const [label, [source, check]] of Object.entries(spec.gates)) {
+        const [loadTasks, alive, goOn] = gateNames(label);
+        assert.deepEqual(targets(wf, source), [[loadTasks]], `${name}: ${source} → ${loadTasks}`);
+        assert.deepEqual(targets(wf, loadTasks), [[alive]], `${name}: ${loadTasks}`);
+        assert.deepEqual(targets(wf, alive), [[goOn]], `${name}: ${alive}`);
+        assert.deepEqual(targets(wf, goOn), [[check]], `${name}: ${goOn}`);
+        if (SHARED_ENTRY.has(check)) {
+          assert.deepEqual(into(wf, check).sort(), [goOn, "Verify album sent"].sort(), `${name}: ${check}`);
+          assert.ok(reach(wf, ["Task alive? (review)"]).has("Verify album sent"), "the first review passed the review gate");
+        } else {
+          assert.deepEqual(into(wf, check), [goOn], `${name}: ${check} is only reached through ${goOn}`);
+        }
+        assert.deepEqual(into(wf, loadTasks), [source], `${name}: ${loadTasks}`);
+      }
+    }
+  });
+
+  it("with every gate closed, nothing that writes skus or tasks, asks for a review, sends to Telegram or starts the next workflow is reachable", async () => {
+    for (const [name, spec] of Object.entries(WORKFLOWS)) {
+      const wf = await load(name);
+      const cut = new Set(Object.keys(spec.gates).map((label) => `Task alive? (${label})`));
+      const open = reach(wf, ["When called"], cut);
+      const writers = wf.nodes.filter(
+        (n) =>
+          (n.type === "n8n-nodes-base.dataTable" && n.parameters.operation !== "get" && [SKUS_TABLE, TASKS_TABLE].includes(n.parameters.dataTableId?.value)) ||
+          n.type === "n8n-nodes-base.executeWorkflow" ||
+          n.type === "n8n-nodes-base.telegram" ||
+          /\/telegram\//.test(n.parameters.url ?? ""),
+      );
+      assert.ok(writers.length > 0, name);
+      const leaks = writers.map((n) => n.name).filter((n) => open.has(n));
+      assert.deepEqual(leaks, [], `${name}: reachable without a gate`);
+    }
+  });
+
+  it("Load tasks (…) reads the SKU's tasks again right before the check, once, and goes on with no row", async () => {
+    for (const [name, spec] of Object.entries(WORKFLOWS)) {
+      const wf = await load(name);
+      for (const label of Object.keys(spec.gates)) {
+        const node = nodeOf(wf, `Load tasks (${label})`);
+        assert.equal(node.type, "n8n-nodes-base.dataTable");
+        assert.equal(node.parameters.operation, "get");
+        assert.equal(node.parameters.dataTableId.value, TASKS_TABLE);
+        assert.equal(node.parameters.returnAll, true);
+        assert.equal(node.alwaysOutputData, true, `${name} ${label}: an old SKU without rows still reaches the check`);
+        assert.equal(node.executeOnce, true);
+        const [filter] = node.parameters.filters.conditions;
+        assert.equal(node.parameters.filters.conditions.length, 1);
+        assert.deepEqual([filter.keyName, filter.condition], ["sku", "eq"]);
+        assert.equal(value(filter.keyValue, { [spec.config]: spec.main }), spec.main.sku);
+      }
+    }
+  });
+
+  it("Task alive (…) posts sku, type, run and the fresh rows to host_bridge, with retries, and hands any answer to the check", async () => {
+    const rows = [{ task_id: "H0316-images-02", sku: "H0316", type: "images", run_no: 2, status: "cancelled", id: 4 }];
+    for (const [name, spec] of Object.entries(WORKFLOWS)) {
+      const wf = await load(name);
+      for (const label of Object.keys(spec.gates)) {
+        const node = nodeOf(wf, `Task alive (${label})`);
+        assert.equal(node.type, "n8n-nodes-base.httpRequest");
+        assert.equal(node.parameters.method, "POST");
+        assert.equal(node.parameters.url, ROUTE);
+        assert.equal(node.credentials?.httpHeaderAuth?.name, "host_bridge_secret");
+        assert.deepEqual(node.parameters.options.response.response, { fullResponse: true, neverError: true });
+        assert.equal(node.retryOnFail, true);
+        assert.equal(node.maxTries, 3);
+        assert.equal(node.executeOnce, true);
+        assert.equal(node.onError, undefined);
+        const body = (cfg) => JSON.parse(value(node.parameters.jsonBody, { [spec.config]: cfg, [`Load tasks (${label})`]: rows }));
+        const mainRun = name === "image_generation" ? 1 : null;
+        const extraRun = name === "image_generation" ? 2 : 3;
+        assert.deepEqual(body(spec.main), { sku: spec.main.sku, type: spec.type, run_no: mainRun, rows }, `${name} ${label}`);
+        assert.deepEqual(body(spec.extra), { sku: spec.extra.sku, type: spec.type, run_no: extraRun, rows }, `${name} ${label}`);
+      }
+    }
+  });
+
+  it("Task alive? (…) goes on with the items it was given when alive, stops quietly when cancelled, and throws tagged when unsure", async () => {
+    for (const [name, spec] of Object.entries(WORKFLOWS)) {
+      const wf = await load(name);
+      for (const [label, [source]] of Object.entries(spec.gates)) {
+        const gate = `Task alive? (${label})`;
+        const items = [{ sku: spec.main.sku, round: 2, marker: label }];
+        const refs = (cfg, taskId) => ({ [spec.config]: cfg, [source]: items, "When called": { sku: cfg.sku, ...(taskId ? { task_id: taskId } : {}) } });
+        assert.deepEqual(runCode(wf, gate, refs(spec.main), { statusCode: 200, body: { alive: true } }), items, `${name} ${label}: alive`);
+        assert.deepEqual(runCode(wf, gate, refs(spec.main), { statusCode: 200, body: { alive: false } }), [], `${name} ${label}: cancelled`);
+        // A failed or unreadable check never asks for a review: error_handler blocks a live task (never a cancelled one) with /retry.
+        for (const res of [{ statusCode: 502, body: null }, { error: { message: "ECONNREFUSED" } }, { statusCode: 200, body: {} }, { statusCode: 400, body: { error: { message_vi: "Thân sai" } } }]) {
+          assert.throws(() => runCode(wf, gate, refs(spec.main), res), new RegExp(`^Error: \\[sku=${spec.main.sku}\\] Lỗi gọi /logic/task-alive`), `${name} ${label}`);
+        }
+        const taskId = name === "image_generation" ? "H0316-images-02" : "H0807-write-03";
+        assert.throws(() => runCode(wf, gate, refs(spec.extra, taskId), { statusCode: 502 }), new RegExp(`^Error: \\[sku=${spec.extra.sku}\\] \\[task=${taskId}\\] Lỗi gọi`), `${name} ${label}: NN`);
+        assert.ok(nodeOf(wf, gate).parameters.jsCode.split("\n").length < 20, gate);
+      }
+    }
+  });
+
+  it("the review is asked only after the review gate: album, drafts and request_approval all sit behind it", async () => {
+    const image = await load("image_generation");
+    const afterReview = reach(image, ["Task alive? (review)"]);
+    for (const name of ["Mark SKU images_review", "Extra set waiting", "Send album to Telegram", "Ask image approval"]) assert.ok(afterReview.has(name), name);
+    const content = await load("content_writing");
+    const afterDrafts = reach(content, ["Task alive? (review)"]);
+    for (const name of ["Mark SKU content_review", "Extra post waiting", "Send draft messages", "Ask draft choice"]) assert.ok(afterDrafts.has(name), name);
+    // After an approval, the next status (content, translating, waiting_video) and the next workflow sit behind a gate too.
+    assert.ok(reach(image, ["Task alive? (done)"]).has("Start content writing"));
+    assert.ok(reach(content, ["Task alive? (translating)"]).has("Start khmer translation"));
+    assert.ok(reach(await load("khmer_translation"), ["Task alive? (done)"]).has("Start video watch"));
+    // A new round is not started for a cancelled task: no Flow or Gemini call between rounds.
+    assert.ok(reach(image, ["Task alive? (round)"]).has("Call image_round"));
+    assert.ok(reach(content, ["Task alive? (round)"]).has("Call Gemini drafts (try 1)"));
+  });
+
+  it("a failure of a cancelled task's run never blocks a cancelled SKU; a task tag only asks task_track, which leaves a cancelled task alone", async () => {
+    const handler = await load("error_handler");
+    const alert = (message, status) =>
+      new Function("$", "$getWorkflowStaticData", nodeOf(handler, "Build alert").parameters.jsCode)(
+        (name) => {
+          if (name === "Error Trigger") return { first: () => ({ json: { workflow: { name: "image_generation" }, execution: { id: "77", lastNodeExecuted: "Task alive? (review)", error: { message } } } }) };
+          if (name === "Load settings") return { all: () => [{ json: { key: "telegram_chat_id", value: "7" } }] };
+          return { all: () => [{ json: { sku: "H0316", status } }] };
+        },
+        () => ({}),
+      )[0].json;
+    // Run 01 cancelled by /cancel: skus.status is cancelled, so Should block stays closed.
+    const main = alert("[sku=H0316] Lỗi gọi /logic/task-alive: HTTP 502.", "cancelled");
+    assert.deepEqual([main.block, main.task_changes], [false, null]);
+    assert.equal(nodeOf(handler, "Should block").parameters.conditions.conditions[0].leftValue, "={{ $json.block }}");
+    // Run NN: only the task is named; task_track (trackTasks) writes nothing for a cancelled task (host_bridge test).
+    const extra = alert("[sku=H0316] [task=H0316-images-02] Lỗi gọi /logic/task-alive: HTTP 502.", "content");
+    assert.equal(extra.block, false);
+    assert.deepEqual(extra.task_changes, [{ type: "images", run_no: 2, status: "blocked", step: "", last_error: "Lỗi gọi /logic/task-alive: HTTP 502." }]);
+    assert.deepEqual(targets(handler, "Blocked task change"), [["Track task"]]);
+    assert.equal(nodeOf(handler, "Track task").parameters.workflowId.value, (await load("task_track")).id);
+    // approval_watchdog only expires open reviews: a /cancel closes the task's review first, and a cancelled SKU is never blocked.
+    assert.match(nodeOf(await load("approval_watchdog"), "Plan").parameters.jsCode, /'cancelled'\]\.includes\(skuRow\.status\)/);
+  });
+
+  it("the changed workflows still validate and every connection names a node", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    for (const name of Object.keys(WORKFLOWS)) {
+      const text = readFileSync(fileURLToPath(new URL(`../../workflows/${name}.json`, import.meta.url)), "utf8");
+      assert.deepEqual(validateWorkflowText(text, `${name}.json`), [], name);
+      const wf = JSON.parse(text);
+      assert.equal(new Set(wf.nodes.map((n) => n.id)).size, wf.nodes.length, `${name}: node ids stay unique`);
+      assert.equal(new Set(wf.nodes.map((n) => n.name)).size, wf.nodes.length, `${name}: node names stay unique`);
+      const names = new Set(wf.nodes.map((n) => n.name));
+      for (const [from, conn] of Object.entries(wf.connections)) {
+        assert.ok(names.has(from), from);
         for (const out of conn.main) for (const t of out ?? []) assert.ok(names.has(t.node), `${name}: ${from} → ${t.node}`);
       }
     }

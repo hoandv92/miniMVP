@@ -33,11 +33,11 @@ describe("skuListMessage", () => {
 describe("skuMessage", () => {
   const rows = [task("H1", "blocked", "2026-12-01T00:00:00Z")];
 
-  it("shows the /status summary with the six actions on the product card", () => {
+  it("shows the /status summary with the nine actions on the product card", () => {
     const message = skuMessage(MenuSection.PRODUCT, "H1", { tasks: rows, skuRow: sku("H1", undefined, { name: "Đèn ngủ" }) });
     expect(message.text).toContain("Đèn ngủ");
     expect(message.text).toContain(summarizeTasks({ sku: "H1", rows, sku_row: sku("H1") }).text_vi);
-    expect(data(message).flat()).toEqual(["images", "write", "post", "ads", "prompt", "video"].map((a) => `m:act:${a}:H1`));
+    expect(data(message).flat()).toEqual(["images", "write", "post", "ads", "prompt", "video", "win", "fail", "testing"].map((a) => `m:act:${a}:H1`));
   });
 
   it("asks for an idea or not for images and posts", () => {
@@ -53,7 +53,7 @@ describe("skuMessage", () => {
 describe("actionCommand", () => {
   it("is the typed command of each action", () => {
     expect(Object.values(SkuAction).map((action) => actionCommand(action, "H1"))).toEqual(
-      ["/images H1", "/write H1", "/post H1", "/ads H1", "/prompt H1", "/video H1"],
+      ["/images H1", "/write H1", "/post H1", "/ads H1", "/prompt H1", "/video H1", "/win H1", "/fail H1", "/testing H1"],
     );
   });
 });

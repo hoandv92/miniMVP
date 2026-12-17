@@ -55,6 +55,14 @@ describe("menu route: typed text", () => {
     expect(await run(base(press("m:act:post:H0422")))).not.toHaveProperty("keyboard_back");
   });
 
+  it("turns the verdict buttons into commands and the answer to the fail question into /fail with the reason (KQT-3)", async () => {
+    expect(await command(base(press("m:act:win:H0422")))).toBe("/win H0422");
+    expect(await command(base(press("m:act:fail:H0422")))).toBe("/fail H0422");
+    const answer = await run(base(say("hết hàng,  lỗ 30%", "❌ Lý do fail · H0422")));
+    expect(answer).toMatchObject({ kind: "command", text: "/fail H0422 hết hàng, lỗ 30%", keyboard_back: { reply_keyboard: MENU_KEYBOARD } });
+    expect(await run(base(say("hết hàng")))).toEqual({ kind: "pass" });
+  });
+
   it("passes ordinary text, other commands and unknown updates to the old flow", async () => {
     expect(await run(base(say("góp ý: sáng hơn")))).toEqual({ kind: "pass" });
     expect(await run(base(say("/status H0422")))).toEqual({ kind: "pass" });

@@ -1,11 +1,13 @@
 /**
  * Independent tasks per run (TSK-1, amend 2026-12-02; table `tasks` in docs/contracts/data_tables.md).
  * Every job on a SKU (image set, new post, posting; ads later) is one task row with its own run number `NN` per (sku, type).
- * The same type on one SKU queues; different types run side by side; a blocked task does not hold its lane or lock the SKU.
+ * The same type on one SKU queues behind a running task only (KQT); different types run side by side; a waiting or blocked
+ * task does not hold its lane, and a blocked one does not lock the SKU.
  * Pure: the workflow reads the `tasks` rows, calls these rules, then writes the row they return (read before write: Data
  * Tables have no unique constraint, and telegram_poller handles commands one at a time).
  */
 import { DEFAULT_SKU_PATTERN_SOURCE } from "./inputs.js";
+import { verdictLine } from "./verdict.js";
 import type { LogicIssue } from "./issue.js";
 
 /** Enum `tasks.type`. */
@@ -24,16 +26,18 @@ export const TaskStatus = {
   Cancelled: "cancelled",
 } as const;
 export type TaskStatus = (typeof TaskStatus)[keyof typeof TaskStatus];
-/** Statuses that hold the (sku, type) lane: a new task of that lane is queued behind them. */
-const LANE_STATUSES: readonly string[] = [TaskStatus.Queued, TaskStatus.Running, TaskStatus.Waiting];
+/**
+ * Statuses that hold the (sku, type) lane (KQT, replaces the lane rule of TSK-1): a new task of that lane is queued behind
+ * them. Only a running task holds it; queued ones keep the order. A waiting task (for Bắp Đại Ca) or a blocked one does not.
+ */
+const LANE_STATUSES: readonly string[] = [TaskStatus.Queued, TaskStatus.Running];
 /** What a task holding the lane is doing, for the "xếp hàng sau" message. */
 const LANE_STATE_VI: Readonly<Record<string, string>> = {
   [TaskStatus.Queued]: "đang xếp hàng",
   [TaskStatus.Running]: "đang chạy",
-  [TaskStatus.Waiting]: "đang chờ duyệt",
 };
-/** Statuses of a task that has started and is not finished: while one exists, no queued task of the lane starts. */
-const STARTED_STATUSES: readonly string[] = [TaskStatus.Running, TaskStatus.Waiting];
+/** Statuses that keep a queued task of the lane from starting (KQT-7): it starts as soon as none runs, a waiting task included. */
+const STARTED_STATUSES: readonly string[] = [TaskStatus.Running];
 const FINISHED_STATUSES: readonly string[] = [TaskStatus.Done, TaskStatus.Cancelled];
 /** Order of the counts in the /status headline. */
 const STATUS_ORDER: readonly TaskStatus[] = [TaskStatus.Queued, TaskStatus.Running, TaskStatus.Waiting, TaskStatus.Blocked, TaskStatus.Done, TaskStatus.Cancelled];
@@ -194,7 +198,7 @@ export function laneTasks(rows: readonly TaskRow[], sku: string, type: TaskType)
   return ofType(rowsOfSku(rows, text(sku).toUpperCase()), type);
 }
 
-/** True when the status holds its lane (queued, running, waiting): a new task of that lane queues behind it. */
+/** True when the status holds its lane (queued, running; not waiting or blocked): a new task of that lane queues behind it. */
 export const holdsLane = (row: TaskRow): boolean => LANE_STATUSES.includes(statusOf(row));
 
 /** The latest row of task (sku, type, run) (one row per task id, the latest `updated_at` wins), or null. */
@@ -244,7 +248,7 @@ export interface StartTaskInput extends NextRunInput {
 }
 export type StartTaskResult = { ok: true; queued: boolean; ahead: string[]; task: NewTaskRow; message_vi: string } | Failure;
 
-/** A new task of (sku, type): queued behind the lane's queued/running/waiting tasks, running otherwise. */
+/** A new task of (sku, type): queued behind the lane's queued/running tasks, running otherwise (a waiting task does not hold it). */
 export function startTask(input: StartTaskInput): StartTaskResult {
   const next = nextRunNo(input);
   if (!next.ok) {
@@ -293,7 +297,7 @@ export type NextQueuedResult =
   | { ok: true; reason: "lane_busy" | "empty"; start: null }
   | Failure;
 
-/** When a task of (sku, type) ends (done, blocked, cancelled): the queued task to start next, FIFO, or null. */
+/** When a task of (sku, type) stops running (waiting, done, blocked, cancelled): the queued task to start next, FIFO, or null. */
 export function nextQueuedTask(input: NextQueuedInput): NextQueuedResult {
   const sku = checkSku(input.sku, input.sku_pattern);
   if (typeof sku !== "string") {
@@ -338,7 +342,10 @@ function retryCommand(sku: string, row: TaskRow, blocked: readonly TaskRow[]): s
   return sameType > 1 ? `/retry ${sku} ${type} ${pad(runOf(row) ?? 0)}` : `/retry ${sku} ${type}`;
 }
 
-/** `/retry SKU [type] [NN]`: the one blocked task to run again, the commands to choose between, or none (legacy retry). */
+/**
+ * `/retry SKU [type] [NN]`: the one blocked task to run again, the commands to choose between, or none (legacy retry).
+ * The task goes back queued only when its lane has a running or queued task (KQT), running otherwise.
+ */
 export function pickRetryTask(input: PickRetryInput): PickRetryResult {
   const sku = text(input.sku).toUpperCase();
   const rows = rowsOfSku(input.rows, sku);
@@ -366,6 +373,8 @@ export function pickRetryTask(input: PickRetryInput): PickRetryResult {
 
 export interface LegacySkuRow {
   sku?: string | null;
+  verdict?: unknown;
+  verdict_reason?: unknown;
   status?: string | null;
   status_before_block?: string | null;
   last_error?: string | null;
@@ -388,7 +397,7 @@ export interface SummaryResult {
 function isKnownStatus(status: string): status is TaskStatus {
   return (STATUS_ORDER as readonly string[]).includes(status);
 }
-const statusLabel = (status: string): string => (isKnownStatus(status) ? STATUS_LABEL_VI[status] : `${UNKNOWN_VI} (${status})`);
+export const statusLabel = (status: string): string => (isKnownStatus(status) ? STATUS_LABEL_VI[status] : `${UNKNOWN_VI} (${status})`);
 /** Known types start with a capital at the start of a line; an unknown type is shown as written. */
 const lineTypeLabel = (type: string): string => (isTaskType(type) ? capitalize(TYPE_LABEL_VI[type]) : type);
 function shortError(value: unknown): string {
@@ -426,6 +435,18 @@ function legacyLine(row: LegacySkuRow): string {
   return `Luồng chính: ${status}${before ? ` (dừng ở ${before})` : ""}.${error ? ` Lỗi: ${error}` : ""}`;
 }
 
+/** Steps before the default flow has any task: only `skus.status` can say where the SKU is. */
+const INTAKE_STATUSES: readonly string[] = ["intake", "analyzing", "info_review"];
+
+/** The main flow line is shown only when the tasks cannot say it (KQT, spec 2.2). */
+function saysMoreThanTasks(row: LegacySkuRow, tasks: readonly TaskRow[]): boolean {
+  const status = text(row.status);
+  if (tasks.length === 0 || INTAKE_STATUSES.includes(status)) {
+    return true;
+  }
+  return status === TaskStatus.Blocked && !tasks.some((task) => statusOf(task) === TaskStatus.Blocked);
+}
+
 /** Short /status text of a SKU: one line per task (unfinished ones and the latest finished per type), then the legacy status. */
 export function summarizeTasks(input: SummaryInput): SummaryResult {
   const sku = text(input.sku).toUpperCase();
@@ -435,7 +456,7 @@ export function summarizeTasks(input: SummaryInput): SummaryResult {
     const status = statusOf(row);
     counts[status] = (counts[status] ?? 0) + 1;
   }
-  const lines: string[] = [];
+  const lines: string[] = input.sku_row ? [verdictLine(input.sku_row)] : [];
   if (rows.length === 0) {
     lines.push(`${sku}: chưa có task nào.`);
   } else {
@@ -459,7 +480,7 @@ export function summarizeTasks(input: SummaryInput): SummaryResult {
       }
     }
   }
-  if (input.sku_row) {
+  if (input.sku_row && saysMoreThanTasks(input.sku_row, rows)) {
     lines.push(legacyLine(input.sku_row));
   }
   return { sku, has_tasks: rows.length > 0, counts, text_vi: lines.join("\n") };
@@ -659,9 +680,10 @@ const cutError = (value: unknown): string => text(value).slice(0, MAX_STORED_ERR
  * The rows to write for the default flow's progress (read before write: the caller read the SKU's `tasks` rows just before).
  * A missing row is inserted, except for a block (an old SKU without rows keeps the legacy `/retry`); a cancelled task is left alone.
  * Blocking keeps the status the task had (`status_before_block`) and the error; any other change clears the error.
- * In every lane a change touched, when no task of that lane runs or waits, the oldest queued task that can start by itself
- * (`canAutoStart`) is set running and returned in `starts` for task_track to launch: the next of the queue when a task ends,
- * or a task just added queued (/images) when its lane is free.
+ * In every lane a change touched, when no task of that lane runs (a waiting one does not count, KQT-7), the oldest queued task
+ * that can start by itself (`canAutoStart`) is set running and returned in `starts` for task_track to launch: the next of the
+ * queue when a task ends or moves to waiting, or a task just added queued (/images) when its lane is free.
+ * A change to running is written as given: a waiting task going on (new round, after approval) is never queued (KQT).
  */
 export function trackTasks(input: TrackTasksInput): TrackTasksResult {
   const sku = checkSku(input.sku, input.sku_pattern);
@@ -678,7 +700,7 @@ export function trackTasks(input: TrackTasksInput): TrackTasksResult {
     }
   }
   const writes = new Map<string, TaskWrite>();
-  /** Lanes touched by a change: when none of their tasks runs or waits, their next queued task may start. */
+  /** Lanes touched by a change: when none of their tasks runs, their next queued task may start. */
   const lanes = new Set<TaskType>();
   for (const change of changes) {
     const type = checkType(change.type);

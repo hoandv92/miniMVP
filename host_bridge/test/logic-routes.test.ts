@@ -54,6 +54,23 @@ describe("logic routes", () => {
     expect(bad.status).toBe(400);
   });
 
+  it("route-command takes launch_lock for /cancel and refuses a post run being posted (KQT-10)", async () => {
+    const body = {
+      command: "cancel",
+      arg: "A0123 post 02 confirm",
+      sku_pattern: "^[A-Z][A-Z0-9]{2,15}$",
+      sku_row: { sku: "A0123", status: "live" },
+      task_rows: [{ task_id: "A0123-post-02", sku: "A0123", type: "post", run_no: 2, status: "running", step: "scheduled" }],
+      slot_rows: [{ id: 5, sku: "A0123", fanpage: "khmall", run_no: 2, state: "reserved", slot_at: "2026-12-17T09:59:00+07:00" }],
+      now: "2026-12-17T03:00:00.000Z",
+    };
+    const posting = await post("/logic/route-command", { ...body, launch_lock: "8123|2026-12-17T10:40:00+07:00" });
+    expect(posting.status).toBe(200);
+    expect(await posting.json()).toMatchObject({ item: { kind: "reply", command: "cancel_refused", reason: "posting" } });
+    const free = await post("/logic/route-command", { ...body, launch_lock: "" });
+    expect(await free.json()).toMatchObject({ item: { kind: "cancel_task", release_slot_ids: [5] } });
+  });
+
   it("approval-cancel answers what Huỷ hẳn closes and refuses a bad body (TSK-2)", async () => {
     const ok = await post("/logic/approval-cancel", { sku: "GF393", stage: "images_set_02", sku_row: { sku: "GF393", status: "live" }, sku_pattern: "^[A-Z][A-Z0-9]{2,15}$" });
     expect(ok.status).toBe(200);
@@ -301,7 +318,7 @@ describe("logic routes", () => {
 
   it("image-set-start opens task images NN >= 02 from raw Data Table rows, or refuses with a reason (IMG-3, Task 7)", async () => {
     const scenes = ["a", "b", "c"].map((scene_id) => ({ scene_id, categories: '["kitchen"]', uses: null, wins: null, active: true, last_used_at: null, id: 1 }));
-    const body = { sku: "gf393", idea: "bãi biển", sku_row: { sku: "GF393", category: "kitchen", scene_ids: '["a"]', status: "launching" }, source_images: 2, used_scene_ids: ["b"], scenes, task_rows: [{ task_id: "GF393-images-01", sku: "GF393", type: "images", run_no: 1, status: "waiting" }], now: "2026-12-02T10:00:00+07:00", sku_pattern: "^[A-Z][A-Z0-9]{2,15}$" };
+    const body = { sku: "gf393", idea: "bãi biển", sku_row: { sku: "GF393", category: "kitchen", scene_ids: '["a"]', status: "launching" }, source_images: 2, used_scene_ids: ["b"], scenes, task_rows: [{ task_id: "GF393-images-01", sku: "GF393", type: "images", run_no: 1, status: "running" }], now: "2026-12-02T10:00:00+07:00", sku_pattern: "^[A-Z][A-Z0-9]{2,15}$" };
     const queued = (await (await post("/logic/image-set-start", body)).json()) as Record<string, unknown>;
     expect(queued).toMatchObject({ ok: true, set: 2, task_id: "GF393-images-02", queued: true, scene_ids: ["c"], change: { status: "queued", run_no: 2, input: { set: 2, idea: "bãi biển" } } });
     const started = (await (await post("/logic/image-set-start", { ...body, task_rows: [] })).json()) as Record<string, unknown>;
@@ -312,7 +329,7 @@ describe("logic routes", () => {
   });
 
   it("post-start opens task write NN >= 02 or refuses with a reason (TXT-3, Task 8)", async () => {
-    const body = { sku: "gf393", idea: "quà tặng", sku_row: { sku: "GF393", status: "launching" }, has_brief: true, task_rows: [{ task_id: "GF393-write-01", sku: "GF393", type: "write", run_no: 1, status: "waiting" }], now: "2026-12-02T10:00:00+07:00", sku_pattern: "^[A-Z][A-Z0-9]{2,15}$" };
+    const body = { sku: "gf393", idea: "quà tặng", sku_row: { sku: "GF393", status: "launching" }, has_brief: true, task_rows: [{ task_id: "GF393-write-01", sku: "GF393", type: "write", run_no: 1, status: "running" }], now: "2026-12-02T10:00:00+07:00", sku_pattern: "^[A-Z][A-Z0-9]{2,15}$" };
     expect(await (await post("/logic/post-start", body)).json()).toMatchObject({ ok: true, post: 2, task_id: "GF393-write-02", queued: true, change: { type: "write", status: "queued", run_no: 2, input: { post: 2, idea: "quà tặng" } } });
     expect(await (await post("/logic/post-start", { ...body, has_brief: false })).json()).toMatchObject({ ok: false, error: { code: "BRIEF_MISSING" } });
     expect((await post("/logic/post-start", { ...body, has_brief: "yes" })).status).toBe(400);
@@ -1100,13 +1117,13 @@ describe("logic routes", () => {
     });
 
     const summary = await post("/logic/task-summary", { sku: "GF393", rows: [running], sku_row: { sku: "GF393", status: "launching" } });
-    expect(await summary.json()).toMatchObject({ has_tasks: true, text_vi: "GF393: 1 task (1 đang chạy)\n• Bộ ảnh 01: đang chạy\nLuồng chính: launching" });
+    expect(await summary.json()).toMatchObject({ has_tasks: true, text_vi: "Kết quả: 🧪 Đang test\nGF393: 1 task (1 đang chạy)\n• Bộ ảnh 01: đang chạy" });
     expect((await post("/logic/task-summary", { rows: [] })).status).toBe(400);
 
     const retry = await post("/logic/route-command", { command: "retry", arg: "GF393 images", sku_pattern: "^[A-Z][A-Z0-9]{2,15}$", sku_row: null, task_rows: [{ ...running, status: "blocked" }] });
     expect(await retry.json()).toMatchObject({ item: { kind: "retry_task", task_id: "GF393-images-01", restore_status: "running", track: true, next: { kind: "retry_images", start_round: 1 } } });
     const status = await post("/logic/route-command", { command: "status", arg: "GF393", sku_pattern: "^[A-Z][A-Z0-9]{2,15}$", sku_row: { sku: "GF393", status: "launching" }, task_rows: [running] });
-    expect(await status.json()).toMatchObject({ item: { kind: "reply", command: "status", text_vi: "GF393: 1 task (1 đang chạy)\n• Bộ ảnh 01: đang chạy\nLuồng chính: launching" } });
+    expect(await status.json()).toMatchObject({ item: { kind: "reply", command: "status", text_vi: "Kết quả: 🧪 Đang test\nGF393: 1 task (1 đang chạy)\n• Bộ ảnh 01: đang chạy" } });
 
     // Task 5: the default flow's rows (run 01) from the skus row after a step, or from explicit changes.
     const skuRow = { sku: "GF393", status: "images_review", status_before_block: "", image_round: 2, content_round: 0, video_file: null, id: 4, createdAt: "2026-12-01T00:00:00.000Z" };
@@ -1117,6 +1134,31 @@ describe("logic routes", () => {
     expect(await (await post("/logic/task-track", { sku: "GF393", rows: [], now, changes: [{ type: "post", status: "later", step: "" }] })).json()).toMatchObject({ ok: false, error: { code: "TASK_STATUS_INVALID" } });
     expect((await post("/logic/task-track", { sku: "GF393", rows: [], now: "soon" })).status).toBe(400);
     expect((await post("/logic/task-track", { sku: "GF393", rows: [], now, changes: [{ type: "post", status: "done", step: "", extra: 1 }] })).status).toBe(400);
+  });
+
+  it("task-alive answers false only for a cancelled task; no row is alive; a bad body is 400 (KQT-11)", async () => {
+    const task = (status: string) => ({ task_id: "H0316-images-02", sku: "H0316", type: "images", run_no: 2, status, id: 9, createdAt: "2026-12-16T00:00:00.000Z" });
+    const alive = async (body: unknown) => {
+      const res = await post("/logic/task-alive", body);
+      expect(res.status).toBe(200);
+      return res.json();
+    };
+    expect(await alive({ sku: "H0316", type: "images", run_no: 2, rows: [task("cancelled")] })).toEqual({ alive: false });
+    expect(await alive({ sku: "H0316", type: "images", run_no: 2, rows: [task("running")] })).toEqual({ alive: true });
+    expect(await alive({ sku: "H0316", type: "images", run_no: 2, rows: [task("waiting")] })).toEqual({ alive: true });
+    expect(await alive({ sku: "H0316", type: "images", run_no: 1, rows: [{}] })).toEqual({ alive: true });
+    expect(await alive({ sku: "H0807", type: "write", run_no: null, rows: [{ task_id: "H0807-write-01", sku: "H0807", type: "write", run_no: 1, status: "cancelled" }] })).toEqual({ alive: false });
+    for (const bad of [
+      { sku: "H0316", type: "seo", run_no: 2, rows: [] },
+      { sku: "H0316", type: "images", run_no: 0, rows: [] },
+      { sku: "H0316", type: "images", run_no: 100, rows: [] },
+      { sku: "H0316", type: "images", run_no: 1.5, rows: [] },
+      { sku: "", type: "images", run_no: 2, rows: [] },
+      { sku: "H0316", type: "images", run_no: 2 },
+      { sku: "H0316", type: "images", run_no: 2, rows: [], extra: true },
+    ]) {
+      expect((await post("/logic/task-alive", bad)).status, JSON.stringify(bad)).toBe(400);
+    }
   });
 
   it("answers 401 without the secret", async () => {

@@ -63,8 +63,8 @@ describe("validateScript with a scale anchor (ANC-4)", () => {
     expect(validateScript(one(object), { ...CTX, scale_anchor: true })).toEqual([]);
   });
 
-  it("a person prompt of the old 360 characters is now too long without an anchor: the outfit sentence needs room (ANC-12)", () => {
-    expect(codes(validateScript(one(filler(360)), CTX))).toContain("PROMPT_TOO_LONG");
+  it("a person prompt of the full 360 characters still fits without an anchor, with the wrists sentence reserved (ANC-12)", () => {
+    expect(validateScript(one(filler(360)), CTX)).toEqual([]);
   });
 
   it("the digit rule is untouched with the anchor on", () => {

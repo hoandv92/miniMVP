@@ -123,9 +123,11 @@ describe("logic routes", () => {
     expect(body.shots[1]?.referenceImages).toEqual(["a.jpg", "b.jpg", "anchor.jpg"]);
     expect(body.shots[1]?.imagesPerShot).toBe(1);
     expect((await post("/logic/anchor-shots", { shots, scale_anchor_file: null })).status).toBe(200);
-    const dressed = (await (await post("/logic/anchor-shots", { shots, scale_anchor_file: null, product_colors: ["trắng"] })).json()) as { ok: boolean; shots: { promptText: string }[] };
-    expect(dressed.shots[0]?.promptText).toBe(shots[0]?.promptText);
-    expect(dressed.shots[1]?.promptText).toMatch(/Plain (charcoal grey|navy|black) top, .*bare wrists, no jewelry\.$/);
+    const cleared = (await (await post("/logic/anchor-shots", { shots, scale_anchor_file: null })).json()) as { ok: boolean; shots: { promptText: string }[] };
+    expect(cleared.shots[0]?.promptText).toBe(shots[0]?.promptText);
+    expect(cleared.shots[1]?.promptText).toMatch(/Bare wrists, no jewelry\.$/);
+    const watch = (await (await post("/logic/anchor-shots", { shots, scale_anchor_file: null, product_name: "Đồng hồ nữ" })).json()) as { shots: { promptText: string }[] };
+    expect(watch.shots[1]?.promptText).toMatch(/No other jewelry\.$/);
     expect((await post("/logic/anchor-shots", { shots, scale_anchor_file: "anchor.jpg", extra: 1 })).status).toBe(400);
   });
 

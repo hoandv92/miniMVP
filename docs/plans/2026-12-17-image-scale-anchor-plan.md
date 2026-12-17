@@ -122,7 +122,7 @@ Mỗi task một commit. `Tier`: `light` (Haiku), `standard` (Sonnet), `deep` (O
 - **How to see:** mở spec, mục 4.
 - **Planned commit:** `docs(spec): tick the scale anchor criteria after the live run`
 
-### [x] Task 11: Hàm gắn áo và cổ tay trống (amend 2026-12-18)
+### [x] Task 11: Hàm cổ tay trống (amend 2026-12-18; bản gán áo theo bảng màu đã bỏ trong Task 12)
 - **Criteria:** `ANC-11`, `ANC-12`
 - **Tier:** standard
 - **Check:** TDD
@@ -133,7 +133,7 @@ Mỗi task một commit. `Tier`: `light` (Haiku), `standard` (Sonnet), `deep` (O
 - **How to see:** không có thay đổi nhìn thấy được (hàm thuần).
 - **Planned commit:** `feat(logic): assign neutral outfit colours and bare wrists to person shots`
 
-### [ ] Task 12: SOP, workflow và hợp đồng cho áo và cổ tay (amend 2026-12-18)
+### [ ] Task 12: Đổi mã sang chỉ cổ tay; SOP, workflow và hợp đồng (amend 2026-12-18)
 - **Criteria:** `ANC-11`, `ANC-12`, `ANC-9`
 - **Tier:** standard
 - **Check:** Verify

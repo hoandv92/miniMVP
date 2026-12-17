@@ -1,5 +1,5 @@
 import { MAX_SHOT_LINE_CHARS, shotLine } from "../../flow/agent/prompt.js";
-import { isPersonShotPrompt, OUTFIT_SENTENCE_MAX_CHARS, SCALE_ANCHOR_SENTENCE } from "../scale-anchor.js";
+import { isPersonShotPrompt, WRIST_SENTENCE_MAX_CHARS, SCALE_ANCHOR_SENTENCE } from "../scale-anchor.js";
 import { type AiIssue, expectedNumbers, isPlainObject, isText, issue, moneyIssues, numbersMatch } from "./common.js";
 
 export interface ScriptContext {
@@ -50,8 +50,8 @@ function validateShot(shot: unknown, index: number, flowMode: "agent" | "direct"
     const shotId = Number.isInteger(shot.shot_no) ? `S${shot.shot_no}` : `S${index + 1}`;
     const isPerson = isPersonShotPrompt(promptEn);
     const withAnchor = scaleAnchor && isPerson;
-    // A person shot also gets the outfit sentence (ANC-11/12); its worst-case length is reserved here.
-    const reserved = `${withAnchor ? ` ${SCALE_ANCHOR_SENTENCE}` : ""}${isPerson ? ` ${"x".repeat(OUTFIT_SENTENCE_MAX_CHARS)}` : ""}`;
+    // A person shot also gets the wrists sentence (ANC-12); its worst-case length is reserved here.
+    const reserved = `${withAnchor ? ` ${SCALE_ANCHOR_SENTENCE}` : ""}${isPerson ? ` ${"x".repeat(WRIST_SENTENCE_MAX_CHARS)}` : ""}`;
     const wrapped = shotLine(0, { shotId, promptText: `${promptEn.trimEnd()}${reserved}` });
     if (wrapped.length > MAX_SHOT_LINE_CHARS) {
       issues.push(issue("PROMPT_TOO_LONG", `${basePath}.prompt_en`, `Dòng cảnh Agent sau khi bọc dài ${wrapped.length} ký tự, vượt tối đa ${MAX_SHOT_LINE_CHARS} ký tự.`));

@@ -150,3 +150,19 @@ describe("matchRoundFiles", () => {
     expect(matchRoundFiles({ ...files, generated_by_shot: { "1": "a.jpg" }, kept_files: [] })).toMatchObject({ ok: false, error: { message_vi: expect.stringContaining("số 2") } });
   });
 });
+
+describe("buildRoundContext product colours for the scorer", () => {
+  it("product_colors_text lists every colour of the brief so the scorer accepts each variant", () => {
+    const input = baseInput();
+    const result = buildRoundContext({ ...input, brief: { ...input.brief, colors: { value: ["đen", "trắng", "hồng"], source: "ai" } } });
+    expect(result).toMatchObject({ ok: true, context: { product_colors_text: "đen, trắng, hồng" } });
+  });
+
+  it("says the colours are not listed when the brief has none", () => {
+    const input = baseInput();
+    const brief = { ...input.brief } as Record<string, unknown>;
+    delete brief.colors;
+    expect(buildRoundContext({ ...input, brief })).toMatchObject({ ok: true, context: { product_colors_text: "not listed" } });
+  });
+});
+

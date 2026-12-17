@@ -16,6 +16,8 @@ export const CONFIRMED_ONLY_BRIEF_KEYS: readonly string[] = ["image_facts"];
 /** Source of a brief item the operator confirmed or wrote. */
 export const USER_SOURCE = "user";
 const NO_FRAGILE_DETAILS_VI = "không có";
+/** What the scorer reads when the brief lists no colours. */
+const NO_PRODUCT_COLORS = "not listed";
 const NO_IMAGE_FACTS_VI = "không có";
 const FIRST_IMAGE_NO = 1;
 /** Byte budget of the images sent to the scorer in one call (reference photos plus the round's images, inline base64). */
@@ -55,6 +57,8 @@ export interface RoundContext {
   prompt_max_chars: number;
   /** Confirmed `image_facts` as one line for the scorer and the script writer (ANC-5, ANC-7), or "không có". */
   image_facts_text: string;
+  /** Colour variants of the product from the brief (`colors`), joined by `, `; the scorer must accept each of them. */
+  product_colors_text: string;
   sanitized_brief: Row;
   category: string;
   fragile_details_text: string;
@@ -172,6 +176,8 @@ export function buildRoundContext(input: RoundContextInput): RoundContextResult 
   const scale_anchor_file = input.scale_anchor !== ScaleAnchorMode.Off && typeof rawAnchor === "string" && rawAnchor.trim() !== "" ? rawAnchor.replace(/\\/g, "/") : null;
   const facts = Array.isArray(sanitized_brief.image_facts) ? sanitized_brief.image_facts.map(String).filter((fact) => fact.trim() !== "") : [];
   const image_facts_text = facts.length > 0 ? facts.join("; ") : NO_IMAGE_FACTS_VI;
+  const colorList = Array.isArray(sanitized_brief.colors) ? sanitized_brief.colors.map(String).filter((color) => color.trim() !== "") : [];
+  const product_colors_text = colorList.length > 0 ? colorList.join(", ") : NO_PRODUCT_COLORS;
 
   const category = String(sanitized_brief.category ?? input.sku_row.category ?? "").trim();
   if (category === "") {
@@ -195,6 +201,7 @@ export function buildRoundContext(input: RoundContextInput): RoundContextResult 
       scale_anchor_file,
       prompt_max_chars: promptMaxChars(scale_anchor_file !== null),
       image_facts_text,
+      product_colors_text,
       sanitized_brief,
       category,
       fragile_details_text,

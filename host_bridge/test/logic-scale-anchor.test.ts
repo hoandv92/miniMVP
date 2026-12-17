@@ -10,10 +10,12 @@ describe("scale anchor constants (ANC-4)", () => {
     expect(SCALE_ANCHOR_SENTENCE).toMatch(/not her face|never her face/i);
   });
 
-  it("without an anchor the writer keeps the 360 characters, which already leave room for the wrists sentence (ANC-12)", () => {
-    expect(PROMPT_EN_MAX_CHARS).toBe(360);
-    expect(promptMaxChars(false)).toBe(360);
-    expect(MAX_SHOT_LINE_CHARS - 56 - 1 - WRIST_SENTENCE_MAX_CHARS).toBeGreaterThanOrEqual(360);
+  it("the writer is told less than the hard limit, so a 15 to 30 percent overshoot still passes (H0351, 2026-12-18)", () => {
+    const hard = MAX_SHOT_LINE_CHARS - 56 - 1 - WRIST_SENTENCE_MAX_CHARS;
+    expect(PROMPT_EN_MAX_CHARS).toBe(330);
+    expect(promptMaxChars(false)).toBe(330);
+    expect(hard - promptMaxChars(false)).toBeGreaterThanOrEqual(60);
+    expect(hard - 1 - SCALE_ANCHOR_SENTENCE.length - promptMaxChars(true)).toBeGreaterThanOrEqual(30);
   });
 
   it("with an anchor the writer gets what is left of the 480-character Agent line, and a full-length prompt plus the sentence still fits", () => {

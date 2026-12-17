@@ -1698,7 +1698,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ prompt_base: $('Build script Gemini request').first().json.prompt_base, intro: 'Lần trả lời trước bị lỗi kiểm tra schema script, hãy sửa triệt để các lỗi sau (lưu ý prompt_en ở chế độ agent cấm chữ số 0-9, cấm [, ], @, xuống dòng, và phải <= 400 ký tự) rồi trả lại JSON đúng chuẩn:', previous_finish_reason: $('Parse Gemini script (try 1)').first().json.ai_payload === null ? $('Parse Gemini script (try 1)').first().json.finish_reason : null, errors: $('Check script valid (try 1)').first().json.errors ?? [] }) }}"
+        "jsonBody": "={{ JSON.stringify({ prompt_base: $('Build script Gemini request').first().json.prompt_base, intro: 'Lần trả lời trước bị lỗi kiểm tra schema script, hãy sửa triệt để các lỗi sau (lưu ý prompt_en ở chế độ agent cấm chữ số 0-9, cấm [, ], @, xuống dòng, và phải <= ' + $('Build round context').first().json.prompt_max_chars + ' ký tự) rồi trả lại JSON đúng chuẩn:', previous_finish_reason: $('Parse Gemini script (try 1)').first().json.ai_payload === null ? $('Parse Gemini script (try 1)').first().json.finish_reason : null, errors: $('Check script valid (try 1)').first().json.errors ?? [] }) }}"
       },
       "credentials": {
         "httpHeaderAuth": {

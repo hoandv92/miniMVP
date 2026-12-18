@@ -106,6 +106,21 @@ function validateSceneSpread(payload: Record<string, unknown>, fullSet: boolean,
   }
 }
 
+/** IMG-7: no two shots of a script carry the same `prompt_en` (compared in lower case with whitespace collapsed). */
+function validateDistinctPrompts(shots: unknown[], issues: AiIssue[]): void {
+  const byPrompt = new Map<string, string[]>();
+  shots.forEach((shot, index) => {
+    if (!isPlainObject(shot) || !isText(shot.prompt_en)) return;
+    const key = shot.prompt_en.trim().replace(/\s+/g, " ").toLowerCase();
+    const label = Number.isInteger(shot.shot_no) ? String(shot.shot_no) : String(index + 1);
+    byPrompt.set(key, [...(byPrompt.get(key) ?? []), label]);
+  });
+  for (const labels of byPrompt.values()) {
+    if (labels.length < 2) continue;
+    issues.push(issue("PROMPT_DUPLICATE", "shots", `Các cảnh ${labels.join(", ")} có prompt_en giống hệt nhau; mỗi cảnh phải có prompt riêng (góc máy, tư thế, nơi chụp khác nhau).`));
+  }
+}
+
 /** Checks an AI "script" (docs/contracts/ai_calls.md, section 2). Returns every problem; an empty list means valid. */
 export function validateScript(payload: unknown, context: ScriptContext = {}): AiIssue[] {
   if (!isPlainObject(payload)) {
@@ -136,6 +151,7 @@ export function validateScript(payload: unknown, context: ScriptContext = {}): A
       validateShot(shot, index, flowMode, context.scale_anchor === true, context.candidate_scene_ids, issues);
     });
     // A full set lists every shot of the set (the workflow always sends `expected_shots`); a partial redo lists fewer.
+    validateDistinctPrompts(payload.shots, issues);
     validateSceneSpread(payload, expected.length >= (context.images_per_set ?? DEFAULT_IMAGES_PER_SET), issues);
   }
 

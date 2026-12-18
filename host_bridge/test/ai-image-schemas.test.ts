@@ -8,12 +8,15 @@ import { promptMaxChars } from "../src/logic/scale-anchor.js";
 const CANDIDATES = ["cafe_morning", "home_desk", "outdoor_park", "studio_minimal", "night_street"];
 const SCRIPT_CTX = { candidate_scene_ids: CANDIDATES };
 
+/** Distinct words so default shots never repeat a prompt (IMG-7); Agent prompts may not hold digits. */
+const ANGLES = ["front view", "side view", "top view", "low angle", "close detail", "wide view", "back view", "diagonal view"];
+
 function makeShot(shotNo: number, overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     shot_no: shotNo,
     scene_id: "cafe_morning",
     purpose_vi: `Góc chụp số ${shotNo} làm rõ dáng sản phẩm`,
-    prompt_en: "Clean lifestyle photo of the matte black bag on a wooden cafe table, soft morning window light, shallow depth of field",
+    prompt_en: `Clean lifestyle photo of the matte black bag on a wooden cafe table, ${ANGLES[(shotNo - 1) % ANGLES.length]}, soft morning window light, shallow depth of field`,
     aspect_ratio: "3:4",
     ...overrides,
   };
@@ -82,6 +85,35 @@ describe("validateScript with a scale anchor (ANC-4)", () => {
   });
 });
 
+describe("validateScript repeated prompts (IMG-7)", () => {
+  const withPrompts = (prompts: readonly string[]) => ({
+    ...goodScript(),
+    shots: prompts.map((prompt, i) => makeShot(i + 1, { scene_id: SET_SCENES[i], prompt_en: prompt })),
+  });
+  const six = ["a red bag front", "a red bag side", "a red bag top", "a red bag low", "a red bag close", "a red bag wide"];
+
+  it("accepts six different prompts", () => {
+    expect(validateScript(withPrompts(six), SCRIPT_CTX)).toEqual([]);
+  });
+
+  it("refuses two identical prompts and names the shots", () => {
+    const found = validateScript(withPrompts([six[0]!, six[1]!, six[0]!, ...six.slice(3)]), SCRIPT_CTX).filter((i) => i.code === "PROMPT_DUPLICATE");
+    expect(found).toHaveLength(1);
+    expect(found[0]?.message_vi).toContain("1");
+    expect(found[0]?.message_vi).toContain("3");
+  });
+
+  it("refuses prompts that differ only by case or whitespace", () => {
+    expect(codes(validateScript(withPrompts([six[0]!, "  A RED   bag side ", six[2]!, six[3]!, six[4]!, "a red bag   SIDE"]), SCRIPT_CTX))).toContain("PROMPT_DUPLICATE");
+  });
+
+  it("a partial redo of two different shots is valid, of two identical shots is not", () => {
+    const partial = (a: string, b: string) => ({ ...goodScript([2, 4]), shots: [makeShot(2, { prompt_en: a }), makeShot(4, { prompt_en: b })] });
+    expect(validateScript(partial("one view", "other view"), { ...SCRIPT_CTX, expected_shots: [2, 4] })).toEqual([]);
+    expect(codes(validateScript(partial("same view", "same view"), { ...SCRIPT_CTX, expected_shots: [2, 4] }))).toContain("PROMPT_DUPLICATE");
+  });
+});
+
 describe("validateScript scenes per set (IMG-5)", () => {
   const withScenes = (scenes: readonly string[], prompts: readonly string[] = []) => ({
     ...goodScript(),
@@ -108,7 +140,7 @@ describe("validateScript scenes per set (IMG-5)", () => {
   });
 
   it("refuses person shots that all sit in one scene", () => {
-    const prompts = [undefined, PERSON, PERSON, undefined, PERSON, undefined].map((p) => p ?? "Clean photo of the bag on a table");
+    const prompts = [undefined, PERSON, PERSON, undefined, PERSON, undefined].map((p, i) => `${p ?? "Clean photo of the bag on a table"}, ${ANGLES[i]}`);
     const oneScene = withScenes(["cafe_morning", "cafe_morning", "cafe_morning", "home_desk", "cafe_morning", "home_desk"], prompts);
     expect(codes(validateScript(oneScene, SCRIPT_CTX))).toContain("PERSON_SHOTS_ONE_SCENE");
     const spread = withScenes(["cafe_morning", "cafe_morning", "home_desk", "home_desk", "cafe_morning", "home_desk"], prompts);

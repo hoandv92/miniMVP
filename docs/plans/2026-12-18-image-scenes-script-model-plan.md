@@ -85,7 +85,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 ## Amend 2026-12-18 (lần hai): `IMG-7`, `IMG-8`
 - **Branch:** `fix/image-prompt-dupes-logo` (tạo từ `main`; `chore/gemini-script-quality` đã merge).
 
-### [ ] Task 8: Chặn `prompt_en` trùng nhau trong một kịch bản
+### [x] Task 8: Chặn `prompt_en` trùng nhau trong một kịch bản
 - **Criteria:** `IMG-7`
 - **Tier:** standard
 - **Check:** TDD

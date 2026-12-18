@@ -96,7 +96,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được (Task 10).
 - **Planned commit:** `fix(images): reject a script whose shots repeat the same prompt`
 
-### [ ] Task 9: Bộ chấm đối chiếu từng chi tiết dễ sai và chữ logo
+### [x] Task 9: Bộ chấm đối chiếu từng chi tiết dễ sai và chữ logo
 - **Criteria:** `IMG-8`
 - **Tier:** light
 - **Check:** Verify

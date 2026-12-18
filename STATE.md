@@ -3,10 +3,10 @@
 
 - **Updated At:** `2026-12-18` (`/bap-ship`)
 - **Active Branch:** `main`
-- **Current Phase:** `IDLE`: `fix/image-prompt-dupes-logo` đã merge vào `main` và push (`1e3eacd`): `IMG-7` (không `prompt_en` trùng, `PROMPT_DUPLICATE`) và `IMG-8` (prompt chấm dặn đối chiếu chữ logo, cố gắng bắt; chạy thật vẫn bỏ sót "MACE" ở S5 H0395, đã chấp nhận). Plan `2026-12-18-image-scenes-script-model-plan.md` 10/10. Còn mở: FMS Task 11; mỏ neo cỡ từ video (A3) chờ amend `ANC` riêng (đã chốt: tỉ lệ tự động vào ảnh, chưa chấm cả bộ); ngân sách 200 giây model thứ ba; ngành chỉ còn một bối cảnh mới thì kịch bản kẹt; bối cảnh đôi khi lạc đề; dấu phẩy trong `fragile_details` có thể làm AI tách sai mục; mục 2b ở `docs/ideas/2026-12-18-image-quality-open-issues.md`.
-- **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (amend 2026-12-18); FMS `docs/specs/2026-12-17-flow-model-selection.md` chưa đóng; ANC đã đóng
-- **Active Plan File:** `docs/plans/2026-12-18-image-scenes-script-model-plan.md`; FMS plan Task 11 chưa làm
-- **Task Progress:** `10/10`; FMS `10/11`; ANC `15/15` (đóng)
+- **Current Phase:** `IDLE`: `fix/image-prompt-dupes-logo` đã merge vào `main` và push (`1e3eacd`): `IMG-7` (không `prompt_en` trùng, `PROMPT_DUPLICATE`) và `IMG-8` (prompt chấm dặn đối chiếu chữ logo, cố gắng bắt; chạy thật vẫn bỏ sót "MACE" ở S5 H0395, đã chấp nhận). Plan `2026-12-18-image-scenes-script-model-plan.md` 10/10. Còn mở: mỏ neo cỡ từ video (A3) chờ amend `ANC` riêng (đã chốt: tỉ lệ tự động vào ảnh, chưa chấm cả bộ); ngân sách 200 giây model thứ ba; ngành chỉ còn một bối cảnh mới thì kịch bản kẹt; bối cảnh đôi khi lạc đề; dấu phẩy trong `fragile_details` có thể làm AI tách sai mục; mục 2b ở `docs/ideas/2026-12-18-image-quality-open-issues.md`.
+- **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (amend 2026-12-18); FMS `docs/specs/2026-12-17-flow-model-selection.md` đã đóng; ANC đã đóng
+- **Active Plan File:** `docs/plans/2026-12-18-image-scenes-script-model-plan.md`; FMS plan đã xong
+- **Task Progress:** `10/10`; FMS `11/11` (đóng); ANC `15/15` (đóng)
 - **Last Commit:** `1e3eacd chore(release): merge fix/image-prompt-dupes-logo` (`main` = `origin/main`, đã push)
 
 ## Next Action

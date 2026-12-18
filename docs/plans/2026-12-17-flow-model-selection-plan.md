@@ -123,7 +123,7 @@ Mỗi task một commit. `Tier`: `light` (Haiku), `standard` (Sonnet), `deep` (O
 - **How to see:** Telegram → tin duyệt ảnh có dòng "tạo bằng Nano Banana 2.1 vì ..."; `D:\camflow\flow\quota.json`.
 - **Planned commit:** `chore(n8n): ship the Flow model selection and record the live run`
 
-### [ ] Task 11: Cổng kiểm cuối và chốt `ANC`
+### [x] Task 11: Cổng kiểm cuối và chốt `ANC`
 - **Criteria:** `FMS-8` (và đóng `ANC-9`, `ANC-10` của plan `docs/plans/2026-12-17-image-scale-anchor-plan.md`)
 - **Tier:** light
 - **Check:** Verify

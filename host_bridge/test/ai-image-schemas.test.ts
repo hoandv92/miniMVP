@@ -120,6 +120,16 @@ describe("validateScript scenes per set (IMG-5)", () => {
     expect(codes(validateScript(stray, SCRIPT_CTX))).toContain("SCENE_ID_NOT_IN_SHOTS");
   });
 
+  it("the workflow always sends expected_shots: a list of every shot of the set is still a full set, a shorter one a partial redo", () => {
+    const oneScene = withScenes(Array(6).fill("cafe_morning"));
+    const all = { ...SCRIPT_CTX, expected_shots: [1, 2, 3, 4, 5, 6], images_per_set: 6 };
+    expect(codes(validateScript(oneScene, all))).toContain("SCENES_PER_SET_INVALID");
+    expect(validateScript(goodScript(), all)).toEqual([]);
+    expect(codes(validateScript(withScenes(Array(6).fill("cafe_morning")), { ...SCRIPT_CTX, expected_shots: [1, 2, 3, 4, 5, 6] }))).toContain("SCENES_PER_SET_INVALID"); // images_per_set defaults to 6
+    const partial = { ...goodScript([2, 4]), shots: [makeShot(2, { scene_id: "home_desk" }), makeShot(4, { scene_id: "home_desk" })], scene_id: "home_desk" };
+    expect(validateScript(partial, { ...SCRIPT_CTX, expected_shots: [2, 4], images_per_set: 6 })).toEqual([]);
+  });
+
   it("a partial redo may use one scene", () => {
     expect(validateScript(goodScript([2, 4]), { ...SCRIPT_CTX, expected_shots: [2, 4] })).toEqual([]);
     const one = { ...goodScript([2, 4]), shots: [makeShot(2, { scene_id: "home_desk" }), makeShot(4, { scene_id: "home_desk" })], scene_id: "home_desk" };

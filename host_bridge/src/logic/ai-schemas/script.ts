@@ -1,6 +1,6 @@
 import { MAX_SHOT_LINE_CHARS, shotLine } from "../../flow/agent/prompt.js";
 import { isPersonShotPrompt, WRIST_SENTENCE_MAX_CHARS, SCALE_ANCHOR_SENTENCE } from "../scale-anchor.js";
-import { type AiIssue, expectedNumbers, isPlainObject, isText, issue, moneyIssues, numbersMatch } from "./common.js";
+import { type AiIssue, DEFAULT_IMAGES_PER_SET, expectedNumbers, isPlainObject, isText, issue, moneyIssues, numbersMatch } from "./common.js";
 
 export interface ScriptContext {
   /** Candidate scene ids from `/logic/pick-scenes`; checked when provided. */
@@ -135,7 +135,8 @@ export function validateScript(payload: unknown, context: ScriptContext = {}): A
     payload.shots.forEach((shot, index) => {
       validateShot(shot, index, flowMode, context.scale_anchor === true, context.candidate_scene_ids, issues);
     });
-    validateSceneSpread(payload, context.expected_shots === undefined, issues);
+    // A full set lists every shot of the set (the workflow always sends `expected_shots`); a partial redo lists fewer.
+    validateSceneSpread(payload, expected.length >= (context.images_per_set ?? DEFAULT_IMAGES_PER_SET), issues);
   }
 
   moneyIssues(payload, "", issues);

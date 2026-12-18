@@ -60,7 +60,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** `D:\camflow\sku\<SKU>\02_images\...\script.json` của bộ mới có `scene_id` từng cảnh (sau Task 6).
 - **Planned commit:** `chore(sop): ask for two to three scenes per set with a scene per shot`
 
-### [ ] Task 6: Nối workflow `image_round`, đẩy n8n, khởi động lại host_bridge
+### [x] Task 6: Nối workflow `image_round`, đẩy n8n, khởi động lại host_bridge
 - **Criteria:** `AI-2`, `IMG-5`, `IMG-6`
 - **Tier:** standard
 - **Check:** Verify

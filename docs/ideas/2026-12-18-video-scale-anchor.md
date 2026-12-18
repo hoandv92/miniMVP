@@ -31,6 +31,12 @@
 
 `sku_intake` (bước phân tích), `host_bridge/src/files/` (tách khung), prompt `analyze_product.md` (chọn khung và ước lượng tỉ lệ), `ai-schemas/brief.ts` (nguồn của `scale_anchor_image`), `score_images.md` (phép chấm cả bộ), hợp đồng `ai_calls.md`, `host_bridge_api.md`, `data_tables.md`. Sau khi có spec mới cần thử trên H0398 (không có mỏ neo) và một SKU đã có mỏ neo.
 
+## 4b. Quyết định của Bắp Đại Ca (2026-12-18, lúc `/bap-amend` mức A)
+
+- **Đã chốt:** tỉ lệ Gemini ước lượng từ khung video **tự động đưa vào ảnh**, không chờ xác nhận tay ở `/intake`. MeoHuHong đã nêu rủi ro: ước lượng có thể lệch vài chục phần trăm.
+- **Đã chốt:** **chưa** thêm phép chấm cả bộ; chạy thật vài bộ rồi quyết sau.
+- Ý tưởng này làm ở một lần `/bap-amend` spec `ANC` riêng, sau `IMG-7` và `IMG-8`.
+
 ## 5. Bước kế tiếp
 
 Bắp Đại Ca chốt các điểm **Chờ quyết** (có cho tự động đưa tỉ lệ ước lượng vào ảnh không, hay luôn qua xác nhận tay; có thêm phép chấm cả bộ không), rồi `/bap-amend` spec `ANC`. Không sửa mã trước khi có amend.

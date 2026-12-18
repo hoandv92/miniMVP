@@ -7,6 +7,8 @@
 
 ## 1. Lỗi ảnh còn thấy ở vòng 3 của H0398W
 
+> **Cập nhật 2026-12-18 (`/bap-amend` mức A):** mục 1 đóng theo quyết định của Bắp Đại Ca (không cho mã gắn áo, xem change log ANC lần hai, ba; `ANC-11`); mục 2 xong (`ANC-12`); mục 3 chờ amend `ANC` riêng (quyết định ở `2026-12-18-video-scale-anchor.md` §4b); mục 8 → `IMG-7`, mục 9 → `IMG-8` (spec mini-mvp, plan `2026-12-18-image-scenes-script-model-plan.md` Task 8–10).
+
 | # | Mức | Lỗi | Bằng chứng | Hướng xử lý (đề xuất, chưa duyệt) |
 | --- | --- | --- | --- | --- |
 | 1 | A | **Trang phục lại dồn về be, kem, lanh, khaki** (5/6 ảnh), dù SOP đã cấm | `round_3`: kịch bản AI không ghi tên trang phục nào, chỉ "chic outfit", Flow tự chọn be | Mã tự gắn cụm áo cho mỗi cảnh có người, lấy lần lượt từ bảng 12 màu của luật 8 (hàm thuần trong `host_bridge/src/logic/`, như `anchorShots`), kèm test; không phụ thuộc AI |

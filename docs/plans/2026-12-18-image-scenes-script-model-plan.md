@@ -81,3 +81,39 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **Green implementation:** tick `IMG-5`, `IMG-6`, `AI-2` với bằng chứng.
 - **How to see:** tin duyệt ảnh trên Telegram: các ảnh ở 2–3 nơi khác nhau.
 - **Planned commit:** `docs(spec): tick IMG-5, IMG-6 and AI-2 after the live run`
+
+## Amend 2026-12-18 (lần hai): `IMG-7`, `IMG-8`
+- **Branch:** `fix/image-prompt-dupes-logo` (tạo từ `main`; `chore/gemini-script-quality` đã merge).
+
+### [ ] Task 8: Chặn `prompt_en` trùng nhau trong một kịch bản
+- **Criteria:** `IMG-7`
+- **Tier:** standard
+- **Check:** TDD
+- **Files:** `host_bridge/src/logic/ai-schemas/script.ts`, `host_bridge/test/ai-image-schemas.test.ts`, `docs/contracts/ai_calls.md` §2 (thêm mã lỗi `PROMPT_DUPLICATE`)
+- **Config / constants:** mã lỗi `PROMPT_DUPLICATE` (hằng có tên như các mã lỗi khác); không thêm tham số tinh chỉnh.
+- **Red / verification step:** test: hai cảnh cùng `prompt_en` → lỗi `PROMPT_DUPLICATE` nêu số hai cảnh; chỉ khác hoa thường hoặc khoảng trắng → vẫn lỗi; sáu prompt khác nhau → hợp lệ; làm lại một phần hai cảnh khác nhau → hợp lệ. Kiểm thêm: workflow `image_round` có cho AI viết lại khi `validate-ai` báo lỗi kịch bản (đọc node; nếu không có thì báo Bắp Đại Ca, không tự thêm).
+- **Green implementation:** chuẩn hoá chuỗi rồi gom theo giá trị trong `validateScript`; thông điệp tiếng Việt.
+- **How to see:** không nhìn thấy được (Task 10).
+- **Planned commit:** `fix(images): reject a script whose shots repeat the same prompt`
+
+### [ ] Task 9: Bộ chấm đối chiếu từng chi tiết dễ sai và chữ logo
+- **Criteria:** `IMG-8`
+- **Tier:** light
+- **Check:** Verify
+- **Files:** `sop/prompts/score_images.md`, `docs/contracts/ai_calls.md` §3 nếu đổi mô tả
+- **Config / constants:** không.
+- **Red / verification step:** đọc lại prompt: có câu bắt buộc kiểm từng mục `fragile_details`, chữ và logo so từng ký tự với ảnh tham chiếu, sai một ký tự là `pass: false` với lý do "sai chữ trên logo"; biến `{{fragile_details}}` giữ nguyên; `python .hooks/kit.py check --full` đạt.
+- **Green implementation:** sửa chữ prompt.
+- **How to see:** sau Task 10, tin duyệt ảnh có lý do "sai chữ trên logo" ở ảnh logo méo.
+- **Planned commit:** `chore(sop): make the scorer check every fragile detail and logo letter`
+
+### [ ] Task 10: Chạy thật và tick `IMG-7`, `IMG-8`
+- **Criteria:** `IMG-7`, `IMG-8`
+- **Tier:** standard
+- **Check:** Verify
+- **Files:** spec (tick kèm bằng chứng), `docs/ideas/2026-12-18-image-quality-open-issues.md` (đánh dấu mục 8, 9), `STATE.md`
+- **Config / constants:** không.
+- **Red / verification step:** khởi động lại host_bridge (PID mới, `/health` ok); Bắp Đại Ca chạy `/images` hoặc `/retry` một SKU có logo (ví dụ H0395); MeoHuHong xem `script.json` (không prompt trùng; nhật ký có lỗi `PROMPT_DUPLICATE` thì AI đã viết lại) và `scores.json` (ảnh logo méo bị `pass: false` đúng lý do).
+- **Green implementation:** tick tiêu chí với bằng chứng.
+- **How to see:** tin duyệt ảnh trên Telegram: ảnh có chữ logo sai bị đánh dấu "sai chữ trên logo".
+- **Planned commit:** `docs(spec): tick IMG-7 and IMG-8 after the live run`

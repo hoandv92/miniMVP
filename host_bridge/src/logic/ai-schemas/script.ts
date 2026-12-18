@@ -150,8 +150,8 @@ export function validateScript(payload: unknown, context: ScriptContext = {}): A
     payload.shots.forEach((shot, index) => {
       validateShot(shot, index, flowMode, context.scale_anchor === true, context.candidate_scene_ids, issues);
     });
-    // A full set lists every shot of the set (the workflow always sends `expected_shots`); a partial redo lists fewer.
     validateDistinctPrompts(payload.shots, issues);
+    // A full set lists every shot of the set (the workflow always sends `expected_shots`); a partial redo lists fewer.
     validateSceneSpread(payload, expected.length >= (context.images_per_set ?? DEFAULT_IMAGES_PER_SET), issues);
   }
 

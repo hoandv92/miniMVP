@@ -27,10 +27,10 @@ export interface GeminiSettings {
 /** Used only when `sop/gemini.json` cannot be read at all; same values as the committed file. */
 export const DEFAULT_GEMINI_SETTINGS: GeminiSettings = {
   fallback_models: ["gemini-3.8-flash", "gemini-3.5-flash-lite"],
-  call_timeout_ms: 45_000,
+  call_timeout_ms: 90_000,
   image_call_timeout_ms: 75_000,
   model_pause_ms: 120_000,
-  model_overload_hits: 2,
+  model_overload_hits: 1,
 };
 
 const timeout = z.number().int().min(MIN_TIMEOUT_MS).max(MAX_TIMEOUT_MS);

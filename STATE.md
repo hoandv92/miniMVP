@@ -1,16 +1,17 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-pause`, `/bap-ship` and `kit.py commit`.
 
-- **Updated At:** `2026-12-18 03:10` (`/bap-pause`)
-- **Active Branch:** `main`
-- **Current Phase:** `IDLE`: `feat/anc-outfit` đã merge vào `main` và push. Còn mở: `ANC-10` (Task 9, cần SKU có ảnh nhà cung cấp có người), FMS Task 11; việc ảnh mức A/B trong `docs/ideas/2026-12-18-image-quality-open-issues.md`.
-- **Active Spec File:** `docs/specs/2026-12-17-flow-model-selection.md`, `docs/specs/2026-12-17-image-scale-anchor.md` (chưa đóng: FMS-1..8 và ANC-1..8, ANC-10 chưa tick)
-- **Active Plan File:** `docs/plans/2026-12-17-flow-model-selection-plan.md` (Task 11 chưa làm); `docs/plans/2026-12-17-image-scale-anchor-plan.md` (Task 9 chưa làm, chờ SKU mới có ảnh người nhà cung cấp)
-- **Task Progress:** FMS `10/11`; ANC `12/13` (chỉ Task 9 mở: ANC-10)
-- **Last Commit:** `9bddfde chore(state): idle on main after shipping feat/anc-outfit` (đã push `origin/main`; merge `9c0bba1`)
+- **Updated At:** `2026-12-18` (`/bap-plan`)
+- **Active Branch:** `fix/anc-anchor-dedupe`
+- **Current Phase:** `READY_TO_BUILD`: amend ANC lần bốn sau lượt chạy thật H0395 (ảnh bắt chước mỏ neo; `anchor.jpg` trùng `ref_1.jpg`). Làm Task 14 (mã), rồi Task 15 (chạy lại H0395).
+- **Active Spec File:** `docs/specs/2026-12-17-image-scale-anchor.md` (ANC-3, ANC-4, ANC-10 sửa lần bốn); `docs/specs/2026-12-17-flow-model-selection.md` (FMS Task 11 còn mở, ngoài nhánh này)
+- **Active Plan File:** `docs/plans/2026-12-17-image-scale-anchor-plan.md`
+- **Task Progress:** ANC `12/15` (mở: Task 9, 14, 15; Task 9 đóng cùng Task 15); FMS `10/11`
+- **Last Commit:** `9b53c01 chore(state): pause after shipping feat/anc-outfit`
 
 ## Next Action
-- **Lệnh tiếp theo:** `/bap-start`, rồi chọn một việc: (1) nhập SKU mới có ảnh nhà cung cấp có người để kiểm `ANC-10`; (2) việc ảnh mức A/B trong `docs/ideas/2026-12-18-image-quality-open-issues.md`; (3) FMS Task 11 (`check --full` đã đạt, cần tick FMS-1..8).
+- **Lệnh tiếp theo (2026-12-18, `/bap-plan`):** `/bap-code 14` trên `fix/anc-anchor-dedupe`; sau đó Task 15 cần Bắp Đại Ca đồng ý đẩy `image_round` và chạy lại ảnh H0395.
+- **Cũ (trước amend):** `/bap-start`, rồi chọn một việc: (1) nhập SKU mới có ảnh nhà cung cấp có người để kiểm `ANC-10`; (2) việc ảnh mức A/B trong `docs/ideas/2026-12-18-image-quality-open-issues.md`; (3) FMS Task 11 (`check --full` đã đạt, cần tick FMS-1..8).
 - **SOP ảnh (2026-12-18):** `image_script.md` và `image_rules.md` về bản 4/12 + luật 7 (cỡ bằng chữ); bộ chấm không chấm lộ mặt; mã chỉ thêm câu cổ tay; giới hạn `prompt_max_chars` = 330; Flow dùng Nano Banana 2.1.
 - **Model Flow (2026-12-18, Bắp Đại Ca chốt):** miniMVP dùng Nano Banana 2.1 cho mọi SKU: bảng `settings` trên n8n đặt `flow_model` = `Nano Banana 2.1` (trước là Nano Banana 3), `flow_model_small` đã là 2.1; không còn chuyển dự phòng. Đổi lại Nano Banana 3: đặt `flow_model` về `Nano Banana 3` (hàng id 21). Nâng 2K đã bỏ từ spec `2026-12-11-drop-2k-upscale` (không còn mã nâng 2K). Seed `n8n/data_tables/settings.rows.json` giữ `flow_model` rỗng, không đổi. FMS-9 (a) (c) hết ý nghĩa nếu giữ một model: hỏi lại Bắp Đại Ca có đóng FMS bằng cách này không.
 - **Sửa lỗi H0351 đã đẩy (2026-12-18, `f2d3f1c`):** giới hạn `prompt_en` dặn AI giảm còn 330 (không mỏ neo) vì câu cổ tay làm trần thật tụt còn 397 trong khi Gemini viết 421–466; tin thử lại nêu đúng giới hạn. `image_round` đã đẩy (sao lưu `image_round_before_anc2_2026-12-18.json`), host_bridge đã khởi động lại (health ok). **Bắp Đại Ca gõ lại `/retry H0351 images 02`** và báo kết quả; nếu AI vẫn viết quá dài thì cân nhắc rút phần cố định hoặc thêm lần thử thứ ba.

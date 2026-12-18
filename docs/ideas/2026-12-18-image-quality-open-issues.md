@@ -27,6 +27,15 @@
    - ANC (`docs/specs/2026-12-17-image-scale-anchor.md`): ANC-9 và ANC-10 (xác nhận tỉ lệ sát thực tế hơn) đóng ở FMS Task 11; thực tế tỉ lệ vẫn lệch ở SKU không có mỏ neo (mục 1.3).
 5. **Dữ liệu dở:** `H0351T` còn `blocked` ở vòng 1 (đã sinh ảnh); `H0397W` đã chép vào inbox, kết quả chưa được xem; `H0397T`, `H0398T`, `H0397U`, `H0398U` ở trạng thái `cancelled`.
 
+## 2b. Lỗi thấy ở lượt chạy thật H0395 (2026-12-18, ghi sau amend ANC lần bốn)
+
+Bằng chứng: `D:\camflow\sku\H0395\02_images\round_2\script.json`, `round_3\*.png`, `round_*\scores.json`.
+
+| # | Mức | Lỗi | Hướng xử lý |
+|---|---|---|---|
+| 8 | A | **Vòng 2 AI lặp một prompt cho 5 cảnh có người** (cùng 417 ký tự, "bright home entryway… bag sits at hip height"), bỏ qua phản hồi "đường phố hiện đại, streetwear"; bộ chấm vẫn cho 6/6 đạt. | Kiểm trong `validate-ai`: các `prompt_en` của một bộ không được trùng nhau; kiểm prompt đã nhắc phản hồi của người duyệt. Cần `/bap-spec` hoặc `/bap-amend` spec kịch bản ảnh. |
+| 9 | A | **Bộ chấm bỏ sót chữ logo sai** ở r3 S1 "MIOSHE & MADE", S4 "BIAODIE & MAIE", S5 "MIAOSHE & BUOS": `pass: true`, `issues` rỗng (r1 từng bắt "sai chữ trên logo"). `fragile_details` của brief có "Logo MIAOSHE & MADE". | Xem lại `score_images.md`: bắt buộc đối chiếu từng chi tiết trong `fragile_details`; thử lại trên bộ H0395 r3. |
+
 ## 3. Thay đổi của đợt này (để tra cứu)
 
 - `sop/image_rules.md`, `sop/prompts/image_script.md`, `sop/prompts/score_images.md`: nền đa dạng, trang phục theo bảng màu, không lộ mặt, một màu một ảnh, không phụ kiện lạ, bộ chấm nhận mọi màu trong `colors`.

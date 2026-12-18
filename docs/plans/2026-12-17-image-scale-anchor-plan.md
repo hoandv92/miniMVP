@@ -155,7 +155,30 @@ Mỗi task một commit. `Tier`: `light` (Haiku), `standard` (Sonnet), `deep` (O
 - **How to see:** Telegram → tin duyệt ảnh: áo trung tính tương phản với sản phẩm, cổ tay trống.
 - **Planned commit:** `docs(state): record the outfit run`
 
+### [ ] Task 14: Loại ảnh tham chiếu trùng nguồn với mỏ neo, siết câu cố định (amend 2026-12-18, lần bốn)
+- **Criteria:** `ANC-3`, `ANC-4`
+- **Tier:** standard
+- **Check:** TDD
+- **Files:** `host_bridge/src/logic/scale-anchor.ts`, `host_bridge/src/routes/logic.ts` (nếu route chưa nhận `reference_images` và `scale_anchor_image` của brief), `n8n/workflows/image_round.json` (node `Anchor shots` gửi thêm hai trường này), `host_bridge/test/logic-scale-anchor.test.ts`, `docs/contracts/host_bridge_api.md`
+- **Config / constants:** `SCALE_ANCHOR_SENTENCE` là hằng có test; không số
+- **Red / verification step:** test đỏ trước: brief có `reference_images = ["a.jpg","b.jpg","c.jpg"]`, `scale_anchor_image = "a.jpg"`, `reference_files = [ref_1, ref_2, ref_3]`, anchor `anchor.jpg` → cảnh có người mang `[ref_2, ref_3, anchor.jpg]`; không trùng thì như cũ; thiếu `reference_images` trong đầu vào thì rơi về hành vi cũ (so tên file); cảnh không người không đổi; câu cố định chứa ý "khác áo, tư thế, góc máy, nơi chụp", không chữ số, dòng cuối ≤ 480 và `promptMaxChars` còn khớp.
+- **Green implementation:** hàm thuần dựng danh sách ảnh theo nguồn (`reference_images[i]` ↔ `reference_files[i]`), sửa câu cố định, nối route và workflow trong repo (chưa đẩy n8n), cập nhật hợp đồng cùng commit.
+- **How to see:** không có thay đổi nhìn thấy được tới Task 15.
+- **Planned commit:** `fix(logic): drop the reference that is the anchor source, tell Flow to vary outfit and pose`
+
+### [ ] Task 15: Chạy lại bộ ảnh H0395 và kiểm ANC-10 (amend 2026-12-18, lần bốn)
+- **Criteria:** `ANC-10`, `ANC-9`
+- **Tier:** light
+- **Check:** Verify
+- **Files:** `STATE.md`, `docs/specs/2026-12-17-image-scale-anchor.md`
+- **Config / constants:** —
+- **Red / verification step:** cần Bắp Đại Ca đồng ý: sao lưu `image_round` rồi đẩy bằng `push.mjs`, khởi động lại host_bridge nếu mã đổi (Flow phải `idle`). Bắp Đại Ca chạy lại ảnh H0395 (làm lại cả bộ). Kiểm: `job.json` cảnh có người mang đúng hai ảnh đầu khác nguồn mỏ neo, mỏ neo ở cuối; ảnh sinh không lặp áo, quần, tư thế quay lưng của mỏ neo; Bắp Đại Ca xác nhận tỉ lệ và không bắt chước.
+- **Green implementation:** ghi kết quả vào spec; đạt thì tick `ANC-3`, `ANC-4`, `ANC-10`; chưa đạt thì ghi lại và quay lại bàn phương án dự phòng (cắt ảnh mỏ neo, hoặc ép chọn mỏ neo thân trước) qua `/bap-amend`.
+- **How to see:** Telegram → tin duyệt ảnh H0395 vòng mới: người mẫu mặc đồ và tư thế khác ảnh nhà cung cấp, túi cỡ sát thật.
+- **Planned commit:** `docs(spec): record the H0395 anchor rerun`
+
 ## Ghi chú
+- Amend 2026-12-18 (lần bốn): Task 14, 15 phủ `ANC-3`, `ANC-4`, `ANC-10` sau lượt chạy thật H0395; Task 5, 8 giữ tick như lịch sử.
 - 2026-12-18: Task 13 và 10 đóng (check --full đạt; Bắp Đại Ca xác nhận bộ H0351 và H0398W ổn hơn). Task 9 còn mở vì `ANC-10` chưa có SKU mới với ảnh nhà cung cấp có người; workflow đã đẩy lên n8n.
 - Amend 2026-12-18: Task 11, 12 làm **trước** Task 9; Task 9 đẩy cả hai lên n8n cùng lượt; `ANC-11`, `ANC-12` phủ ở T11, T12, T13.
 - Phủ tiêu chí: `ANC-1` T1; `ANC-2` T2, T3; `ANC-3` T5, T8; `ANC-4` T5, T6, T8; `ANC-5` T4, T6, T8; `ANC-6` T7; `ANC-7` T4, T7, T8; `ANC-8` T4, T8; `ANC-9` T9, T10; `ANC-10` T9.

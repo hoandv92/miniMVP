@@ -5,7 +5,7 @@ Workflow đưa nguyên file này vào prompt viết kịch bản ảnh và promp
 ## Luôn đúng
 - Sản phẩm trong ảnh phải giống ảnh tham chiếu: hình dáng, màu, số nút, logo của chính sản phẩm, chất liệu. Không thêm, không bớt chi tiết.
 - Không chữ, số, logo hay hình mờ nào khác trên ảnh. Không logo của hãng khác.
-- Sản phẩm là trung tâm, rõ nét, chiếm phần lớn khung ở ít nhất 4/6 ảnh.
+- Sản phẩm là trung tâm, rõ nét. Ở các ảnh không có người, sản phẩm chiếm phần lớn khung; luật "chiếm phần lớn khung" không áp cho ảnh có người.
 - Ánh sáng tự nhiên, màu thật; không lọc màu quá đà.
 - Tỉ lệ khung 1:1 (lấy từ settings.image_aspect_ratio). Bộ 6 ảnh: 1 ảnh chính toàn cảnh, 2 ảnh đang dùng, 1 ảnh cận chi tiết, 1 ảnh kích thước hoặc so sánh tay người, 1 ảnh bối cảnh rộng.
 - Người trong ảnh (nếu có): **một** người mẫu **trẻ, mảnh mai, thon gọn**, giới tính **theo `gender` của brief** (nữ cho hàng nữ, nam cho hàng nam; unisex thì chọn theo câu chuyện), nét mặt và cấu trúc khuôn mặt người **Campuchia (Khmer)** nhưng **da trắng sứ, sáng ấm, tự nhiên** (không da ngăm, không trắng bệch); không người mẫu phương Tây, không người Đông Á. Trang phục **hiện đại, thanh lịch, tối giản, hợp với sản phẩm**; không trang phục truyền thống, không quê mùa. Tay và ngón tay tự nhiên. Câu tiếng Anh bắt buộc chép nguyên vào prompt của mọi ảnh có người: hàng nữ `young slim Khmer woman, fair warm skin, chic outfit, alone`; hàng nam `young slim Khmer man, fair warm skin, smart casual, alone`. *(chỉnh 2026-12-03: theo giới tính sản phẩm)* *(Bắp Đại Ca duyệt 2026-12-02, chỉnh 2026-12-03)*

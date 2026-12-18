@@ -11,6 +11,7 @@ const SCRIPT_CTX = { candidate_scene_ids: CANDIDATES };
 function makeShot(shotNo: number, overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     shot_no: shotNo,
+    scene_id: "cafe_morning",
     purpose_vi: `Góc chụp số ${shotNo} làm rõ dáng sản phẩm`,
     prompt_en: "Clean lifestyle photo of the matte black bag on a wooden cafe table, soft morning window light, shallow depth of field",
     aspect_ratio: "3:4",
@@ -18,11 +19,14 @@ function makeShot(shotNo: number, overrides: Record<string, unknown> = {}): Reco
   };
 }
 
+/** A full set uses three scenes (IMG-5); shot n gets the scene at its position. */
+const SET_SCENES = ["cafe_morning", "cafe_morning", "home_desk", "home_desk", "outdoor_park", "outdoor_park"];
+
 function goodScript(shotNumbers: readonly number[] = [1, 2, 3, 4, 5, 6]): Record<string, unknown> {
   return {
     scene_id: "cafe_morning",
     story_vi: "Nhân viên văn phòng mang túi đi làm buổi sáng, gọn nhẹ và lịch sự.",
-    shots: shotNumbers.map((n) => makeShot(n)),
+    shots: shotNumbers.map((n) => makeShot(n, { scene_id: SET_SCENES[n - 1] ?? "cafe_morning" })),
   };
 }
 
@@ -75,6 +79,51 @@ describe("validateScript with a scale anchor (ANC-4)", () => {
     const result = validateAi("script", one(filler(700)), { ...CTX, scale_anchor: true });
     expect(result.ok).toBe(false);
     expect(codes(result.ok ? [] : result.errors)).toContain("PROMPT_TOO_LONG");
+  });
+});
+
+describe("validateScript scenes per set (IMG-5)", () => {
+  const withScenes = (scenes: readonly string[], prompts: readonly string[] = []) => ({
+    ...goodScript(),
+    shots: scenes.map((scene, i) => makeShot(i + 1, { scene_id: scene, ...(prompts[i] ? { prompt_en: prompts[i] } : {}) })),
+  });
+  const PERSON = "young slim Khmer woman, alone, wearing a light blue blouse, the bag sits at hip height";
+
+  it("accepts two or three scenes in a full set", () => {
+    expect(validateScript(withScenes(["cafe_morning", "cafe_morning", "cafe_morning", "home_desk", "home_desk", "home_desk"]), SCRIPT_CTX)).toEqual([]);
+    expect(validateScript(goodScript(), SCRIPT_CTX)).toEqual([]);
+  });
+
+  it("refuses a full set with one scene, or with four", () => {
+    expect(codes(validateScript(withScenes(Array(6).fill("cafe_morning")), SCRIPT_CTX))).toContain("SCENES_PER_SET_INVALID");
+    expect(codes(validateScript(withScenes(["cafe_morning", "home_desk", "outdoor_park", "studio_minimal", "cafe_morning", "home_desk"]), SCRIPT_CTX))).toContain("SCENES_PER_SET_INVALID");
+  });
+
+  it("refuses a shot without scene_id, or with a scene that is not a candidate", () => {
+    const missing = goodScript() as { shots: Record<string, unknown>[] };
+    delete missing.shots[2]?.scene_id;
+    expect(codes(validateScript(missing, SCRIPT_CTX))).toContain("SHOT_SCENE_ID_INVALID");
+    const unknown = withScenes(["cafe_morning", "cafe_morning", "beach_sunset", "home_desk", "home_desk", "home_desk"]);
+    expect(codes(validateScript(unknown, SCRIPT_CTX))).toContain("SCENE_ID_NOT_CANDIDATE");
+  });
+
+  it("refuses person shots that all sit in one scene", () => {
+    const prompts = [undefined, PERSON, PERSON, undefined, PERSON, undefined].map((p) => p ?? "Clean photo of the bag on a table");
+    const oneScene = withScenes(["cafe_morning", "cafe_morning", "cafe_morning", "home_desk", "cafe_morning", "home_desk"], prompts);
+    expect(codes(validateScript(oneScene, SCRIPT_CTX))).toContain("PERSON_SHOTS_ONE_SCENE");
+    const spread = withScenes(["cafe_morning", "cafe_morning", "home_desk", "home_desk", "cafe_morning", "home_desk"], prompts);
+    expect(validateScript(spread, SCRIPT_CTX)).toEqual([]);
+  });
+
+  it("the top scene_id must be one of the shots' scenes", () => {
+    const stray = { ...goodScript(), scene_id: "night_street" };
+    expect(codes(validateScript(stray, SCRIPT_CTX))).toContain("SCENE_ID_NOT_IN_SHOTS");
+  });
+
+  it("a partial redo may use one scene", () => {
+    expect(validateScript(goodScript([2, 4]), { ...SCRIPT_CTX, expected_shots: [2, 4] })).toEqual([]);
+    const one = { ...goodScript([2, 4]), shots: [makeShot(2, { scene_id: "home_desk" }), makeShot(4, { scene_id: "home_desk" })], scene_id: "home_desk" };
+    expect(validateScript(one, { ...SCRIPT_CTX, expected_shots: [2, 4] })).toEqual([]);
   });
 });
 

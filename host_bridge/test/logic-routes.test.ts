@@ -298,7 +298,7 @@ describe("logic routes", () => {
     const scriptPayload = {
       scene_id: "s1",
       story_vi: "Túi gọn nhẹ đi làm.",
-      shots: [{ shot_no: 2, purpose_vi: "Cận cảnh khóa", prompt_en: "Clean bag photo on oak desk", aspect_ratio: "3:4" }],
+      shots: [{ shot_no: 2, scene_id: "s1", purpose_vi: "Cận cảnh khóa", prompt_en: "Clean bag photo on oak desk", aspect_ratio: "3:4" }],
     };
     const okScript = (
       await (

@@ -16,7 +16,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được (xem nhật ký `host_bridge-*.jsonl` ở Task 6).
 - **Planned commit:** `feat(gemini): pick the fallback chain by call purpose`
 
-### [ ] Task 2: Kịch bản có `scene_id` từng cảnh, 2–3 bối cảnh mỗi bộ
+### [x] Task 2: Kịch bản có `scene_id` từng cảnh, 2–3 bối cảnh mỗi bộ
 - **Criteria:** `IMG-5`
 - **Tier:** standard
 - **Check:** TDD

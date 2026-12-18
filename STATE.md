@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-pause`, `/bap-ship` and `kit.py commit`.
 
-- **Updated At:** `2026-12-18 14:05` (`/bap-plan`)
+- **Updated At:** `2026-12-18 14:06` (`/bap-plan`)
 - **Active Branch:** `chore/gemini-script-quality`
 - **Current Phase:** `READY_TO_BUILD`: amend IMG-3/5/6, AI-1/2 (2–3 bối cảnh mỗi bộ, luật dùng lại bối cảnh, chuỗi model kịch bản ảnh không lite); plan `docs/plans/2026-12-18-image-scenes-script-model-plan.md` 0/7. Trên nhánh đã có `3b2af22` (Gemini 90s), `185cd7c` (SOP trang phục/tóc/da), `3d79c63` (trần 850/450), `ae96515` (200 bối cảnh, đã nhập n8n). Trước đó IDLE: `fix/anc-anchor-dedupe` đã merge vào `main` và push (`52a6728`). Spec ANC 12/12 tiêu chí, plan 15/15. Còn mở: FMS Task 11 (tick FMS-1..8, quyết FMS-9 vì đang dùng một model Nano Banana 2.1); lỗi ảnh ở `docs/ideas/2026-12-18-image-quality-open-issues.md` (mục 2b: chữ logo méo bộ chấm bỏ sót, AI lặp prompt khi có phản hồi, dịp lễ Giáng sinh lọt vào bộ ảnh; mục A: quần đen dồn gam).
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (amend 2026-12-18); FMS `docs/specs/2026-12-17-flow-model-selection.md` chưa đóng; ANC đã đóng
 - **Active Plan File:** `docs/plans/2026-12-18-image-scenes-script-model-plan.md`; FMS plan Task 11 chưa làm
-- **Task Progress:** `4/7`; FMS `10/11`; ANC `15/15` (đóng)
-- **Last Commit:** `feat(images): keep each redone shot's scene and count every scene of a set (Task 4)` (đã push `origin/main`)
+- **Task Progress:** `5/7`; FMS `10/11`; ANC `15/15` (đóng)
+- **Last Commit:** `chore(sop): ask for two to three scenes per set with a scene per shot (Task 5)` (đã push `origin/main`)
 
 ## Next Action
 - **Lệnh tiếp theo (2026-12-18):** `/bap-pause`, hoặc `/bap-start` rồi chọn: (1) FMS Task 11 (hỏi lại Bắp Đại Ca có đóng FMS bằng một model Nano Banana 2.1 không); (2) việc ảnh trong `docs/ideas/2026-12-18-image-quality-open-issues.md` (mục 2b, qua `/bap-amend` hoặc `/bap-spec` mới). Host_bridge đã khởi động lại với mã mới (câu có "face"), `image_round` trên n8n khớp repo.

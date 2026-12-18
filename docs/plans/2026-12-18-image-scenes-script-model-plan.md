@@ -49,7 +49,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(images): keep each redone shot's scene and count every scene of a set`
 
-### [ ] Task 5: Chữ SOP kịch bản cho 2–3 bối cảnh
+### [x] Task 5: Chữ SOP kịch bản cho 2–3 bối cảnh
 - **Criteria:** `IMG-5`
 - **Tier:** light
 - **Check:** Verify

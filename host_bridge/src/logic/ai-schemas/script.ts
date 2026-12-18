@@ -1,6 +1,6 @@
 import { MAX_SHOT_LINE_CHARS, shotLine } from "../../flow/agent/prompt.js";
 import { isPersonShotPrompt, WRIST_SENTENCE_MAX_CHARS, SCALE_ANCHOR_SENTENCE } from "../scale-anchor.js";
-import { type AiIssue, expectedNumbers, isPlainObject, isText, issue, moneyIssues, numbersMatch } from "./common.js";
+import { type AiIssue, DEFAULT_IMAGES_PER_SET, expectedNumbers, isPlainObject, isText, issue, moneyIssues, numbersMatch } from "./common.js";
 
 export interface ScriptContext {
   /** Candidate scene ids from `/logic/pick-scenes`; checked when provided. */
@@ -15,15 +15,35 @@ export interface ScriptContext {
   scale_anchor?: boolean;
 }
 
+/** A full set uses two or three scenes (IMG-5, amend 2026-12-18). */
+export const MIN_SCENES_PER_SET = 2;
+export const MAX_SCENES_PER_SET = 3;
+/** Person shots needed before they must be spread over more than one scene. */
+const MIN_PERSON_SHOTS_TO_SPREAD = 2;
+
 export const ALLOWED_ASPECT_RATIOS = ["3:4", "4:3", "1:1", "9:16", "16:9"] as const;
 const DEFAULT_FLOW_MODE = "agent";
 const AGENT_FORBIDDEN_CHARS = /[\d[\]]/;
 
-function validateShot(shot: unknown, index: number, flowMode: "agent" | "direct", scaleAnchor: boolean, issues: AiIssue[]): void {
+function validateShot(
+  shot: unknown,
+  index: number,
+  flowMode: "agent" | "direct",
+  scaleAnchor: boolean,
+  candidateSceneIds: readonly string[] | undefined,
+  issues: AiIssue[],
+): void {
   const basePath = `shots[${index}]`;
   if (!isPlainObject(shot)) {
     issues.push(issue("SHOT_INVALID", basePath, `${basePath} phải là một đối tượng JSON.`));
     return;
+  }
+  if (!isText(shot.scene_id)) {
+    issues.push(issue("SHOT_SCENE_ID_INVALID", `${basePath}.scene_id`, "Mỗi cảnh phải có scene_id (bối cảnh của cảnh đó), là chữ không rỗng."));
+  } else if (candidateSceneIds && !candidateSceneIds.includes(shot.scene_id)) {
+    issues.push(
+      issue("SCENE_ID_NOT_CANDIDATE", `${basePath}.scene_id`, `scene_id "${shot.scene_id}" của cảnh không nằm trong danh sách bối cảnh ứng viên (${candidateSceneIds.join(", ")}).`),
+    );
   }
   if (!isText(shot.purpose_vi)) {
     issues.push(issue("PURPOSE_INVALID", `${basePath}.purpose_vi`, "purpose_vi phải là chữ không rỗng."));
@@ -61,6 +81,31 @@ function validateShot(shot: unknown, index: number, flowMode: "agent" | "direct"
   }
 }
 
+/**
+ * IMG-5: the top `scene_id` is one of the shots' scenes; a full set (no `expected_shots`) uses two or three distinct scenes and does
+ * not put all its person shots in one scene. A partial redo keeps each shot's old scene, so it may use one.
+ */
+function validateSceneSpread(payload: Record<string, unknown>, fullSet: boolean, issues: AiIssue[]): void {
+  const shots = (payload.shots as unknown[]).filter(isPlainObject);
+  const shotScenes = shots.map((shot) => (isText(shot.scene_id) ? shot.scene_id : null));
+  const distinct = [...new Set(shotScenes.filter((scene): scene is string => scene !== null))];
+  if (isText(payload.scene_id) && distinct.length > 0 && !distinct.includes(payload.scene_id)) {
+    issues.push(issue("SCENE_ID_NOT_IN_SHOTS", "scene_id", `scene_id đầu kịch bản "${payload.scene_id}" phải là bối cảnh của ít nhất một cảnh (${distinct.join(", ")}).`));
+  }
+  if (!fullSet) return;
+  if (distinct.length < MIN_SCENES_PER_SET || distinct.length > MAX_SCENES_PER_SET) {
+    issues.push(
+      issue("SCENES_PER_SET_INVALID", "shots", `Bộ ảnh dùng ${distinct.length} bối cảnh, cần từ ${MIN_SCENES_PER_SET} đến ${MAX_SCENES_PER_SET} (mỗi cảnh một scene_id).`),
+    );
+  }
+  const personScenes = shots
+    .filter((shot) => isText(shot.prompt_en) && isPersonShotPrompt(shot.prompt_en))
+    .map((shot) => (isText(shot.scene_id) ? shot.scene_id : null));
+  if (personScenes.length >= MIN_PERSON_SHOTS_TO_SPREAD && new Set(personScenes).size === 1) {
+    issues.push(issue("PERSON_SHOTS_ONE_SCENE", "shots", "Các cảnh có người đang cùng một bối cảnh; đặt chúng ở ít nhất hai bối cảnh khác nhau."));
+  }
+}
+
 /** Checks an AI "script" (docs/contracts/ai_calls.md, section 2). Returns every problem; an empty list means valid. */
 export function validateScript(payload: unknown, context: ScriptContext = {}): AiIssue[] {
   if (!isPlainObject(payload)) {
@@ -88,8 +133,10 @@ export function validateScript(payload: unknown, context: ScriptContext = {}): A
       issues.push(issue("SHOTS_MISMATCH", "shots", `Danh sách shot_no không khớp hoặc bị trùng với các cảnh cần tạo (${expected.join(", ")}).`));
     }
     payload.shots.forEach((shot, index) => {
-      validateShot(shot, index, flowMode, context.scale_anchor === true, issues);
+      validateShot(shot, index, flowMode, context.scale_anchor === true, context.candidate_scene_ids, issues);
     });
+    // A full set lists every shot of the set (the workflow always sends `expected_shots`); a partial redo lists fewer.
+    validateSceneSpread(payload, expected.length >= (context.images_per_set ?? DEFAULT_IMAGES_PER_SET), issues);
   }
 
   moneyIssues(payload, "", issues);

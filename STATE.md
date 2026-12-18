@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-pause`, `/bap-ship` and `kit.py commit`.
 
-- **Updated At:** `2026-12-18` (`/bap-ship`)
-- **Active Branch:** `main`
-- **Current Phase:** `IDLE`: `fix/anc-anchor-dedupe` đã merge vào `main` và push (`52a6728`). Spec ANC 12/12 tiêu chí, plan 15/15. Còn mở: FMS Task 11 (tick FMS-1..8, quyết FMS-9 vì đang dùng một model Nano Banana 2.1); lỗi ảnh ở `docs/ideas/2026-12-18-image-quality-open-issues.md` (mục 2b: chữ logo méo bộ chấm bỏ sót, AI lặp prompt khi có phản hồi, dịp lễ Giáng sinh lọt vào bộ ảnh; mục A: quần đen dồn gam).
-- **Active Spec File:** `docs/specs/2026-12-17-flow-model-selection.md` (FMS chưa đóng); ANC đã đóng
-- **Active Plan File:** `docs/plans/2026-12-17-flow-model-selection-plan.md` (Task 11 chưa làm)
-- **Task Progress:** FMS `10/11`; ANC `15/15` (đóng)
-- **Last Commit:** `52a6728 chore(release): merge fix/anc-anchor-dedupe` (đã push `origin/main`)
+- **Updated At:** `2026-12-18 14:28` (`/bap-plan`)
+- **Active Branch:** `chore/gemini-script-quality`
+- **Current Phase:** `READY_TO_SHIP`: amend IMG-3/5/6, AI-1/2 (2–3 bối cảnh mỗi bộ, luật dùng lại bối cảnh, chuỗi model kịch bản ảnh không lite); plan `docs/plans/2026-12-18-image-scenes-script-model-plan.md` 7/7, `check --full` đạt. Trên nhánh đã có `3b2af22` (Gemini 90s), `185cd7c` (SOP trang phục/tóc/da), `3d79c63` (trần 850/450), `ae96515` (200 bối cảnh, đã nhập n8n). Trước đó IDLE: `fix/anc-anchor-dedupe` đã merge vào `main` và push (`52a6728`). Spec ANC 12/12 tiêu chí, plan 15/15. Còn mở: FMS Task 11 (tick FMS-1..8, quyết FMS-9 vì đang dùng một model Nano Banana 2.1); lỗi ảnh ở `docs/ideas/2026-12-18-image-quality-open-issues.md` (mục 2b: chữ logo méo bộ chấm bỏ sót, AI lặp prompt khi có phản hồi, dịp lễ Giáng sinh lọt vào bộ ảnh; mục A: quần đen dồn gam).
+- **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (amend 2026-12-18); FMS `docs/specs/2026-12-17-flow-model-selection.md` chưa đóng; ANC đã đóng
+- **Active Plan File:** `docs/plans/2026-12-18-image-scenes-script-model-plan.md`; FMS plan Task 11 chưa làm
+- **Task Progress:** `7/7`; FMS `10/11`; ANC `15/15` (đóng)
+- **Last Commit:** `8c3ca84 docs(spec): tick IMG-5, IMG-6 and AI-2 after the live run` (nhánh `chore/gemini-script-quality`, chưa gộp vào `main`, chưa push)
 
 ## Next Action
 - **Lệnh tiếp theo (2026-12-18):** `/bap-pause`, hoặc `/bap-start` rồi chọn: (1) FMS Task 11 (hỏi lại Bắp Đại Ca có đóng FMS bằng một model Nano Banana 2.1 không); (2) việc ảnh trong `docs/ideas/2026-12-18-image-quality-open-issues.md` (mục 2b, qua `/bap-amend` hoặc `/bap-spec` mới). Host_bridge đã khởi động lại với mã mới (câu có "face"), `image_round` trên n8n khớp repo.
@@ -66,4 +66,4 @@
 - Gate: quick = `python .hooks/kit.py check`; full adds `validate-workflows.mjs` and validator tests. Kit commands use the `bap-` prefix.
 - `D:\camflow` is runtime data, outside the repo; never commit it.
 - 2026-12-04: Agent không mở Settings (FLW-3); ảnh kiểm tỉ lệ `settings.image_aspect_ratio` = `1:1` (FLW-9), ảnh cũ 3:4 giữ nguyên; cột `key` settings không có khoảng trắng thừa.
-<!-- PreCompact Checkpoint: 2026-12-17 18:52:59 | Branch: fix/image-scale-ratio | Commit: 1a53d06 -->
+<!-- PreCompact Checkpoint: 2026-12-18 12:57:06 | Branch: chore/gemini-script-quality | Commit: 3d79c63 -->

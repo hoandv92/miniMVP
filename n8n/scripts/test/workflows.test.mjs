@@ -1079,6 +1079,104 @@ describe("image_round context rules come from host_bridge (LOGIC-1)", () => {
     assert.deepEqual(run(older)[0].json.anchor_duplicate_files, []);
   });
 
+  it("scenes per set (IMG-5, IMG-6, AI-2): script calls send the purpose, the context gets the redo shots, the hint survives Build round context", async () => {
+    for (const name of ["Call Gemini script (try 1)", "Call Gemini script (try 2)"]) {
+      assert.match((await node(name)).node.parameters.jsonBody, /purpose: 'image_script'/, name);
+    }
+    const resolve = (await node("Resolve round context")).node.parameters.jsonBody;
+    assert.match(resolve, /prev_script: \$json\.prev_script \?\? null, redo_shots:/);
+    const { node: n } = await node("Build round context");
+    const cfg = { sku: "A0123", round: 2, keep: [1], images_per_set: 6, sku_pattern: "p", sku_row: {} };
+    const rc = { category: "bag", reference_files: ["r.jpg"], sanitized_brief: {}, fragile_details_text: "x", recent_scene_ids: [], redo_scene_hint: "Previous scene of each shot being made again (shot 2: a).", pick_scenes_body: { category: "bag", n: 5 } };
+    const run = (context) =>
+      new Function("$", "$input", n.parameters.jsCode)(
+        (name) => (name === "Validate input and config" ? { first: () => ({ json: cfg }) } : name === "Read brief" ? { first: () => ({ json: { statusCode: 200, body: { content: { x: 1 } } } }) } : { all: () => [] }),
+        { first: () => ({ json: { statusCode: 200, body: { ok: true, context, carry: {} } } }) },
+      );
+    assert.equal(run(rc)[0].json.redo_scene_hint, rc.redo_scene_hint);
+    const { redo_scene_hint: _x, ...older } = rc;
+    assert.equal(run(older)[0].json.redo_scene_hint, "");
+  });
+
+  it("Build script Gemini request: a partial redo keeps every previous scene as candidate and passes the hint; the schema wants a scene per shot; a reused plan is noted", async () => {
+    const { node: n } = await node("Build script Gemini request");
+    const ctx = {
+      sku: "A0123", round: 2, keep: [1], shots_to_make: [2], category: "bag", feedback_text: "Ảnh 2: nền xấu", script_prompt: "{{feedback}}|{{candidate_scenes}}",
+      sanitized_brief: {}, image_facts_text: "x", prompt_max_chars: 450, image_rules: "r", recent_scene_ids: [], raw_scenes: [], text_model: "m", flow_mode: "agent", images_per_set: 6,
+      redo_scene_hint: "Previous scene of each shot being made again (shot 2: lobby).",
+      prev_script: { scene_id: "cafe", story_vi: "câu chuyện", shots: [{ shot_no: 1, scene_id: "cafe", purpose_vi: "a" }, { shot_no: 2, scene_id: "lobby", purpose_vi: "b" }] },
+    };
+    const run = (body) => new Function("$", "$input", n.parameters.jsCode)((name) => ({ first: () => ({ json: ctx }) }), { first: () => ({ json: { statusCode: 200, body } }) })[0].json;
+    const out = run({ scene_ids: ["pool"], reused: true });
+    assert.deepEqual(out.candidate_scene_ids.sort(), ["cafe", "lobby", "pool"]);
+    assert.match(out.prompt_base, /Previous scene of each shot being made again \(shot 2: lobby\)/);
+    assert.doesNotMatch(out.prompt_base, /MUST keep scene_id/);
+    const shotSchema = out.response_schema.properties.shots.items;
+    assert.ok(shotSchema.required.includes("scene_id"));
+    assert.deepEqual(shotSchema.properties.scene_id.enum.sort(), ["cafe", "lobby", "pool"]);
+    assert.match(out.scene_reuse_note_vi, /dùng lại/);
+    assert.equal(run({ scene_ids: ["pool"] }).scene_reuse_note_vi, "");
+  });
+
+  it("Plan set scenes body sends the scenes per set, the current set and the used scenes longest ago first (IMG-6)", async () => {
+    const { node: n } = await node("Plan set scenes body");
+    const ctx = { sku: "A0123", category: "bag", set: 3, round: 2, idea: "", sku_row: { scene_ids: '["old1","b"]' }, pick_scenes_body: { scenes: [], explore_ratio: 0.3 } };
+    const res = { statusCode: 200, body: { used_scene_ids: ["a", "b"], used_by_set: [{ set: 2, scene_ids: ["a"] }, { set: 3, scene_ids: ["b"] }] } };
+    const body = new Function("$", "$input", n.parameters.jsCode)(() => ({ first: () => ({ json: ctx }) }), { first: () => ({ json: res }) })[0].json.plan_body;
+    assert.deepEqual(body.used_scene_ids, ["a", "b", "old1"]);
+    assert.deepEqual(body.used_by_set, res.body.used_by_set);
+    assert.equal(body.current_set, 3);
+  });
+
+  it("Prepare script write counts every scene of the script once; a scene a partial redo kept is not counted again (IMG-5)", async () => {
+    const { node: n } = await node("Prepare script write");
+    const raw = (id, uses) => ({ scene_id: id, uses, description_vi: "mô tả " + id });
+    const ctx = (over) => ({ sku: "A0123", round: 1, keep: [], images_dir: "02_images", sku_pattern: "p", sku_row: { scene_ids: '["cafe"]' }, raw_scenes: [raw("cafe", 2), raw("lobby", 0), raw("pool", 5)], prev_script: null, ...over });
+    const script = { scene_id: "cafe", story_vi: "s", shots: [{ shot_no: 1, scene_id: "cafe" }, { shot_no: 2, scene_id: "lobby" }, { shot_no: 3, scene_id: "pool" }] };
+    const run = (c) => new Function("$", "$input", n.parameters.jsCode)(() => ({ first: () => ({ json: c }) }), { first: () => ({ json: { ai_payload: script } }) })[0].json;
+    const fresh = run(ctx({}));
+    assert.deepEqual(fresh.scene_stats, [{ scene_id: "cafe", uses: 3 }, { scene_id: "lobby", uses: 1 }, { scene_id: "pool", uses: 6 }]);
+    assert.equal(fresh.next_scene_uses, 3);
+    assert.deepEqual(JSON.parse(fresh.next_sku_scene_ids), ["cafe", "lobby", "pool"]);
+    assert.deepEqual(fresh.scene_list.map((s) => s.scene_id), ["cafe", "lobby", "pool"]);
+    const redo = run(ctx({ round: 2, keep: [1], prev_script: { scene_id: "cafe", shots: [{ shot_no: 1, scene_id: "cafe" }, { shot_no: 2, scene_id: "lobby" }] } }));
+    assert.deepEqual(redo.scene_stats, [{ scene_id: "cafe", uses: 2 }, { scene_id: "lobby", uses: 0 }, { scene_id: "pool", uses: 6 }]);
+  });
+
+  it("scene stats run once per scene and the steps after them once per round (IMG-5)", async () => {
+    const { wf } = await node("Update scene stats");
+    const targets = (name) => (wf.connections[name]?.main?.[0] ?? []).map((t) => t.node);
+    assert.deepEqual(targets("Check clean watermarks").filter((x) => /scene/i.test(x)), ["Expand scene stats"]);
+    assert.deepEqual(targets("Expand scene stats"), ["If scene row exists"]);
+    assert.deepEqual(targets("Update scene stats"), ["Collapse scene stats"]);
+    assert.deepEqual(targets("Skip scene stats"), ["Collapse scene stats"]);
+    assert.deepEqual(targets("Collapse scene stats"), ["Main set? (sku row)"]);
+    const expand = wf.nodes.find((x) => x.name === "Expand scene stats");
+    const items = new Function("$", expand.parameters.jsCode)(() => ({ first: () => ({ json: { scene_stats: [{ scene_id: "a", uses: 1 }, { scene_id: "b", uses: 2 }], now_iso: "t" } }) }));
+    assert.deepEqual(items.map((i) => i.json), [{ scene_found: true, scene_id: "a", next_scene_uses: 1, now_iso: "t" }, { scene_found: true, scene_id: "b", next_scene_uses: 2, now_iso: "t" }]);
+    const none = new Function("$", expand.parameters.jsCode)(() => ({ first: () => ({ json: { scene_stats: [] } }) }));
+    assert.deepEqual(none.map((i) => i.json), [{ scene_found: false }]);
+    const upd = wf.nodes.find((x) => x.name === "Update scene stats").parameters;
+    assert.equal(upd.filters.conditions[0].keyValue, "={{ $json.scene_id }}");
+  });
+
+  it("Build round output and the review message list every scene and the reuse note (IMG-5, IMG-6)", async () => {
+    const { node: out } = await node("Build round output");
+    assert.match(out.parameters.jsCode, /scenes: scriptPrep\.scene_list/);
+    assert.match(out.parameters.jsCode, /scene_note_vi/);
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const ig = JSON.parse(readFileSync(fileURLToPath(new URL("../../workflows/image_generation.json", import.meta.url)), "utf8"));
+    const n = ig.nodes.find((x) => x.name === "Build approval prompt");
+    const run = (rr) => new Function("$", "$input", n.parameters.jsCode)(() => ({ first: () => ({ json: { sku: "A0123", round: 1, max_image_rounds: 3, images_per_set: 1, round_result: rr } }) }), { first: () => ({ json: { body: {} } }) })[0].json.text;
+    const many = run({ scene_id: "a", scene_description_vi: "Quán A", scenes: [{ scene_id: "a", description_vi: "Quán A" }, { scene_id: "b", description_vi: "Sảnh B" }], scene_note_vi: "dùng lại bối cảnh cũ", scores: { images: [] } });
+    assert.match(many, /Bối cảnh: Quán A \/ Sảnh B/);
+    assert.match(many, /ℹ️ dùng lại bối cảnh cũ/);
+    const one = run({ scene_id: "a", scene_description_vi: "Quán A", scores: { images: [] } });
+    assert.match(one, /Bối cảnh: Quán A/);
+    assert.doesNotMatch(one, /ℹ️/);
+  });
+
   it("a rejected context stops with the SKU tag and the host_bridge message", async () => {
     const { node: n } = await node("Build round context");
     const run = () =>
@@ -4390,7 +4488,8 @@ describe("image set NN >= 02 on demand: /images SKU [idea] (IMG-3, TSK-1, Task 7
     assert.match(nodeOf(wf, "Plan set scenes").parameters.url, /\/logic\/plan-image-set$/);
     const ctx = { sku: "GF393", set: 2, round: 1, category: "bag", idea: "biển", sku_row: { scene_ids: '["cafe"]' }, pick_scenes_body: { scenes: [{ scene_id: "a" }], explore_ratio: 0.2 } };
     const plan = runAll(nodeOf(wf, "Plan set scenes body"), { "Build round context": ctx }, [{ statusCode: 200, body: { used_scene_ids: ["street", "cafe"] } }])[0].json.plan_body;
-    assert.deepEqual(plan, { sku: "GF393", category: "bag", scenes: [{ scene_id: "a" }], used_scene_ids: ["cafe", "street"], idea: "biển", explore_ratio: 0.2, seed: "GF393-s2-r1" });
+    // IMG-6: the scripts' order first (longest ago first), then what skus.scene_ids still holds; the current set and the scenes per set go along.
+    assert.deepEqual(plan, { sku: "GF393", category: "bag", scenes: [{ scene_id: "a" }], used_scene_ids: ["street", "cafe"], used_by_set: [], current_set: 2, idea: "biển", explore_ratio: 0.2, seed: "GF393-s2-r1" });
     assert.throws(() => runAll(nodeOf(wf, "Plan set scenes body"), { "Build round context": ctx }, [{ statusCode: 404, body: { error: { code: "SKU_NOT_FOUND", message_vi: "Không thấy" } } }]), /\[sku=GF393\].*SKU_NOT_FOUND/);
 
     const build = nodeOf(wf, "Build script Gemini request");
@@ -4400,8 +4499,9 @@ describe("image set NN >= 02 on demand: /images SKU [idea] (IMG-3, TSK-1, Task 7
     assert.equal(script("Reviewer's idea: biển"), "F=Reviewer's idea: biển");
     assert.match(script("Reviewer's idea: biển", 2), /^F=Reviewer's idea: biển Full redo of the set/);
 
-    assert.deepEqual(targets(wf, "Update scene stats"), [["Main set? (sku row)"]]);
-    assert.deepEqual(targets(wf, "Skip scene stats"), [["Main set? (sku row)"]]);
+    assert.deepEqual(targets(wf, "Update scene stats"), [["Collapse scene stats"]]); // IMG-5: one item per scene, collapsed to one before the SKU row
+    assert.deepEqual(targets(wf, "Skip scene stats"), [["Collapse scene stats"]]);
+    assert.deepEqual(targets(wf, "Collapse scene stats"), [["Main set? (sku row)"]]);
     assert.deepEqual(targets(wf, "Main set? (sku row)"), [["Update SKU row"], ["Match round files"]]);
     assert.deepEqual(targets(wf, "Update SKU row"), [["Match round files"]]);
 
@@ -8249,7 +8349,7 @@ describe("image_round cleans the Flow watermark right after the round's images a
     assert.deepEqual(targets(wf, "Save flow done"), [["Build clean watermarks body"]]);
     assert.deepEqual(targets(wf, "Build clean watermarks body"), [["Clean watermarks"]]);
     assert.deepEqual(targets(wf, "Clean watermarks"), [["Check clean watermarks"]]);
-    assert.deepEqual(targets(wf, "Check clean watermarks"), [["If scene row exists"]]);
+    assert.deepEqual(targets(wf, "Check clean watermarks"), [["Expand scene stats"]]); // IMG-5: one item per scene, then If scene row exists
     // Nothing that reads, orders, scores or returns the round's images can be reached from the trigger around the check.
     const around = reachable(wf, "When called", "Check clean watermarks");
     for (const reader of ["Match round files", "Collect round images", "Read scoring image sizes", "Score batch", "Build round output"]) {

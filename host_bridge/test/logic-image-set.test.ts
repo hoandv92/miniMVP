@@ -12,7 +12,37 @@ describe("planImageSet (IMG-3)", () => {
     expect(result.scene_ids).toHaveLength(4);
     expect(result.scene_ids).not.toContain("cafe");
     expect(result.scene_ids).not.toContain("street");
-    expect(planImageSet({ ...base, used_scene_ids: scenes.map((s) => s.scene_id) })).toMatchObject({ ok: false, error: { code: "NO_FRESH_SCENE" } });
+  });
+
+  it("IMG-6 (a): a later round of set N may keep the scenes of set N itself, but not a scene another set also used", () => {
+    const usedBySet = [
+      { set: 2, scene_ids: ["street"] },
+      { set: 3, scene_ids: ["cafe", "street"] },
+    ];
+    const result = planImageSet({ ...base, n: 6, used_by_set: usedBySet, current_set: 3 });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.reused).toBe(false);
+    expect(result.scene_ids).toContain("cafe"); // only set 3 used it
+    expect(result.scene_ids).not.toContain("street"); // set 2 used it too
+    // Without a current set every used scene is out, as before.
+    const all = planImageSet({ ...base, n: 6, used_by_set: usedBySet });
+    expect(all.ok && all.scene_ids).not.toContain("cafe");
+  });
+
+  it("IMG-6 (b): with no fresh scene it reuses the scenes the SKU used longest ago instead of failing", () => {
+    const order = scenes.map((s) => s.scene_id); // oldest first
+    const result = planImageSet({ ...base, used_scene_ids: order, n: 3 });
+    expect(result).toMatchObject({ ok: true, reused: true, scene_ids: ["cafe", "street", "beach"] });
+    expect(planImageSet({ ...base, used_scene_ids: order, n: 2 })).toMatchObject({ ok: true, reused: true, scene_ids: ["cafe", "street"] });
+  });
+
+  it("IMG-6 (b): reuse only takes scenes of the category; a category with no scene at all is still NO_FRESH_SCENE", () => {
+    const mixed = [...scenes, { scene_id: "kitchen_a", categories: ["kitchen"], uses: 0, wins: 0 }];
+    const used = ["kitchen_a", ...scenes.map((s) => s.scene_id)];
+    const result = planImageSet({ ...base, scenes: mixed, used_scene_ids: used, n: 2 });
+    expect(result).toMatchObject({ ok: true, reused: true, scene_ids: ["cafe", "street"] });
+    expect(planImageSet({ ...base, category: "pet", used_scene_ids: [] })).toMatchObject({ ok: false, error: { code: "NO_FRESH_SCENE" } });
   });
 
   it("carries a clean idea into the hint, trimmed; no idea means the AI chooses (empty hint)", () => {
@@ -84,7 +114,9 @@ describe("startImageSet (IMG-3, TSK-1: /images SKU [idea])", () => {
     expect(start({ source_images: 0 })).toMatchObject({ ok: false, error: { code: "NO_SOURCE_PHOTOS" } });
     expect(start({ sku_row: { ...skuRow, category: " " } })).toMatchObject({ ok: false, error: { code: "CATEGORY_MISSING" } });
     expect(start({ idea: "giảm 30%" })).toMatchObject({ ok: false, error: { code: "IDEA_HAS_NUMBER" } });
-    expect(start({ used_scene_ids: rawScenes.map((s) => s.scene_id) })).toMatchObject({ ok: false, error: { code: "NO_FRESH_SCENE" } });
+    // IMG-6 (b): no fresh scene reuses the oldest ones (the stored `scene_ids` come first) instead of refusing.
+    expect(start({ used_scene_ids: rawScenes.map((s) => s.scene_id) })).toMatchObject({ ok: true, reused: true, scene_ids: ["cafe", "street", "beach", "office", "park"] });
+    expect(start({ sku_row: { ...skuRow, category: "pet" } })).toMatchObject({ ok: false, error: { code: "NO_FRESH_SCENE" } });
     expect(start({ sku: "x" })).toMatchObject({ ok: false, error: { code: "TASK_SKU_INVALID" } });
     const refused = start({ source_images: 0 });
     expect(!refused.ok && refused.error.message_vi).toContain("GF393");

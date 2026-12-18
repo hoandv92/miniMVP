@@ -9,7 +9,7 @@ import {
 	type GeminiPoolStatus,
 	summariseAttempts,
 } from "../gemini/client.js";
-import { MAX_FALLBACK_MODELS, MODEL_NAME_PATTERN } from "../gemini/settings.js";
+import { MAX_FALLBACK_MODELS, MODEL_NAME_PATTERN, PURPOSE_PATTERN } from "../gemini/settings.js";
 import { readJsonObject } from "../http/body.js";
 import {
 	ApiError,
@@ -40,6 +40,11 @@ const generateBody = z.strictObject({
 				.regex(MODEL_NAME_PATTERN, { message: "tên model không hợp lệ" }),
 		)
 		.max(MAX_FALLBACK_MODELS)
+		.optional(),
+	/** What the call is for; picks the fallback chain of that purpose in sop/gemini.json (AI-2). */
+	purpose: z
+		.string()
+		.regex(PURPOSE_PATTERN, { message: "purpose không hợp lệ" })
 		.optional(),
 });
 
@@ -102,6 +107,7 @@ export async function handleGeminiRoute(
 			...(body.data.fallback_models
 				? { fallbackModels: body.data.fallback_models }
 				: {}),
+			...(body.data.purpose ? { purpose: body.data.purpose } : {}),
 		})
 		.catch((error: unknown) => {
 			if (error instanceof GeminiError && error.attempts)

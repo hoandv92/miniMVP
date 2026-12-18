@@ -243,6 +243,8 @@ const planImageSetBody = z.strictObject({
   category: z.string().min(1).max(64),
   scenes: z.array(sceneRowSchema).max(MAX_SCENES),
   used_scene_ids: z.array(z.string().max(120)).max(MAX_SCENES),
+  used_by_set: z.array(z.strictObject({ set: z.number().int().min(1).max(99), scene_ids: z.array(z.string().max(120)).max(MAX_SCENES) })).max(99).optional(),
+  current_set: z.number().int().min(1).max(99).optional(),
   idea: z.string().max(2000).nullable().optional(),
   n: z.number().int().min(1).max(50).optional(),
   explore_ratio: z.number().min(0).max(1).optional(),
@@ -369,6 +371,9 @@ const roundContextBody = z.strictObject({
   scenes: z.array(rowObject).max(MAX_ROWS),
   /** `settings.scale_anchor` as resolved by /logic/image-settings (ANC-8); missing means on. */
   scale_anchor: z.enum(["on", "off"]).optional(),
+  /** Previous round's script of a partial redo and the shot numbers made again; give `redo_scene_hint` (IMG-5). */
+  prev_script: z.unknown().optional(),
+  redo_shots: z.array(z.number().int().min(1).max(MAX_IMAGE_COUNT)).max(MAX_IMAGE_COUNT).optional(),
   /** Returned untouched, so a workflow can carry a value across the call. */
   carry: z.record(z.string(), z.unknown()).optional(),
 });

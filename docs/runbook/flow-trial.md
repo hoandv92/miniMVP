@@ -692,6 +692,8 @@ Chạy qua `flow-trial.ts` (luồng chính `POST /flow/jobs`, `flowMode` `agent`
 
 ## Thử độ dài prompt (2026-12-17): ngưỡng 480 ký tự/cảnh và 2.800 ký tự/lô chưa từng đo
 
+**Kết quả 2026-12-18 (H0398T vòng 97–100, mỗi lô một cảnh, Nano Banana 2.1, JSON):** cả 4 mức đều 1/1 ảnh, không `unusual`, chờ 24,8–29,1 giây sau Send: 576, 873, 1.277 và 1.870 ký tự cả tin. Ảnh của mức 1.277 và 1.870 có đủ chi tiết ở nửa sau câu (ghế gỗ có khăn lanh bên trái, gương tròn viền đen bên phải, cổ tay trống). Bắp Đại Ca chọn tăng: `MAX_SHOT_LINE_CHARS` 480 → 850, `PROMPT_EN_MAX_CHARS` 330 → 450, giữ `MAX_AGENT_BATCH_CHARS` 2.800 (3 × 850 + tiêu đề vẫn dưới). Chưa thử: lô 3 cảnh dài, độ ổn định qua nhiều lượt.
+
 Mục đích: biết Flow Agent nhận được dòng cảnh dài tới đâu trước khi có cảnh báo hay ảnh hỏng, để quyết định có nâng `MAX_SHOT_LINE_CHARS` / `MAX_AGENT_BATCH_CHARS` hay không. Mã chạy thật (`src/flow/agent/prompt.ts`) **không đổi** giá trị: script thử có khoá `limits` (chỉ trong file thử) để nâng trần cho riêng lượt thử.
 
 - File thử: `host_bridge/scripts/flow-length-trial.json`: 4 lô, mỗi lô **một cảnh** (một lần Send) cho SKU `H0398T`, vòng 97 đến 100, cùng ba ảnh tham chiếu, cùng nội dung tả cảnh (túi hồng, người mẫu, sảnh nhà) kéo dài dần. Độ dài cả tin gửi Agent (đầu lô cộng dòng cảnh): `LEN400` 576, `LEN700` 873, `LEN1100` 1.277, `LEN1700` 1.870 ký tự. Dòng cảnh riêng: khoảng 450, 750, 1.150, 1.750.

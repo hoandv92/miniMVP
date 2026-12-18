@@ -5,7 +5,7 @@
 import { MAX_SHOT_LINE_CHARS, shotLine } from "../flow/agent/prompt.js";
 
 /** Longest `prompt_en` the script writer may produce when no anchor sentence follows it. */
-export const PROMPT_EN_MAX_CHARS = 330;
+export const PROMPT_EN_MAX_CHARS = 450;
 /** What the script writer is told to stay under the real limit by: live runs (H0351, 2026-12-18) show Gemini overshoots a told maximum by 15 to 30 percent, and the validator's limit is hard. */
 const PROMPT_TOLD_MARGIN = 30;
 /** What an Agent shot line adds around the scene text (`N. [SHOT_ID: S10] Shot #N (1x): {"Scene:":"…"}`), with room to spare. */

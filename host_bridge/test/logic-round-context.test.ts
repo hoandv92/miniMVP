@@ -34,7 +34,7 @@ describe("buildRoundContext scale anchor (ANC-3, ANC-5, ANC-7, ANC-8)", () => {
     for (const input of [withAnchor(), { ...withAnchor(), scale_anchor: "on" as const }]) {
       expect(buildRoundContext(input)).toMatchObject({ ok: true, context: { scale_anchor_file: "01_analysis/reference/anchor.jpg" } });
       const context = (buildRoundContext(input) as { context: { prompt_max_chars: number } }).context;
-      expect(context.prompt_max_chars).toBeLessThan(360);
+      expect(context.prompt_max_chars).toBe(promptMaxChars(true));
     }
   });
 
@@ -64,6 +64,30 @@ describe("buildRoundContext scale anchor (ANC-3, ANC-5, ANC-7, ANC-8)", () => {
     const facts = { value: ["Chiều dài 20cm", "Chiều cao 12.5cm"], source: "user" };
     expect(buildRoundContext({ ...baseInput(), brief: { ...baseInput().brief, image_facts: facts } })).toMatchObject({ ok: true, context: { image_facts_text: "Chiều dài 20cm; Chiều cao 12.5cm" } });
     expect(buildRoundContext({ ...baseInput(), brief: { ...baseInput().brief, image_facts: { ...facts, source: "ai" } } })).toMatchObject({ ok: true, context: { image_facts_text: "không có" } });
+  });
+});
+
+describe("buildRoundContext scenes of a partial redo (IMG-5)", () => {
+  const prev = { scene_id: "cafe_table", shots: [{ shot_no: 1, scene_id: "cafe_table" }, { shot_no: 2, scene_id: "city_hotel_lobby" }, { shot_no: 5, scene_id: "resort_beach_cabana" }, { shot_no: 6 }] };
+  const hintOf = (extra: Record<string, unknown>) => (buildRoundContext({ ...baseInput(), ...extra }) as { context: { redo_scene_hint: string } }).context.redo_scene_hint;
+
+  it("names the previous scene of each redone shot and tells the AI to keep it unless the feedback asks for another place", () => {
+    const hint = hintOf({ prev_script: prev, redo_shots: [2, 5] });
+    expect(hint).toContain("shot 2: city_hotel_lobby");
+    expect(hint).toContain("shot 5: resort_beach_cabana");
+    expect(hint).not.toContain("cafe_table");
+    expect(hint.toLowerCase()).toContain("unless the feedback");
+  });
+
+  it("falls back to the top scene_id for a shot of an older script without scene_id per shot", () => {
+    expect(hintOf({ prev_script: prev, redo_shots: [6] })).toContain("shot 6: cafe_table");
+  });
+
+  it("is empty for a new set, a script without a scene, or no redone shot", () => {
+    expect(hintOf({})).toBe("");
+    expect(hintOf({ prev_script: prev, redo_shots: [] })).toBe("");
+    expect(hintOf({ prev_script: { story_vi: "x" }, redo_shots: [1] })).toBe("");
+    expect(hintOf({ prev_script: "not a script", redo_shots: [1] })).toBe("");
   });
 });
 

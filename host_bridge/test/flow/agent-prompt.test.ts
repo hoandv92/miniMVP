@@ -40,7 +40,7 @@ function promptError(run: () => unknown): AgentPromptError {
 describe("limits (spec 8.3)", () => {
   it("are the values the trial ran with", () => {
     expect(MAX_AGENT_BATCH_SHOTS).toBe(5);
-    expect(MAX_SHOT_LINE_CHARS).toBe(480);
+    expect(MAX_SHOT_LINE_CHARS).toBe(850); // raised 2026-12-18 after the length trial (lines up to 1,870 characters went through)
     expect(MAX_AGENT_BATCH_CHARS).toBe(2800);
     expect(MAX_AGENT_REFERENCE_CHIPS).toBe(10);
   });
@@ -117,7 +117,7 @@ describe("buildAgentBatchPrompt refuses instead of cutting (typed Vietnamese err
     expect(promptError(() => buildAgentBatchPrompt(duplicated, OPTIONS)).code).toBe(AgentPromptErrorCode.ShotIdDuplicate);
   });
 
-  it("accepts a line of exactly 480 characters and refuses 481", () => {
+  it("accepts a line of exactly the cap and refuses one more character", () => {
     const prefix = '1. [SHOT_ID: S1] Shot #1 (1x): {"Scene:":""}'.length;
     const exact = buildAgentBatchPrompt([{ shotId: "S1", promptText: "b".repeat(MAX_SHOT_LINE_CHARS - prefix) }], OPTIONS);
     expect(exact.split("\n")[1]?.length).toBe(MAX_SHOT_LINE_CHARS);
@@ -140,9 +140,10 @@ describe("buildAgentBatchPrompt refuses instead of cutting (typed Vietnamese err
   it("refuses a batch over 2,800 characters", () => {
     const prefix = '1. [SHOT_ID: S1] Shot #1 (1x): {"Scene:":""}'.length;
     const text = "b".repeat(MAX_SHOT_LINE_CHARS - prefix);
+    const three = Array.from({ length: 3 }, (_, index) => ({ shotId: `S${index + 1}`, promptText: text }));
+    expect(buildAgentBatchPrompt(three, OPTIONS).length).toBeLessThanOrEqual(MAX_AGENT_BATCH_CHARS);
     const five = Array.from({ length: 5 }, (_, index) => ({ shotId: `S${index + 1}`, promptText: text }));
-    expect(buildAgentBatchPrompt(five, OPTIONS).length).toBeLessThanOrEqual(MAX_AGENT_BATCH_CHARS);
-    const error = promptError(() => buildAgentBatchPrompt(five, { ...OPTIONS, model: "m".repeat(400) }));
+    const error = promptError(() => buildAgentBatchPrompt(five, OPTIONS));
     expect(error.code).toBe(AgentPromptErrorCode.BatchTooLong);
     expect(error.message_vi).toContain(String(MAX_AGENT_BATCH_CHARS));
   });
@@ -162,14 +163,14 @@ describe("the trial script uses the production builder", () => {
 });
 
 describe("length experiment override (trial only)", () => {
-  const long = [{ shotId: "AG01", promptText: "x".repeat(700) }];
+  const long = [{ shotId: "AG01", promptText: "x".repeat(MAX_SHOT_LINE_CHARS) }];
 
   it("production defaults still refuse a line over the cap", () => {
     expect(() => buildAgentBatchPrompt(long, OPTIONS)).toThrow(AgentPromptError);
   });
 
   it("maxLineChars and maxBatchChars raise the caps for one call only", () => {
-    expect(buildAgentBatchPrompt(long, { ...OPTIONS, maxLineChars: 900, maxBatchChars: 3200 })).toContain("x".repeat(700));
+    expect(buildAgentBatchPrompt(long, { ...OPTIONS, maxLineChars: 2000, maxBatchChars: 3200 })).toContain("x".repeat(MAX_SHOT_LINE_CHARS));
     expect(() => buildAgentBatchPrompt(long, OPTIONS)).toThrow(AgentPromptError);
   });
 

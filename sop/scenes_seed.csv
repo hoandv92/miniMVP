@@ -31,3 +31,203 @@ rainy_window,"Bên cửa sổ sáng, tối giản","Bright minimal room by a lar
 festival_home,Nhà trang trí dịp lễ Campuchia,"Home decorated for a Cambodian festival (Khmer New Year): tropical flowers, lights and palm leaves, light clothes; no Christmas, no winter, no fireplace",home_living;kitchen;all,true
 travel_spot,"Điểm du lịch thoáng, ít cây, ánh chiều","Quiet riverside promenade at golden hour with open sky and calm water, very few trees, no crowds, no other people",fashion_women;fashion_men;all,true
 home_entry,"Lối vào nhà sáng sủa, chuẩn bị ra ngoài","Bright home entryway, getting ready to go out, natural light",fashion_women;fashion_men,true
+lux_living_marble,"Phòng khách căn hộ cao cấp, sàn đá, cửa kính lớn","Luxury apartment living room with marble floor and floor-to-ceiling windows, soft daylight, no other people",home_living;decor;electronics;fashion_women;fashion_men;pet;cleaning,true
+penthouse_city_view,Phòng khách penthouse nhìn ra thành phố,"Penthouse living room overlooking a modern city skyline, bright daylight, no other people",home_living;decor;electronics;fashion_women;fashion_men;beauty,true
+scandi_living,"Phòng khách tối giản kiểu Bắc Âu, gỗ sáng","Bright Scandinavian style living room with light wood and white walls, no other people",home_living;decor;kids;pet;cleaning;storage;electronics,true
+reading_nook_window,"Góc đọc sách cạnh cửa sổ lớn, ghế bành","Cozy modern reading nook with an armchair by a large window, soft daylight",home_living;decor;bedroom;electronics;kids,true
+home_office_modern,"Góc làm việc tại nhà hiện đại, bàn gỗ, cây xanh","Modern home office with a wooden desk, a monitor and green plants, bright daylight",electronics;home_living;decor;fashion_men;storage,true
+open_plan_loft,"Căn loft mở, trần cao, ánh sáng tự nhiên","Open plan modern loft with high ceilings and natural light, no other people",home_living;decor;electronics;fashion_women;fashion_men;cleaning;pet,true
+villa_lounge_pool_view,Phòng khách biệt thự nhìn ra hồ bơi,"Villa lounge opening onto a private pool, bright tropical daylight, no other people",home_living;decor;fashion_women;fashion_men;beauty;outdoor,true
+dining_modern_pendant,"Bàn ăn hiện đại, đèn thả, căn hộ sáng",Modern dining table under pendant lights in a bright apartment,kitchen;home_living;decor,true
+console_entry_hall,Sảnh vào nhà có bàn console và gương,"Elegant entry hall with a console table and a round mirror, soft light",decor;home_living;fashion_women;fashion_men;storage;beauty,true
+shelf_styling_wall,"Kệ trang trí âm tường, đèn hắt",Built-in display shelves with warm accent lighting in a modern home,decor;home_living;storage;electronics,true
+smart_home_living,"Phòng khách nhà thông minh, TV treo tường",Smart home living room with a wall-mounted TV and clean cable-free setup,electronics;home_living;decor;kids,true
+media_room_evening,"Phòng giải trí buổi tối, đèn hắt dịu",Home cinema room in the evening with soft indirect lighting,electronics;home_living;decor,true
+apartment_window_sunset,Căn hộ tầng cao lúc hoàng hôn,"High-rise apartment interior at sunset, warm light through glass",home_living;decor;electronics;fashion_women;fashion_men;beauty,true
+kitchen_island_marble,"Bếp đảo đá cẩm thạch, căn hộ cao cấp","Luxury kitchen island with marble top and brass fittings, bright daylight",kitchen;home_living;decor;cleaning;storage;electronics,true
+kitchen_matte_black,"Bếp hiện đại tủ đen nhám, đèn LED",Modern kitchen with matte black cabinets and LED strip lighting,kitchen;electronics;decor;storage,true
+kitchen_breakfast_bar,"Quầy bar bếp buổi sáng, ly cà phê",Kitchen breakfast bar in morning light with a coffee cup,kitchen;home_living;electronics,true
+kitchen_pantry_organized,"Tủ kho bếp gọn gàng, hũ thuỷ tinh",Organized walk-in pantry with glass jars and labeled shelves,kitchen;storage;cleaning,true
+kitchen_villa_garden,Bếp biệt thự mở ra vườn,"Villa kitchen opening to a green garden, bright natural light",kitchen;home_living;outdoor;decor,true
+kitchen_white_minimal,"Bếp trắng tối giản, đồ gia dụng âm tủ",Minimal white kitchen with built-in appliances,kitchen;electronics;cleaning;storage,true
+outdoor_kitchen_bbq,Bếp nướng ngoài trời sân biệt thự,Outdoor kitchen and grill on a villa terrace,kitchen;outdoor;tools,true
+kitchen_sink_window,"Bồn rửa bếp cạnh cửa sổ, nắng sớm",Modern kitchen sink by a window in early sunlight,kitchen;cleaning,true
+kitchen_coffee_corner,"Góc pha cà phê trong bếp, máy espresso",Home coffee corner with an espresso machine on a stone counter,kitchen;electronics;decor,true
+kitchen_family_dining,"Bếp ăn gia đình hiện đại, bàn dài gỗ",Modern family kitchen with a long wooden dining table,kitchen;kids;home_living,true
+bedroom_hotel_suite,Phòng ngủ kiểu khách sạn 5 sao,Five-star hotel style bedroom with crisp white bedding and soft lamps,bedroom;home_living;decor;beauty;fashion_women,true
+bedroom_resort_view,Phòng ngủ resort nhìn ra biển,Resort bedroom with a sea view through open glass doors,bedroom;decor;fashion_women;fashion_men;beauty,true
+bedroom_walkin_closet,"Phòng thay đồ walk-in, đèn ấm",Walk-in closet with warm lighting and neat shelves,storage;fashion_women;fashion_men;bedroom;beauty;decor,true
+bedroom_minimal_linen,"Phòng ngủ tối giản, rèm voan, nắng nhẹ",Minimal bedroom with sheer curtains and gentle morning light,bedroom;home_living;decor;cleaning,true
+bedroom_night_city,Phòng ngủ đêm nhìn ra đèn thành phố,"Bedroom at night with city lights outside the window, warm bedside lamp",bedroom;electronics;decor,true
+bedroom_kids_modern,"Phòng ngủ trẻ em hiện đại, màu pastel","Modern kids bedroom in soft pastel colours, tidy toys",kids;bedroom;storage;decor,true
+bedroom_vanity_corner,Góc bàn trang điểm trong phòng ngủ,Bedroom vanity corner with a lit mirror,beauty;bedroom;fashion_women;decor,true
+bedroom_pet_bed,Phòng ngủ sáng có ổ nằm thú cưng,Bright bedroom with a pet bed on the rug,pet;bedroom,true
+bath_spa_stone,Phòng tắm spa đá tự nhiên,Spa-like bathroom with natural stone and soft warm light,bathroom;beauty;cleaning;decor,true
+bath_hotel_double_sink,"Phòng tắm khách sạn, bồn rửa đôi",Hotel bathroom with a double vanity sink and large mirror,bathroom;beauty;cleaning;storage,true
+bath_freestanding_tub,Bồn tắm đứng cạnh cửa sổ lớn,Freestanding bathtub by a large window with greenery outside,bathroom;beauty;decor,true
+bath_walkin_shower,"Phòng tắm đứng kính, gạch xám","Walk-in glass shower with grey tiles, clean and bright",bathroom;cleaning,true
+bath_vanity_shelf,Kệ phòng tắm gọn gàng,Tidy bathroom shelf with towels and toiletries,bathroom;storage;cleaning;beauty,true
+bath_kids_bright,Phòng tắm trẻ em sáng màu,Bright kids bathroom with a small step stool,bathroom;kids;cleaning,true
+bath_resort_outdoor,Phòng tắm mở resort nhiệt đới,Open-air tropical resort bathroom with plants,bathroom;beauty;outdoor,true
+bath_laundry_combo,Phòng giặt hiện đại cạnh phòng tắm,Modern laundry room with front-load washer and folding counter,cleaning;storage;bathroom;electronics,true
+bath_pet_grooming,Góc tắm cho thú cưng trong nhà hiện đại,Pet washing station in a modern utility room,pet;bathroom;cleaning,true
+utility_room_bright,"Phòng tiện ích sáng sủa, tủ âm",Bright utility room with built-in cabinets,cleaning;storage;tools,true
+garage_storage_wall,Tường treo đồ trong garage hiện đại,Modern garage storage wall with neatly hung tools,tools;storage;car;cleaning,true
+mudroom_bench,Phòng để giày dép có ghế ngồi,"Mudroom with a bench, shoe shelves and hooks",storage;cleaning;kids;pet,true
+wardrobe_organizer,Tủ quần áo có ngăn chia,"Wardrobe with drawer organizers, neat and bright",storage;fashion_women;fashion_men;cleaning,true
+cleaning_hardwood_floor,Sàn gỗ sáng bóng trong căn hộ,Shiny hardwood floor in a bright apartment,cleaning;home_living;pet;kids,true
+balcony_laundry_modern,Ban công căn hộ có giàn phơi gọn,Modern apartment balcony with a neat drying rack,cleaning;outdoor;storage,true
+city_glass_tower,Toà nhà kính hiện đại khu trung tâm,"Modern glass office tower plaza in the city centre, clean pavement, no crowds",fashion_women;fashion_men;electronics;car;beauty,true
+city_rooftop_bar,Quán bar sân thượng nhìn thành phố,Rooftop lounge overlooking the city at golden hour,fashion_women;fashion_men;beauty;electronics,true
+city_boutique_street,"Phố mua sắm cao cấp, cửa hiệu kính",Upscale shopping street with glass boutique fronts,fashion_women;fashion_men;beauty,true
+city_mall_atrium,Sảnh trung tâm thương mại hiện đại,Bright modern shopping mall atrium,fashion_women;fashion_men;kids;electronics;beauty,true
+city_coworking,"Không gian coworking sáng, cây xanh",Bright coworking space with plants and wooden desks,electronics;fashion_women;fashion_men,true
+city_cafe_specialty,"Quán cà phê specialty hiện đại, quầy gỗ",Modern specialty coffee shop with a wooden bar and big windows,fashion_women;fashion_men;beauty;electronics,true
+city_crosswalk_morning,Vạch qua đường khu phố hiện đại buổi sáng,"Modern city crosswalk in morning light, wide clean street",fashion_women;fashion_men;sport,true
+city_riverside_walk,Đường đi bộ ven sông trung tâm thành phố,"Riverside walkway in a modern city centre, open sky",fashion_women;fashion_men;sport;pet;kids;outdoor,true
+city_hotel_lobby,Sảnh khách sạn sang trọng,Luxury hotel lobby with marble and soft lighting,fashion_women;fashion_men;beauty;decor,true
+city_art_gallery,Phòng trưng bày nghệ thuật tường trắng,White-wall contemporary art gallery,fashion_women;fashion_men;decor,true
+city_metro_station,"Ga tàu điện hiện đại, sạch sẽ",Clean modern metro station platform,fashion_women;fashion_men;electronics,true
+city_night_lights,"Phố đêm đèn sáng, nền mờ",City street at night with blurred bokeh lights,fashion_women;fashion_men;electronics;car,true
+city_park_modern,"Công viên đô thị hiện đại, bãi cỏ rộng",Modern urban park with wide lawns and clean paths,sport;kids;pet;outdoor;fashion_women;fashion_men,true
+city_bookstore,"Hiệu sách hiện đại, kệ gỗ cao",Modern bookstore with tall wooden shelves,fashion_women;fashion_men;kids;electronics,true
+city_showroom_car,Showroom ô tô sáng sủa,Bright car showroom with polished floor,car;electronics;fashion_men,true
+city_parking_modern,Bãi đỗ xe toà nhà hiện đại,Modern building parking garage with clean lines,car;fashion_men;tools,true
+city_ev_charging,Trạm sạc xe điện hiện đại,Modern EV charging station by a glass building,car;electronics;tools,true
+city_bike_lane,Làn xe đạp ven phố hiện đại,Bike lane along a modern tree-lined boulevard,sport;outdoor;fashion_men;fashion_women,true
+city_gym_premium,Phòng gym cao cấp kính nhìn phố,Premium gym with glass windows over the city,sport;fashion_men;fashion_women;electronics,true
+city_yoga_studio,"Phòng yoga sáng, sàn gỗ",Bright yoga studio with wooden floor,sport;beauty;fashion_women,true
+city_salon_beauty,Salon làm đẹp hiện đại,Modern beauty salon with soft lighting,beauty;fashion_women,true
+city_pet_cafe,Quán cà phê thú cưng hiện đại,Modern pet-friendly cafe with bright interior,pet;fashion_women;kids,true
+city_kids_playground,Sân chơi trẻ em hiện đại trong khu đô thị,Modern playground in an urban residential complex,kids;outdoor;sport,true
+city_tech_store,Cửa hàng công nghệ hiện đại,Modern tech store with minimal display tables,electronics;fashion_men,true
+suburb_villa_driveway,"Lối vào biệt thự ngoại ô, cây xanh",Suburban villa driveway with trimmed greenery,car;outdoor;fashion_men;fashion_women;tools,true
+suburb_garden_lawn,Bãi cỏ vườn nhà ngoại ô,Green lawn of a modern suburban house,outdoor;tools;kids;pet;sport,true
+suburb_porch_morning,Hiên nhà ngoại ô hiện đại buổi sáng,Modern suburban house porch in the morning,home_living;outdoor;pet;decor;fashion_women,true
+suburb_garage_modern,"Garage nhà phố hiện đại, sàn epoxy",Modern home garage with epoxy floor and tidy workbench,tools;car;storage,true
+suburb_backyard_patio,Sân sau có patio và ghế ngoài trời,Backyard patio with outdoor lounge chairs,outdoor;home_living;decor;kitchen;pet,true
+suburb_community_pool,Hồ bơi khu dân cư cao cấp,Upscale residential community pool,sport;kids;outdoor;fashion_women;beauty,true
+suburb_jogging_path,Đường chạy bộ khu đô thị xanh,Jogging path in a green residential township,sport;pet;outdoor;fashion_men;fashion_women,true
+suburb_car_wash,Rửa xe tại sân nhà hiện đại,Car washing on a modern home driveway,car;cleaning;tools,true
+suburb_garden_shed,Nhà kho vườn gọn gàng,Neat modern garden shed with tools,tools;storage;outdoor,true
+suburb_vegetable_garden,Vườn rau sạch trong khuôn viên nhà,Raised vegetable beds in a modern home garden,outdoor;tools;kitchen,true
+suburb_family_picnic,Dã ngoại gia đình trên bãi cỏ,Family picnic blanket on a green lawn,kids;outdoor;kitchen;pet,true
+suburb_dog_walk,Dắt chó đi dạo khu dân cư,Dog walk along a clean residential street,pet;outdoor;sport,true
+suburb_cafe_garden,Quán cà phê sân vườn ngoại ô,Garden cafe in the suburbs with greenery,fashion_women;fashion_men;beauty;pet,true
+suburb_tennis_court,Sân tennis khu đô thị,Tennis court in a residential complex,sport;fashion_women;fashion_men,true
+suburb_road_trip_stop,Dừng xe trên đường đèo đẹp,Car parked at a scenic road viewpoint,car;outdoor;fashion_men,true
+suburb_workshop_diy,Xưởng DIY tại nhà gọn gàng,Tidy home DIY workshop with good lighting,tools;storage;electronics,true
+resort_infinity_pool,Hồ bơi vô cực resort nhìn biển,Resort infinity pool overlooking the sea,fashion_women;fashion_men;beauty;sport;outdoor,true
+resort_beach_cabana,Lều cabana trên bãi biển resort,Beach cabana at a luxury resort,fashion_women;fashion_men;beauty;outdoor;kids,true
+resort_villa_terrace,"Sân hiên villa nghỉ dưỡng, cây nhiệt đới",Private villa terrace with tropical plants,fashion_women;fashion_men;decor;beauty;home_living,true
+resort_lobby_open,"Sảnh resort mở, mái cao",Open-air resort lobby with high roof,fashion_women;fashion_men;decor,true
+resort_spa_room,"Phòng spa resort, nến và đá",Resort spa treatment room with stones and candles,beauty;bathroom;fashion_women,true
+resort_yacht_deck,"Boong du thuyền, biển xanh",Yacht deck on a calm blue sea,fashion_women;fashion_men;beauty;sport,true
+resort_golf_course,Sân golf xanh mướt,Lush golf course in morning light,sport;fashion_men;car;outdoor,true
+resort_beach_sunset,"Bãi biển lúc hoàng hôn, vắng người","Quiet beach at sunset, no crowds",fashion_women;fashion_men;beauty;outdoor;pet,true
+resort_breakfast_balcony,Bữa sáng trên ban công resort,Breakfast on a resort balcony with sea view,kitchen;fashion_women;fashion_men;decor,true
+resort_kids_club,Khu vui chơi trẻ em resort,Resort kids club with bright play area,kids;sport,true
+resort_garden_path,Lối đi vườn resort nhiệt đới,Tropical resort garden path,fashion_women;fashion_men;outdoor;pet,true
+resort_mountain_lodge,"Khu nghỉ dưỡng núi, view thung lũng",Mountain lodge deck with valley view,fashion_women;fashion_men;outdoor;sport,true
+resort_glamping,Lều glamping cao cấp,Luxury glamping tent with wooden deck,outdoor;tools;fashion_men;fashion_women,true
+resort_poolside_bar,Quầy bar cạnh hồ bơi,Poolside bar at a resort,fashion_women;fashion_men;beauty,true
+resort_villa_bedroom,Phòng ngủ villa nhìn ra hồ bơi riêng,Villa bedroom facing a private pool,bedroom;decor;beauty,true
+resort_beach_sport,Bãi biển có lưới bóng chuyền,"Beach with a volleyball net, bright day",sport;kids;outdoor,true
+resort_airport_lounge,Phòng chờ sân bay hạng thương gia,Business class airport lounge,fashion_women;fashion_men;electronics,true
+resort_car_arrival,Xe sang dừng trước sảnh resort,Luxury car arriving at a resort entrance,car;fashion_men;fashion_women,true
+kitchen_open_living,Bếp mở liền phòng khách căn hộ,Open kitchen joined to a bright apartment living room,kitchen;home_living;cleaning;storage;kids,true
+kitchen_wine_wall,Bếp cao cấp có tủ rượu kính,Luxury kitchen with a glass wine cabinet,kitchen;decor;electronics,true
+kitchen_baking_counter,"Quầy làm bánh sáng, bột và khay",Bright baking counter with trays and bowls,kitchen;kids;cleaning,true
+kitchen_drawer_organizer,Ngăn kéo bếp chia ô gọn,Kitchen drawer with neat organizers,kitchen;storage;cleaning,true
+kitchen_smart_fridge,Tủ lạnh thông minh trong bếp hiện đại,Smart fridge in a modern kitchen,kitchen;electronics;storage,true
+kitchen_terrazzo,"Bếp mặt terrazzo, tủ xanh pastel",Kitchen with terrazzo counters and pastel green cabinets,kitchen;decor;cleaning,true
+kitchen_pet_feeding,Góc ăn cho thú cưng trong bếp,Pet feeding corner in a modern kitchen,kitchen;pet;cleaning,true
+kitchen_condo_compact,Bếp căn hộ nhỏ gọn hiện đại,"Compact modern condo kitchen, tidy and bright",kitchen;storage;cleaning;electronics,true
+kitchen_evening_dinner,"Bếp tối với đèn ấm, chuẩn bị bữa tối","Modern kitchen in the evening with warm lights, dinner preparation",kitchen;home_living;kids,true
+kitchen_tropical_villa,"Bếp villa nhiệt đới, cửa mở",Tropical villa kitchen with open doors and plants,kitchen;decor;outdoor,true
+kitchen_tool_wall,Thanh treo dụng cụ bếp trên tường,Kitchen utensil rail on a tiled wall,kitchen;tools;storage,true
+kitchen_cleaning_counter,Lau mặt bếp sạch bóng,Freshly wiped glossy kitchen counter,kitchen;cleaning,true
+kitchen_kids_snack,Quầy bếp có đồ ăn nhẹ cho bé,Kitchen counter with a healthy kids snack,kitchen;kids,true
+kitchen_rooftop_dining,Bàn ăn sân thượng nhà phố,Rooftop dining table of a townhouse at dusk,kitchen;outdoor;decor,true
+kitchen_glass_cabinet,Tủ bếp kính trưng bày chén đĩa,Glass-front kitchen cabinets with tableware,kitchen;storage;decor,true
+bedroom_canopy_bed,Phòng ngủ giường màn voan sang trọng,Elegant bedroom with a canopy bed,bedroom;decor;home_living,true
+bedroom_teen_study,Phòng ngủ thiếu niên có bàn học,Teen bedroom with a study desk,bedroom;kids;electronics;storage,true
+bedroom_nursery,"Phòng em bé hiện đại, nôi gỗ",Modern nursery with a wooden crib,bedroom;kids;decor,true
+bedroom_balcony_door,Phòng ngủ mở ra ban công xanh,Bedroom opening to a green balcony,bedroom;outdoor;home_living,true
+bedroom_headboard_lights,"Đầu giường bọc nệm, đèn tường",Upholstered headboard with wall sconces,bedroom;decor;electronics,true
+bedroom_under_bed_storage,Giường có ngăn kéo chứa đồ,Bed with under-bed storage drawers,bedroom;storage;cleaning,true
+bedroom_morning_coffee,Khay cà phê sáng trên giường,Breakfast tray on a made bed in morning light,bedroom;home_living;kitchen,true
+bedroom_cat_window,Mèo nằm cạnh cửa sổ phòng ngủ,Bedroom window seat with a cat cushion,bedroom;pet;decor,true
+bedroom_workout_corner,Góc tập nhẹ trong phòng ngủ,Bedroom corner with a yoga mat,bedroom;sport,true
+bedroom_fresh_bedding,Thay ga giường sạch thơm,Fresh clean bedding being smoothed on a bed,bedroom;cleaning,true
+bedroom_tech_nightstand,Tủ đầu giường có sạc không dây,Nightstand with a wireless charger and lamp,bedroom;electronics,true
+bedroom_guest_suite,Phòng ngủ khách tối giản,Minimal guest suite with neutral tones,bedroom;home_living;decor,true
+bedroom_kids_bunk,Giường tầng trẻ em hiện đại,Modern kids bunk bed room,bedroom;kids;storage,true
+bedroom_tools_assembly,Lắp ráp kệ trong phòng ngủ mới,Assembling a shelf in a new bedroom,bedroom;tools,true
+bedroom_mirror_dressing,Gương đứng soi trang phục phòng ngủ,Full-length dressing mirror in a bedroom,bedroom;fashion_women;fashion_men;beauty,true
+bedroom_villa_tropical,"Phòng ngủ villa nhiệt đới, quạt trần",Tropical villa bedroom with a ceiling fan,bedroom;decor;outdoor,true
+bedroom_pet_play,Thú cưng chơi trên thảm phòng ngủ,Pet playing on a soft bedroom rug,bedroom;pet,true
+bedroom_reading_lamp,Đèn đọc sách đầu giường ấm,Warm reading lamp beside a bed,bedroom;electronics;decor,true
+bedroom_storage_bench,Ghế cuối giường có ngăn chứa,Storage bench at the foot of a bed,bedroom;storage,true
+bedroom_suburb_house,Phòng ngủ nhà ngoại ô nhìn ra vườn,Suburban house bedroom overlooking a garden,bedroom;outdoor;home_living,true
+bath_marble_luxury,Phòng tắm đá cẩm thạch cao cấp,Luxury marble bathroom with gold fixtures,bathroom;beauty;decor,true
+bath_compact_condo,Phòng tắm căn hộ nhỏ gọn hiện đại,Compact modern condo bathroom,bathroom;cleaning;storage,true
+bath_towel_rack_heated,Giá treo khăn sưởi trong phòng tắm,Heated towel rail in a modern bathroom,bathroom;electronics,true
+bath_skincare_shelf,Kệ đồ dưỡng da trong phòng tắm,Skincare products on a bathroom shelf,bathroom;beauty;storage,true
+bath_cleaning_tiles,Gạch phòng tắm sáng bóng sau khi lau,Gleaming bathroom tiles after cleaning,bathroom;cleaning,true
+bath_baby_tub,Bồn tắm em bé trong phòng tắm sáng,Baby bath tub in a bright bathroom,bathroom;kids,true
+bath_pet_towel,Lau khô thú cưng sau khi tắm,Drying a pet with a towel in a bright bathroom,bathroom;pet,true
+bath_smart_mirror,Gương thông minh có đèn LED,Smart LED mirror in a modern bathroom,bathroom;electronics;beauty,true
+bath_tools_install,Lắp vòi sen mới trong phòng tắm,Installing a new shower head in a bathroom,bathroom;tools,true
+bath_green_plants,Phòng tắm có cây xanh và giếng trời,Bathroom with plants and a skylight,bathroom;decor;outdoor,true
+bath_guest_powder,Phòng vệ sinh khách tối giản,Minimal guest powder room,bathroom;decor;cleaning,true
+bath_gym_locker,Phòng thay đồ gym cao cấp,Premium gym locker room,bathroom;sport,true
+bath_storage_cabinet,Tủ âm tường phòng tắm,Recessed bathroom storage cabinet,bathroom;storage,true
+bath_kids_toys,Đồ chơi tắm của bé trên bồn,Bath toys on a bathtub edge,bathroom;kids,true
+bath_men_grooming,Góc cạo râu nam hiện đại,Modern men's grooming counter,bathroom;fashion_men;beauty,true
+bath_resort_rain_shower,Vòi sen mưa resort,Resort rain shower with stone wall,bathroom;beauty,true
+bath_laundry_basket,Giỏ đồ giặt trong phòng tắm,Laundry basket in a bright bathroom,bathroom;cleaning;storage,true
+bath_outdoor_shower_villa,Vòi sen ngoài trời villa,Outdoor shower at a villa garden,bathroom;outdoor,true
+bath_ev_home,"Phòng tắm nhà hiện đại ban đêm, đèn dịu",Modern bathroom at night with soft lights,bathroom;electronics,true
+bath_double_vanity_villa,Bồn rửa đôi villa nhìn ra vườn,Villa double vanity facing a garden,bathroom;decor,true
+tools_pegboard_studio,Bảng pegboard treo dụng cụ gọn,Pegboard with neatly arranged tools in a bright workshop,tools;storage,true
+tools_balcony_repair,Sửa đồ nhỏ trên ban công căn hộ,Small repair on an apartment balcony,tools;outdoor,true
+tools_furniture_assembly,Lắp ráp nội thất trong phòng khách mới,Assembling furniture in a new living room,tools;home_living,true
+tools_garden_pruning,Tỉa cây trong vườn biệt thự,Pruning plants in a villa garden,tools;outdoor,true
+tools_car_trunk,Cốp xe hiện đại xếp đồ gọn,Neatly packed modern car trunk,tools;car;storage,true
+tools_wall_mount_tv,Lắp giá treo TV lên tường,Mounting a TV bracket on a wall,tools;electronics,true
+tools_toolbox_driveway,Hộp dụng cụ mở trên lối vào nhà,Open toolbox on a home driveway,tools;car,true
+tools_bike_repair,Sửa xe đạp thể thao tại garage,Repairing a road bike in a garage,tools;sport,true
+tools_pool_maintenance,Bảo dưỡng hồ bơi biệt thự,Villa pool maintenance,tools;cleaning;outdoor,true
+tools_smart_lock_install,Lắp khoá cửa thông minh,Installing a smart door lock,tools;electronics,true
+car_suv_city,SUV đỗ cạnh toà nhà hiện đại,SUV parked by a modern building,car;fashion_men,true
+car_interior_luxury,"Nội thất ô tô sang, ghế da",Luxury car interior with leather seats,car;electronics,true
+car_coastal_road,Ô tô trên đường ven biển,Car on a coastal road with sea view,car;outdoor,true
+car_family_trip,Gia đình chuẩn bị đi chơi bằng xe,Family car ready for a weekend trip,car;kids,true
+car_pet_backseat,Thú cưng ngồi ghế sau ô tô,Pet on the back seat of a car,car;pet,true
+car_dashboard_phone,Điện thoại gắn trên táp lô xe,Phone mounted on a car dashboard,car;electronics,true
+car_detailing_clean,Vệ sinh nội thất ô tô,Car interior detailing and cleaning,car;cleaning,true
+car_city_night_drive,Lái xe đêm trong thành phố,Night drive through city lights,car,true
+car_suburb_garage_ev,Xe điện sạc trong garage nhà,Electric car charging in a home garage,car;electronics;tools,true
+car_gym_bag_trunk,Túi thể thao trong cốp xe,Gym bag in a car trunk,car;sport,true
+sport_home_gym_villa,Phòng gym tại gia của villa,Villa home gym with large windows,sport;home_living,true
+sport_running_track,Đường chạy sân vận động sáng sớm,Running track at dawn,sport;outdoor,true
+sport_cycling_cafe,Xe đạp dựng trước quán cà phê,Road bike parked outside a cafe,sport;fashion_men,true
+sport_pilates_studio,Phòng tập pilates hiện đại,Modern pilates studio,sport;beauty,true
+sport_kids_soccer,Trẻ em đá bóng sân cỏ nhân tạo,Kids soccer on an artificial turf pitch,sport;kids,true
+sport_pet_frisbee,Chó chơi đĩa bay trên bãi cỏ,Dog playing frisbee on a lawn,sport;pet;outdoor,true
+kids_learning_desk,Bàn học trẻ em sáng sủa,Bright kids study desk,kids;electronics;storage,true
+kids_play_living,Góc chơi của bé trong phòng khách,Kids play corner in a living room,kids;home_living;cleaning,true
+kids_art_table,"Bàn vẽ của bé, bút màu",Kids art table with crayons,kids;decor,true
+pet_grooming_salon,Tiệm làm đẹp thú cưng hiện đại,Modern pet grooming salon,pet;cleaning,true
+pet_cat_tree_living,Cây cào mèo trong căn hộ,Cat tree in a modern apartment,pet;home_living;decor,true
+pet_dog_bed_living,Ổ chó trong phòng khách hiện đại,Dog bed in a modern living room,pet;home_living,true
+pet_balcony_garden,Thú cưng trên ban công nhiều cây,Pet on a balcony full of plants,pet;outdoor,true
+pet_toys_storage,Giỏ đựng đồ chơi thú cưng,Basket of pet toys,pet;storage,true
+car_villa_porch,Ô tô đỗ trước hiên villa,Car parked at a villa porch,car;tools;decor,true
+car_rooftop_parking,"Ô tô trên bãi đỗ sân thượng, nhìn thành phố",Car on a rooftop parking deck with city view,car;fashion_women;fashion_men,true
+car_mountain_pass,Ô tô trên đèo núi xanh,Car on a green mountain pass road,car;outdoor;sport,true
+car_tire_service,Thay lốp xe trong gara sạch sẽ,Tire change in a clean modern service garage,car;tools,true
+car_resort_parking,Bãi đỗ xe resort nhiều cây,Resort parking lot lined with palms,car;outdoor,true
+car_washing_station,Trạm rửa xe tự động hiện đại,Modern automatic car wash bay,car;cleaning;tools,true
+sport_tennis_resort,Sân tennis resort,Resort tennis court in morning light,sport;fashion_women;fashion_men,true

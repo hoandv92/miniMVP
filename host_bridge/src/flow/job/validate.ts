@@ -5,7 +5,7 @@ import { AgentPromptError, buildAgentBatchPrompt, MAX_AGENT_BATCH_SHOTS, PromptS
 
 /** Limits from the Flow spec (appendix B, section 3.1). */
 export const MAX_REFERENCE_IMAGES = 10;
-export const MAX_PROMPT_LENGTH = 480;
+export const MAX_PROMPT_LENGTH = 850;
 export const MIN_IMAGES_PER_SHOT = 1;
 export const MAX_IMAGES_PER_SHOT = 4;
 
@@ -274,7 +274,7 @@ function validateShot(job: FlowJobInput, shot: FlowShotInput, context: ValidateC
 
 /**
  * What an Agent batch line needs from one shot: a `[SHOT_ID]`-safe id, a scene without digits, brackets or `@`, a line
- * within 480 characters, at least one reference image. An empty prompt is already PROMPT_EMPTY.
+ * within MAX_PROMPT_LENGTH characters, at least one reference image. An empty prompt is already PROMPT_EMPTY.
  */
 function agentShotIssues(job: FlowJobInput, shot: FlowShotInput, referenceCount: number): JobIssue[] {
   const issues: JobIssue[] = [];

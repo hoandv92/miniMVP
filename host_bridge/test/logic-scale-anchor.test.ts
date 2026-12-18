@@ -10,8 +10,8 @@ describe("scale anchor constants (ANC-4)", () => {
     expect(SCALE_ANCHOR_SENTENCE).toMatch(/size/);
   });
 
-  it("the sentence asks for a different outfit, pose, camera angle and place, not only a ban on copying (H0395, ANC-4)", () => {
-    for (const word of ["different", "outfit", "pose", "camera angle", "place"]) {
+  it("the sentence asks for a different face, outfit, pose, camera angle and place, not only a ban on copying (H0395, ANC-4)", () => {
+    for (const word of ["different", "face", "outfit", "pose", "camera angle", "place"]) {
       expect(SCALE_ANCHOR_SENTENCE).toContain(word);
     }
     expect(SCALE_ANCHOR_SENTENCE.length).toBeLessThanOrEqual(130);

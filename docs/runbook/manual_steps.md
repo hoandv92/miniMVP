@@ -19,3 +19,6 @@ Claude Code không được thấy mật khẩu, token hay khóa bí mật. Mọ
 | M12 | P9 (tùy chọn) | Workspace Notion một thành viên; tạo integration, chia sẻ database `SKU Board`; đặt token vào credential n8n | Workflow thử tạo được một trang |
 
 **Duyệt khi Claude Code xin:** sửa file được bảo vệ của bộ kit (`.hooks/hook_config.json`…), `git push`, merge, và mọi lần chuyển từ dry run sang gọi thật.
+
+## Thứ tự khi đổi thân lời gọi host_bridge (2026-12-18)
+Thêm hay đổi trường trong thân lời gọi từ workflow sang host_bridge (route dùng `z.strictObject`, trường lạ bị 400): **khởi động lại host_bridge trước, đẩy workflow sau**. Khởi động lại bằng Scheduled Task `camflow_host_bridge` (Flow phải `idle`); `Stop-ScheduledTask` không đủ nếu tiến trình node cũ còn sống: kiểm `GET /health` và giờ tạo của tiến trình giữ cổng 8790. Lần thêm `anchor_duplicate_files` đã gặp `HTTP 400` ở `/logic/anchor-shots` vì thứ tự ngược.

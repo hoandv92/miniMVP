@@ -178,6 +178,7 @@ Mỗi task một commit. `Tier`: `light` (Haiku), `standard` (Sonnet), `deep` (O
 - **Planned commit:** `docs(spec): record the H0395 anchor rerun`
 
 ## Ghi chú
+- 2026-12-18 (sau `/bap-review`): câu cố định có thêm "face"; giới hạn `prompt_en` cho SKU có mỏ neo chốt ở **236** ký tự (330 khi không mỏ neo). Hai tiêu chí còn lại của spec: `ANC-6` chưa tick (SOP quy luật "chiếm phần lớn khung"), cần Bắp Đại Ca quyết.
 - 2026-12-18: Task 15 và Task 9 đóng: H0395 vòng 5 đạt `ANC-10` (Bắp Đại Ca xác nhận). Lỗi phụ: node `Build round context` không chuyển `anchor_duplicate_files`, sửa ở `785c4a5`, test thêm ở `n8n/scripts/test/workflows.test.mjs`. Còn tiêu chí chưa tick của spec: xem mục 4.
 - Amend 2026-12-18 (lần bốn): Task 14, 15 phủ `ANC-3`, `ANC-4`, `ANC-10` sau lượt chạy thật H0395; Task 5, 8 giữ tick như lịch sử.
 - 2026-12-18: Task 13 và 10 đóng (check --full đạt; Bắp Đại Ca xác nhận bộ H0351 và H0398W ổn hơn). Task 9 còn mở vì `ANC-10` chưa có SKU mới với ảnh nhà cung cấp có người; workflow đã đẩy lên n8n.

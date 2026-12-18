@@ -18,7 +18,7 @@ const SENTENCE_GAP = 1;
  * composition of a reference photo unless told not to. A plain "never her clothes, pose or background" was ignored on H0395
  * (2026-12-18: same shirt, trousers and back view as the anchor), so the sentence now asks for what to change.
  */
-export const SCALE_ANCHOR_SENTENCE = "Keep the product size on her body as in the last reference photo, but with a different outfit, pose, camera angle and place.";
+export const SCALE_ANCHOR_SENTENCE = "Keep the product size on the body as in the last reference photo, but with a different face, outfit, pose, camera angle and place.";
 
 /** Settings switch `settings.scale_anchor`. */
 export const ScaleAnchorMode = { On: "on", Off: "off" } as const;

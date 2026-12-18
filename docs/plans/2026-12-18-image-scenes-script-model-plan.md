@@ -38,7 +38,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được (Task 6).
 - **Planned commit:** `feat(images): keep a set's own scenes across rounds and reuse the oldest when none is fresh`
 
-### [ ] Task 4: Làm lại một phần giữ bối cảnh từng ảnh, ghi lượt dùng mọi bối cảnh
+### [x] Task 4: Làm lại một phần giữ bối cảnh từng ảnh, ghi lượt dùng mọi bối cảnh
 - **Criteria:** `IMG-5`
 - **Tier:** standard
 - **Check:** TDD

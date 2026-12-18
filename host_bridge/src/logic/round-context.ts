@@ -47,9 +47,15 @@ export interface RoundContextInput {
   scenes: readonly Row[];
   /** `settings.scale_anchor` as resolved by `resolveImageSettings` (ANC-8); missing means on. */
   scale_anchor?: ScaleAnchorModeValue;
+  /** The previous round's `script.json` of a partial redo (IMG-5); missing for a new set or the first round. */
+  prev_script?: unknown;
+  /** Shot numbers being made again (the images not kept); with `prev_script` they get the `redo_scene_hint`. */
+  redo_shots?: readonly number[];
 }
 
 export interface RoundContext {
+  /** Line for the script request: each redone shot's previous scene, kept unless the feedback asks for another place (IMG-5); empty when nothing applies. */
+  redo_scene_hint: string;
   reference_files: string[];
   /** Scale anchor photo of the SKU (ANC-3), null for an older brief or when the switch is off. */
   scale_anchor_file: string | null;
@@ -174,6 +180,33 @@ function anchorDuplicateFiles(referenceImages: unknown, referenceFiles: readonly
   return referenceFiles.filter((_file, index) => String(referenceImages[index] ?? "").replace(/\\/g, "/") === anchor);
 }
 
+/**
+ * IMG-5: a redone shot keeps the scene it had (`shots[].scene_id`, or the script's top `scene_id` for an older script) unless the
+ * reviewer's feedback asks for another place. Returns "" when there is nothing to keep.
+ */
+function redoSceneHint(prevScript: unknown, redoShots: readonly number[] | undefined): string {
+  if (prevScript === null || typeof prevScript !== "object" || !redoShots || redoShots.length === 0) {
+    return "";
+  }
+  const { scene_id: top, shots } = prevScript as { scene_id?: unknown; shots?: unknown };
+  const sceneOfShot = new Map<number, string>();
+  if (Array.isArray(shots)) {
+    for (const shot of shots) {
+      const { shot_no, scene_id } = (shot ?? {}) as { shot_no?: unknown; scene_id?: unknown };
+      if (Number.isInteger(shot_no) && typeof scene_id === "string" && scene_id.trim() !== "") sceneOfShot.set(Number(shot_no), scene_id.trim());
+    }
+  }
+  const topScene = typeof top === "string" && top.trim() !== "" ? top.trim() : null;
+  const parts = redoShots
+    .map((no) => ({ no, scene: sceneOfShot.get(no) ?? topScene }))
+    .filter((entry): entry is { no: number; scene: string } => entry.scene !== null)
+    .map(({ no, scene }) => `shot ${no}: ${scene}`);
+  if (parts.length === 0) {
+    return "";
+  }
+  return `Previous scene of each shot being made again (${parts.join("; ")}). Keep each shot in its previous scene_id unless the feedback asks for a different place.`;
+}
+
 /** Everything the round needs from brief, SKU rows and scenes; errors carry the Vietnamese message the Code node throws. */
 export function buildRoundContext(input: RoundContextInput): RoundContextResult {
   const rawRefs = itemValue(input.brief.reference_files);
@@ -212,6 +245,7 @@ export function buildRoundContext(input: RoundContextInput): RoundContextResult 
   return {
     ok: true,
     context: {
+      redo_scene_hint: redoSceneHint(input.prev_script, input.redo_shots),
       reference_files,
       scale_anchor_file,
       anchor_duplicate_files,

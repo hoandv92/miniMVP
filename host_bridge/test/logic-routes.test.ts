@@ -179,6 +179,13 @@ describe("logic routes", () => {
     expect(json.ok).toBe(true);
     expect(json.carry).toEqual({ prev_script: null });
     expect(json.context.sanitized_brief).toEqual({ category: "bag" });
+    // IMG-5: a partial redo sends the previous script and the shots made again; the hint names their old scenes.
+    const redo = await post("/logic/round-context", {
+      sku: "A0123", round: 2, keep: [1], recent_scene_window: 10, explore_ratio: 0.3, sku_row: { category: "bag" },
+      brief: { reference_files: ["a.jpg"], category: "bag" }, skus: [], scenes: [{ scene_id: "s1", categories: "all" }],
+      prev_script: { scene_id: "s1", shots: [{ shot_no: 2, scene_id: "s1" }] }, redo_shots: [2],
+    });
+    expect(await redo.json()).toMatchObject({ ok: true, context: { redo_scene_hint: expect.stringContaining("shot 2: s1") } });
     const match = await post("/logic/match-round-files", { sku: "A0123", round: 1, images_per_set: 1, reference_files: ["a.jpg"], generated_by_shot: { "1": "02_images/round_1/image_S1.jpg" }, kept_files: [] });
     expect(await match.json()).toMatchObject({ ok: true, ordered_round_files: ["02_images/round_1/image_S1.jpg"] });
     expect((await post("/logic/round-context", { sku: "A0123" })).status).toBe(400);

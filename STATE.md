@@ -1,16 +1,16 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-pause`, `/bap-ship` and `kit.py commit`.
 
-- **Updated At:** `2026-12-18 15:48` (`/bap-pause`)
-- **Active Branch:** `fix/image-prompt-dupes-logo` (4 commit trên `main`, **chưa merge, chưa push**)
-- **Current Phase:** `READY_TO_SHIP`: nhánh `fix/image-prompt-dupes-logo` xong `IMG-7` (kịch bản ảnh không có `prompt_en` trùng, mã `PROMPT_DUPLICATE`) và `IMG-8` (prompt bộ chấm dặn đối chiếu chữ logo; chạy thật H0395 set_04 vẫn bỏ sót "MACE" ở S5, Bắp Đại Ca chấp nhận giới hạn). Plan `2026-12-18-image-scenes-script-model-plan.md` 10/10, `/bap-review` đã rà, `check --full` đạt. Chờ Bắp Đại Ca gõ `/bap-ship`. Còn mở: FMS Task 11; mỏ neo cỡ từ video (A3) chờ amend `ANC` riêng (đã chốt tỉ lệ tự động vào ảnh, chưa chấm cả bộ); ngân sách 200 giây của model thứ ba; ngành chỉ còn một bối cảnh mới thì kịch bản kẹt; bối cảnh đôi khi lạc đề; mục 2b ở `docs/ideas/2026-12-18-image-quality-open-issues.md`.
+- **Updated At:** `2026-12-18` (`/bap-ship`)
+- **Active Branch:** `main`
+- **Current Phase:** `IDLE`: `fix/image-prompt-dupes-logo` đã merge vào `main` và push (`1e3eacd`): `IMG-7` (không `prompt_en` trùng, `PROMPT_DUPLICATE`) và `IMG-8` (prompt chấm dặn đối chiếu chữ logo, cố gắng bắt; chạy thật vẫn bỏ sót "MACE" ở S5 H0395, đã chấp nhận). Plan `2026-12-18-image-scenes-script-model-plan.md` 10/10. Còn mở: FMS Task 11; mỏ neo cỡ từ video (A3) chờ amend `ANC` riêng (đã chốt: tỉ lệ tự động vào ảnh, chưa chấm cả bộ); ngân sách 200 giây model thứ ba; ngành chỉ còn một bối cảnh mới thì kịch bản kẹt; bối cảnh đôi khi lạc đề; dấu phẩy trong `fragile_details` có thể làm AI tách sai mục; mục 2b ở `docs/ideas/2026-12-18-image-quality-open-issues.md`.
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (amend 2026-12-18); FMS `docs/specs/2026-12-17-flow-model-selection.md` chưa đóng; ANC đã đóng
 - **Active Plan File:** `docs/plans/2026-12-18-image-scenes-script-model-plan.md`; FMS plan Task 11 chưa làm
 - **Task Progress:** `10/10`; FMS `10/11`; ANC `15/15` (đóng)
-- **Last Commit:** `8d1347b docs(spec): tick IMG-7 and IMG-8 after the live run` (nhánh `fix/image-prompt-dupes-logo`, chưa push; cây làm việc có sửa nhỏ sau review)
+- **Last Commit:** `1e3eacd chore(release): merge fix/image-prompt-dupes-logo` (`main` = `origin/main`, đã push)
 
 ## Next Action
-- **Lệnh tiếp theo:** `/bap-ship` (Bắp Đại Ca gõ) để merge `fix/image-prompt-dupes-logo` vào `main`; sau đó `/bap-start` rồi chọn việc mở (A3 qua `/bap-amend` ANC, hoặc ngân sách 200 giây của chuỗi model Gemini).
+- **Lệnh tiếp theo:** `/bap-start`, rồi chọn việc mở: A3 qua `/bap-amend` ANC, hoặc ngân sách 200 giây của chuỗi model Gemini (`sop/gemini.json`).
 - **Cũ (trước khi gộp, giữ để tham khảo):** `/bap-start` rồi chọn: (1) FMS Task 11 (hỏi lại Bắp Đại Ca có đóng FMS bằng một model Nano Banana 2.1 không); (2) việc ảnh trong `docs/ideas/2026-12-18-image-quality-open-issues.md` (mục 2b, qua `/bap-amend` hoặc `/bap-spec` mới). Host_bridge đã khởi động lại với mã mới (câu có "face"), `image_round` trên n8n khớp repo.
 - **Cũ (trước amend):** `/bap-start`, rồi chọn một việc: (1) nhập SKU mới có ảnh nhà cung cấp có người để kiểm `ANC-10`; (2) việc ảnh mức A/B trong `docs/ideas/2026-12-18-image-quality-open-issues.md`; (3) FMS Task 11 (`check --full` đã đạt, cần tick FMS-1..8).
 - **SOP ảnh (2026-12-18):** `image_script.md` và `image_rules.md` về bản 4/12 + luật 7 (cỡ bằng chữ); bộ chấm không chấm lộ mặt; mã chỉ thêm câu cổ tay; giới hạn `prompt_max_chars` = 330; Flow dùng Nano Banana 2.1.

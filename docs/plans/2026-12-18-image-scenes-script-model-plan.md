@@ -5,7 +5,7 @@
 ## Tasks
 Each task is small enough for one focused commit. `Tier` decides which model runs it: `light` (Haiku), `standard` (Sonnet), `deep` (Opus). `Check` is `TDD` (logic, API, query, bug) or `Verify` (scaffolding, wiring, DDL, static UI).
 
-### [ ] Task 1: Chuỗi model dự phòng theo việc gọi (`purpose`)
+### [x] Task 1: Chuỗi model dự phòng theo việc gọi (`purpose`)
 - **Criteria:** `AI-2`, `AI-1`
 - **Tier:** standard
 - **Check:** TDD

@@ -112,5 +112,31 @@ describe("gemini routes and /health", () => {
       body: JSON.stringify({ model: "gemini-3.8-flash", fallback_models: ["../bad"], contents: [{ parts: [{ text: "x" }] }] }),
     });
     expect(badFallback.status).toBe(400);
+
+    // purpose is shape-checked (AI-2).
+    const badPurpose = await fetch(`${baseUrl}/gemini/generate`, {
+      method: "POST",
+      headers: { "content-type": "application/json", [BRIDGE_SECRET_HEADER]: SECRET },
+      body: JSON.stringify({ model: "gemini-3.8-flash", purpose: "Not Valid!", contents: [{ parts: [{ text: "x" }] }] }),
+    });
+    expect(badPurpose.status).toBe(400);
+  });
+
+  it("passes a valid purpose to the relay and answers 200 (AI-2)", async () => {
+    const pool = createGeminiKeyPool({
+      keys: [KEY_1],
+      fetchImpl: async () =>
+        new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "{}" }] }, finishReason: "STOP" }], usageMetadata: {} }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+    });
+    const baseUrl = await startTestServer(pool);
+    const res = await fetch(`${baseUrl}/gemini/generate`, {
+      method: "POST",
+      headers: { "content-type": "application/json", [BRIDGE_SECRET_HEADER]: SECRET },
+      body: JSON.stringify({ model: "gemini-3.8-flash", purpose: "image_script", contents: [{ parts: [{ text: "x" }] }] }),
+    });
+    expect(res.status).toBe(200);
   });
 });

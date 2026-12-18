@@ -92,6 +92,8 @@ export interface GeminiGenerateInput {
 	model: string;
 	/** Models to try, in order, after `model`; missing uses the pool's `fallbackModels`. */
 	fallbackModels?: readonly string[];
+	/** What the call is for; picks `fallback_models_by_purpose[purpose]` of the live settings when no `fallbackModels` is given (AI-2). */
+	purpose?: string;
 	contents: readonly unknown[];
 	generationConfig?: Record<string, unknown>;
 }
@@ -294,7 +296,10 @@ export function createGeminiKeyPool(options: GeminiPoolOptions): GeminiApi {
 					live?.model_overload_hits ?? MODEL_OVERLOAD_HITS;
 				const modelPauseMs = live?.model_pause_ms ?? MODEL_PAUSE_MS;
 				const chain =
-					input.fallbackModels ?? live?.fallback_models ?? poolFallbacks;
+					input.fallbackModels ??
+					(input.purpose ? live?.fallback_models_by_purpose?.[input.purpose] : undefined) ??
+					live?.fallback_models ??
+					poolFallbacks;
 				const models = [...new Set([input.model, ...chain])];
 				const payload = JSON.stringify({
 					contents: input.contents,

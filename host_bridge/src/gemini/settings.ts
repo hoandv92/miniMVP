@@ -16,8 +16,13 @@ const MAX_TIMEOUT_MS = 180_000;
 const MAX_PAUSE_MS = 60 * 60_000;
 const MAX_OVERLOAD_HITS = 10;
 
+/** A call purpose, e.g. `image_script` (AI-2): lowercase words joined by `_`. */
+export const PURPOSE_PATTERN = /^[a-z][a-z0-9_]{0,39}$/;
+
 export interface GeminiSettings {
   fallback_models: string[];
+  /** Chain tried after the main model for one call purpose, instead of `fallback_models` (AI-2). */
+  fallback_models_by_purpose?: Record<string, string[]>;
   call_timeout_ms: number;
   image_call_timeout_ms: number;
   model_pause_ms: number;
@@ -27,6 +32,7 @@ export interface GeminiSettings {
 /** Used only when `sop/gemini.json` cannot be read at all; same values as the committed file. */
 export const DEFAULT_GEMINI_SETTINGS: GeminiSettings = {
   fallback_models: ["gemini-3.8-flash", "gemini-3.5-flash-lite"],
+  fallback_models_by_purpose: { image_script: ["gemini-3.8-flash", "gemini-3.6-flash"] },
   call_timeout_ms: 90_000,
   image_call_timeout_ms: 75_000,
   model_pause_ms: 120_000,
@@ -37,6 +43,9 @@ const timeout = z.number().int().min(MIN_TIMEOUT_MS).max(MAX_TIMEOUT_MS);
 const schema = z.strictObject({
   _note: z.string().optional(),
   fallback_models: z.array(z.string().regex(MODEL_NAME_PATTERN)).max(MAX_FALLBACK_MODELS),
+  fallback_models_by_purpose: z
+    .record(z.string().regex(PURPOSE_PATTERN), z.array(z.string().regex(MODEL_NAME_PATTERN)).max(MAX_FALLBACK_MODELS))
+    .optional(),
   call_timeout_ms: timeout,
   image_call_timeout_ms: timeout,
   model_pause_ms: z.number().int().min(0).max(MAX_PAUSE_MS),

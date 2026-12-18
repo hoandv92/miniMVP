@@ -406,6 +406,43 @@ describe("createGeminiKeyPool", () => {
       expect((await pool.generate(SAMPLE_REQ)).model).toBe("gemini-c");
     });
 
+    describe("chain by purpose (AI-2)", () => {
+      const settingsWith = () => ({
+        fallback_models: ["gemini-general", "gemini-lite"],
+        fallback_models_by_purpose: { image_script: ["gemini-b", "gemini-c"] },
+        call_timeout_ms: 90_000,
+        image_call_timeout_ms: 75_000,
+        model_pause_ms: 120_000,
+        model_overload_hits: 1,
+      });
+      const down = { error: { code: 503, status: "UNAVAILABLE", message: "busy" } };
+      const run = async (extra: Record<string, unknown>) => {
+        const seen: string[] = [];
+        const pool = createGeminiKeyPool({
+          keys: [KEY_1],
+          now: () => 5_000_000,
+          settings: settingsWith,
+          fetchImpl: async (url) => {
+            seen.push(modelOf(url));
+            return jsonResponse(503, down);
+          },
+        });
+        await pool.generate({ ...SAMPLE_REQ, ...extra }).catch(() => undefined);
+        return [...new Set(seen)];
+      };
+
+      it("uses the chain of the purpose and never the general chain with lite", async () => {
+        expect(await run({ purpose: "image_script" })).toEqual(["gemini-3.8-flash", "gemini-b", "gemini-c"]);
+      });
+      it("uses the general chain for an unknown or missing purpose", async () => {
+        expect(await run({ purpose: "other" })).toEqual(["gemini-3.8-flash", "gemini-general", "gemini-lite"]);
+        expect(await run({})).toEqual(["gemini-3.8-flash", "gemini-general", "gemini-lite"]);
+      });
+      it("lets an explicit fallbackModels win over the purpose", async () => {
+        expect(await run({ purpose: "image_script", fallbackModels: ["gemini-z"] })).toEqual(["gemini-3.8-flash", "gemini-z"]);
+      });
+    });
+
     it("lets a request override the chain; an empty chain means no fallback", async () => {
       const seen: string[] = [];
       const pool = createGeminiKeyPool({

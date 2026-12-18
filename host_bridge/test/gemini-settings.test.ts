@@ -36,6 +36,20 @@ describe("parseGeminiSettings", () => {
     expect(parseGeminiSettings(VALID)).toEqual({ ok: true, settings: { ...VALID, _note: undefined } });
   });
 
+  it("accepts a chain by purpose and keeps it", () => {
+    const withPurpose = { ...VALID, fallback_models_by_purpose: { image_script: ["gemini-3.8-flash", "gemini-3.6-flash"] } };
+    const result = parseGeminiSettings(withPurpose);
+    expect(result.ok && result.settings.fallback_models_by_purpose).toEqual({ image_script: ["gemini-3.8-flash", "gemini-3.6-flash"] });
+  });
+
+  it.each([
+    ["a purpose chain above 5 models", { ...VALID, fallback_models_by_purpose: { image_script: ["a", "b", "c", "d", "e", "f"] } }],
+    ["a bad model name in a purpose chain", { ...VALID, fallback_models_by_purpose: { image_script: ["../x"] } }],
+    ["a bad purpose name", { ...VALID, fallback_models_by_purpose: { "Image Script": ["a"] } }],
+  ])("rejects %s", (_name, value) => {
+    expect(parseGeminiSettings(value).ok).toBe(false);
+  });
+
   it.each([
     ["a zero timeout", { ...VALID, call_timeout_ms: 0 }],
     ["a timeout above the n8n budget", { ...VALID, call_timeout_ms: 250_000 }],

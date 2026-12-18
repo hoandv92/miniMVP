@@ -1,9 +1,15 @@
 {
-  "_note": "Cấu hình relay Gemini của host_bridge (AI-1, amend 2026-11-26). Sửa xong là có hiệu lực ở lần gọi sau, không cần khởi động lại. fallback_models: các model thử sau model chính trong settings (tối đa 5). call_timeout_ms: chờ tối đa một lần gọi chữ; image_call_timeout_ms: một lần gọi có ảnh (5000–180000). model_overload_hits: số lần 503 hoặc không trả lời trên một model trong một lượt thì chuyển model; model_pause_ms: model đó nghỉ bao lâu. Chỉnh 2026-12-18: call_timeout_ms 90000 và model_overload_hits 1 vì gemini-3.5-flash cần 30–70 giây khi đông (log 17–18/12), 45 giây làm phần lớn kịch bản ảnh rơi xuống flash-lite; tổng một lượt vẫn dưới 200 giây (90 + 90 + phần còn lại cho flash-lite).",
+  "_note": "Cấu hình relay Gemini của host_bridge (AI-1, amend 2026-11-26). Sửa xong là có hiệu lực ở lần gọi sau, không cần khởi động lại. fallback_models: các model thử sau model chính trong settings (tối đa 5). call_timeout_ms: chờ tối đa một lần gọi chữ; image_call_timeout_ms: một lần gọi có ảnh (5000–180000). model_overload_hits: số lần 503 hoặc không trả lời trên một model trong một lượt thì chuyển model; model_pause_ms: model đó nghỉ bao lâu. fallback_models_by_purpose (AI-2, 2026-12-18): chuỗi riêng cho một việc gọi (yêu cầu có 'purpose'), thay chuỗi chung; image_script không có flash-lite để kịch bản ảnh không bị viết lặp. Chỉnh 2026-12-18: call_timeout_ms 90000 và model_overload_hits 1 vì gemini-3.5-flash cần 30–70 giây khi đông (log 17–18/12), 45 giây làm phần lớn kịch bản ảnh rơi xuống flash-lite; tổng một lượt vẫn dưới 200 giây (90 + 90 + phần còn lại cho flash-lite).",
   "fallback_models": [
     "gemini-3.8-flash",
     "gemini-3.5-flash-lite"
   ],
+  "fallback_models_by_purpose": {
+    "image_script": [
+      "gemini-3.8-flash",
+      "gemini-3.6-flash"
+    ]
+  },
   "call_timeout_ms": 90000,
   "image_call_timeout_ms": 75000,
   "model_pause_ms": 120000,

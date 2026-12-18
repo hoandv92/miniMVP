@@ -71,7 +71,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** Telegram: `/retry H0399 images 03` chạy được (không còn `NO_FRESH_SCENE`); nhật ký `host_bridge-2026-12-18.jsonl` của lượt gọi kịch bản không có `flash-lite`.
 - **Planned commit:** `feat(n8n): send the script purpose, plan scenes per set and count every scene`
 
-### [ ] Task 7: Chạy thật và tick tiêu chí
+### [x] Task 7: Chạy thật và tick tiêu chí
 - **Criteria:** `IMG-5`, `IMG-6`, `AI-2`
 - **Tier:** standard
 - **Check:** Verify

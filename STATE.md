@@ -7,10 +7,10 @@
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (amend 2026-12-18); FMS `docs/specs/2026-12-17-flow-model-selection.md` đã đóng; ANC đã đóng
 - **Active Plan File:** `docs/plans/2026-12-18-image-scenes-script-model-plan.md`; FMS plan đã xong
 - **Task Progress:** `10/10`; FMS `11/11` (đóng); ANC `15/15` (đóng)
-- **Last Commit:** `1e3eacd chore(release): merge fix/image-prompt-dupes-logo` (`main` = `origin/main`, đã push)
+- **Last Commit:** `06dd972 chore(release): merge chore/close-fms` (`main` = `origin/main`, đã push)
 
 ## Next Action
-- **Lệnh tiếp theo:** `/bap-start`, rồi chọn việc mở: A3 qua `/bap-amend` ANC, hoặc ngân sách 200 giây của chuỗi model Gemini (`sop/gemini.json`).
+- **Lệnh tiếp theo:** `/bap-start`, rồi chọn: P8 (`/bap-plan`, Bắp Đại Ca hoãn; `OPS-2` cần quyền Drive, `RPT-1` cần nguồn chi tiêu), A3 qua `/bap-amend` ANC, sửa "Huỷ hẳn" (`docs/ideas/2026-12-17-intake-cancel-semantics.md`, Bắp Đại Ca chốt sẽ sửa, chưa bây giờ). Đã đóng 2026-12-18: FMS, `ADS-1` (nhánh 0:05 xác nhận bằng chạy thật), KQT/MNU tạm pass, `FLW-9`, `INT-3`; bỏ `NOT-1`. Đã xoá thư mục `H0351T`, `H0397T/U/W`, `H0398T/U` (hàng bảng `skus` của n8n chưa dọn).
 - **Cũ (trước khi gộp, giữ để tham khảo):** `/bap-start` rồi chọn: (1) FMS Task 11 (hỏi lại Bắp Đại Ca có đóng FMS bằng một model Nano Banana 2.1 không); (2) việc ảnh trong `docs/ideas/2026-12-18-image-quality-open-issues.md` (mục 2b, qua `/bap-amend` hoặc `/bap-spec` mới). Host_bridge đã khởi động lại với mã mới (câu có "face"), `image_round` trên n8n khớp repo.
 - **Cũ (trước amend):** `/bap-start`, rồi chọn một việc: (1) nhập SKU mới có ảnh nhà cung cấp có người để kiểm `ANC-10`; (2) việc ảnh mức A/B trong `docs/ideas/2026-12-18-image-quality-open-issues.md`; (3) FMS Task 11 (`check --full` đã đạt, cần tick FMS-1..8).
 - **SOP ảnh (2026-12-18):** `image_script.md` và `image_rules.md` về bản 4/12 + luật 7 (cỡ bằng chữ); bộ chấm không chấm lộ mặt; mã chỉ thêm câu cổ tay; giới hạn `prompt_max_chars` = 330; Flow dùng Nano Banana 2.1.

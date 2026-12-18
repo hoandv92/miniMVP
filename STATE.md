@@ -1,16 +1,17 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-pause`, `/bap-ship` and `kit.py commit`.
 
-- **Updated At:** `2026-12-18` (`/bap-ship`)
+- **Updated At:** `2026-12-18 14:40` (`/bap-pause`)
 - **Active Branch:** `main`
 - **Current Phase:** `IDLE`: `chore/gemini-script-quality` đã merge vào `main` và push (`356e2d6`). Gồm: Gemini chờ 90 giây, SOP trang phục/tóc/da, trần dòng cảnh 850 và prompt 450, 200 bối cảnh mới (mỗi ngành ≥30, thêm `decor`), 2–3 bối cảnh mỗi bộ ảnh, luật dùng lại bối cảnh, chuỗi model kịch bản ảnh không flash-lite. Plan `2026-12-18-image-scenes-script-model-plan.md` 7/7. Còn mở: FMS Task 11; ngân sách 200 giây làm model thứ ba của chuỗi gần như không kịp; ngành chỉ còn một bối cảnh mới thì kịch bản kẹt; làm lại một phần giữ bối cảnh và dòng ℹ️ chưa thử thật; logo méo bộ chấm bỏ sót; bối cảnh đôi khi lạc đề (salon cho túi tote); nhận xét mục 2b ở `docs/ideas/2026-12-18-image-quality-open-issues.md`.
 - **Active Spec File:** `docs/specs/2026-11-18-mini-mvp.md` (amend 2026-12-18); FMS `docs/specs/2026-12-17-flow-model-selection.md` chưa đóng; ANC đã đóng
 - **Active Plan File:** `docs/plans/2026-12-18-image-scenes-script-model-plan.md`; FMS plan Task 11 chưa làm
 - **Task Progress:** `7/7`; FMS `10/11`; ANC `15/15` (đóng)
-- **Last Commit:** `356e2d6 chore(release): merge chore/gemini-script-quality` (đã push `origin/main`)
+- **Last Commit:** `c3effcc chore(state): idle on main after shipping chore/gemini-script-quality` (`main` = `origin/main`, đã push; cây làm việc sạch)
 
 ## Next Action
-- **Lệnh tiếp theo (2026-12-18):** `/bap-pause`, hoặc `/bap-start` rồi chọn: (1) FMS Task 11 (hỏi lại Bắp Đại Ca có đóng FMS bằng một model Nano Banana 2.1 không); (2) việc ảnh trong `docs/ideas/2026-12-18-image-quality-open-issues.md` (mục 2b, qua `/bap-amend` hoặc `/bap-spec` mới). Host_bridge đã khởi động lại với mã mới (câu có "face"), `image_round` trên n8n khớp repo.
+- **Lệnh tiếp theo:** `/bap-start`, rồi chọn một việc mở (đề xuất đầu tiên: chỉnh ngân sách 200 giây của chuỗi model Gemini, xem `sop/gemini.json` và mục "Việc mở" bên dưới).
+- **Cũ (trước khi gộp, giữ để tham khảo):** `/bap-start` rồi chọn: (1) FMS Task 11 (hỏi lại Bắp Đại Ca có đóng FMS bằng một model Nano Banana 2.1 không); (2) việc ảnh trong `docs/ideas/2026-12-18-image-quality-open-issues.md` (mục 2b, qua `/bap-amend` hoặc `/bap-spec` mới). Host_bridge đã khởi động lại với mã mới (câu có "face"), `image_round` trên n8n khớp repo.
 - **Cũ (trước amend):** `/bap-start`, rồi chọn một việc: (1) nhập SKU mới có ảnh nhà cung cấp có người để kiểm `ANC-10`; (2) việc ảnh mức A/B trong `docs/ideas/2026-12-18-image-quality-open-issues.md`; (3) FMS Task 11 (`check --full` đã đạt, cần tick FMS-1..8).
 - **SOP ảnh (2026-12-18):** `image_script.md` và `image_rules.md` về bản 4/12 + luật 7 (cỡ bằng chữ); bộ chấm không chấm lộ mặt; mã chỉ thêm câu cổ tay; giới hạn `prompt_max_chars` = 330; Flow dùng Nano Banana 2.1.
 - **Model Flow (2026-12-18, Bắp Đại Ca chốt):** miniMVP dùng Nano Banana 2.1 cho mọi SKU: bảng `settings` trên n8n đặt `flow_model` = `Nano Banana 2.1` (trước là Nano Banana 3), `flow_model_small` đã là 2.1; không còn chuyển dự phòng. Đổi lại Nano Banana 3: đặt `flow_model` về `Nano Banana 3` (hàng id 21). Nâng 2K đã bỏ từ spec `2026-12-11-drop-2k-upscale` (không còn mã nâng 2K). Seed `n8n/data_tables/settings.rows.json` giữ `flow_model` rỗng, không đổi. FMS-9 (a) (c) hết ý nghĩa nếu giữ một model: hỏi lại Bắp Đại Ca có đóng FMS bằng cách này không.

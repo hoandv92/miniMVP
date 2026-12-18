@@ -1061,6 +1061,24 @@ describe("image_round context rules come from host_bridge (LOGIC-1)", () => {
     assert.equal(out[0].json.raw_scenes.length, 1);
   });
 
+  it("Build round context hands the anchor duplicates on, so Anchor shots can drop the copy of the anchor photo (ANC-3, H0395)", async () => {
+    const { node: n } = await node("Build round context");
+    const cfg = { sku: "A0123", round: 1, keep: [], images_per_set: 6, sku_pattern: "p", sku_row: {} };
+    const rc = { category: "bag", reference_files: ["ref_1.jpg", "ref_2.jpg"], scale_anchor_file: "anchor.jpg", anchor_duplicate_files: ["ref_1.jpg"], sanitized_brief: { name: "x" }, fragile_details_text: "không có", recent_scene_ids: [], pick_scenes_body: { category: "bag", n: 5 } };
+    const run = (context) =>
+      new Function("$", "$input", n.parameters.jsCode)(
+        (name) => {
+          if (name === "Validate input and config") return { first: () => ({ json: cfg }) };
+          if (name === "Read brief") return { first: () => ({ json: { statusCode: 200, body: { content: { x: 1 } } } }) };
+          return { all: () => [{ json: { scene_id: "s1" } }] };
+        },
+        { first: () => ({ json: { statusCode: 200, body: { ok: true, context, carry: {} } } }) },
+      );
+    assert.deepEqual(run(rc)[0].json.anchor_duplicate_files, ["ref_1.jpg"]);
+    const { anchor_duplicate_files: _dropped, ...older } = rc;
+    assert.deepEqual(run(older)[0].json.anchor_duplicate_files, []);
+  });
+
   it("a rejected context stops with the SKU tag and the host_bridge message", async () => {
     const { node: n } = await node("Build round context");
     const run = () =>

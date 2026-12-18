@@ -15,9 +15,10 @@ const SENTENCE_GAP = 1;
 /**
  * Fixed text the code appends to the `prompt_en` of a shot with a person and an anchor. English, one line, no digit, bracket or @
  * (Flow's Agent lines forbid them). It asks for the SIZE only: the lesson of the H0397 trial is that a model copies the whole
- * composition of a reference photo unless told not to.
+ * composition of a reference photo unless told not to. A plain "never her clothes, pose or background" was ignored on H0395
+ * (2026-12-18: same shirt, trousers and back view as the anchor), so the sentence now asks for what to change.
  */
-export const SCALE_ANCHOR_SENTENCE = "Keep her size to the product as in the last reference photo; never her face, clothes, pose or background.";
+export const SCALE_ANCHOR_SENTENCE = "Keep the product size on her body as in the last reference photo, but with a different outfit, pose, camera angle and place.";
 
 /** Settings switch `settings.scale_anchor`. */
 export const ScaleAnchorMode = { On: "on", Off: "off" } as const;
@@ -62,8 +63,12 @@ export type AnchorShotsResult<T extends AnchorableShot> =
  * Gives every shot with a person the anchor photo as its LAST reference (replacing the third one) and the fixed sentence at the end
  * of its prompt. Shots without a person, and every shot when there is no anchor, come back unchanged. A line that would pass the
  * Agent limit is refused, never cut (Flow's own rule, `AGENT_SHOT_LINE_TOO_LONG`).
+ *
+ * `duplicateReferences` are reference files that are the same SOURCE photo as the anchor under another file name (intake copies one
+ * source to both `ref_N` and `anchor`, so comparing names never matches; H0395, ANC-3). They are dropped from the person shots,
+ * unless that would leave no reference besides the anchor.
  */
-export function anchorShots<T extends AnchorableShot>(shots: readonly T[], anchorFile: string | null): AnchorShotsResult<T> {
+export function anchorShots<T extends AnchorableShot>(shots: readonly T[], anchorFile: string | null, duplicateReferences: readonly string[] = []): AnchorShotsResult<T> {
   if (anchorFile === null || anchorFile.trim() === "") {
     return { ok: true, shots: [...shots] };
   }
@@ -86,7 +91,9 @@ export function anchorShots<T extends AnchorableShot>(shots: readonly T[], ancho
         },
       };
     }
-    const referenceImages = [...shot.referenceImages.filter((file) => file !== anchor).slice(0, REFERENCES_BEFORE_ANCHOR), anchor];
+    const others = shot.referenceImages.filter((file) => file !== anchor);
+    const distinct = others.filter((file) => !duplicateReferences.includes(file));
+    const referenceImages = [...(distinct.length > 0 ? distinct : others).slice(0, REFERENCES_BEFORE_ANCHOR), anchor];
     out.push({ ...shot, promptText, referenceImages });
   }
   return { ok: true, shots: out };

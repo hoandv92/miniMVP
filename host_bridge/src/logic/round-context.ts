@@ -53,6 +53,8 @@ export interface RoundContext {
   reference_files: string[];
   /** Scale anchor photo of the SKU (ANC-3), null for an older brief or when the switch is off. */
   scale_anchor_file: string | null;
+  /** Reference files that are the same source photo as the anchor (`reference_images[i] === scale_anchor_image`); empty without an anchor (ANC-3). */
+  anchor_duplicate_files: string[];
   /** Characters the script writer may use for `prompt_en` (ANC-4): 360, or less when the anchor sentence follows. */
   prompt_max_chars: number;
   /** Confirmed `image_facts` as one line for the scorer and the script writer (ANC-5, ANC-7), or "không có". */
@@ -160,6 +162,18 @@ export function normalizeSceneRows(rows: readonly Row[]): PickableScene[] {
     }));
 }
 
+/**
+ * Intake copies `reference_images[i]` (a `00_source` file) to `reference_files[i]`, and the anchor source to `anchor.<ext>`; when
+ * both are one source photo the names differ but the bytes are the same. Pairs them by position and returns the copies of the anchor.
+ */
+function anchorDuplicateFiles(referenceImages: unknown, referenceFiles: readonly string[], anchorImage: unknown): string[] {
+  if (!Array.isArray(referenceImages) || typeof anchorImage !== "string" || anchorImage.trim() === "") {
+    return [];
+  }
+  const anchor = anchorImage.replace(/\\/g, "/");
+  return referenceFiles.filter((_file, index) => String(referenceImages[index] ?? "").replace(/\\/g, "/") === anchor);
+}
+
 /** Everything the round needs from brief, SKU rows and scenes; errors carry the Vietnamese message the Code node throws. */
 export function buildRoundContext(input: RoundContextInput): RoundContextResult {
   const rawRefs = itemValue(input.brief.reference_files);
@@ -174,6 +188,7 @@ export function buildRoundContext(input: RoundContextInput): RoundContextResult 
   const sanitized_brief = briefForAi(input.brief);
   const rawAnchor = itemValue(input.brief.scale_anchor_file);
   const scale_anchor_file = input.scale_anchor !== ScaleAnchorMode.Off && typeof rawAnchor === "string" && rawAnchor.trim() !== "" ? rawAnchor.replace(/\\/g, "/") : null;
+  const anchor_duplicate_files = scale_anchor_file === null ? [] : anchorDuplicateFiles(itemValue(input.brief.reference_images), reference_files, itemValue(input.brief.scale_anchor_image));
   const facts = Array.isArray(sanitized_brief.image_facts) ? sanitized_brief.image_facts.map(String).filter((fact) => fact.trim() !== "") : [];
   const image_facts_text = facts.length > 0 ? facts.join("; ") : NO_IMAGE_FACTS_VI;
   const colorList = Array.isArray(sanitized_brief.colors) ? sanitized_brief.colors.map(String).filter((color) => color.trim() !== "") : [];
@@ -199,6 +214,7 @@ export function buildRoundContext(input: RoundContextInput): RoundContextResult 
     context: {
       reference_files,
       scale_anchor_file,
+      anchor_duplicate_files,
       prompt_max_chars: promptMaxChars(scale_anchor_file !== null),
       image_facts_text,
       product_colors_text,

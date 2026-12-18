@@ -155,7 +155,7 @@ Mỗi task một commit. `Tier`: `light` (Haiku), `standard` (Sonnet), `deep` (O
 - **How to see:** Telegram → tin duyệt ảnh: áo trung tính tương phản với sản phẩm, cổ tay trống.
 - **Planned commit:** `docs(state): record the outfit run`
 
-### [ ] Task 14: Loại ảnh tham chiếu trùng nguồn với mỏ neo, siết câu cố định (amend 2026-12-18, lần bốn)
+### [x] Task 14: Loại ảnh tham chiếu trùng nguồn với mỏ neo, siết câu cố định (amend 2026-12-18, lần bốn)
 - **Criteria:** `ANC-3`, `ANC-4`
 - **Tier:** standard
 - **Check:** TDD

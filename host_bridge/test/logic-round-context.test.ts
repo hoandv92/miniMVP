@@ -23,7 +23,7 @@ const baseInput = () => ({
 });
 
 describe("buildRoundContext scale anchor (ANC-3, ANC-5, ANC-7, ANC-8)", () => {
-  const withAnchor = () => ({ ...baseInput(), brief: { ...baseInput().brief, scale_anchor_file: { value: "01_analysis/reference/anchor.jpg", source: "ai" } } });
+  const withAnchor = () => ({ ...baseInput(), brief: { ...baseInput().brief, scale_anchor_file: { value: "01_analysis/reference/anchor.jpg", source: "ai" } } as Record<string, unknown> });
 
   it("an older brief has no anchor and keeps the anchor-free prompt limit", () => {
     const result = buildRoundContext(baseInput());
@@ -36,6 +36,24 @@ describe("buildRoundContext scale anchor (ANC-3, ANC-5, ANC-7, ANC-8)", () => {
       const context = (buildRoundContext(input) as { context: { prompt_max_chars: number } }).context;
       expect(context.prompt_max_chars).toBeLessThan(360);
     }
+  });
+
+  it("names the reference copy of the anchor source photo, so it is not sent twice under two file names (H0395, ANC-3)", () => {
+    const input = withAnchor();
+    input.brief = {
+      ...input.brief,
+      reference_images: { value: ["main/05.jpg", "main/04.jpg"], source: "ai" },
+      scale_anchor_image: { value: "main/05.jpg", source: "ai" },
+    };
+    expect(buildRoundContext(input)).toMatchObject({ ok: true, context: { anchor_duplicate_files: ["01_analysis/reference/ref_1.jpg"] } });
+    expect(buildRoundContext({ ...input, scale_anchor: "off" as const })).toMatchObject({ ok: true, context: { anchor_duplicate_files: [] } });
+  });
+
+  it("no duplicate when the anchor source is not a reference, or the brief is older", () => {
+    const input = withAnchor();
+    input.brief = { ...input.brief, reference_images: { value: ["main/01.jpg", "main/02.jpg"], source: "ai" }, scale_anchor_image: { value: "main/05.jpg", source: "ai" } };
+    expect(buildRoundContext(input)).toMatchObject({ ok: true, context: { anchor_duplicate_files: [] } });
+    expect(buildRoundContext(withAnchor())).toMatchObject({ ok: true, context: { anchor_duplicate_files: [] } });
   });
 
   it("the switch off drops the anchor and restores the anchor-free limit", () => {

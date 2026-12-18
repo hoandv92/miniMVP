@@ -1,13 +1,13 @@
 # Session State Tracker (`STATE.md`)
 > On-disk working memory across sessions and machines. Updated by `/bap-start`, `/bap-pause`, `/bap-ship` and `kit.py commit`.
 
-- **Updated At:** `2026-12-18` (`/bap-plan`)
+- **Updated At:** `2026-12-18 08:56` (`/bap-plan`)
 - **Active Branch:** `fix/anc-anchor-dedupe`
 - **Current Phase:** `READY_TO_BUILD`: amend ANC lần bốn sau lượt chạy thật H0395 (ảnh bắt chước mỏ neo; `anchor.jpg` trùng `ref_1.jpg`). Làm Task 14 (mã), rồi Task 15 (chạy lại H0395).
 - **Active Spec File:** `docs/specs/2026-12-17-image-scale-anchor.md` (ANC-3, ANC-4, ANC-10 sửa lần bốn); `docs/specs/2026-12-17-flow-model-selection.md` (FMS Task 11 còn mở, ngoài nhánh này)
 - **Active Plan File:** `docs/plans/2026-12-17-image-scale-anchor-plan.md`
-- **Task Progress:** ANC `12/15` (mở: Task 9, 14, 15; Task 9 đóng cùng Task 15); FMS `10/11`
-- **Last Commit:** `9b53c01 chore(state): pause after shipping feat/anc-outfit`
+- **Task Progress:** `13/15`
+- **Last Commit:** `fix(logic): drop the reference that is the anchor source, tell Flow to vary outfit and pose (Task 14)`
 
 ## Next Action
 - **Lệnh tiếp theo (2026-12-18, `/bap-plan`):** `/bap-code 14` trên `fix/anc-anchor-dedupe`; sau đó Task 15 cần Bắp Đại Ca đồng ý đẩy `image_round` và chạy lại ảnh H0395.

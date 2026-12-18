@@ -1897,7 +1897,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ shots: $json.flow_job_body.shots, scale_anchor_file: $('Build round context').first().json.scale_anchor_file ?? null, product_name: String($('Build round context').first().json.sanitized_brief?.name ?? '') }) }}"
+        "jsonBody": "={{ JSON.stringify({ shots: $json.flow_job_body.shots, scale_anchor_file: $('Build round context').first().json.scale_anchor_file ?? null, anchor_duplicate_files: $('Build round context').first().json.anchor_duplicate_files ?? [], product_name: String($('Build round context').first().json.sanitized_brief?.name ?? '') }) }}"
       },
       "retryOnFail": true,
       "maxTries": 3,

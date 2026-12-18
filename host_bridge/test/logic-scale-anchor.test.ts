@@ -7,7 +7,14 @@ describe("scale anchor constants (ANC-4)", () => {
     expect(SCALE_ANCHOR_SENTENCE).not.toMatch(/[\d[\]@\n\r]/);
     expect(SCALE_ANCHOR_SENTENCE.length).toBeGreaterThan(40);
     expect(SCALE_ANCHOR_SENTENCE).toMatch(/last reference photo/);
-    expect(SCALE_ANCHOR_SENTENCE).toMatch(/not her face|never her face/i);
+    expect(SCALE_ANCHOR_SENTENCE).toMatch(/size/);
+  });
+
+  it("the sentence asks for a different face, outfit, pose, camera angle and place, not only a ban on copying (H0395, ANC-4)", () => {
+    for (const word of ["different", "face", "outfit", "pose", "camera angle", "place"]) {
+      expect(SCALE_ANCHOR_SENTENCE).toContain(word);
+    }
+    expect(SCALE_ANCHOR_SENTENCE.length).toBeLessThanOrEqual(130);
   });
 
   it("the writer is told less than the hard limit, so a 15 to 30 percent overshoot still passes (H0351, 2026-12-18)", () => {
@@ -60,6 +67,26 @@ describe("anchorShots (ANC-3, ANC-4)", () => {
   it("never sends the same photo twice when the anchor is also a reference", () => {
     const result = anchorShots([shot("S2", PERSON, [REFS[0] as string, ANCHOR, REFS[2] as string])], ANCHOR);
     expect(result).toMatchObject({ ok: true, shots: [{ referenceImages: [REFS[0], REFS[2], ANCHOR] }] });
+  });
+
+  it("drops a reference that is the same source photo as the anchor, even under another file name (H0395, ANC-3)", () => {
+    const result = anchorShots([shot("S2", PERSON, [REFS[0] as string, REFS[1] as string])], ANCHOR, [REFS[0] as string]);
+    expect(result).toMatchObject({ ok: true, shots: [{ referenceImages: [REFS[1], ANCHOR] }] });
+  });
+
+  it("takes the next references when the duplicate was among the first two", () => {
+    const result = anchorShots([shot("S2", PERSON)], ANCHOR, [REFS[0] as string]);
+    expect(result).toMatchObject({ ok: true, shots: [{ referenceImages: [REFS[1], REFS[2], ANCHOR] }] });
+  });
+
+  it("leaves a shot without a person alone even when a duplicate is named", () => {
+    const result = anchorShots([shot("S1", OBJECT)], ANCHOR, [REFS[0] as string]);
+    expect(result).toEqual({ ok: true, shots: [shot("S1", OBJECT)] });
+  });
+
+  it("keeps at least one reference besides the anchor when every reference is a duplicate", () => {
+    const result = anchorShots([shot("S2", PERSON, [REFS[0] as string])], ANCHOR, [REFS[0] as string]);
+    expect(result).toMatchObject({ ok: true, shots: [{ referenceImages: [REFS[0], ANCHOR] }] });
   });
 
   it("without an anchor every shot is returned unchanged", () => {

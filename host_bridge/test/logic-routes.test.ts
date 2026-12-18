@@ -129,6 +129,10 @@ describe("logic routes", () => {
     const watch = (await (await post("/logic/anchor-shots", { shots, scale_anchor_file: null, product_name: "Đồng hồ nữ" })).json()) as { shots: { promptText: string }[] };
     expect(watch.shots[1]?.promptText).toMatch(/No other jewelry\.$/);
     expect((await post("/logic/anchor-shots", { shots, scale_anchor_file: "anchor.jpg", extra: 1 })).status).toBe(400);
+    const deduped = (await (await post("/logic/anchor-shots", { shots, scale_anchor_file: "anchor.jpg", anchor_duplicate_files: ["a.jpg"] })).json()) as { ok: boolean; shots: { referenceImages: string[] }[] };
+    expect(deduped.ok).toBe(true);
+    expect(deduped.shots[0]?.referenceImages).toEqual(["a.jpg", "b.jpg", "c.jpg"]);
+    expect(deduped.shots[1]?.referenceImages).toEqual(["b.jpg", "c.jpg", "anchor.jpg"]);
   });
 
   it("image-settings, next-round and restore-round answer with the round rules", async () => {

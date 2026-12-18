@@ -3,14 +3,14 @@
 
 - **Updated At:** `2026-12-18 09:28` (`/bap-plan`)
 - **Active Branch:** `fix/anc-anchor-dedupe`
-- **Current Phase:** `READY_TO_SHIP` (còn vướng `ANC-6`): amend ANC lần bốn xong (Task 14, 15; H0395 vòng 5 đạt, Bắp Đại Ca xác nhận). Sau `/bap-review`: thêm "face" vào câu cố định, tick ANC-1, 2, 5, 7, 8. `ANC-6` chưa tick.
+- **Current Phase:** `READY_TO_SHIP` (đã tick đủ ANC): amend ANC lần bốn xong (Task 14, 15; H0395 vòng 5 đạt, Bắp Đại Ca xác nhận). Sau `/bap-review`: thêm "face" vào câu cố định, tick ANC-1, 2, 5, 7, 8. `ANC-6` đã tick sau bộ ảnh mới.
 - **Active Spec File:** `docs/specs/2026-12-17-image-scale-anchor.md` (ANC-3, ANC-4, ANC-10 sửa lần bốn); `docs/specs/2026-12-17-flow-model-selection.md` (FMS Task 11 còn mở, ngoài nhánh này)
 - **Active Plan File:** `docs/plans/2026-12-17-image-scale-anchor-plan.md`
 - **Task Progress:** `15/15`
 - **Last Commit:** `55dd522 docs(spec): record the H0395 anchor rerun (Task 15)` (nhánh `fix/anc-anchor-dedupe`; sau đó còn commit sửa theo review)
 
 ## Next Action
-- **Lệnh tiếp theo (2026-12-18):** `ANC-6`: dòng 8 của `sop/image_rules.md` đã sửa (chừa ảnh có người, Bắp Đại Ca duyệt), SOP đọc lúc chạy nên không cần đẩy n8n. Chờ Bắp Đại Ca làm một bộ ảnh mới (SKU mới hoặc làm lại cả bộ) để xem cỡ và bố cục rồi báo, MeoHuHong tick `ANC-6`; sau đó `/bap-ship`. Câu cố định mới (có "face") **chưa chạy thật**: cần khởi động lại host_bridge (Flow `idle`) rồi mới có hiệu lực. Thứ tự khi đổi thân lời gọi host_bridge: khởi động lại host_bridge TRƯỚC, đẩy workflow SAU (`docs/runbook/manual_steps.md`).
+- **Lệnh tiếp theo (2026-12-18):** 12/12 tiêu chí ANC đã tick (ANC-6 đạt với bộ H0395 `set_02` vòng 1). Chờ Bắp Đại Ca gõ `/bap-ship` (hỏi đồng ý merge vào main và push). Câu cố định mới (có "face") **chưa chạy thật**: cần khởi động lại host_bridge (Flow `idle`) rồi mới có hiệu lực. Thứ tự khi đổi thân lời gọi host_bridge: khởi động lại host_bridge TRƯỚC, đẩy workflow SAU (`docs/runbook/manual_steps.md`).
 - **Cũ (trước amend):** `/bap-start`, rồi chọn một việc: (1) nhập SKU mới có ảnh nhà cung cấp có người để kiểm `ANC-10`; (2) việc ảnh mức A/B trong `docs/ideas/2026-12-18-image-quality-open-issues.md`; (3) FMS Task 11 (`check --full` đã đạt, cần tick FMS-1..8).
 - **SOP ảnh (2026-12-18):** `image_script.md` và `image_rules.md` về bản 4/12 + luật 7 (cỡ bằng chữ); bộ chấm không chấm lộ mặt; mã chỉ thêm câu cổ tay; giới hạn `prompt_max_chars` = 330; Flow dùng Nano Banana 2.1.
 - **Model Flow (2026-12-18, Bắp Đại Ca chốt):** miniMVP dùng Nano Banana 2.1 cho mọi SKU: bảng `settings` trên n8n đặt `flow_model` = `Nano Banana 2.1` (trước là Nano Banana 3), `flow_model_small` đã là 2.1; không còn chuyển dự phòng. Đổi lại Nano Banana 3: đặt `flow_model` về `Nano Banana 3` (hàng id 21). Nâng 2K đã bỏ từ spec `2026-12-11-drop-2k-upscale` (không còn mã nâng 2K). Seed `n8n/data_tables/settings.rows.json` giữ `flow_model` rỗng, không đổi. FMS-9 (a) (c) hết ý nghĩa nếu giữ một model: hỏi lại Bắp Đại Ca có đóng FMS bằng cách này không.

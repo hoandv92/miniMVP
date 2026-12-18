@@ -34,7 +34,7 @@ describe("buildRoundContext scale anchor (ANC-3, ANC-5, ANC-7, ANC-8)", () => {
     for (const input of [withAnchor(), { ...withAnchor(), scale_anchor: "on" as const }]) {
       expect(buildRoundContext(input)).toMatchObject({ ok: true, context: { scale_anchor_file: "01_analysis/reference/anchor.jpg" } });
       const context = (buildRoundContext(input) as { context: { prompt_max_chars: number } }).context;
-      expect(context.prompt_max_chars).toBeLessThan(360);
+      expect(context.prompt_max_chars).toBe(promptMaxChars(true));
     }
   });
 

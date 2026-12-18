@@ -10,7 +10,7 @@
 
 /** Spec 8.3 limits (same values as the older tool and the trial). */
 export const MAX_AGENT_BATCH_SHOTS = 5;
-export const MAX_SHOT_LINE_CHARS = 480;
+export const MAX_SHOT_LINE_CHARS = 850;
 export const MAX_AGENT_BATCH_CHARS = 2800;
 export const MAX_AGENT_REFERENCE_CHIPS = 10;
 

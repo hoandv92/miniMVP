@@ -268,7 +268,7 @@ Thẻ `[SHOT_ID: <id>]` là **chìa khóa ghép ảnh về cảnh**. (Dòng tiê
 | Giới hạn | Giá trị đã dùng | Lý do |
 | :-- | :-- | :-- |
 | Số cảnh / lô | ≤ 5 | khớp bộ 5 góc chụp chuẩn |
-| Ký tự / cảnh | ≤ 480 | prompt phình (hàng chục nghìn ký tự) gây cảnh báo bất thường |
+| Ký tự / cảnh | ≤ 850 (trước 2026-12-18: 480) | prompt phình (hàng chục nghìn ký tự) gây cảnh báo bất thường; phép thử 2026-12-18 chạy qua 1.870 ký tự/cảnh không cảnh báo, chọn 850 để lô 3 cảnh vẫn dưới 2.800 |
 | Ký tự / lô | ≤ 2.800 | như trên |
 | Ảnh tham chiếu / lô | ≤ 10; lùi về 6 khi phục hồi | quá nhiều chip làm gộp chip `+N` và quá tải |
 
@@ -485,6 +485,6 @@ Dùng đối tượng `page` giả (mock) để kiểm trình tự thao tác và
 | Jitter | ±25 % |
 | Ảnh hợp lệ | ≥ 10.000 byte; cạnh dài ≥ 1.024 px; bản ghi gói mạng cạnh dài ≤ 512 px bị bỏ |
 | Ảnh tham chiếu | ≤ 10 (lùi 6 khi phục hồi) |
-| Prompt | ≤ 480 ký tự/cảnh; ≤ 2.800 ký tự/lô; ≤ 5 cảnh/lô |
+| Prompt | ≤ 850 ký tự/cảnh (amend 2026-12-18); ≤ 2.800 ký tự/lô; ≤ 5 cảnh/lô (lô 3 cảnh mặc định mới chắc vừa 2.800 khi mọi dòng dài tối đa) |
 | `Escape` đóng overlay | tối đa 2 lần |
 | Số luồng mặc định | 1 |

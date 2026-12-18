@@ -54,17 +54,17 @@ describe("buildAgentBatchPrompt (spec 8.2 format, older tool header)", () => {
     expect(() => buildAgentBatchPrompt([{ shotId: "S1", promptText: "ask @shop" }], OPTIONS)).toThrow(AgentTrialError);
   });
 
-  it("refuses a shot line over 480 characters instead of cutting it", () => {
-    const long = "a ".repeat(240);
+  it("refuses a shot line over the cap instead of cutting it", () => {
+    const long = "a ".repeat(MAX_SHOT_LINE_CHARS / 2);
     expect(() => buildAgentBatchPrompt([{ shotId: "S1", promptText: long }], OPTIONS)).toThrow(String(MAX_SHOT_LINE_CHARS));
   });
 
-  it("keeps a full five-shot batch of maximum-length lines under the 2,800 limit", () => {
-    // Each line at most 480 → 5 × 480 + header ≈ 2,530 < 2,800, so the per-line cap guards the batch cap.
+  it("keeps a default three-shot batch of maximum-length lines under the 2,800 limit", () => {
+    // Each line at most 850 → 3 × 850 + header < 2,800 for the default batch of three (DEFAULT_AGENT_BATCH_SIZE).
     const prefix = '1. [SHOT_ID: S1] Shot #1 (1x): {"Scene:":""}'.length;
     const text = "b".repeat(MAX_SHOT_LINE_CHARS - prefix);
-    const five = Array.from({ length: 5 }, (_, index) => ({ shotId: `S${index + 1}`, promptText: text }));
-    const prompt = buildAgentBatchPrompt(five, OPTIONS);
+    const three = Array.from({ length: 3 }, (_, index) => ({ shotId: `S${index + 1}`, promptText: text }));
+    const prompt = buildAgentBatchPrompt(three, OPTIONS);
     expect(prompt.length).toBeLessThanOrEqual(MAX_AGENT_BATCH_CHARS);
     for (const line of prompt.split("\n").slice(1)) expect(line.length).toBeLessThanOrEqual(MAX_SHOT_LINE_CHARS);
   });
@@ -92,7 +92,7 @@ describe("buildAgentBatchPrompt, text style (plain numbered sentences)", () => {
     expect(buildAgentBatchPrompt(shots, TEXT)).not.toMatch(/JSON|\{|face|person/);
   });
 
-  it("applies the same limits: five shots, forbidden characters, 480 per line", () => {
+  it("applies the same limits: five shots, forbidden characters, the per-line cap", () => {
     const six = Array.from({ length: 6 }, (_, index) => ({ shotId: `S${index}`, promptText: "a plain product shot" }));
     expect(() => buildAgentBatchPrompt(six, TEXT)).toThrow(AgentTrialError);
     expect(() => buildAgentBatchPrompt([], TEXT)).toThrow(AgentTrialError);
@@ -100,11 +100,11 @@ describe("buildAgentBatchPrompt, text style (plain numbered sentences)", () => {
     expect(() => buildAgentBatchPrompt([{ shotId: "S1", promptText: "b".repeat(MAX_SHOT_LINE_CHARS) }], TEXT)).toThrow(String(MAX_SHOT_LINE_CHARS));
   });
 
-  it("keeps a five-shot batch of maximum-length lines within 480 per line and 2,800 per batch", () => {
+  it("keeps a three-shot batch of maximum-length lines within the per-line cap and 2,800 per batch", () => {
     const prefix = "1. [SHOT_ID: S1] ".length;
     const text = "b".repeat(MAX_SHOT_LINE_CHARS - prefix);
-    const five = Array.from({ length: 5 }, (_, index) => ({ shotId: `S${index + 1}`, promptText: text }));
-    const prompt = buildAgentBatchPrompt(five, TEXT);
+    const three = Array.from({ length: 3 }, (_, index) => ({ shotId: `S${index + 1}`, promptText: text }));
+    const prompt = buildAgentBatchPrompt(three, TEXT);
     expect(prompt.length).toBeLessThanOrEqual(MAX_AGENT_BATCH_CHARS);
     for (const line of prompt.split("\n").slice(1)) expect(line.length).toBe(MAX_SHOT_LINE_CHARS);
   });

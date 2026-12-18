@@ -19,7 +19,7 @@ describe("wrist sentences (ANC-12)", () => {
 
   it("promptMaxChars leaves room for it even without an anchor", () => {
     expect(promptMaxChars(false)).toBeLessThanOrEqual(MAX_SHOT_LINE_CHARS - 56 - 1 - WRIST_SENTENCE_MAX_CHARS);
-    expect(promptMaxChars(true)).toBeLessThan(promptMaxChars(false));
+    expect(promptMaxChars(true)).toBeLessThanOrEqual(promptMaxChars(false));
   });
 });
 

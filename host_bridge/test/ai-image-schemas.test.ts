@@ -51,7 +51,7 @@ describe("validateScript with a scale anchor (ANC-4)", () => {
   const CTX = { ...SCRIPT_CTX, expected_shots: [1] };
 
   it("a person prompt that fits alone but not with the anchor sentence is refused only when the anchor is on", () => {
-    const prompt = filler(promptMaxChars(false));
+    const prompt = filler(700); // fits the 850-character line alone (with the wrists sentence), not with the anchor sentence too
     expect(validateScript(one(prompt), CTX)).toEqual([]);
     expect(codes(validateScript(one(prompt), { ...CTX, scale_anchor: true }))).toContain("PROMPT_TOO_LONG");
     expect(validateScript(one(prompt), { ...CTX, scale_anchor: false })).toEqual([]);
@@ -63,8 +63,8 @@ describe("validateScript with a scale anchor (ANC-4)", () => {
     expect(validateScript(one(object), { ...CTX, scale_anchor: true })).toEqual([]);
   });
 
-  it("a person prompt of the full 360 characters still fits without an anchor, with the wrists sentence reserved (ANC-12)", () => {
-    expect(validateScript(one(filler(360)), CTX)).toEqual([]);
+  it("a person prompt of the full told length still fits without an anchor, with the wrists sentence reserved (ANC-12)", () => {
+    expect(validateScript(one(filler(promptMaxChars(false))), CTX)).toEqual([]);
   });
 
   it("the digit rule is untouched with the anchor on", () => {
@@ -72,7 +72,7 @@ describe("validateScript with a scale anchor (ANC-4)", () => {
   });
 
   it("validate-ai accepts scale_anchor in its context (ANC-4)", () => {
-    const result = validateAi("script", one(filler(360)), { ...CTX, scale_anchor: true });
+    const result = validateAi("script", one(filler(700)), { ...CTX, scale_anchor: true });
     expect(result.ok).toBe(false);
     expect(codes(result.ok ? [] : result.errors)).toContain("PROMPT_TOO_LONG");
   });
@@ -84,17 +84,17 @@ describe("validateScript", () => {
     expect(validateScript(goodScript([2, 4]), { ...SCRIPT_CTX, expected_shots: [2, 4] })).toEqual([]);
   });
 
-  it("rejects prompts whose wrapped Agent JSON line exceeds 480 chars", () => {
+  it("rejects prompts whose wrapped Agent JSON line exceeds the line cap", () => {
     const rawTooLong = goodScript([1]);
-    rawTooLong.shots = [makeShot(1, { prompt_en: "a".repeat(481) })];
+    rawTooLong.shots = [makeShot(1, { prompt_en: "a".repeat(851) })];
     expect(codes(validateScript(rawTooLong, { ...SCRIPT_CTX, expected_shots: [1] }))).toContain("PROMPT_TOO_LONG");
 
-    // 450 chars raw is under 480, but wrapped as `1. [SHOT_ID: S1] Shot #1 (1x): {"Scene:":"..."}` exceeds 480.
+    // 820 chars raw is under 850, but wrapped as `1. [SHOT_ID: S1] Shot #1 (1x): {"Scene:":"..."}` exceeds 850.
     const wrappedTooLong = goodScript([1]);
-    wrappedTooLong.shots = [makeShot(1, { prompt_en: "a".repeat(450) })];
+    wrappedTooLong.shots = [makeShot(1, { prompt_en: "a".repeat(820) })];
     expect(codes(validateScript(wrappedTooLong, { ...SCRIPT_CTX, expected_shots: [1] }))).toContain("PROMPT_TOO_LONG");
 
-    // Same 450-char prompt is accepted in direct mode.
+    // Same 820-char prompt is accepted in direct mode.
     expect(validateScript(wrappedTooLong, { ...SCRIPT_CTX, expected_shots: [1], flow_mode: "direct" })).toEqual([]);
   });
 

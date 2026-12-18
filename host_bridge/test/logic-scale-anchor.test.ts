@@ -19,16 +19,16 @@ describe("scale anchor constants (ANC-4)", () => {
 
   it("the writer is told less than the hard limit, so a 15 to 30 percent overshoot still passes (H0351, 2026-12-18)", () => {
     const hard = MAX_SHOT_LINE_CHARS - 56 - 1 - WRIST_SENTENCE_MAX_CHARS;
-    expect(PROMPT_EN_MAX_CHARS).toBe(330);
-    expect(promptMaxChars(false)).toBe(330);
+    expect(PROMPT_EN_MAX_CHARS).toBe(450); // raised with the 850 line cap after the 2026-12-18 length trial
+    expect(promptMaxChars(false)).toBe(450);
     expect(hard - promptMaxChars(false)).toBeGreaterThanOrEqual(60);
     expect(hard - 1 - SCALE_ANCHOR_SENTENCE.length - promptMaxChars(true)).toBeGreaterThanOrEqual(30);
   });
 
-  it("with an anchor the writer gets what is left of the 480-character Agent line, and a full-length prompt plus the sentence still fits", () => {
+  it("with an anchor the writer gets at most what is left of the Agent line, and a full-length prompt plus the sentence still fits", () => {
     const room = promptMaxChars(true);
     expect(room).toBeGreaterThan(150);
-    expect(room).toBeLessThan(PROMPT_EN_MAX_CHARS);
+    expect(room).toBeLessThanOrEqual(PROMPT_EN_MAX_CHARS);
     const worst = shotLine(4, { shotId: "S10", promptText: `${"x".repeat(room)} ${SCALE_ANCHOR_SENTENCE} ${"y".repeat(WRIST_SENTENCE_MAX_CHARS)}` });
     expect(worst.length).toBeLessThanOrEqual(MAX_SHOT_LINE_CHARS);
   });
@@ -95,8 +95,8 @@ describe("anchorShots (ANC-3, ANC-4)", () => {
     expect(anchorShots(shots, "")).toEqual({ ok: true, shots });
   });
 
-  it("refuses, never cuts, a shot whose Agent line would pass 480 characters with the sentence", () => {
-    const longPerson = `${PERSON} ${"x".repeat(promptMaxChars(true) + 60)}`;
+  it("refuses, never cuts, a shot whose Agent line would pass the line cap with the sentence", () => {
+    const longPerson = `${PERSON} ${"x".repeat(MAX_SHOT_LINE_CHARS)}`;
     const result = anchorShots([shot("S2", longPerson)], ANCHOR);
     expect(result).toMatchObject({ ok: false, error: { code: "ANCHOR_PROMPT_TOO_LONG" } });
     expect((result as { error: { message_vi: string } }).error.message_vi).toMatch(/S2/);

@@ -100,7 +100,7 @@ Mỗi task một commit. `Tier`: `light` (Haiku), `standard` (Sonnet), `deep` (O
 - **How to see:** không nhìn thấy được tới Task 9.
 - **Planned commit:** `feat(n8n): send the scale anchor to Flow and to the image scorer`
 
-### [ ] Task 9: Đưa lên và chạy thật trên một SKU mới
+### [x] Task 9: Đưa lên và chạy thật trên một SKU mới
 - **Criteria:** `ANC-9`, `ANC-10`
 - **Tier:** deep
 - **Check:** Verify
@@ -166,7 +166,7 @@ Mỗi task một commit. `Tier`: `light` (Haiku), `standard` (Sonnet), `deep` (O
 - **How to see:** không có thay đổi nhìn thấy được tới Task 15.
 - **Planned commit:** `fix(logic): drop the reference that is the anchor source, tell Flow to vary outfit and pose`
 
-### [ ] Task 15: Chạy lại bộ ảnh H0395 và kiểm ANC-10 (amend 2026-12-18, lần bốn)
+### [x] Task 15: Chạy lại bộ ảnh H0395 và kiểm ANC-10 (amend 2026-12-18, lần bốn)
 - **Criteria:** `ANC-10`, `ANC-9`
 - **Tier:** light
 - **Check:** Verify
@@ -178,6 +178,7 @@ Mỗi task một commit. `Tier`: `light` (Haiku), `standard` (Sonnet), `deep` (O
 - **Planned commit:** `docs(spec): record the H0395 anchor rerun`
 
 ## Ghi chú
+- 2026-12-18: Task 15 và Task 9 đóng: H0395 vòng 5 đạt `ANC-10` (Bắp Đại Ca xác nhận). Lỗi phụ: node `Build round context` không chuyển `anchor_duplicate_files`, sửa ở `785c4a5`, test thêm ở `n8n/scripts/test/workflows.test.mjs`. Còn tiêu chí chưa tick của spec: xem mục 4.
 - Amend 2026-12-18 (lần bốn): Task 14, 15 phủ `ANC-3`, `ANC-4`, `ANC-10` sau lượt chạy thật H0395; Task 5, 8 giữ tick như lịch sử.
 - 2026-12-18: Task 13 và 10 đóng (check --full đạt; Bắp Đại Ca xác nhận bộ H0351 và H0398W ổn hơn). Task 9 còn mở vì `ANC-10` chưa có SKU mới với ảnh nhà cung cấp có người; workflow đã đẩy lên n8n.
 - Amend 2026-12-18: Task 11, 12 làm **trước** Task 9; Task 9 đẩy cả hai lên n8n cùng lượt; `ANC-11`, `ANC-12` phủ ở T11, T12, T13.

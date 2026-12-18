@@ -243,6 +243,8 @@ const planImageSetBody = z.strictObject({
   category: z.string().min(1).max(64),
   scenes: z.array(sceneRowSchema).max(MAX_SCENES),
   used_scene_ids: z.array(z.string().max(120)).max(MAX_SCENES),
+  used_by_set: z.array(z.strictObject({ set: z.number().int().min(1).max(99), scene_ids: z.array(z.string().max(120)).max(MAX_SCENES) })).max(99).optional(),
+  current_set: z.number().int().min(1).max(99).optional(),
   idea: z.string().max(2000).nullable().optional(),
   n: z.number().int().min(1).max(50).optional(),
   explore_ratio: z.number().min(0).max(1).optional(),

@@ -27,7 +27,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** không nhìn thấy được.
 - **Planned commit:** `feat(images): require a scene per shot and two to three scenes per set`
 
-### [ ] Task 3: Luật dùng lại bối cảnh giữa các bộ
+### [x] Task 3: Luật dùng lại bối cảnh giữa các bộ
 - **Criteria:** `IMG-6`, `IMG-3`
 - **Tier:** standard
 - **Check:** TDD

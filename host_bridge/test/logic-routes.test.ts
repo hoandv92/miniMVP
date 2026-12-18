@@ -345,7 +345,12 @@ describe("logic routes", () => {
     expect(ok.ok).toBe(true);
     expect(ok.scene_ids.sort()).toEqual(["b", "c"]);
     expect(ok.hint).toContain("bãi biển");
-    expect(await (await post("/logic/plan-image-set", { sku: "GF393", category: "kitchen", scenes, used_scene_ids: ["a", "b", "c"] })).json()).toMatchObject({ ok: false, error: { code: "NO_FRESH_SCENE" } });
+    // IMG-6: nothing fresh reuses the oldest scenes (a, b, c order), and a later round of set 3 keeps its own scene.
+    expect(await (await post("/logic/plan-image-set", { sku: "GF393", category: "kitchen", scenes, used_scene_ids: ["a", "b", "c"], n: 2 })).json()).toMatchObject({ ok: true, reused: true, scene_ids: ["a", "b"] });
+    const own = await (await post("/logic/plan-image-set", { sku: "GF393", category: "kitchen", scenes, used_scene_ids: ["a", "b"], used_by_set: [{ set: 2, scene_ids: ["a"] }, { set: 3, scene_ids: ["b"] }], current_set: 3, seed: "x" })).json();
+    expect(own).toMatchObject({ ok: true, reused: false });
+    expect((own as { scene_ids: string[] }).scene_ids.sort()).toEqual(["b", "c"]);
+    expect(await (await post("/logic/plan-image-set", { sku: "GF393", category: "pet", scenes, used_scene_ids: [] })).json()).toMatchObject({ ok: false, error: { code: "NO_FRESH_SCENE" } });
     expect(await (await post("/logic/plan-image-set", { sku: "GF393", category: "kitchen", scenes, used_scene_ids: [], idea: "giảm 30%" })).json()).toMatchObject({ ok: false, error: { code: "IDEA_HAS_NUMBER" } });
     expect((await post("/logic/plan-image-set", { sku: "GF393" })).status).toBe(400);
   });

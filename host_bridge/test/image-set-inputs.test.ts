@@ -32,7 +32,7 @@ describe("readImageSetInputs and POST /files/image-set-inputs", () => {
     mkdirSync(join(root, "sku"), { recursive: true });
     writeFileSync(join(root, "inbox", SKU, "a.jpg"), Buffer.alloc(6_000, 1));
     writeFileSync(join(root, "inbox", SKU, "b.png"), Buffer.alloc(6_000, 2));
-    writeFileSync(join(root, "inbox", SKU, "product_info.txt"), "name: túi");
+    writeFileSync(join(root, "inbox", SKU, "product_info.txt"), "name: tÃºi");
     server = createServer({ secret: SECRET, dataRoot: root, sopRoot: join(root, "sop"), logger: silentLogger });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -52,14 +52,31 @@ describe("readImageSetInputs and POST /files/image-set-inputs", () => {
     writeScript(["02_images", "set_03", "round_2"], JSON.stringify({ story_vi: "no scene" }));
     writeScript(["02_images", "set_x", "round_1"], JSON.stringify({ scene_id: "ignored" }));
     writeScript(["02_images", "approved"], JSON.stringify({ scene_id: "ignored_too" }));
-    expect(await readImageSetInputs(root, SKU)).toEqual({ sku: SKU, source_images: 2, used_scene_ids: ["cafe", "street", "beach"] });
-    expect(await (await post("/files/image-set-inputs", { sku: SKU })).json()).toEqual({ sku: SKU, source_images: 2, used_scene_ids: ["cafe", "street", "beach"] });
+    const expected = {
+      sku: SKU,
+      source_images: 2,
+      used_scene_ids: ["cafe", "street", "beach"],
+      used_by_set: [
+        { set: 1, scene_ids: ["cafe", "street"] },
+        { set: 2, scene_ids: ["beach"] },
+      ],
+    };
+    expect(await readImageSetInputs(root, SKU)).toEqual(expected);
+    expect(await (await post("/files/image-set-inputs", { sku: SKU })).json()).toEqual(expected);
+  });
+
+  it("counts the scene of every shot too (IMG-5), and lists the scenes of each set in the order they were first used", async () => {
+    writeScript(["02_images", "set_02", "round_1"], JSON.stringify({ scene_id: "cafe", shots: [{ scene_id: "cafe" }, { scene_id: "lobby" }, { scene_id: "pool" }, { shot_no: 4 }] }));
+    writeScript(["02_images", "set_02", "round_2"], JSON.stringify({ scene_id: "lobby", shots: [{ scene_id: "garden" }] }));
+    const inputs = await readImageSetInputs(root, SKU);
+    expect(inputs.used_scene_ids).toEqual(["cafe", "lobby", "pool", "garden"]);
+    expect(inputs.used_by_set).toEqual([{ set: 2, scene_ids: ["cafe", "lobby", "pool", "garden"] }]);
   });
 
   it("a SKU without any image set has no used scene; an empty 00_source has no source photo", async () => {
-    expect(await readImageSetInputs(root, SKU)).toEqual({ sku: SKU, source_images: 2, used_scene_ids: [] });
+    expect(await readImageSetInputs(root, SKU)).toEqual({ sku: SKU, source_images: 2, used_scene_ids: [], used_by_set: [] });
     rmSync(skuPath("00_source"), { recursive: true, force: true });
-    expect(await readImageSetInputs(root, SKU)).toEqual({ sku: SKU, source_images: 0, used_scene_ids: [] });
+    expect(await readImageSetInputs(root, SKU)).toEqual({ sku: SKU, source_images: 0, used_scene_ids: [], used_by_set: [] });
   });
 
   it("a SKU folder that does not exist is SKU_NOT_FOUND; a bad body is 400", async () => {

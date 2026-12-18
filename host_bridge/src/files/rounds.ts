@@ -270,6 +270,16 @@ export interface ImageSetInputs {
   source_images: number;
   /** Every `scene_id` of every round of every set (set 01 first, then set_02, set_03…), without repeats. */
   used_scene_ids: string[];
+  /** The same scenes per set (set 01 first), each in the order the set first used them; sets without a scene are left out (IMG-6). */
+  used_by_set: { set: number; scene_ids: string[] }[];
+}
+
+/** Every distinct scene of one script: the top `scene_id` and the `scene_id` of each shot (IMG-5), in that order. */
+function scriptSceneIds(script: unknown): string[] {
+  if (script === null || typeof script !== "object") return [];
+  const { scene_id: top, shots } = script as { scene_id?: unknown; shots?: unknown };
+  const found: unknown[] = [top, ...(Array.isArray(shots) ? shots.map((shot) => (shot !== null && typeof shot === "object" ? (shot as { scene_id?: unknown }).scene_id : undefined)) : [])];
+  return [...new Set(found.filter((id): id is string => typeof id === "string" && id.trim() !== "").map((id) => id.trim()))];
 }
 
 /**
@@ -288,12 +298,17 @@ export async function readImageSetInputs(dataRoot: string, sku: string, options:
     // No 02_images yet: only set 01 (empty) is looked at, and readRoundScripts checks the SKU folder.
   }
   const used: string[] = [];
+  const usedBySet: { set: number; scene_ids: string[] }[] = [];
   for (const set of sets.sort((a, b) => a - b)) {
     const scripts = (await readRoundScripts(dataRoot, sku, { skuPattern: options.skuPattern, set })).sort((a, b) => a.round - b.round);
+    const ofSet: string[] = [];
     for (const { script } of scripts) {
-      const sceneId = script !== null && typeof script === "object" ? (script as { scene_id?: unknown }).scene_id : undefined;
-      if (typeof sceneId === "string" && sceneId.trim() !== "" && !used.includes(sceneId.trim())) used.push(sceneId.trim());
+      for (const sceneId of scriptSceneIds(script)) {
+        if (!ofSet.includes(sceneId)) ofSet.push(sceneId);
+        if (!used.includes(sceneId)) used.push(sceneId);
+      }
     }
+    if (ofSet.length > 0) usedBySet.push({ set, scene_ids: ofSet });
   }
   let sourceImages = 0;
   try {
@@ -302,5 +317,5 @@ export async function readImageSetInputs(dataRoot: string, sku: string, options:
   } catch {
     sourceImages = 0;
   }
-  return { sku, source_images: sourceImages, used_scene_ids: used };
+  return { sku, source_images: sourceImages, used_scene_ids: used, used_by_set: usedBySet };
 }

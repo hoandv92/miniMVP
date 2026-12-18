@@ -17,15 +17,20 @@ export interface PlanImageSetInput {
   sku: string;
   category: string;
   scenes: readonly SceneRecord[];
-  /** Every scene id used for this SKU in any set (`skus.scene_ids` and the sets' `script.json`). */
+  /** Every scene id used for this SKU in any set (`skus.scene_ids` and the sets' `script.json`), longest ago first (the reuse order of IMG-6 b). */
   used_scene_ids: readonly string[];
+  /** Scenes of each set (`/files/image-set-inputs`); with `current_set` a later round of that set may keep the scenes only it used (IMG-6 a). */
+  used_by_set?: readonly { set: number; scene_ids: readonly string[] }[];
+  /** The set being made; absent for a new set (nothing is its own yet). */
+  current_set?: number;
   idea?: string | null;
   n?: number;
   explore_ratio?: number;
   seed?: string | number;
 }
 
-export type PlanImageSetResult = { ok: true; scene_ids: string[]; idea: string } | { ok: false; error: LogicIssue };
+/** `reused` is true when no scene was fresh and the scenes used longest ago were taken again (IMG-6 b). */
+export type PlanImageSetResult = { ok: true; scene_ids: string[]; idea: string; reused: boolean } | { ok: false; error: LogicIssue };
 
 const issue = (code: string, message_vi: string, action_vi: string): { ok: false; error: LogicIssue } => ({ ok: false, error: { code, message_vi, action_vi } });
 
@@ -52,17 +57,33 @@ export function planImageSet(input: PlanImageSetInput): PlanImageSetResult {
     return checked;
   }
   const { idea } = checked;
+  const n = input.n ?? DEFAULT_PICK_COUNT;
   const used = new Set(input.used_scene_ids);
+  for (const own of scenesOnlyOfCurrentSet(input.used_by_set, input.current_set)) used.delete(own);
   const fresh = input.scenes.filter((scene) => !used.has(scene.scene_id));
-  const picked = pickScenes({ category: input.category, scenes: fresh, n: input.n ?? DEFAULT_PICK_COUNT, explore_ratio: input.explore_ratio, seed: input.seed });
-  if (picked.scene_ids.length === 0) {
+  const picked = pickScenes({ category: input.category, scenes: fresh, n, explore_ratio: input.explore_ratio, seed: input.seed });
+  if (picked.scene_ids.length > 0) {
+    return { ok: true, scene_ids: picked.scene_ids, idea, reused: false };
+  }
+  // IMG-6 (b): nothing fresh, so take the category's scenes the SKU used longest ago rather than stopping the set.
+  const usedScenes = input.scenes.filter((scene) => used.has(scene.scene_id));
+  const eligible = new Set(pickScenes({ category: input.category, scenes: usedScenes, n: Math.max(1, usedScenes.length), explore_ratio: input.explore_ratio, seed: input.seed }).scene_ids);
+  const oldestFirst = input.used_scene_ids.filter((id, index, all) => eligible.has(id) && all.indexOf(id) === index).slice(0, n);
+  if (oldestFirst.length === 0) {
     return issue(
       "NO_FRESH_SCENE",
-      `Không còn bối cảnh nào chưa dùng cho SKU ${input.sku} (ngành ${input.category}).`,
-      "Thêm bối cảnh vào bảng scenes, hoặc gõ /images kèm ý tưởng bối cảnh riêng.",
+      `Không có bối cảnh nào cho SKU ${input.sku} (ngành ${input.category}).`,
+      "Thêm bối cảnh cho ngành này vào bảng scenes, hoặc gõ /images kèm ý tưởng bối cảnh riêng.",
     );
   }
-  return { ok: true, scene_ids: picked.scene_ids, idea };
+  return { ok: true, scene_ids: oldestFirst, idea, reused: true };
+}
+
+/** Scenes that only the current set used (never another set): a later round of that set may keep them (IMG-6 a). */
+function scenesOnlyOfCurrentSet(usedBySet: PlanImageSetInput["used_by_set"], currentSet: number | undefined): string[] {
+  if (!usedBySet || currentSet === undefined) return [];
+  const others = new Set(usedBySet.filter((entry) => entry.set !== currentSet).flatMap((entry) => entry.scene_ids));
+  return usedBySet.filter((entry) => entry.set === currentSet).flatMap((entry) => entry.scene_ids).filter((id) => !others.has(id));
 }
 
 /** Line added to the script request when the reviewer gave an idea; empty means the AI chooses from the picked scenes. */
@@ -104,6 +125,8 @@ export type StartImageSetResult =
       queued: boolean;
       scene_ids: string[];
       idea: string;
+      /** No fresh scene was left, so the scenes used longest ago were taken again; the review message says so (IMG-6 b). */
+      reused: boolean;
       /**
        * The `tasks` row to write through task_track, always `queued`: task_track starts it at once when the lane is free
        * (`queued` false) or when the task ahead ends, through the same start path (trackTasks `starts`).
@@ -153,6 +176,7 @@ export function startImageSet(input: StartImageSetInput): StartImageSetResult {
     queued,
     scene_ids: plan.scene_ids,
     idea: plan.idea,
+    reused: plan.reused,
     change: { type: TaskType.Images, run_no: set, status: TaskStatus.Queued, step: STEP_IMAGES, round: 0, input: taskInput },
     message_vi: started.message_vi,
   };

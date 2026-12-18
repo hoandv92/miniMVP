@@ -107,7 +107,7 @@ Each task is small enough for one focused commit. `Tier` decides which model run
 - **How to see:** sau Task 10, tin duyệt ảnh có lý do "sai chữ trên logo" ở ảnh logo méo.
 - **Planned commit:** `chore(sop): make the scorer check every fragile detail and logo letter`
 
-### [ ] Task 10: Chạy thật và tick `IMG-7`, `IMG-8`
+### [x] Task 10: Chạy thật và tick `IMG-7`, `IMG-8`
 - **Criteria:** `IMG-7`, `IMG-8`
 - **Tier:** standard
 - **Check:** Verify

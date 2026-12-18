@@ -7,7 +7,7 @@
 
 ## 1. Lỗi ảnh còn thấy ở vòng 3 của H0398W
 
-> **Cập nhật 2026-12-18 (`/bap-amend` mức A):** mục 1 đóng theo quyết định của Bắp Đại Ca (không cho mã gắn áo, xem change log ANC lần hai, ba; `ANC-11`); mục 2 xong (`ANC-12`); mục 3 chờ amend `ANC` riêng (quyết định ở `2026-12-18-video-scale-anchor.md` §4b); mục 8 → `IMG-7`, mục 9 → `IMG-8` (spec mini-mvp, plan `2026-12-18-image-scenes-script-model-plan.md` Task 8–10).
+> **Cập nhật 2026-12-18 (`/bap-amend` mức A):** mục 1 đóng theo quyết định của Bắp Đại Ca (không cho mã gắn áo, xem change log ANC lần hai, ba; `ANC-11`); mục 2 xong (`ANC-12`); mục 3 chờ amend `ANC` riêng (quyết định ở `2026-12-18-video-scale-anchor.md` §4b); mục 8 → `IMG-7`, mục 9 → `IMG-8` (prompt đã siết, chạy thật vẫn bỏ sót logo S5 của H0395 set_04; chấp nhận, người duyệt chốt) (spec mini-mvp, plan `2026-12-18-image-scenes-script-model-plan.md` Task 8–10).
 
 | # | Mức | Lỗi | Bằng chứng | Hướng xử lý (đề xuất, chưa duyệt) |
 | --- | --- | --- | --- | --- |
